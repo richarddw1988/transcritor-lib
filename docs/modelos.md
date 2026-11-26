@@ -51,7 +51,8 @@ tempo até a seguinte. Voz pelo edge-tts (online: fere a regra de nada sair da m
 | fine-tune pt-BR clonando o narrador | escolhida na 1ª rodada; no vídeo, **sotaque americano** (a clonagem entre idiomas carrega o sotaque da referência, como o OmniVoice avisa) |
 | fine-tune pt-BR clonando o narrador + instrução `portuguese accent` | não tirou o sotaque |
 | fine-tune pt-BR sem referência, instrução `male, portuguese accent` (modo `Instrucao`) | sem sotaque; num minuto a voz ficou igual, mas noutro o usuário ouviu "mais de uma voz": sem referência, cada fala sorteia a voz pelo próprio texto, mesmo com semente fixa |
-| fine-tune pt-BR clonando uma amostra gerada pela mesma instrução (modo `Desenhada`) | **em uso** desde então: mesma voz em todas as falas; escuta: pendente |
+| fine-tune pt-BR clonando uma amostra gerada pela mesma instrução, com `portuguese accent` em cada fala (modo `Desenhada`) | **em uso** desde então: 5 falas seguidas do curso com a mesma voz (escuta do usuário) |
+| o mesmo, clonando a amostra sem a instrução em cada fala | não usado: "come umas palavras" (escuta do usuário) |
 | clonar a voz do usuário | **não usar** (pedido do usuário) |
 
 **Tempo de geração.** Na CPU (contêiner sem GPU): ~90–130 s por frase clonando, 35–67 s sem referência; o 1º minuto do
