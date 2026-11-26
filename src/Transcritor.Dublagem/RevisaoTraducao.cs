@@ -41,6 +41,16 @@ internal static class RevisaoTraducao
     }
 
     /// <summary>
+    /// Texto pronto para a voz: sem marcação de ênfase que o modelo de tradução às vezes põe ("everything *about* me", no
+    /// Malcolm) e que a voz poderia ler; espaços repetidos viram um.
+    /// </summary>
+    internal static string ParaFala(string texto) =>
+        string.Join(' ', texto.Replace("*", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal)
+            .Replace("~", string.Empty, StringComparison.Ordinal)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Trim('_')).Where(p => p.Length > 0));
+
+    /// <summary>
     /// Frase igual à anterior, colada nela (menos de 0,3 s depois) e curta demais para ter sido falada (menos de 0,35 s):
     /// repetição inventada pelo reconhecimento. No 1º minuto do curso, "Okay." em 50,67–50,91 s e de novo em 50,91–51,05 s
     /// (confiança 0,65); transcrito de novo isolado, o trecho tem um "okay" só, e a dublagem dizia "Ok. Ok.".

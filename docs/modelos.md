@@ -103,7 +103,13 @@ mais exames, resumos, slides e conteúdo extra."); 5 aceleradas (até 1,15×); n
 máximo 0,34 s. Pico da GPU inteira: 11,9 de 12,3 GB, com o Whisper ainda carregado no Speaches da medição anterior (a
 dublagem a partir do JSON não usa o Speaches e não o tira da GPU).
 
-**Não medido ainda:** português → inglês; tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
+**Português → inglês, 10 min do Malcolm (S01E01, 1:00–11:00, faixa PT-BR 5.1)** (2026-11-26, GPU, configuração padrão,
+voz `male, american accent` em todos os personagens): 36,4 min do comando ao MKV, com transcrição (Speaches, separador)
+e tradução; 223 falas (9 partes de frases divididas): 131 aceleradas, 64 encurtadas, 22 cortadas (10%: diálogo rápido de
+série), atraso médio 0,12 s e máximo 0,5 s. O tradutor pôs ênfase em markdown ("everything \*about\* me"): a lib tira
+`*`, `_`, `` ` `` e `~` antes da voz. Escuta: pendente.
+
+**Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
 ### Reparo de trechos na transcrição de arquivo
 

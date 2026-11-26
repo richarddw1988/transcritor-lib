@@ -35,6 +35,13 @@ public sealed class DublagemRevisaoTests
     public void Tamanho_e_vazio(string original, string traducao, string? esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Problema(original, traducao, null));
 
+    [Theory]
+    [InlineData("But also, everything *about* me is different.", "But also, everything about me is different.")]
+    [InlineData("Use o `settings.json` e _não_ o  outro.", "Use o settings.json e não o outro.")]
+    [InlineData("Arquivo CLAUDE.md e my_var.", "Arquivo CLAUDE.md e my_var.")]
+    public void Marcacao_de_enfase_sai_antes_da_voz(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
+
     [Fact]
     public void Traducao_normal_passa()
     {

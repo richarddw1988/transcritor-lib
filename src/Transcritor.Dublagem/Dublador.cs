@@ -194,7 +194,7 @@ internal sealed class Dublador(
             if (problema == RevisaoTraducao.CopiouSeguinte)
             {
                 var s = frases[i + 1];
-                unidades.Add(new Unidade([i, i + 1], f.Inicio, s.Fim, $"{f.Texto} {s.Texto}", f.Traducao!, problema)
+                unidades.Add(new Unidade([i, i + 1], f.Inicio, s.Fim, $"{f.Texto} {s.Texto}", RevisaoTraducao.ParaFala(f.Traducao!), problema)
                 {
                     Palavras = [.. f.Palavras, .. s.Palavras],
                 });
@@ -215,7 +215,7 @@ internal sealed class Dublador(
 
             if (!string.IsNullOrWhiteSpace(texto))
             {
-                unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, texto.Trim(), problema) { Palavras = f.Palavras });
+                unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, RevisaoTraducao.ParaFala(texto), problema) { Palavras = f.Palavras });
             }
         }
 
