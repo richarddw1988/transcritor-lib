@@ -28,7 +28,8 @@ internal sealed class Dublador(
     IOptions<OpcoesArquivo> opcoesArquivo,
     ITradutor? tradutor = null,
     IAdaptadorDublagem? adaptador = null,
-    ISeparadorFundo? separador = null) : IDublador
+    ISeparadorFundo? separador = null,
+    IImpressaoVoz? impressao = null) : IDublador
 {
     /// <summary>Taxa da voz gerada (OmniVoice: 24 kHz).</summary>
     internal const int TaxaVoz = 24000;
@@ -71,7 +72,13 @@ internal sealed class Dublador(
                 ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, pasta, progresso, cancellationToken).ConfigureAwait(false)
                 : [];
 
-            var referencias = await ReferenciasAsync(pedido, unidades, faixa, destino, pasta, cancellationToken).ConfigureAwait(false);
+            var modo = ModoEfetivo(info, faixa);
+            var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
+                ? await FalantesAsync(pedido.Midia, faixa, Central(info, faixa), unidades, pasta, progresso, cancellationToken).ConfigureAwait(false)
+                : null;
+            var referencias = falantes is not null
+                ? await ReferenciasPorFalanteAsync(falantes.Value.Lista, falantes.Value.Rotulos, destino, cancellationToken).ConfigureAwait(false)
+                : await ReferenciasAsync(pedido, unidades, faixa, destino, modo, pasta, cancellationToken).ConfigureAwait(false);
             var vozes = new byte[unidades.Count][];
             await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
 
@@ -107,6 +114,7 @@ internal sealed class Dublador(
                         Math.Round(e.Aceleracao, 3), Math.Round(e.Inicio - u.Inicio, 3), u.Encurtada, e.Cortada, u.Revisao)
                     {
                         Parte = u.Parte,
+                        Falante = falantes?.Rotulos[i],
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
@@ -134,6 +142,58 @@ internal sealed class Dublador(
             {
             }
         }
+    }
+
+    /// <summary>Modo de voz desta mídia: <see cref="ModoVoz.Automatica"/> vira por personagem só em faixa 5.1/7.1.</summary>
+    internal ModoVoz ModoEfetivo(InfoMidia info, int faixa) => _opcoes.Voz switch
+    {
+        ModoVoz.Automatica => Central(info, faixa) && impressao is not null ? ModoVoz.PorFalante : ModoVoz.Desenhada,
+        ModoVoz.PorFalante when impressao is null => ModoVoz.Desenhada,
+        var modo => modo,
+    };
+
+    private static bool Central(InfoMidia info, int faixa) =>
+        info.LayoutsFaixas is { } layouts && faixa < layouts.Count && CanaisAudio.TemCanalCentral(layouts[faixa]);
+
+    /// <summary>Impressão da voz de cada fala (canal central nos filmes) e o agrupamento por personagem.</summary>
+    private async Task<(int[] Rotulos, IReadOnlyList<Falante> Lista)?> FalantesAsync(
+        string midia, int faixa, bool central, List<Unidade> unidades, string pasta, IProgress<ProgressoProcessamento>? progresso,
+        CancellationToken cancellationToken)
+    {
+        progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, 0));
+        var temporario = Path.Combine(pasta, "falante.wav");
+        var impressoes = new List<Impressao>(unidades.Count);
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            var wav = await ffmpeg.RecortarAsync(midia, faixa, u.Inicio, Math.Max(0.3, u.Fim - u.Inicio), 16000, 1, temporario, cancellationToken, central)
+                .ConfigureAwait(false);
+            var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
+            impressoes.Add(new Impressao([.. r.Vetor], r.F0));
+            progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
+        }
+
+        return Falantes.Agrupar(impressoes, unidades.Select(u => u.Fim - u.Inicio).ToList());
+    }
+
+    /// <summary>
+    /// Uma voz por personagem, criada pela instrução com o gênero e a idade dele e uma semente própria: a amostra dele é
+    /// gerada uma vez e clonada nas falas dele (como no modo <see cref="ModoVoz.Desenhada"/>).
+    /// </summary>
+    private async Task<Func<int, Referencia?>> ReferenciasPorFalanteAsync(
+        IReadOnlyList<Falante> lista, int[] rotulos, string destino, CancellationToken cancellationToken)
+    {
+        var sotaque = destino == Idiomas.Portugues ? "portuguese accent" : "american accent";
+        var texto = AmostraVoz(destino);
+        var porFalante = new Referencia[lista.Count];
+        foreach (var f in lista)
+        {
+            var instrucao = $"{f.Atributos}, {sotaque}";
+            var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: f.Numero).ConfigureAwait(false);
+            porFalante[f.Numero] = new Referencia(amostra, texto, sotaque);
+        }
+
+        return i => porFalante[rotulos[i]];
     }
 
     /// <summary>Mantém o fundo separado? <see cref="ModoFundo.Filmes"/>: só faixa com canal central (5.1/7.1).</summary>
@@ -328,7 +388,7 @@ internal sealed class Dublador(
 
     /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>
     private async Task<Func<int, Referencia?>> ReferenciasAsync(
-        PedidoDublagem pedido, List<Unidade> unidades, int faixa, string destino, string pasta, CancellationToken cancellationToken)
+        PedidoDublagem pedido, List<Unidade> unidades, int faixa, string destino, ModoVoz modo, string pasta, CancellationToken cancellationToken)
     {
         if (pedido.ReferenciaVoz is not null)
         {
@@ -337,13 +397,13 @@ internal sealed class Dublador(
         }
 
         var temporario = Path.Combine(pasta, "ref.wav");
-        if (_opcoes.Voz == ModoVoz.Instrucao)
+        if (modo == ModoVoz.Instrucao)
         {
             var soInstrucao = new Referencia([], null, InstrucaoVoz(destino));
             return _ => soInstrucao;
         }
 
-        if (_opcoes.Voz == ModoVoz.Desenhada)
+        if (modo == ModoVoz.Desenhada)
         {
             var texto = AmostraVoz(destino);
             var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, InstrucaoVoz(destino)).ConfigureAwait(false);
@@ -351,7 +411,7 @@ internal sealed class Dublador(
             return _ => desenhada;
         }
 
-        if (_opcoes.Voz == ModoVoz.PorFrase)
+        if (modo == ModoVoz.PorFrase)
         {
             var porFrase = new Referencia[unidades.Count];
             for (var i = 0; i < unidades.Count; i++)
@@ -467,10 +527,11 @@ internal sealed class Dublador(
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0;
 
     private async Task<byte[]> FalarAsync(
-        string texto, string idioma, Referencia? referencia, double? duracao, CancellationToken cancellationToken, string? instrucao = null)
+        string texto, string idioma, Referencia? referencia, double? duracao, CancellationToken cancellationToken, string? instrucao = null,
+        int? semente = null)
     {
         instrucao ??= referencia?.Instrucao;
-        var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, instrucao);
+        var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, semente is null ? instrucao : $"{instrucao}#{semente}");
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
         var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");
         if (File.Exists(arquivo))
@@ -479,7 +540,7 @@ internal sealed class Dublador(
         }
 
         var wavReferencia = referencia is { Wav.Length: > 0 } ? referencia.Wav : null;
-        var wav = await voz.FalarAsync(new PedidoVoz(texto, idioma, wavReferencia, referencia?.Texto, duracao, instrucao), cancellationToken)
+        var wav = await voz.FalarAsync(new PedidoVoz(texto, idioma, wavReferencia, referencia?.Texto, duracao, instrucao, semente), cancellationToken)
             .ConfigureAwait(false);
         Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
         await File.WriteAllBytesAsync(arquivo + ".tmp", wav, cancellationToken).ConfigureAwait(false);

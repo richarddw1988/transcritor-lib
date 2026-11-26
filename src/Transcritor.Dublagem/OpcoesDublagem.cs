@@ -4,6 +4,19 @@ namespace Transcritor.Dublagem;
 public enum ModoVoz
 {
     /// <summary>
+    /// <see cref="PorFalante"/> em faixa com canal central (filmes 5.1/7.1, vários personagens) e
+    /// <see cref="Desenhada"/> nas outras (curso, aula: um falante).
+    /// </summary>
+    Automatica,
+
+    /// <summary>
+    /// Separa as falas por quem fala (impressão da voz, ECAPA) e cria uma voz para cada personagem pela instrução, com
+    /// gênero e idade pelo tom dele (homem, mulher, criança) e semente própria, sem clonar ninguém. No AMI: 11 grupos
+    /// para 11 pessoas, 99,5% das falas na pessoa certa, gênero certo nas 11.
+    /// </summary>
+    PorFalante,
+
+    /// <summary>
     /// Voz criada pelo modelo em cada fala só pela <see cref="OpcoesDublagem.InstrucaoVoz"/>, sem referência e sem clonar
     /// ninguém, com semente fixa. Escolhida pelo usuário por escuta (2026-11-26): sem sotaque americano.
     /// </summary>
@@ -56,11 +69,12 @@ public sealed class OpcoesDublagem
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>De onde vem a voz clonada sem <c>PedidoDublagem.ReferenciaVoz</c>.</summary>
-    public ModoVoz Voz { get; set; } = ModoVoz.Desenhada;
+    public ModoVoz Voz { get; set; } = ModoVoz.Automatica;
 
     /// <summary>
-    /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice (gênero, idade, tom, sotaque); nulo =
-    /// "male, portuguese accent" na dublagem para português e "male, american accent" para inglês.
+    /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice
+    /// (gênero, idade, tom, sotaque); nulo = "male, portuguese accent" na dublagem para português e "male, american
+    /// accent" para inglês. No modo <see cref="ModoVoz.PorFalante"/> o gênero e a idade vêm do tom de cada personagem.
     /// </summary>
     public string? InstrucaoVoz { get; set; }
 

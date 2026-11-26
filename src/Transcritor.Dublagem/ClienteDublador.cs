@@ -9,7 +9,8 @@ using Transcritor.Core.Processos;
 namespace Transcritor.Dublagem;
 
 /// <summary>Cliente do serviço <c>dublador</c> (docker/dublador: OmniVoice): POST /falar, /descarregar, GET /health.</summary>
-public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> opcoes) : IVozDublagem, IServicoVerificavel, IDescarregavel
+public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> opcoes)
+    : IVozDublagem, IImpressaoVoz, IServicoVerificavel, IDescarregavel
 {
     internal const string Nome = "Dublador (voz)";
 
@@ -31,7 +32,8 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             pedido.TextoReferencia,
             pedido.Duracao is { } d ? Math.Round(d, 3) : null,
             _opcoes.Modelo,
-            pedido.Instrucao);
+            pedido.Instrucao,
+            pedido.Semente);
         // Corpo com tamanho conhecido: o servidor (http.server do Python) lê pelo Content-Length e não entende chunked,
         // que é como o PostAsJsonAsync manda.
         using var conteudo = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(corpo));
@@ -98,5 +100,28 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         [property: JsonPropertyName("texto_referencia"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TextoReferencia,
         [property: JsonPropertyName("duracao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Duracao,
         [property: JsonPropertyName("modelo")] string Modelo,
-        [property: JsonPropertyName("instrucao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Instrucao);
+        [property: JsonPropertyName("instrucao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Instrucao,
+        [property: JsonPropertyName("semente"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Semente);
+
+    public async Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(wav);
+        using var conteudo = new ByteArrayContent(wav);
+        conteudo.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        using var resposta = await EnviarAsync(
+            () => http.PostAsync(new Uri("impressao", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var texto = await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!resposta.IsSuccessStatusCode)
+        {
+            throw new TranscritorException($"O {Nome} em {Base} falhou na impressão da voz ({(int)resposta.StatusCode}): {texto.Trim()}");
+        }
+
+        var r = JsonSerializer.Deserialize<RespostaImpressao>(texto)
+            ?? throw new TranscritorException($"O {Nome} em {Base} devolveu uma impressão vazia.");
+        return new ImpressaoVoz(r.Vetor ?? [], r.F0);
+    }
+
+    private sealed record RespostaImpressao(
+        [property: JsonPropertyName("vetor")] float[]? Vetor,
+        [property: JsonPropertyName("f0")] double? F0);
 }

@@ -14,6 +14,9 @@ API (porta 8003):
                          instrucao   atributos da voz ("male, portuguese accent"); sem referência, cria a voz por eles
                          semente     semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
                        Resposta: WAV PCM 16 bits, 24 kHz, mono.
+  POST /impressao   -> corpo: WAV com a fala de uma pessoa (qualquer taxa). Resposta JSON:
+                         vetor  impressão da voz (ECAPA, 192 números, normalizada): falas da mesma pessoa ficam perto
+                         f0     tom mediano em Hz (pYIN, 60-500 Hz) ou null sem trecho vozeado
   POST /descarregar -> tira os modelos da GPU.
 
 Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. Uma geração por vez.
@@ -73,7 +76,41 @@ def _carregar(nome: str):
     return _modelos[nome]
 
 
+_ecapa = None
+
+
+def _carregar_ecapa():
+    global _ecapa
+    if _ecapa is None:
+        from speechbrain.inference.speaker import EncoderClassifier
+
+        _ecapa = EncoderClassifier.from_hparams(
+            source="speechbrain/spkrec-ecapa-voxceleb",
+            savedir=os.path.join(os.path.expanduser("~"), ".cache", "huggingface", "ecapa"),
+            run_opts={"device": "cuda:0" if torch.cuda.is_available() else "cpu"},
+        )
+    return _ecapa
+
+
+def impressao(wav_bytes: bytes) -> dict:
+    import librosa
+
+    dados, taxa = soundfile.read(io.BytesIO(wav_bytes), dtype="float32", always_2d=True)
+    mono = dados.mean(axis=1)
+    if taxa != 16000:
+        mono = librosa.resample(mono, orig_sr=taxa, target_sr=16000)
+    with _trava, torch.no_grad():
+        modelo = _carregar_ecapa()
+        vetor = modelo.encode_batch(torch.from_numpy(mono)[None]).squeeze().cpu().numpy()
+    vetor = vetor / (np.linalg.norm(vetor) + 1e-9)
+    f0, vozeado, _ = librosa.pyin(mono, fmin=60, fmax=500, sr=16000, frame_length=1024)
+    f0 = f0[vozeado & ~np.isnan(f0)] if f0 is not None else np.array([])
+    return {"vetor": [round(float(x), 5) for x in vetor], "f0": round(float(np.median(f0)), 1) if len(f0) else None}
+
+
 def _descarregar():
+    global _ecapa
+    _ecapa = None
     _modelos.clear()
     gc.collect()
     if torch.cuda.is_available():
@@ -145,6 +182,8 @@ class Tratador(BaseHTTPRequestHandler):
                 wav, info = falar(json.loads(corpo))
                 # Tempo de geração e pico de VRAM vão no cabeçalho para a lib e as medições.
                 self._responder(200, wav, "audio/wav", {"X-Dublador": json.dumps(info)})
+            elif self.path == "/impressao":
+                self._responder(200, json.dumps(impressao(corpo)).encode("utf-8"), "application/json")
             elif self.path == "/descarregar":
                 with _trava:
                     _descarregar()

@@ -5,6 +5,9 @@ FROM transcritor/separador:demucs-4.0.1
 
 # transformers 5.3.0 (mínima do OmniVoice) roda com o torch 2.5.1; a 5.24 quebra na importação.
 RUN pip install omnivoice==0.2.1 transformers==5.3.0
+# Impressão da voz (ECAPA, speechbrain/spkrec-ecapa-voxceleb, Apache-2.0, ~89 MB baixados no 1º uso): agrupa as falas
+# por personagem para cada um ganhar a sua voz na dublagem.
+RUN pip install speechbrain==1.1.2
 
 WORKDIR /app
 COPY servidor.py .

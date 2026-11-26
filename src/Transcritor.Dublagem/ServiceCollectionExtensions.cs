@@ -32,6 +32,7 @@ public static class ServiceCollectionExtensions
         }).AddHttpMessageHandler(sp => new ConteinerSobDemanda(
             sp.GetRequiredService<GerenciadorConteineres>(), sp.GetRequiredService<IOptions<OpcoesDublagem>>().Value.ConteinerDublador, "health"));
         services.TryAddTransient<IVozDublagem>(sp => sp.GetRequiredService<ClienteDublador>());
+        services.TryAddTransient<IImpressaoVoz>(sp => sp.GetRequiredService<ClienteDublador>());
         services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<ClienteDublador>());
         services.TryAddTransient<FfmpegDublagem>();
         services.TryAddTransient<IDublador>(sp => new Dublador(
@@ -42,7 +43,8 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IOptions<OpcoesArquivo>>(),
             sp.GetService<ITradutor>(),
             sp.GetService<IAdaptadorDublagem>(),
-            sp.GetService<ISeparadorFundo>()));
+            sp.GetService<ISeparadorFundo>(),
+            sp.GetService<IImpressaoVoz>()));
         return services;
     }
 }

@@ -110,6 +110,29 @@ e tradução; 223 falas (9 partes de frases divididas): 131 aceleradas, 64 encur
 série), atraso médio 0,12 s e máximo 0,5 s. O tradutor pôs ênfase em markdown ("everything \*about\* me"): a lib tira
 `*`, `_`, `` ` `` e `~` antes da voz. Escuta: pendente.
 
+**Personagens (filmes): impressão da voz** (2026-11-26). `speechbrain/spkrec-ecapa-voxceleb` (ECAPA-TDNN, 192 números,
+Apache-2.0, ~89 MB, `speechbrain==1.1.2` na imagem do dublador) e tom mediano por pYIN (librosa, 60–500 Hz). AMI (400
+trechos de 4 reuniões com o falante marcado, 11 falantes: 2 mulheres e 2 homens por reunião), agrupamento aglomerativo
+por média do cosseno, por reunião; 97 s para os 400 trechos (GPU, com o pYIN):
+
+| Limite | Juntar grupos com menos de | Grupos / falantes | Pureza | Consistência |
+|---|---|---|---|---|
+| 0,20 | — | 12 / 11 | 91,5% | 99,0% |
+| 0,25 | — | 14 / 11 | 99,5% | 98,8% |
+| 0,30 | — | 16 / 11 | 99,5% | 97,5% |
+| 0,20 | 5% das falas | 10 / 11 | 91,5% | 99,5% |
+| **0,25** | **5% das falas** | **11 / 11** | **99,5%** | **99,5%** |
+| 0,30 | 5% das falas | 11 / 11 | 98,2% | 98,2% |
+
+Pureza: trechos no grupo cujo falante mais comum é o seu; consistência: trechos de cada falante no grupo principal dele.
+Semelhança entre trechos da mesma pessoa: mediana 0,67 (10% abaixo de 0,41); de pessoas diferentes: mediana 0,05 (90%
+abaixo de 0,16). Gênero pelo tom (165 Hz): 386/400 trechos certos; pela mediana de cada falante, 11/11 (homens 102–115 Hz,
+mulheres 207–219 Hz). Adotado: limite 0,25 e junção abaixo de 5% (`Falantes`); voz de criança acima de 260 Hz não medida.
+No filme o recorte é o canal central do 5.1 (diálogo). Malcolm (10 min, pt → en, mesmo JSON da medição anterior): 6
+personagens (25, 71, 41, 45, 27 e 14 falas); no 1º minuto a conversa de duas pessoas saiu alternando entre dois
+personagens; 20,3 min do comando ao MKV (sem transcrever de novo), 9 falas cortadas contra 22 com uma voz só. Escuta:
+pendente.
+
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
 ### Reparo de trechos na transcrição de arquivo

@@ -371,6 +371,80 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(1000, A(2.9));   // depois da margem de 0,15 s
     }
 
+    /// <summary>Impressão falsa: falas com "Ela" na tradução são de uma mulher (210 Hz), as outras de um homem (110 Hz).</summary>
+    private sealed class FakeImpressao : IImpressaoVoz
+    {
+        public int Pedidos { get; private set; }
+
+        public Queue<bool> Mulher { get; } = new();
+
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
+        {
+            Pedidos++;
+            var mulher = Mulher.Dequeue();
+            float[] v = mulher ? [1, 0, 0] : [0, 1, 0];
+            return Task.FromResult(new ImpressaoVoz(v, mulher ? 210 : 110));
+        }
+    }
+
+    [Fact]
+    public async Task Em_filme_51_cada_personagem_ganha_a_sua_voz_pelo_genero()
+    {
+        var voz = new FakeVoz();
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        var impressao = new FakeImpressao();
+        foreach (var m in new[] { false, true, false, true })
+        {
+            impressao.Mulher.Enqueue(m);
+        }
+
+        var dublador = new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
+            new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+        var pedido = new PedidoDublagem(
+            Path.Combine(_pasta.Caminho, "filme.mkv"),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"),
+                [F(1, 3, "Oi, mãe.", "Hi, mom."), F(4, 6, "Oi, filho.", "Hi, son."), F(7, 9, "Tudo bem?", "All good?"), F(10, 12, "Sim.", "Yes.")]),
+            "en");
+
+        var r = await dublador.DublarAsync(pedido, null, CancellationToken.None);
+
+        Assert.Equal(4, impressao.Pedidos);
+        Assert.Equal([0, 1, 0, 1], r.Falas.Select(f => f.Falante));
+        var amostras = voz.Pedidos.Where(p => p.Referencia is null).ToList();
+        Assert.Equal(["male, american accent", "female, american accent"], amostras.Select(p => p.Instrucao));
+        Assert.Equal([0, 1], amostras.Select(p => p.Semente));
+        // A impressão sai do canal central (diálogo do 5.1), da faixa em português (0:a:0).
+        Assert.Contains(executor.Chamadas, c => c.Argumentos.Contains("pan=mono|c0=FC") && c.Argumentos.Contains("0:a:0"));
+    }
+
+    [Fact]
+    public void Agrupa_por_pessoa_junta_sobras_e_da_o_genero_pelo_tom()
+    {
+        // Duas pessoas (vetores perto de e1 e de e2) e uma fala curta de cada; uma fala "torta" da 1ª vira sobra.
+        Impressao I(float a, float b, double f0) => new([a, b, 0], f0);
+        var imp = new List<Impressao>
+        {
+            I(1, 0, 110), I(0.95f, 0.3f, 112), I(0, 1, 205), I(0.1f, 0.99f, 210), I(1, 0.05f, 108), I(0.02f, 1, 212), I(0.98f, 0, 115),
+            I(0.9f, 0.1f, 111), I(0.05f, 0.95f, 208), I(0.99f, 0.1f, 109), I(0, 1, 209),
+        };
+        var dur = imp.Select((_, i) => i == 4 ? 0.5 : 3.0).ToList(); // a 5ª é curta: vai para o grupo mais parecido
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, dur);
+
+        Assert.Equal(2, lista.Count);
+        Assert.Equal([0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1], rotulos);
+        Assert.Equal("male", lista[0].Atributos);
+        Assert.Equal("female", lista[1].Atributos);
+        Assert.Equal("child", new Falante(2, 280).Atributos);
+    }
+
     [Theory]
     [InlineData(ModoFundo.Filmes, "5.1", true)]
     [InlineData(ModoFundo.Filmes, "stereo", false)]

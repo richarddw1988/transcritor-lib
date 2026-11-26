@@ -14,14 +14,25 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     private static string N(double valor) => valor.ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>Trecho da faixa como WAV 16 bits na taxa e nos canais pedidos.</summary>
+    /// <param name="midia">Mídia original.</param>
+    /// <param name="faixa">Índice da faixa de áudio.</param>
+    /// <param name="inicio">Início do trecho (segundos).</param>
+    /// <param name="duracao">Duração do trecho (segundos).</param>
+    /// <param name="taxa">Amostras por segundo da saída.</param>
+    /// <param name="canais">Canais da saída (ignorado com <paramref name="central"/>).</param>
+    /// <param name="temporario">Arquivo de trabalho (apagado no fim).</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    /// <param name="central">Só o canal central (diálogo dos filmes 5.1/7.1) em vez da mistura dos canais.</param>
     internal async Task<byte[]> RecortarAsync(
-        string midia, int faixa, double inicio, double duracao, int taxa, int canais, string temporario, CancellationToken cancellationToken)
+        string midia, int faixa, double inicio, double duracao, int taxa, int canais, string temporario, CancellationToken cancellationToken,
+        bool central = false)
     {
+        string[] mistura = central ? ["-af", "pan=mono|c0=FC"] : ["-ac", canais.ToString(CultureInfo.InvariantCulture)];
         await RodarAsync(
             [
                 "-hide_banner", "-nostdin", "-y", "-ss", N(inicio), "-t", N(duracao), "-i", midia,
                 "-map", $"0:a:{faixa.ToString(CultureInfo.InvariantCulture)}", "-vn",
-                "-ac", canais.ToString(CultureInfo.InvariantCulture), "-ar", taxa.ToString(CultureInfo.InvariantCulture),
+                .. mistura, "-ar", taxa.ToString(CultureInfo.InvariantCulture),
                 "-c:a", "pcm_s16le", "-f", "wav", temporario,
             ],
             $"recortar o áudio de '{midia}'",

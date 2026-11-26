@@ -170,6 +170,11 @@ var optVozPorFrase = new Option<bool>("--voz-por-frase")
 {
     Description = "Cada fala clona a voz do próprio trecho original (filmes com vários falantes; leva o sotaque do original).",
 };
+var optVozPersonagem = new Option<bool>("--voz-por-personagem")
+{
+    Description = "Separa as falas por quem fala e dá a cada personagem uma voz do gênero dele (padrão em filmes 5.1/7.1).",
+};
+var optUmaVoz = new Option<bool>("--uma-voz") { Description = "Uma voz só para todas as falas (padrão em estéreo: curso, aula)." };
 var optVozOriginal = new Option<bool>("--voz-original")
 {
     Description = "Clona a voz do falante de um trecho do próprio áudio (leva o sotaque do original). Padrão: voz criada pelo modelo.",
@@ -195,7 +200,7 @@ var cmdDublar = new Command(
     "Dubla a mídia para o outro idioma, com a voz encaixada no tempo das falas originais, e grava a faixa nova " +
     "(padrão) junto com as originais.")
 {
-    argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
+    argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozPersonagem, optUmaVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
     optSemEncurtar, optSaidaDublar,
     optIdiomaDublar, optVocabularioDublar,
 };
@@ -208,6 +213,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
     var textoVoz = resultado.GetValue(optTextoVoz);
     var vozPorFrase = resultado.GetValue(optVozPorFrase);
     var vozOriginal = resultado.GetValue(optVozOriginal);
+    var vozPersonagem = resultado.GetValue(optVozPersonagem);
+    var umaVoz = resultado.GetValue(optUmaVoz);
     var instrucaoVoz = resultado.GetValue(optInstrucaoVoz);
     var semFundo = resultado.GetValue(optSemFundo);
     var comFundo = resultado.GetValue(optComFundo);
@@ -236,6 +243,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
         },
         ajustarDublagem: d =>
         {
+            if (vozPersonagem) d.Voz = ModoVoz.PorFalante;
+            if (umaVoz) d.Voz = ModoVoz.Desenhada;
             if (vozOriginal) d.Voz = ModoVoz.Fixa;
             if (vozPorFrase) d.Voz = ModoVoz.PorFrase;
             if (!string.IsNullOrWhiteSpace(instrucaoVoz)) d.InstrucaoVoz = instrucaoVoz;
@@ -263,6 +272,12 @@ cmdDublar.SetAction(async (resultado, ct) =>
         Console.WriteLine($"Falas:      {r.Falas.Count}  |  aceleradas {r.Falas.Count(f => f.Aceleracao > 1.03)}, encurtadas " +
             $"{r.Falas.Count(f => f.Encurtada)}, cortadas {r.Falas.Count(f => f.Cortada)}, revisadas {r.Falas.Count(f => f.Revisao is not null)}");
         Console.WriteLine($"Atraso:     médio {atrasos.Average():F2} s, máximo {atrasos.Max():F2} s");
+        var personagens = r.Falas.Where(f => f.Falante is not null).GroupBy(f => f.Falante).OrderBy(g => g.Key).ToList();
+        if (personagens.Count > 0)
+        {
+            Console.WriteLine($"Personagens: {personagens.Count} ({string.Join(", ", personagens.Select(g => $"{g.Key}: {g.Count()} falas"))})");
+        }
+
         Console.WriteLine($"Tempo:      {relogio.Elapsed.TotalMinutes:F1} min");
         Console.WriteLine($"Mídia:      {r.Midia}");
         Console.WriteLine($"Relatório:  {r.Relatorio}");

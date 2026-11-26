@@ -376,13 +376,14 @@ if ($separadorNoAr -and -not $SoConferir) {
 # Dublagem: os pesos do OmniVoice (base, ~3,3 GB, e o fine-tune pt-BR, ~2,5 GB) vão para o volume
 # transcritor-dublador-hf, baixados por um contêiner descartável (sem GPU).
 if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dublador:omnivoice-0.2.1')) {
-    $baixar = "from huggingface_hub import snapshot_download as s; [s(r) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15')]"
-    $conferir = "from huggingface_hub import snapshot_download as s; [s(r, local_files_only=True) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15')]"
+    # speechbrain/spkrec-ecapa-voxceleb (~89 MB): impressão da voz, para separar os personagens dos filmes.
+    $baixar = "from huggingface_hub import snapshot_download as s; [s(r) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15', 'speechbrain/spkrec-ecapa-voxceleb')]"
+    $conferir = "from huggingface_hub import snapshot_download as s; [s(r, local_files_only=True) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15', 'speechbrain/spkrec-ecapa-voxceleb')]"
     $null = & docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.1 python -c $conferir 2>$null
-    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice (base e pt-BR)' }
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice (base e pt-BR) e da impressão da voz' }
     elseif ($SoConferir) { Escrever-Falha 'Dublagem sem os pesos do OmniVoice (rode o script sem -SoConferir).' }
     else {
-        Write-Host '  Dublagem: baixando os pesos do OmniVoice (~5,7 GB, huggingface.co)...'
+        Write-Host '  Dublagem: baixando os pesos do OmniVoice e da impressão da voz (~5,8 GB, huggingface.co)...'
         Rodar-Programa { docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.1 python -c $baixar }
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }

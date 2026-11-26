@@ -48,6 +48,9 @@ public sealed record FalaDublada(
     bool Cortada,
     string? Revisao)
 {
+    /// <summary>Personagem (0, 1, 2... na ordem em que aparecem) quando a voz é por personagem; nulo com uma voz só.</summary>
+    public int? Falante { get; init; }
+
     /// <summary>Número da parte (1, 2, ...) quando a frase longa foi dublada em partes; 0 = frase inteira.</summary>
     public int Parte { get; init; }
 }
@@ -71,8 +74,23 @@ public interface IDublador
 /// <param name="TextoReferencia">O que se diz na referência.</param>
 /// <param name="Duracao">Segundos que a fala deve durar; nulo = ritmo natural.</param>
 /// <param name="Instrucao">Como a voz deve soar ("male, portuguese accent"); nulo = só a referência.</param>
+/// <param name="Semente">Semente aleatória (vozes diferentes para a mesma instrução); nulo = a do serviço (0).</param>
 public sealed record PedidoVoz(
-    string Texto, string Idioma, byte[]? Referencia, string? TextoReferencia, double? Duracao, string? Instrucao = null);
+    string Texto, string Idioma, byte[]? Referencia, string? TextoReferencia, double? Duracao, string? Instrucao = null,
+    int? Semente = null);
+
+/// <summary>Impressão da voz de uma fala, para saber quem fala.</summary>
+/// <param name="Vetor">Vetor normalizado: falas da mesma pessoa têm produto escalar alto.</param>
+/// <param name="F0">Tom mediano em Hz; nulo sem trecho vozeado.</param>
+public sealed record ImpressaoVoz(IReadOnlyList<float> Vetor, double? F0);
+
+/// <summary>Tira a impressão da voz de uma fala (separar personagens na dublagem).</summary>
+public interface IImpressaoVoz
+{
+    /// <param name="wav">WAV com a fala de uma pessoa.</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken);
+}
 
 /// <summary>Texto para fala (TTS) com clonagem de voz.</summary>
 public interface IVozDublagem

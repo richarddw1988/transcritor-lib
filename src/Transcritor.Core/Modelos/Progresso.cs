@@ -23,6 +23,9 @@ public enum EtapaProcessamento
     /// <summary>Dublagem: tirando a voz original do fundo (música e efeitos ficam).</summary>
     SeparandoFundo,
 
+    /// <summary>Dublagem: separando as falas por quem fala (impressão da voz).</summary>
+    SeparandoFalantes,
+
     /// <summary>Dublagem: gerando a voz das falas.</summary>
     GerandoVoz,
 
