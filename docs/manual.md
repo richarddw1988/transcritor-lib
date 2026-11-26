@@ -400,7 +400,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
   (4.2; `--idioma` e `--vocabulario` valem para isso).
 - `--para en` dubla português → inglês, do mesmo jeito.
 - Como funciona (detalhes em [dublagem.md](dublagem.md)):
-  1. **Revisão da tradução**, sem modelo: tradução em loop (a mesma frase repetida), muito curta ou longa, ou que
+  1. **Revisão da tradução**, sem modelo: frase repetida inventada pelo reconhecimento (igual à anterior, colada nela
+     e com menos de 0,35 s, como o "Okay. Okay." do 1º minuto do curso, que tem um "okay" só) sai; tradução em loop (a mesma frase repetida), muito curta ou longa, ou que
      copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
      sem as vizinhas.
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR): por padrão, uma voz criada pelo modelo, sem clonar
@@ -419,11 +420,12 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa) e,
      por último, acelerada até 1,3× e cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
-  5. **Fundo**: a voz original sai pelo separador (Demucs) e ficam a música e os efeitos. O Demucs deixa um resto da
-     voz, baixo mas audível com fone; por isso o fundo cai 20 dB durante cada palavra do original
-     (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e o fundo ainda abaixa
-     enquanto a dublagem fala (`AbaixarFundoNaFala`). `--sem-fundo` não separa: sai só a dublagem, sem o som
-     original (`VolumeOriginal` acima de 0 põe o original por baixo, com a voz em inglês audível).
+  5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
+     música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
+     separado é quase só resto da voz original: mesmo limpo, o usuário ouviu "o inglês no fundo", que sumiu sem o
+     fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB durante
+     cada palavra do original (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e
+     ele abaixa enquanto a dublagem fala (`AbaixarFundoNaFala`).
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
 - No fim mostra quantas falas foram aceleradas, encurtadas, cortadas e revisadas, e o atraso médio e máximo.
@@ -813,7 +815,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `Antecipacao` | `0.2` | Quanto a fala que não cabe pode começar antes do original (s) |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
-| `SepararFundo` | `true` | Tira a voz original pelo separador (Demucs) e mantém música e efeitos |
+| `Fundo` | `Filmes` | Quando manter o fundo (música e efeitos) tirando a voz original pelo separador: `Filmes` só em faixa com canal central (5.1/7.1); `Sempre`; `Nunca` (só a dublagem) |
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |

@@ -67,8 +67,9 @@ internal sealed class Dublador(
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
-            var partesFundo = await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, pasta, progresso, cancellationToken)
-                .ConfigureAwait(false);
+            var partesFundo = ManterFundo(info, faixa)
+                ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, pasta, progresso, cancellationToken).ConfigureAwait(false)
+                : [];
 
             var referencias = await ReferenciasAsync(pedido, unidades, faixa, destino, pasta, cancellationToken).ConfigureAwait(false);
             var vozes = new byte[unidades.Count][];
@@ -135,6 +136,14 @@ internal sealed class Dublador(
         }
     }
 
+    /// <summary>Mantém o fundo separado? <see cref="ModoFundo.Filmes"/>: só faixa com canal central (5.1/7.1).</summary>
+    internal bool ManterFundo(InfoMidia info, int faixa) => _opcoes.Fundo switch
+    {
+        ModoFundo.Sempre => true,
+        ModoFundo.Nunca => false,
+        _ => info.LayoutsFaixas is { } layouts && faixa < layouts.Count && CanaisAudio.TemCanalCentral(layouts[faixa]),
+    };
+
     /// <summary>Saída padrão: ao lado da original, "nome.dublado.pt.mkv" (mkv fica mkv; outro vídeo vira mp4; áudio, m4a).</summary>
     internal static string NomeSaida(string midia, string destino)
     {
@@ -175,6 +184,11 @@ internal sealed class Dublador(
         for (var i = 0; i < frases.Count; i++)
         {
             var f = frases[i];
+            if (i > 0 && RevisaoTraducao.RepeticaoInventada(frases[i - 1], f))
+            {
+                continue;
+            }
+
             var seguinte = i + 1 < frases.Count ? frases[i + 1].Traducao : null;
             var problema = RevisaoTraducao.Problema(f.Texto, f.Traducao, seguinte);
             if (problema == RevisaoTraducao.CopiouSeguinte)
@@ -283,7 +297,7 @@ internal sealed class Dublador(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
     {
-        if (!_opcoes.SepararFundo || separador is null)
+        if (separador is null)
         {
             return [];
         }

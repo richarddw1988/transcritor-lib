@@ -92,7 +92,9 @@ usuário ainda ouviu o narrador "bem no fundo". `shifts=4` não mudou a voz que 
 fundo". O Whisper não reconhece nenhuma palavra no fundo (44–60 s, três versões), e a correlação da faixa dublada com
 o original ficou entre −36 e −63 dB por janela de 5 s; mesmo assim é audível com fone. Por isso o fundo agora também
 cai 20 dB durante cada palavra do original (0,1 s antes, 0,15 s depois; `ReduzirFundoNasPalavras`) e o que fica abaixo
-de −50 dBFS vira silêncio (`PisoFundo`). Escuta: pendente.
+de −50 dBFS vira silêncio (`PisoFundo`). Na escuta ainda havia "voz em inglês como um ruído"; com a mesma dublagem
+sem o fundo, sumiu. Num curso o fundo separado é quase só resto da voz: desde então ele só é mantido em faixa com canal
+central (filmes; `Fundo = Filmes`).
 
 **1º minuto de ponta a ponta na GPU** (2026-11-26, configuração padrão, contêineres ligados pela lib): 3,1 min do comando
 ao MP4. 11 frases viraram 15 falas (3 frases longas divididas em 7 partes); 5 traduções encurtadas pelo `gemma3:12b`,

@@ -23,6 +23,23 @@ public enum ModoVoz
     PorFrase,
 }
 
+/// <summary>Quando a dublagem mantém o fundo (música e efeitos) separado da voz original.</summary>
+public enum ModoFundo
+{
+    /// <summary>
+    /// Só em faixa com canal central (filmes 5.1/7.1), onde há música e efeitos para manter. Em fala com pouco fundo
+    /// (curso, aula) o que o separador devolve é quase só resto da voz original: o usuário ouviu "o inglês no fundo"
+    /// mesmo limpo, e ele sumiu sem o fundo (2026-11-26).
+    /// </summary>
+    Filmes,
+
+    /// <summary>Sempre separa e mantém o fundo.</summary>
+    Sempre,
+
+    /// <summary>Nunca: só a dublagem (com <see cref="OpcoesDublagem.VolumeOriginal"/> acima de 0, o original por baixo).</summary>
+    Nunca,
+}
+
 /// <summary>Configuração da dublagem. Seção sugerida: "Transcritor:Dublagem".</summary>
 public sealed class OpcoesDublagem
 {
@@ -71,8 +88,8 @@ public sealed class OpcoesDublagem
     /// <summary>Reescreve mais curta (pelo modelo) a tradução que não cabe com <see cref="AceleracaoMaxima"/>.</summary>
     public bool Encurtar { get; set; } = true;
 
-    /// <summary>Tira a voz original do fundo (música e efeitos ficam) pelo separador de voz (Demucs).</summary>
-    public bool SepararFundo { get; set; } = true;
+    /// <summary>Quando manter o fundo, tirando a voz original pelo separador (Demucs).</summary>
+    public ModoFundo Fundo { get; set; } = ModoFundo.Filmes;
 
     /// <summary>
     /// Volume do áudio original sob a dublagem quando o fundo não é separado (0 = só a dublagem). Acima de 0 a voz

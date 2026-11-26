@@ -180,7 +180,11 @@ var optInstrucaoVoz = new Option<string?>("--instrucao-voz")
 };
 var optSemFundo = new Option<bool>("--sem-fundo")
 {
-    Description = "Não separa a música e os efeitos: só a dublagem, sem o som original (VolumeOriginal acima de 0 o põe por baixo).",
+    Description = "Nunca mantém o fundo: só a dublagem, sem o som original (padrão: fundo só em faixa 5.1/7.1, os filmes).",
+};
+var optComFundo = new Option<bool>("--com-fundo")
+{
+    Description = "Sempre separa e mantém a música e os efeitos, também em estéreo (em curso, sobra um resto da voz original).",
 };
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
 var optSaidaDublar = new Option<FileInfo?>("--saida") { Description = "Mídia de saída (padrão: ao lado da original, com .dublado.<idioma>)." };
@@ -191,7 +195,7 @@ var cmdDublar = new Command(
     "Dubla a mídia para o outro idioma, com a voz encaixada no tempo das falas originais, e grava a faixa nova " +
     "(padrão) junto com as originais.")
 {
-    argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo,
+    argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
     optSemEncurtar, optSaidaDublar,
     optIdiomaDublar, optVocabularioDublar,
 };
@@ -206,6 +210,7 @@ cmdDublar.SetAction(async (resultado, ct) =>
     var vozOriginal = resultado.GetValue(optVozOriginal);
     var instrucaoVoz = resultado.GetValue(optInstrucaoVoz);
     var semFundo = resultado.GetValue(optSemFundo);
+    var comFundo = resultado.GetValue(optComFundo);
     var semEncurtar = resultado.GetValue(optSemEncurtar);
     var saidaMidia = resultado.GetValue(optSaidaDublar);
     var idioma = resultado.GetValue(optIdiomaDublar);
@@ -234,7 +239,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
             if (vozOriginal) d.Voz = ModoVoz.Fixa;
             if (vozPorFrase) d.Voz = ModoVoz.PorFrase;
             if (!string.IsNullOrWhiteSpace(instrucaoVoz)) d.InstrucaoVoz = instrucaoVoz;
-            if (semFundo) d.SepararFundo = false;
+            if (comFundo) d.Fundo = ModoFundo.Sempre;
+            if (semFundo) d.Fundo = ModoFundo.Nunca;
             if (semEncurtar) d.Encurtar = false;
         });
 

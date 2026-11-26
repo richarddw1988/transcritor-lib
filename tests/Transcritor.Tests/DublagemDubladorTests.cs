@@ -165,7 +165,10 @@ public sealed class DublagemDubladorTests : IDisposable
             File.WriteAllBytes(saida, saida.EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
             return new ResultadoProcesso(0, "", "");
         });
-        var opcoes = new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), SepararFundo = fundo is not null };
+        var opcoes = new OpcoesDublagem
+        {
+            PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = fundo is not null ? ModoFundo.Sempre : ModoFundo.Nunca,
+        };
         ajustar?.Invoke(opcoes);
         var conversor = new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"]));
         var dublador = new Dublador(
@@ -366,6 +369,32 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(0, A(1.5));
         Assert.Equal(100, A(2.45));   // -20 dB na palavra
         Assert.Equal(1000, A(2.9));   // depois da margem de 0,15 s
+    }
+
+    [Theory]
+    [InlineData(ModoFundo.Filmes, "5.1", true)]
+    [InlineData(ModoFundo.Filmes, "stereo", false)]
+    [InlineData(ModoFundo.Sempre, "stereo", true)]
+    [InlineData(ModoFundo.Nunca, "5.1", false)]
+    public void Fundo_por_padrao_so_em_faixa_com_canal_central(ModoFundo modo, string layout, bool esperado)
+    {
+        var (dublador, _, _) = Criar(ajustar: o => o.Fundo = modo);
+
+        Assert.Equal(esperado, dublador.ManterFundo(new InfoMidia(30, "mp4", 1, ["eng"], [layout]), 0));
+    }
+
+    [Fact]
+    public async Task Repeticao_inventada_pelo_reconhecimento_nao_e_dublada_duas_vezes()
+    {
+        var (dublador, _, _) = Criar();
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(48.6, 50.65, "Let's jump into the course.", "Vamos ao curso."), F(50.67, 50.91, "Okay.", "Ok."), F(50.91, 51.05, "Okay.", "Ok."),
+                F(54.25, 55.5, "Okay.", "Ok.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(["Vamos ao curso.", "Ok.", "Ok."], r.Falas.Select(f => f.Texto)); // o 3º "Okay", 3 s depois, é de verdade
+        Assert.Equal(54.25, r.Falas[2].Inicio);
     }
 
     [Fact]

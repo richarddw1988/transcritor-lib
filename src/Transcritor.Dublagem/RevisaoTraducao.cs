@@ -40,6 +40,16 @@ internal static class RevisaoTraducao
         return original.Trim().Length >= 20 && (razao < 0.5 || razao > 2.0) ? Tamanho : null;
     }
 
+    /// <summary>
+    /// Frase igual à anterior, colada nela (menos de 0,3 s depois) e curta demais para ter sido falada (menos de 0,35 s):
+    /// repetição inventada pelo reconhecimento. No 1º minuto do curso, "Okay." em 50,67–50,91 s e de novo em 50,91–51,05 s
+    /// (confiança 0,65); transcrito de novo isolado, o trecho tem um "okay" só, e a dublagem dizia "Ok. Ok.".
+    /// </summary>
+    internal static bool RepeticaoInventada(Core.Modelos.Frase anterior, Core.Modelos.Frase frase) =>
+        frase.Fim - frase.Inicio < 0.35
+        && frase.Inicio - anterior.Fim < 0.3
+        && Palavras(frase.Texto).SequenceEqual(Palavras(anterior.Texto));
+
     /// <summary>Copiou a frase seguinte: a tradução da seguinte (5+ palavras) aparece inteira no fim desta.</summary>
     internal static bool Copiou(string traducao, string? traducaoSeguinte)
     {
