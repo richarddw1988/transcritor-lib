@@ -20,7 +20,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 | Detecção de fala (VAD) | Silero VAD (embutido) | Speaches e WhisperLiveKit | — | — | ligado por padrão nos dois |
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
-| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar: voz pela instrução `male, portuguese accent` (`male, american accent` para inglês) | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; VRAM não medida | escolhida por escuta (sem sotaque americano); ~3 s de geração por frase curta na GPU; ver "Dublagem" |
+| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Encurtar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | não medido |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
@@ -50,14 +50,29 @@ tempo até a seguinte. Voz pelo edge-tts (online: fere a regra de nada sair da m
 | OmniVoice base clonando 6,6 s do narrador (inglês) | preterida pela pt-BR |
 | fine-tune pt-BR clonando o narrador | escolhida na 1ª rodada; no vídeo, **sotaque americano** (a clonagem entre idiomas carrega o sotaque da referência, como o OmniVoice avisa) |
 | fine-tune pt-BR clonando o narrador + instrução `portuguese accent` | não tirou o sotaque |
-| fine-tune pt-BR **sem referência, instrução `male, portuguese accent`** | **em uso**: sem sotaque; em duas frases e no 1º minuto do curso (11 falas) a voz ficou igual de uma fala para outra (semente fixa no serviço) |
-| fine-tune pt-BR clonando uma amostra gerada pela instrução (modo `Desenhada`) | alternativa, se a voz variar |
+| fine-tune pt-BR sem referência, instrução `male, portuguese accent` (modo `Instrucao`) | sem sotaque; num minuto a voz ficou igual, mas noutro o usuário ouviu "mais de uma voz": sem referência, cada fala sorteia a voz pelo próprio texto, mesmo com semente fixa |
+| fine-tune pt-BR clonando uma amostra gerada pela mesma instrução (modo `Desenhada`) | **em uso** desde então: mesma voz em todas as falas; escuta: pendente |
 | clonar a voz do usuário | **não usar** (pedido do usuário) |
 
 **Tempo de geração.** Na CPU (contêiner sem GPU): ~90–130 s por frase clonando, 35–67 s sem referência; o 1º minuto do
 curso (11 falas, sem separar o fundo e sem encurtar) levou 20,8 min clonando o narrador e 27,4 min com a voz pela
 instrução. Na GPU (RTX 3060, fine-tune pt-BR clonando o narrador, 32 passos), 3 frases antes da pausa da medição:
 4,88 s de fala em 2,7 s; 1,35 s em 1,6 s; 26,9 s em 7,6 s. VRAM: não medida.
+
+**Voz pela instrução, por aceleração** (2026-11-26, RTX 3060, fine-tune pt-BR, `male, portuguese accent`, 32
+passos): 30 frases do curso (frases 10 a 39 dos 10 min iniciais, tradução completa da lib, 451 palavras), cada uma no
+ritmo natural e forçada em 1/1,15, 1/1,3 e 1/1,5 da duração natural; erro medido pelo Whisper large-v3 em português.
+
+| Velocidade | Erro (WER) | Geração / fala (RTF) | VRAM pico (só o serviço) |
+|---|---|---|---|
+| natural | 3,5% (16/451) | 0,31 (54 s para 173 s) | 2.247 MiB |
+| 1,15× | 3,3% | 0,33 | 2.210 MiB |
+| 1,3× | 5,1% | 0,36 | 2.179 MiB |
+| 1,5× | 9,5% | 0,42 | 2.151 MiB |
+
+Daí os limites da lib: até 1,15× sem mexer no texto (não perde nada) e até 1,3× depois de encurtar. A 1,3× um "Ok."
+de 1 s sumiu inteiro (4/4 palavras). A fala natural passou do tempo até a frase seguinte em 23 das 30 frases (em 15,
+mais de 1,25×; mediana 1,25×): encurtar vai ser comum no curso.
 
 **Fala forçada no tempo.** Frase de 15,7 s cuja tradução completa sai com 26,9 s naturais: forçada em 16 s (1,68×) o
 Whisper errou 34 de 52 palavras, contra 5 de 52 na natural. Por isso a lib acelera só até 1,15× sem mexer no texto e,
@@ -68,8 +83,25 @@ dos quadros de 100 ms; a 1ª frase (10,3 s) terminou 1,4 s antes do original, e 
 divisão das frases com mais de 6 s nas vírgulas e pausas (19 das 26 frases longas dos 10 min iniciais), ainda não
 medida porque o corte da tradução usa o `gemma3:12b` na GPU.
 
-**Não medido ainda:** VRAM; inteligibilidade com 1,15× e 1,3×; quantas falas precisam ser encurtadas e se o
-`gemma3:12b` mantém o sentido; a divisão das frases; português → inglês; tempo de um curso inteiro.
+**Voz original que sobra no fundo.** No 1º minuto do curso (separação na CPU, `htdemucs_ft`), o fundo sem a voz ficou
+em −64 a −66 dBFS de 0 a 45 s (silêncio: a voz saiu toda) e em −25 a −45 dBFS de 45 a 60 s, onde entra música; ali o
+usuário ainda ouviu o narrador "bem no fundo". `shifts=4` não mudou a voz que o próprio Demucs acha no fundo (−66,2 →
+−66,8 dBFS) e levou 239 s contra 73 s por 30 s de áudio na CPU: não adotado. Abaixar o fundo enquanto a dublagem fala
+(`sidechaincompress`, ratio 8) levou o fundo de −30,3 para −40,9 dBFS durante a fala nesse trecho, e de −26,4 para
+−27,7 dBFS nas pausas: adotado (`AbaixarFundoNaFala`). Na escuta o usuário ainda ouviu "um ruído bem baixo, como o cara falando em inglês no
+fundo". O Whisper não reconhece nenhuma palavra no fundo (44–60 s, três versões), e a correlação da faixa dublada com
+o original ficou entre −36 e −63 dB por janela de 5 s; mesmo assim é audível com fone. Por isso o fundo agora também
+cai 20 dB durante cada palavra do original (0,1 s antes, 0,15 s depois; `ReduzirFundoNasPalavras`) e o que fica abaixo
+de −50 dBFS vira silêncio (`PisoFundo`). Escuta: pendente.
+
+**1º minuto de ponta a ponta na GPU** (2026-11-26, configuração padrão, contêineres ligados pela lib): 3,1 min do comando
+ao MP4. 11 frases viraram 15 falas (3 frases longas divididas em 7 partes); 5 traduções encurtadas pelo `gemma3:12b`,
+todas mantendo nomes e termos (ex.: "…mais exames de prática, resumos, slides das aulas e muito mais" → "Onde acessa
+mais exames, resumos, slides e conteúdo extra."); 5 aceleradas (até 1,15×); nenhuma cortada; atraso médio −0,04 s e
+máximo 0,34 s. Pico da GPU inteira: 11,9 de 12,3 GB, com o Whisper ainda carregado no Speaches da medição anterior (a
+dublagem a partir do JSON não usa o Speaches e não o tira da GPU).
+
+**Não medido ainda:** português → inglês; tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
 ### Reparo de trechos na transcrição de arquivo
 
@@ -1074,7 +1106,7 @@ audiolivro de 17 min (179 frases, Whisper quase sem erro, onde toda troca é dan
 
 Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - tempo real (WhisperLiveKit turbo) + `translategemma:4b` + Speaches ocioso: ~5–9 GB;
-- voz da dublagem (OmniVoice, fp16): não medida;
+- voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26);
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
 - arquivo com análise de sentido: `translategemma:12b` e `gemma3:12b` (~8 GB cada) são usados um depois do outro;

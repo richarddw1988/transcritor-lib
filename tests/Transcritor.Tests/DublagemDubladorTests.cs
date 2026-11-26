@@ -198,9 +198,9 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
-    public async Task Por_padrao_cada_fala_sai_so_da_instrucao_sem_clonar_ninguem()
+    public async Task Modo_instrucao_gera_cada_fala_so_da_instrucao_sem_clonar_ninguem()
     {
-        var (dublador, voz, ffmpeg) = Criar();
+        var (dublador, voz, ffmpeg) = Criar(ajustar: o => o.Voz = ModoVoz.Instrucao);
 
         await dublador.DublarAsync(Pedido(F(1, 3, "Hello there.", "Olá."), F(4, 6, "Bye now.", "Tchau.")), null, CancellationToken.None);
 
@@ -221,13 +221,14 @@ public sealed class DublagemDubladorTests : IDisposable
 
         await dublador.DublarAsync(pedido, null, CancellationToken.None);
 
-        Assert.All(voz.Pedidos, p => Assert.Equal("male, american accent", p.Instrucao));
+        Assert.Equal("male, american accent", voz.Pedidos[0].Instrucao);
+        Assert.All(voz.Pedidos.Skip(1), p => Assert.Equal("american accent", p.Instrucao));
     }
 
     [Fact]
-    public async Task Voz_desenhada_gera_uma_amostra_sem_clonar_ninguem_e_clona_ela_em_todas_as_falas()
+    public async Task Por_padrao_gera_uma_amostra_sem_clonar_ninguem_e_clona_ela_em_todas_as_falas()
     {
-        var (dublador, voz, ffmpeg) = Criar(ajustar: o => o.Voz = ModoVoz.Desenhada);
+        var (dublador, voz, ffmpeg) = Criar();
 
         await dublador.DublarAsync(Pedido(F(1, 3, "Hello there.", "Olá."), F(4, 6, "Bye now.", "Tchau.")), null, CancellationToken.None);
 
@@ -317,7 +318,21 @@ public sealed class DublagemDubladorTests : IDisposable
         await dublador.DublarAsync(Pedido(F(1, 3, "Hello.", "Olá.")), null, CancellationToken.None);
 
         Assert.Equal(1, fundo.Partes); // 30 s numa parte de 600 s
-        Assert.Contains("concat", ffmpeg.Chamadas[^1].Argumentos);
+        var mix = ffmpeg.Chamadas[^1].Argumentos;
+        Assert.Contains("concat", mix);
+        Assert.Contains("sidechaincompress", mix[mix.ToList().IndexOf("-filter_complex") + 1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Sem_separar_sai_so_a_dublagem_e_sem_abaixar_o_fundo_nao_ha_compressor()
+    {
+        var (dublador, _, ffmpeg) = Criar(ajustar: o => o.AbaixarFundoNaFala = false);
+
+        await dublador.DublarAsync(Pedido(F(1, 3, "Hello.", "Olá.")), null, CancellationToken.None);
+
+        var filtro = ffmpeg.Chamadas[^1].Argumentos[ffmpeg.Chamadas[^1].Argumentos.ToList().IndexOf("-filter_complex") + 1];
+        Assert.Contains("volume=0,", filtro, StringComparison.Ordinal);
+        Assert.DoesNotContain("sidechaincompress", filtro, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -331,6 +346,26 @@ public sealed class DublagemDubladorTests : IDisposable
         await dublador.DublarAsync(pedido, null, CancellationToken.None);
 
         Assert.Equal(primeira, voz.Pedidos.Count);
+    }
+
+    [Fact]
+    public void Limpeza_abaixa_o_fundo_nas_palavras_e_silencia_o_resto_baixo()
+    {
+        // 3 s a 24 kHz: 0-1 s alto (1000), 1-2 s baixíssimo (5, abaixo de -50 dBFS), 2-3 s alto; palavra em 2,3-2,6 s.
+        var wav = Wav(3);
+        for (var i = 24000; i < 48000; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(44 + (i * 2)), 5);
+        }
+
+        // A parte começa em 10 s da mídia: a palavra está em 12,3-12,6 s.
+        var limpo = LimpezaFundo.Limpar(wav, 10, [(12.3, 12.6)], 20, -50);
+
+        short A(double s) => BinaryPrimitives.ReadInt16LittleEndian(limpo.AsSpan(44 + ((int)(s * 24000) * 2)));
+        Assert.Equal(1000, A(0.5));
+        Assert.Equal(0, A(1.5));
+        Assert.Equal(100, A(2.45));   // -20 dB na palavra
+        Assert.Equal(1000, A(2.9));   // depois da margem de 0,15 s
     }
 
     [Fact]

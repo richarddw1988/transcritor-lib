@@ -47,9 +47,10 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     /// <param name="destino">Idioma da dublagem ("pt"/"en").</param>
     /// <param name="saida">Arquivo de saída (a extensão escolhe o contêiner).</param>
     /// <param name="cancellationToken">Cancelamento.</param>
+    /// <param name="abaixarFundoNaFala">Abaixa o fundo enquanto a voz dublada fala (ver <see cref="OpcoesDublagem.AbaixarFundoNaFala"/>).</param>
     internal async Task MixarAsync(
         string midia, int faixa, IReadOnlyList<string> partesFundo, double volumeOriginal, string voz, string destino, string saida,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool abaixarFundoNaFala = true)
     {
         var lista = saida + ".fundo.txt";
         var argumentos = new List<string> { "-hide_banner", "-nostdin", "-y", "-i", midia };
@@ -66,7 +67,12 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
         var entradaVoz = partesFundo.Count > 0 ? 2 : 1;
         argumentos.AddRange(["-i", voz]);
         var filtro = $"{fundo}aresample=48000,aformat=channel_layouts=stereo[f];" +
-            $"[{entradaVoz}:a]aresample=48000,aformat=channel_layouts=stereo[v];[f][v]amix=inputs=2:normalize=0:duration=longest[d]";
+            $"[{entradaVoz}:a]aresample=48000,aformat=channel_layouts=stereo[v];" +
+            (abaixarFundoNaFala
+                // Ratio 8 calibrado no 1º minuto do curso: o fundo cai ~10 dB durante a fala e quase nada nas pausas.
+                ? "[v]asplit=2[v1][v2];[f][v1]sidechaincompress=threshold=0.01:ratio=8:attack=15:release=350:level_sc=4[fd];" +
+                  "[fd][v2]amix=inputs=2:normalize=0:duration=longest[d]"
+                : "[f][v]amix=inputs=2:normalize=0:duration=longest[d]");
         var idioma = destino == "pt" ? "por" : "eng";
         var titulo = destino == "pt" ? "Português (dublado)" : "English (dubbed)";
         var mkv = saida.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase);

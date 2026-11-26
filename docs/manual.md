@@ -403,11 +403,12 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
   1. **Revisão da tradução**, sem modelo: tradução em loop (a mesma frase repetida), muito curta ou longa, ou que
      copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
      sem as vizinhas.
-  2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR): por padrão, uma voz criada pelo modelo em cada fala,
-     sem clonar ninguém ("male, portuguese accent" para português, "male, american accent" para inglês;
-     `--instrucao-voz` troca, ex.: `"female, portuguese accent"`), com semente fixa. Clonar o narrador em inglês deixou
-     sotaque americano no português (avaliação do usuário), por isso não é o padrão. Se a voz variar de uma fala para
-     outra, `Voz = Desenhada` (seção 6) gera uma amostra uma vez e a clona em todas. `--voz-original` clona um trecho de 4 a 10 s do próprio áudio, `--voz trecho.wav` (e
+  2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR): por padrão, uma voz criada pelo modelo, sem clonar
+     ninguém ("male, portuguese accent" para português, "male, american accent" para inglês; `--instrucao-voz` troca,
+     ex.: `"female, portuguese accent"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
+     voz ser a mesma do começo ao fim (`Voz = Instrucao` gera cada fala só pela instrução, mas aí a voz pode mudar de uma
+     fala para outra, como o usuário ouviu). Clonar o narrador em inglês deixou sotaque americano no português, por isso
+     não é o padrão. `--voz-original` clona um trecho de 4 a 10 s do próprio áudio, `--voz trecho.wav` (e
      `--texto-voz`) clona outro, e `--voz-por-frase` clona cada fala do próprio trecho original (filmes com vários
      falantes, sem saber quem fala).
   3. **Frases longas em partes**: frase com mais de 6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do
@@ -418,8 +419,11 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa) e,
      por último, acelerada até 1,3× e cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
-  5. **Fundo**: a voz original sai pelo separador (Demucs) e ficam a música e os efeitos; `--sem-fundo` põe a dublagem
-     sobre o original abaixado (`VolumeOriginal`).
+  5. **Fundo**: a voz original sai pelo separador (Demucs) e ficam a música e os efeitos. O Demucs deixa um resto da
+     voz, baixo mas audível com fone; por isso o fundo cai 20 dB durante cada palavra do original
+     (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e o fundo ainda abaixa
+     enquanto a dublagem fala (`AbaixarFundoNaFala`). `--sem-fundo` não separa: sai só a dublagem, sem o som
+     original (`VolumeOriginal` acima de 0 põe o original por baixo, com a voz em inglês audível).
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
 - No fim mostra quantas falas foram aceleradas, encurtadas, cortadas e revisadas, e o atraso médio e máximo.
@@ -800,7 +804,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `ConteinerDublador` | `dublador` | Contêiner da voz, ligado só ao dublar e desligado sem uso (`Transcritor:Conteineres`); vazio: a lib só chama |
 | `Modelo` | `edwixx/omnivoice-brpt-v15` | OmniVoice no Hugging Face (o fine-tune pt-BR; `k2-fsa/OmniVoice` é o base). Escolhido pelo usuário por escuta (`docs/modelos.md`) |
 | `Timeout` | `00:05:00` | Tempo máximo de cada fala gerada |
-| `Voz` | `Instrucao` | Sem `--voz`: `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (sem clonar ninguém, semente fixa; escolhida por escuta); `Desenhada` gera uma amostra pela `InstrucaoVoz` e a clona em todas as falas; `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
+| `Voz` | `Desenhada` | Sem `--voz`: `Desenhada` gera uma amostra pela `InstrucaoVoz` (sem clonar ninguém) e a clona em todas as falas (mesma voz do começo ao fim); `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (a voz pode mudar entre falas); `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
 | `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
@@ -810,7 +814,10 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
 | `SepararFundo` | `true` | Tira a voz original pelo separador (Demucs) e mantém música e efeitos |
-| `VolumeOriginal` | `0.15` | Volume do original sob a dublagem quando o fundo não é separado |
+| `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
+| `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. `0` desliga |
+| `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |
+| `AbaixarFundoNaFala` | `true` | Abaixa o fundo enquanto a dublagem fala (compressor disparado pela voz), para esconder o resto da voz original que o separador deixa junto da música |
 | `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas |
 
 ## 7. Cache

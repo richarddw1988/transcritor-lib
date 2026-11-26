@@ -178,7 +178,10 @@ var optInstrucaoVoz = new Option<string?>("--instrucao-voz")
 {
     Description = "Como a voz criada soa, em inglês (padrão: \"male, portuguese accent\" ou \"male, american accent\"). Ex.: \"female, portuguese accent\".",
 };
-var optSemFundo = new Option<bool>("--sem-fundo") { Description = "Não separa a música e os efeitos: a dublagem vai sobre o original abaixado." };
+var optSemFundo = new Option<bool>("--sem-fundo")
+{
+    Description = "Não separa a música e os efeitos: só a dublagem, sem o som original (VolumeOriginal acima de 0 o põe por baixo).",
+};
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
 var optSaidaDublar = new Option<FileInfo?>("--saida") { Description = "Mídia de saída (padrão: ao lado da original, com .dublado.<idioma>)." };
 var optIdiomaDublar = new Option<string?>("--idioma") { Description = "Idioma falado, se precisar transcrever: pt ou en (padrão: detecção)." };

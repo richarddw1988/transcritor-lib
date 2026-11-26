@@ -66,7 +66,9 @@ internal sealed class Dublador(
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
 
-            var partesFundo = await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, pasta, progresso, cancellationToken).ConfigureAwait(false);
+            var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
+            var partesFundo = await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, pasta, progresso, cancellationToken)
+                .ConfigureAwait(false);
 
             var referencias = await ReferenciasAsync(pedido, unidades, faixa, destino, pasta, cancellationToken).ConfigureAwait(false);
             var vozes = new byte[unidades.Count][];
@@ -113,7 +115,8 @@ internal sealed class Dublador(
 
             await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
-            await ffmpeg.MixarAsync(pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken)
+            await ffmpeg.MixarAsync(
+                pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken, _opcoes.AbaixarFundoNaFala)
                 .ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
@@ -277,7 +280,8 @@ internal sealed class Dublador(
     }
 
     private async Task<IReadOnlyList<string>> SepararFundoAsync(
-        string midia, int faixa, double duracao, string pasta, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+        string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras, string pasta,
+        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
     {
         if (!_opcoes.SepararFundo || separador is null)
         {
@@ -293,8 +297,13 @@ internal sealed class Dublador(
                 midia, faixa, inicio, Math.Min(parte, duracao - inicio), 44100, 2, Path.Combine(pasta, "parte.wav"), cancellationToken)
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
-            await File.WriteAllBytesAsync(arquivo, await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false), cancellationToken)
-                .ConfigureAwait(false);
+            var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
+            if (_opcoes.ReduzirFundoNasPalavras > 0 || _opcoes.PisoFundo is not null)
+            {
+                fundo = LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo);
+            }
+
+            await File.WriteAllBytesAsync(arquivo, fundo, cancellationToken).ConfigureAwait(false);
             partes.Add(arquivo);
             progresso?.Report(new(EtapaProcessamento.SeparandoFundo, Math.Min(100, Math.Round((inicio + parte) / duracao * 100, 1))));
         }

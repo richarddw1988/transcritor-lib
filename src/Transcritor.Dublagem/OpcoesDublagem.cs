@@ -39,7 +39,7 @@ public sealed class OpcoesDublagem
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>De onde vem a voz clonada sem <c>PedidoDublagem.ReferenciaVoz</c>.</summary>
-    public ModoVoz Voz { get; set; } = ModoVoz.Instrucao;
+    public ModoVoz Voz { get; set; } = ModoVoz.Desenhada;
 
     /// <summary>
     /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice (gênero, idade, tom, sotaque); nulo =
@@ -74,8 +74,27 @@ public sealed class OpcoesDublagem
     /// <summary>Tira a voz original do fundo (música e efeitos ficam) pelo separador de voz (Demucs).</summary>
     public bool SepararFundo { get; set; } = true;
 
-    /// <summary>Volume do áudio original sob a dublagem quando o fundo não é separado (0 = só a dublagem).</summary>
-    public double VolumeOriginal { get; set; } = 0.15;
+    /// <summary>
+    /// Volume do áudio original sob a dublagem quando o fundo não é separado (0 = só a dublagem). Acima de 0 a voz
+    /// original fica audível por baixo.
+    /// </summary>
+    public double VolumeOriginal { get; set; }
+
+    /// <summary>
+    /// Abaixa o fundo enquanto a dublagem fala (compressor disparado pela voz dublada): esconde o resto da voz original
+    /// que o separador deixa junto da música. No 1º minuto do curso, trecho com música: −10,6 dB no fundo durante a fala,
+    /// −1,3 dB nas pausas.
+    /// </summary>
+    public bool AbaixarFundoNaFala { get; set; } = true;
+
+    /// <summary>
+    /// Quanto o fundo separado abaixa durante cada palavra do original (dB; 0 desliga), para sumir o resto da voz original
+    /// que o Demucs deixa (ver <see cref="LimpezaFundo"/>).
+    /// </summary>
+    public double ReduzirFundoNasPalavras { get; set; } = 20;
+
+    /// <summary>Fundo separado abaixo disto (dBFS) vira silêncio: sobra só música e efeitos. Nulo desliga.</summary>
+    public double? PisoFundo { get; set; } = -50;
 
     /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
     public string? PastaCache { get; set; }
