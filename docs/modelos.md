@@ -131,7 +131,12 @@ mulheres 207–219 Hz). Adotado: limite 0,25 e junção abaixo de 5% (`Falantes`
 No filme o recorte é o canal central do 5.1 (diálogo). Malcolm (10 min, pt → en, mesmo JSON da medição anterior): 6
 personagens (25, 71, 41, 45, 27 e 14 falas); no 1º minuto a conversa de duas pessoas saiu alternando entre dois
 personagens; 20,3 min do comando ao MKV (sem transcrever de novo), 9 falas cortadas contra 22 com uma voz só. Escuta:
-pendente.
+pendente. Escuta: o homem e a mulher do 1º minuto saíram os dois com voz feminina. O tom do homem, no seriado (riso,
+música, fala animada), foi de 80 a 277 Hz (mediana 202 Hz) e o da mulher de 282 a 406 Hz (acima dos 260 Hz de criança).
+Tentado: classificador linear de gênero sobre a impressão, treinado no FLEURS en_us (394 trechos): 100% no próprio FLEURS
+e 40,8% no AMI — aprendeu o canal, não o gênero; não adotado. Adotado: gênero pelo quartil de baixo (25%) do tom de cada
+personagem (AMI 11/11; Malcolm: mulher 276 Hz, homem 144 Hz, certos) e criança fora do automático. Meninos com voz aguda
+(dublagem brasileira) devem sair com voz feminina: separar criança precisa de um modelo de idade e gênero (não baixado).
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

@@ -7,16 +7,14 @@ internal sealed record Impressao(float[] Vetor, double? F0);
 
 /// <summary>Um personagem achado pelo agrupamento das falas.</summary>
 /// <param name="Numero">0, 1, 2... em ordem da primeira fala.</param>
-/// <param name="F0">Tom mediano das falas dele (Hz); nulo sem tom medido.</param>
+/// <param name="F0">Tom das falas dele (Hz, quartil de baixo: ver <see cref="Falantes.QuantilTom"/>); nulo sem tom medido.</param>
 internal sealed record Falante(int Numero, double? F0)
 {
-    /// <summary>Atributos da voz no formato do OmniVoice, sem o sotaque ("female", "male, child"...).</summary>
-    internal string Atributos => F0 switch
-    {
-        >= Falantes.TomCrianca => "child",
-        >= Falantes.TomFeminino => "female",
-        _ => "male",
-    };
+    /// <summary>
+    /// Atributos da voz no formato do OmniVoice, sem o sotaque ("female" ou "male"). Criança não é detectada: pelo tom
+    /// não dá para separar de mulher (no Malcolm uma mulher passou de 400 Hz e ganhou voz de criança).
+    /// </summary>
+    internal string Atributos => F0 >= Falantes.TomFeminino ? "female" : "male";
 }
 
 /// <summary>
@@ -36,11 +34,15 @@ internal static class Falantes
     /// <summary>Fala mais curta que isto (segundos) não entra no agrupamento; vai para o grupo mais parecido.</summary>
     internal const double DuracaoMinima = 1.0;
 
-    /// <summary>Tom mediano a partir do qual a voz é feminina (Hz). No AMI: homens 102–115 Hz, mulheres 207–219 Hz.</summary>
+    /// <summary>Tom (quartil de baixo) a partir do qual a voz é feminina (Hz). No AMI: homens 102–115 Hz, mulheres 207–219 Hz.</summary>
     internal const double TomFeminino = 165;
 
-    /// <summary>Tom mediano a partir do qual a voz é de criança (Hz). Não medido: valor da literatura de fala.</summary>
-    internal const double TomCrianca = 260;
+    /// <summary>
+    /// Quantil do tom das falas de um personagem usado no gênero. O medidor de tom erra para cima com riso, grito e
+    /// música (o homem do 1º minuto do Malcolm foi de 80 a 277 Hz; mediana 202 Hz, voz feminina); o quartil de baixo
+    /// (144 Hz) acertou, e no AMI acerta as 11 pessoas como a mediana.
+    /// </summary>
+    internal const double QuantilTom = 0.25;
 
     /// <summary>Número do falante de cada fala e os falantes, em ordem da primeira fala.</summary>
     /// <param name="impressoes">Impressão de cada fala, na ordem.</param>
@@ -154,7 +156,16 @@ internal static class Falantes
     private static double? Tom(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros)
     {
         var tons = membros.Select(i => impressoes[i].F0).OfType<double>().Order().ToList();
-        return tons.Count == 0 ? null : tons.Count % 2 == 1 ? tons[tons.Count / 2] : (tons[(tons.Count / 2) - 1] + tons[tons.Count / 2]) / 2;
+        if (tons.Count == 0)
+        {
+            return null;
+        }
+
+        // Quantil com interpolação linear (como o numpy).
+        var pos = QuantilTom * (tons.Count - 1);
+        var baixo = (int)Math.Floor(pos);
+        var alto = Math.Min(tons.Count - 1, baixo + 1);
+        return tons[baixo] + ((tons[alto] - tons[baixo]) * (pos - baixo));
     }
 
     private static float[] Centroide(IReadOnlyList<Impressao> impressoes, List<int> membros)

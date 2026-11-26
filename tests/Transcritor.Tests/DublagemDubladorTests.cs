@@ -442,7 +442,19 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal([0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1], rotulos);
         Assert.Equal("male", lista[0].Atributos);
         Assert.Equal("female", lista[1].Atributos);
-        Assert.Equal("child", new Falante(2, 280).Atributos);
+        Assert.Equal("female", new Falante(2, 280).Atributos); // criança não é detectada pelo tom
+    }
+
+    [Fact]
+    public void Genero_pelo_quartil_de_baixo_resiste_aos_erros_do_tom_para_cima()
+    {
+        // O homem do 1º minuto do Malcolm: tom medido de 80 a 277 Hz (mediana acima de 165 Hz).
+        double[] tons = [146, 124, 139, 277, 87, 166, 207, 243, 80, 138, 250, 260, 240];
+        var imp = tons.Select(t => new Impressao([1, 0, 0], t)).ToList();
+
+        var (_, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal("male", Assert.Single(lista).Atributos);
     }
 
     [Theory]

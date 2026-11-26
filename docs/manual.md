@@ -406,7 +406,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      sem as vizinhas.
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central) e cada personagem ganha uma voz criada
-     pelo modelo com o gênero e a idade dele (pelo tom: homem, mulher, criança), a mesma em todas as falas dele; o
+     pelo modelo com o gênero dele (pelo quartil de baixo do tom: homem ou mulher; criança não é detectada), a mesma em
+     todas as falas dele; o
      relatório traz o personagem de cada fala (`falante`). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
@@ -811,7 +812,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `ConteinerDublador` | `dublador` | Contêiner da voz, ligado só ao dublar e desligado sem uso (`Transcritor:Conteineres`); vazio: a lib só chama |
 | `Modelo` | `edwixx/omnivoice-brpt-v15` | OmniVoice no Hugging Face (o fine-tune pt-BR; `k2-fsa/OmniVoice` é o base). Escolhido pelo usuário por escuta (`docs/modelos.md`) |
 | `Timeout` | `00:05:00` | Tempo máximo de cada fala gerada |
-| `Voz` | `Automatica` | Sem `--voz`: `Automatica` usa `PorFalante` em faixa com canal central (filmes) e `Desenhada` nas outras; `PorFalante` separa as falas por quem fala (impressão da voz) e cria uma voz por personagem pelo gênero e idade (tom) dele; `Desenhada` gera uma amostra pela `InstrucaoVoz` (sem clonar ninguém) e a clona em todas as falas (mesma voz do começo ao fim); `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (a voz pode mudar entre falas); `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
+| `Voz` | `Automatica` | Sem `--voz`: `Automatica` usa `PorFalante` em faixa com canal central (filmes) e `Desenhada` nas outras; `PorFalante` separa as falas por quem fala (impressão da voz) e cria uma voz por personagem pelo gênero (tom) dele; `Desenhada` gera uma amostra pela `InstrucaoVoz` (sem clonar ninguém) e a clona em todas as falas (mesma voz do começo ao fim); `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (a voz pode mudar entre falas); `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
 | `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
