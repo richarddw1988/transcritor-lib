@@ -27,6 +27,7 @@ Sumário:
 | Tradução | Português ↔ inglês pelo sentido: frase com as vizinhas como contexto; palavra solta com a frase | Ollama |
 | Homófonos (com o dicionário e os modelos BERT) | Troca a grafia de palavras que soam igual pela que o sentido pede ("a cela do cavalo" → "a sela do cavalo"), antes de traduzir | BERT na CPU + dicionário |
 | Correção da transcrição (ligada por padrão) | Troca palavras que o reconhecimento ouviu errado por outra de som parecido, pelo sentido da frase ("night" → "knight"), antes de traduzir | Ollama + dicionário |
+| Dublagem | Grava a mídia com uma faixa dublada no outro idioma (inglês → português ou português → inglês): a voz do falante clonada, encaixada no tempo das falas originais, sobre a música e os efeitos originais | OmniVoice (serviço `dublador`) + Ollama + separador |
 | Dicionário local | Sentidos reais de uma palavra ou expressão, inglês ↔ português, com a forma base das flexões ("gave" → "give") | SQLite gerado do Wiktionary |
 
 Nos três modos você escolhe a saída: `Portugues`, `Ingles` ou `Ambos`. O texto sai sempre no idioma falado; a
@@ -88,19 +89,20 @@ Precisa de Windows 10/11 com GPU NVIDIA (12 GB recomendado; ver [modelos.md](mod
 O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
 1. confere .NET 10, ffmpeg/ffprobe, GPU e driver, Docker, espaço do disco do Docker e memória do WSL;
 2. constrói a imagem do Speaches (a oficial 0.8.3 com uma correção, ver seção 8), a do WhisperLiveKit (não há
-   imagem publicada; ~22 GB, 20+ min na 1ª vez) e a do separador de voz (PyTorch + Demucs, ~3 GB) e sobe os serviços;
+   imagem publicada; ~22 GB, 20+ min na 1ª vez), a do separador de voz (PyTorch + Demucs, ~3 GB) e a da voz da
+   dublagem (OmniVoice, sobre a do separador) e sobe os serviços;
 3. espera cada serviço responder, confere se os contêineres enxergam a GPU e se o Speaches no ar é a imagem do
    projeto (aviso, se não for: a lib não consegue tirar o Whisper da GPU entre as etapas); depois para o WhisperLiveKit,
    que a lib liga sozinha quando uma sessão de tempo real abre (seção 8). Com `-SoConferir`, o WhisperLiveKit parado
    conta como certo, e Speaches, Ollama e separador parados são ligados só para a conferência;
-4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção, gemma3
-   12b no Ollama);
+4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
+   dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`);
 5. compila a solução e roda `transcritor servicos`;
 6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario.db`; `-SemDicionario` pula);
 7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/bert`;
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
-No fim, Speaches, Ollama e separador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
+No fim, Speaches, Ollama, separador e dublador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
 desliga depois de 5 min sem uso (seção 8).
 
 A pasta `dados/` fica dentro do clone: um clone novo precisa dos passos 6 e 7 de novo (o resto fica no Docker).
@@ -114,6 +116,7 @@ Opções do script:
 | `-SoConferir` | Só confere; não constrói, não baixa (liga os serviços parados só para conferir) |
 | `-SemTempoReal` | Não constrói nem sobe o WhisperLiveKit (economiza ~22 GB); arquivo e tradução continuam |
 | `-SemSeparadorVoz` | Não constrói nem sobe o separador de voz (economiza ~3 GB). Ponha `"SepararVoz": "Nunca"` no `appsettings.json`, senão filmes 5.1/7.1 falham |
+| `-SemDublagem` | Não constrói a imagem da voz da dublagem nem baixa os pesos do OmniVoice (~5,7 GB, huggingface.co) e o `gemma3:12b` que encurta a tradução (~8 GB). Só o comando `dublar` (4.10) precisa deles; o `servicos` mostra o dublador como não instalado |
 | `-ComAnaliseDeSentido` | Também baixa o `gemma3:12b` (análise de sentido, ~8 GB) |
 | `-ComCorrecao` | Também baixa o `gemma3:12b` da correção de palavras ouvidas errado (~8 GB; o mesmo da análise) e confere os serviços com ela. A correção vem desligada desde 2026-11-24; para usá-la, ligue `CorrigirTranscricao` e `ConfirmarHomofonoComModelo` no `appsettings.json` (seção 6) ou passe `--corrigir` ao `arquivo` |
 | `-ModeloTranscricao`, `-ModeloFrases`, `-ModeloFrasesTempoReal`, `-ModeloPalavras`, `-ModeloAnalise`, `-ModeloCorrecao` | Usa outros modelos (ponha os mesmos no `appsettings.json` do seu app) |
@@ -386,6 +389,42 @@ antes e depois (pelo `nvidia-smi`, contando outros programas). O tempo real liga
 - `--conteiner` troca o nome do contêiner do WhisperLiveKit (padrão `whisperlivekit`).
 - Os serviços não precisam de nada para voltar: o Ollama e o Speaches carregam o modelo de novo na próxima chamada.
 
+### 4.10 Dublar
+```powershell
+dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
+```
+- Grava `C:\videos\curso.dublado.pt.mp4` (mkv continua mkv; áudio vira m4a): o vídeo copiado, a faixa dublada como
+  padrão ("Português (dublado)") e as faixas originais depois. Ao lado, `curso.dublado.pt.mp4.dublagem.json` com cada
+  fala: texto original e falado, início e fim na trilha, aceleração, atraso, se foi encurtada, cortada ou revisada.
+- Usa o JSON da lib ao lado da mídia (`curso.mp4.transcricao.json`) ou `--json`; sem ele, transcreve e traduz antes
+  (4.2; `--idioma` e `--vocabulario` valem para isso).
+- `--para en` dubla português → inglês, do mesmo jeito.
+- Como funciona (detalhes em [dublagem.md](dublagem.md)):
+  1. **Revisão da tradução**, sem modelo: tradução em loop (a mesma frase repetida), muito curta ou longa, ou que
+     copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
+     sem as vizinhas.
+  2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR): por padrão, uma voz criada pelo modelo em cada fala,
+     sem clonar ninguém ("male, portuguese accent" para português, "male, american accent" para inglês;
+     `--instrucao-voz` troca, ex.: `"female, portuguese accent"`), com semente fixa. Clonar o narrador em inglês deixou
+     sotaque americano no português (avaliação do usuário), por isso não é o padrão. Se a voz variar de uma fala para
+     outra, `Voz = Desenhada` (seção 6) gera uma amostra uma vez e a clona em todas. `--voz-original` clona um trecho de 4 a 10 s do próprio áudio, `--voz trecho.wav` (e
+     `--texto-voz`) clona outro, e `--voz-por-frase` clona cada fala do próprio trecho original (filmes com vários
+     falantes, sem saber quem fala).
+  3. **Frases longas em partes**: frase com mais de 6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do
+     original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
+     se ele mudar alguma palavra, a frase fica inteira). Sem isso a voz segue o próprio ritmo e, no 1º minuto do curso,
+     a 1ª frase (10 s) terminou 1,4 s antes do original.
+  4. **Encaixe no tempo**: a fala que não cabe até a seguinte acelera até 1,15×; se ainda não couber, a tradução é
+     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa) e,
+     por último, acelerada até 1,3× e cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
+     não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
+  5. **Fundo**: a voz original sai pelo separador (Demucs) e ficam a música e os efeitos; `--sem-fundo` põe a dublagem
+     sobre o original abaixado (`VolumeOriginal`).
+- Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
+  cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
+- No fim mostra quantas falas foram aceleradas, encurtadas, cortadas e revisadas, e o atraso médio e máximo.
+- Números medidos (tempo, qualidade, VRAM) em [modelos.md](modelos.md#dublagem).
+
 ## 5. Usar a lib no seu projeto
 
 Ainda não há pacote NuGet: referencie os projetos.
@@ -396,6 +435,8 @@ Ainda não há pacote NuGet: referencie os projetos.
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.Arquivo\Transcritor.Arquivo.csproj" />
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.Traducao\Transcritor.Traducao.csproj" />
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.TempoReal\Transcritor.TempoReal.csproj" />
+     <!-- Opcional: dublagem (seção 5.7): -->
+     <ProjectReference Include="..\transcritor-lib\src\Transcritor.Dublagem\Transcritor.Dublagem.csproj" />
      <!-- Opcional: dicionário inglês ↔ português local (seção 5.4): -->
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.Dicionario\Transcritor.Dicionario.csproj" />
      <!-- Só no Windows (microfone/som do sistema); seu projeto precisa de net10.0-windows: -->
@@ -408,10 +449,12 @@ Ainda não há pacote NuGet: referencie os projetos.
    services.AddTranscritorTraducao();
    services.AddTranscritorTempoReal();
    services.AddTranscritorCaptura(); // Windows
+   services.AddTranscritorDublagem(); // opcional (5.7)
    services.Configure<OpcoesArquivo>(config.GetSection("Transcritor:Arquivo"));
    services.Configure<OpcoesTraducao>(config.GetSection("Transcritor:Traducao"));
    services.Configure<OpcoesTempoReal>(config.GetSection("Transcritor:TempoReal"));
    services.Configure<OpcoesConteineres>(config.GetSection("Transcritor:Conteineres"));
+   services.Configure<OpcoesDublagem>(config.GetSection("Transcritor:Dublagem"));
    ```
    Ou direto no código: `services.AddTranscritorTraducao(o => o.OllamaUrl = new Uri("http://outra-maquina:11434"));`
 3. Descarte o `ServiceProvider` ao fechar o programa (`using`/`DisposeAsync`): os contêineres que ele ligou e ninguém
@@ -614,6 +657,23 @@ Todos herdam de `TranscritorException`:
 | `ModeloNaoInstaladoException` | O serviço respondeu, mas o modelo não está instalado; a mensagem traz o comando | rode o comando da mensagem ou o script |
 | `FerramentaExternaException` | ffmpeg/ffprobe ausente ou falhou | `winget install Gyan.FFmpeg`, terminal novo |
 
+### 5.7 Dublagem
+```csharp
+var transcritor = sp.GetRequiredService<ITranscritorArquivo>();
+var dublador = sp.GetRequiredService<IDublador>();
+ResultadoTranscricao r = await transcritor.ProcessarAsync(@"C:\videos\curso.mp4", Saida.Portugues, null, ct);
+ResultadoDublagem d = await dublador.DublarAsync(new PedidoDublagem(@"C:\videos\curso.mp4", r, "pt"), null, ct);
+foreach (var fala in d.Falas.Where(f => f.Cortada || f.Atraso > 0.3))
+    Console.WriteLine($"[{fala.Inicio:F1}] {fala.Texto} (aceleração {fala.Aceleracao:F2}, atraso {fala.Atraso:F2} s)");
+Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
+```
+- `PedidoDublagem` aceita também `Saida` (outro caminho), `ReferenciaVoz` (WAV de 3 a 10 s para clonar) e
+  `TextoReferencia` (o que se diz nele). Frases sem tradução são traduzidas antes.
+- `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar a tradução),
+  `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
+- Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
+
 ## 6. Configuração
 
 Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcritor__Arquivo__SpeachesUrl` etc.).
@@ -678,6 +738,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ConfirmarCorrecaoComModelo` | `false` | 2ª chamada ao modelo por troca, comparando a frase com e sem ela. No arquivo a conferência no áudio mediu melhor; ligue ao usar `CorrigirAsync` em frase avulsa |
 | `AnalisarSentido` | `false` | Liga blocos e "o que quis dizer" no arquivo |
 | `ModeloAnalise` | `gemma3:12b` | Modelo da análise |
+| `ModeloDublagem` | `gemma3:12b` | Modelo que reescreve mais curta a tradução que não cabe no tempo da dublagem (4.10) |
 | `FrasesAntes` / `FrasesDepois` | `2` / `2` | Janela de contexto da tradução do arquivo |
 | `KeepAlive` | `10m` | Quanto o Ollama mantém o modelo na memória |
 | `Timeout` | `00:05:00` | Tempo máximo de uma chamada |
@@ -731,6 +792,27 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `DesligarAposOcioso` | `00:05:00` | Sem uso de nenhum programa por este tempo, desliga; `null` não desliga. Ao fechar o programa, o que ele usou e ninguém mais usa é desligado na hora |
 | `PastaUso` | `%LOCALAPPDATA%\Transcritor\conteineres` | Marcas de uso entre os programas da máquina |
 
+**`Transcritor:Dublagem`**
+
+| Chave | Padrão | O que é |
+|---|---|---|
+| `DubladorUrl` | `http://localhost:8003` | Serviço da voz (docker/dublador) |
+| `ConteinerDublador` | `dublador` | Contêiner da voz, ligado só ao dublar e desligado sem uso (`Transcritor:Conteineres`); vazio: a lib só chama |
+| `Modelo` | `edwixx/omnivoice-brpt-v15` | OmniVoice no Hugging Face (o fine-tune pt-BR; `k2-fsa/OmniVoice` é o base). Escolhido pelo usuário por escuta (`docs/modelos.md`) |
+| `Timeout` | `00:05:00` | Tempo máximo de cada fala gerada |
+| `Voz` | `Instrucao` | Sem `--voz`: `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (sem clonar ninguém, semente fixa; escolhida por escuta); `Desenhada` gera uma amostra pela `InstrucaoVoz` e a clona em todas as falas; `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
+| `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
+| `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
+| `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
+| `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
+| `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
+| `Antecipacao` | `0.2` | Quanto a fala que não cabe pode começar antes do original (s) |
+| `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
+| `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
+| `SepararFundo` | `true` | Tira a voz original pelo separador (Demucs) e mantém música e efeitos |
+| `VolumeOriginal` | `0.15` | Volume do original sob a dublagem quando o fundo não é separado |
+| `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas |
+
 ## 7. Cache
 
 - Resultados de arquivo: um JSON por chave em `%LOCALAPPDATA%\Transcritor\cache`. A chave junta o hash do arquivo, o
@@ -756,6 +838,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
   (`WHISPER__TTL`) por até `EsperaDescarregarTranscricao`.
 - Fora disso, os modelos descarregam sozinhos (Ollama: 10 min; Speaches: 5 min, `WHISPER__TTL`). A 1ª chamada depois
   disso é mais lenta (carga do modelo: ~5–9 s o Whisper, ~4 s um modelo de 4 GB do Ollama).
+- Na dublagem (4.10) a voz (`dublador`, OmniVoice) entra depois do Ollama e do separador saírem da GPU, e sai antes de
+  o Ollama voltar para encurtar a tradução; a VRAM dela ainda não foi medida (`docs/modelos.md`).
 - O WhisperLiveKit (tempo real) segura ~2 GB enquanto está de pé, com ou sem sessão: carrega o modelo ao subir e não
   solta mais (reiniciar não adianta, ele carrega de novo). Por isso ele fica parado e a lib o liga só quando uma
   sessão abre (`GerenciadorTempoReal`, abaixo). Para liberar tudo na hora: `liberar-gpu` (seção 4.9).

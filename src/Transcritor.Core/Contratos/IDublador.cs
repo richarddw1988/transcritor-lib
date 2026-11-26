@@ -1,0 +1,115 @@
+using Transcritor.Core.Modelos;
+
+namespace Transcritor.Core.Contratos;
+
+/// <summary>Pedido de dublagem de uma mídia já transcrita.</summary>
+/// <param name="Midia">Vídeo ou áudio original.</param>
+/// <param name="Transcricao">
+/// JSON da lib para a mídia (frases com tempo). Frases sem <see cref="Frase.Traducao"/> são traduzidas para
+/// <paramref name="Destino"/> antes de dublar.
+/// </param>
+/// <param name="Destino">Idioma da dublagem ("pt" ou "en"); diferente do idioma falado.</param>
+/// <param name="Saida">
+/// Mídia de saída com a faixa dublada (padrão) e as originais; nula = ao lado da original, com ".dublado.{destino}" no
+/// nome.
+/// </param>
+/// <param name="ReferenciaVoz">
+/// WAV com 3 a 10 s da voz a clonar; nulo = escolhida no próprio áudio (ver <c>OpcoesDublagem.Voz</c>).
+/// </param>
+/// <param name="TextoReferencia">O que se diz em <paramref name="ReferenciaVoz"/>, no idioma falado (opcional).</param>
+public sealed record PedidoDublagem(
+    string Midia,
+    ResultadoTranscricao Transcricao,
+    string Destino,
+    string? Saida = null,
+    string? ReferenciaVoz = null,
+    string? TextoReferencia = null);
+
+/// <summary>Uma fala da dublagem e como ela foi encaixada no tempo.</summary>
+/// <param name="Frases">Índices (em <see cref="ResultadoTranscricao.Frases"/>) das frases originais que a fala cobre.</param>
+/// <param name="Original">Texto original.</param>
+/// <param name="Texto">Texto falado na dublagem.</param>
+/// <param name="Inicio">Início na trilha dublada, em segundos.</param>
+/// <param name="Fim">Fim na trilha dublada, em segundos.</param>
+/// <param name="Aceleracao">Quanto a fala foi acelerada em relação à natural (1 = natural).</param>
+/// <param name="Atraso">Segundos depois do início original (negativo = começou antes).</param>
+/// <param name="Encurtada">A tradução foi reescrita mais curta para caber.</param>
+/// <param name="Cortada">Mesmo acelerada até o limite não coube e o fim foi cortado.</param>
+/// <param name="Revisao">Problema achado na tradução e corrigido (nulo se nenhum).</param>
+public sealed record FalaDublada(
+    IReadOnlyList<int> Frases,
+    string Original,
+    string Texto,
+    double Inicio,
+    double Fim,
+    double Aceleracao,
+    double Atraso,
+    bool Encurtada,
+    bool Cortada,
+    string? Revisao)
+{
+    /// <summary>Número da parte (1, 2, ...) quando a frase longa foi dublada em partes; 0 = frase inteira.</summary>
+    public int Parte { get; init; }
+}
+
+/// <summary>Resultado da dublagem.</summary>
+/// <param name="Midia">Mídia gravada com a faixa dublada.</param>
+/// <param name="Relatorio">JSON com as falas (o mesmo que <paramref name="Falas"/>).</param>
+/// <param name="Falas">Falas na ordem.</param>
+public sealed record ResultadoDublagem(string Midia, string Relatorio, IReadOnlyList<FalaDublada> Falas);
+
+/// <summary>Dublagem português ↔ inglês com a voz clonada, encaixada no tempo das falas originais.</summary>
+public interface IDublador
+{
+    Task<ResultadoDublagem> DublarAsync(PedidoDublagem pedido, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken);
+}
+
+/// <summary>Pedido de voz para uma fala.</summary>
+/// <param name="Texto">O que dizer.</param>
+/// <param name="Idioma">"pt" ou "en".</param>
+/// <param name="Referencia">WAV com a voz a clonar (nulo = voz automática).</param>
+/// <param name="TextoReferencia">O que se diz na referência.</param>
+/// <param name="Duracao">Segundos que a fala deve durar; nulo = ritmo natural.</param>
+/// <param name="Instrucao">Como a voz deve soar ("male, portuguese accent"); nulo = só a referência.</param>
+public sealed record PedidoVoz(
+    string Texto, string Idioma, byte[]? Referencia, string? TextoReferencia, double? Duracao, string? Instrucao = null);
+
+/// <summary>Texto para fala (TTS) com clonagem de voz.</summary>
+public interface IVozDublagem
+{
+    /// <summary>Identifica serviço e modelo; entra na chave do cache das vozes.</summary>
+    string Identificador { get; }
+
+    /// <summary>Gera a fala: WAV PCM 16 bits mono.</summary>
+    Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken);
+}
+
+/// <summary>Pedido para reescrever uma tradução mais curta, para a dublagem caber no tempo.</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Traducao">Tradução completa.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+/// <param name="MaximoCaracteres">Tamanho máximo da nova tradução.</param>
+public sealed record PedidoEncurtar(string Original, string Traducao, string Origem, string Destino, int MaximoCaracteres);
+
+/// <summary>Pedido para cortar a tradução de uma frase longa nas mesmas partes em que o original foi falado.</summary>
+/// <param name="PartesOriginal">A frase original, em partes (cortadas nas pausas e vírgulas da fala).</param>
+/// <param name="Traducao">Tradução da frase inteira.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+public sealed record PedidoDividir(IReadOnlyList<string> PartesOriginal, string Traducao, string Origem, string Destino);
+
+/// <summary>Adapta a tradução para a dublagem: mais curta com o mesmo sentido, ou cortada em partes.</summary>
+public interface IAdaptadorDublagem
+{
+    /// <summary>Identifica modelo e versão do prompt; entra na chave do cache.</summary>
+    string Identificador { get; }
+
+    Task<string> EncurtarAsync(PedidoEncurtar pedido, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A tradução cortada em tantas partes quantas o original, cada uma com o sentido da parte correspondente e as
+    /// mesmas palavras da tradução, em ordem. Nulo se não conseguiu.
+    /// </summary>
+    Task<IReadOnlyList<string>?> DividirAsync(PedidoDividir pedido, CancellationToken cancellationToken);
+}

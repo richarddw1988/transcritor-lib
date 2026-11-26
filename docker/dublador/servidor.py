@@ -1,0 +1,163 @@
+"""Voz da dublagem (OmniVoice) para a Transcritor lib.
+
+API (porta 8003):
+  GET  /health      -> 200 "ok"
+  POST /falar       -> corpo JSON:
+                         texto       (obrigatório) frase a falar
+                         idioma      "pt" ou "en" (padrão "pt")
+                         referencia  WAV em base64 com 3-10 s da voz a clonar (opcional; sem ela, voz automática)
+                         texto_referencia  o que se diz na referência (evita o Whisper interno do OmniVoice)
+                         duracao     segundos que a fala deve durar (opcional; tem precedência sobre velocidade)
+                         velocidade  >1 mais rápido (opcional)
+                         passos      passos de difusão (padrão 32; 16 é mais rápido)
+                         modelo      repositório no Hugging Face (padrão: variável DUBLADOR_MODELO)
+                         instrucao   atributos da voz ("male, portuguese accent"); sem referência, cria a voz por eles
+                         semente     semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
+                       Resposta: WAV PCM 16 bits, 24 kHz, mono.
+  POST /descarregar -> tira os modelos da GPU.
+
+Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. Uma geração por vez.
+"""
+
+import base64
+import gc
+import io
+import json
+import os
+import random
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import numpy as np
+import soundfile
+import torch
+
+MODELO = os.environ.get("DUBLADOR_MODELO", "k2-fsa/OmniVoice")
+PORTA = int(os.environ.get("DUBLADOR_PORTA", "8003"))
+TAXA = 24000
+
+_trava = threading.Lock()
+_modelos: dict = {}
+
+
+def _pasta_modelo(nome: str) -> str:
+    """Pasta local do modelo. Fine-tune sem o tokenizador de áudio (ex.: edwixx/omnivoice-brpt-v15) usa o do modelo
+    base: sem isso o OmniVoice baixaria outro repositório (eustlb/higgs-audio-v2-tokenizer)."""
+    from huggingface_hub import snapshot_download
+
+    pasta = snapshot_download(nome)
+    if os.path.isdir(os.path.join(pasta, "audio_tokenizer")):
+        return pasta
+    base = snapshot_download("k2-fsa/OmniVoice")
+    juntos = os.path.join(tempfile.gettempdir(), "modelos", nome.replace("/", "--"))
+    os.makedirs(juntos, exist_ok=True)
+    for item in os.listdir(pasta):
+        destino = os.path.join(juntos, item)
+        if not os.path.lexists(destino):
+            os.symlink(os.path.join(pasta, item), destino)
+    destino = os.path.join(juntos, "audio_tokenizer")
+    if not os.path.lexists(destino):
+        os.symlink(os.path.join(base, "audio_tokenizer"), destino)
+    return juntos
+
+
+def _carregar(nome: str):
+    if nome not in _modelos:
+        from omnivoice import OmniVoice
+
+        dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
+        tipo = torch.float16 if torch.cuda.is_available() else torch.float32
+        _modelos[nome] = OmniVoice.from_pretrained(_pasta_modelo(nome), device_map=dispositivo, dtype=tipo)
+    return _modelos[nome]
+
+
+def _descarregar():
+    _modelos.clear()
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def falar(pedido: dict) -> tuple[bytes, dict]:
+    texto = (pedido.get("texto") or "").strip()
+    if not texto:
+        raise ValueError("texto vazio")
+    args = {"text": texto, "language": pedido.get("idioma") or "pt", "num_step": int(pedido.get("passos") or 32)}
+    if pedido.get("duracao"):
+        args["duration"] = float(pedido["duracao"])
+    elif pedido.get("velocidade"):
+        args["speed"] = float(pedido["velocidade"])
+    if pedido.get("instrucao"):
+        args["instruct"] = pedido["instrucao"]
+
+    with _trava, torch.no_grad(), tempfile.TemporaryDirectory() as pasta:
+        if pedido.get("referencia"):
+            ref = os.path.join(pasta, "ref.wav")
+            with open(ref, "wb") as f:
+                f.write(base64.b64decode(pedido["referencia"]))
+            args["ref_audio"] = ref
+            if pedido.get("texto_referencia"):
+                args["ref_text"] = pedido["texto_referencia"]
+        modelo = _carregar(pedido.get("modelo") or MODELO)
+        # Semente fixa: sem referência, a voz sai da amostragem; com a mesma semente, o mesmo pedido dá o mesmo áudio.
+        semente = int(pedido.get("semente") or 0)
+        random.seed(semente)
+        np.random.seed(semente)
+        torch.manual_seed(semente)
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
+        t0 = time.perf_counter()
+        audio = np.asarray(modelo.generate(**args)[0], dtype=np.float32)
+        segundos = time.perf_counter() - t0
+        pico = torch.cuda.max_memory_allocated() / 2**20 if torch.cuda.is_available() else 0
+
+    saida = io.BytesIO()
+    soundfile.write(saida, np.clip(audio, -1, 1), TAXA, subtype="PCM_16", format="WAV")
+    info = {"segundos": round(segundos, 3), "duracao": round(len(audio) / TAXA, 3), "vram_mib": round(pico)}
+    return saida.getvalue(), info
+
+
+class Tratador(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _responder(self, codigo: int, corpo: bytes, tipo: str = "text/plain; charset=utf-8", extra=None):
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(corpo)))
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def do_GET(self):
+        if self.path == "/health":
+            self._responder(200, b"ok")
+        else:
+            self._responder(404, b"nao encontrado")
+
+    def do_POST(self):
+        tamanho = int(self.headers.get("Content-Length", "0"))
+        corpo = self.rfile.read(tamanho) if tamanho > 0 else b""
+        try:
+            if self.path == "/falar":
+                wav, info = falar(json.loads(corpo))
+                # Tempo de geração e pico de VRAM vão no cabeçalho para a lib e as medições.
+                self._responder(200, wav, "audio/wav", {"X-Dublador": json.dumps(info)})
+            elif self.path == "/descarregar":
+                with _trava:
+                    _descarregar()
+                self._responder(200, b"ok")
+            else:
+                self._responder(404, b"nao encontrado")
+        except Exception as erro:  # noqa: BLE001 - devolve o motivo à lib
+            self._responder(500, f"{type(erro).__name__}: {erro}".encode("utf-8"))
+
+    def log_message(self, formato, *args):
+        print(f"{self.address_string()} {formato % args}", flush=True)
+
+
+if __name__ == "__main__":
+    print(f"Dublador ({MODELO}) na porta {PORTA}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", PORTA), Tratador).serve_forever()

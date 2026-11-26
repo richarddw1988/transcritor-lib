@@ -37,6 +37,11 @@ public sealed class OpcoesTraducao
     public string ModeloAnalise { get; set; } = "gemma3:12b";
 
     /// <summary>
+    /// Modelo que reescreve mais curta a tradução que não cabe no tempo da dublagem (<see cref="Core.Contratos.IAdaptadorDublagem"/>).
+    /// </summary>
+    public string ModeloDublagem { get; set; } = "gemma3:12b";
+
+    /// <summary>
     /// Liga a correção de palavras ouvidas errado no processamento de arquivos (antes de traduzir): o modelo troca uma
     /// palavra por outra de som parecido quando a frase não faz sentido ("night" → "knight"). Cada troca é conferida
     /// pelo BERT (<see cref="ConferirCorrecaoComBert"/>) e no áudio. Desligada por padrão desde 2026-11-24: no FLEURS,

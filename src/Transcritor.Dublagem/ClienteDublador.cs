@@ -1,0 +1,102 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
+using Transcritor.Core.Contratos;
+using Transcritor.Core.Erros;
+using Transcritor.Core.Processos;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>Cliente do serviço <c>dublador</c> (docker/dublador: OmniVoice): POST /falar, /descarregar, GET /health.</summary>
+public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> opcoes) : IVozDublagem, IServicoVerificavel, IDescarregavel
+{
+    internal const string Nome = "Dublador (voz)";
+
+    private readonly OpcoesDublagem _opcoes = opcoes.Value;
+
+    public string NomeServico => Nome;
+
+    public string Identificador => "omnivoice-" + _opcoes.Modelo;
+
+    private Uri Base => http.BaseAddress ?? _opcoes.DubladorUrl;
+
+    public async Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var corpo = new CorpoFalar(
+            pedido.Texto,
+            pedido.Idioma,
+            pedido.Referencia is null ? null : Convert.ToBase64String(pedido.Referencia),
+            pedido.TextoReferencia,
+            pedido.Duracao is { } d ? Math.Round(d, 3) : null,
+            _opcoes.Modelo,
+            pedido.Instrucao);
+        // Corpo com tamanho conhecido: o servidor (http.server do Python) lê pelo Content-Length e não entende chunked,
+        // que é como o PostAsJsonAsync manda.
+        using var conteudo = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(corpo));
+        conteudo.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var resposta = await EnviarAsync(
+            () => http.PostAsync(new Uri("falar", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (!resposta.IsSuccessStatusCode)
+        {
+            var erro = await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw new TranscritorException($"O {Nome} em {Base} falhou ({(int)resposta.StatusCode}): {erro.Trim()}");
+        }
+
+        return await resposta.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Tira o modelo da GPU. Falha de rede é ignorada (o serviço pode estar fora do ar).</summary>
+    public async Task DescarregarAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var pedido = ConteinerSobDemanda.MensagemSemLigar(HttpMethod.Post, new Uri("descarregar", UriKind.Relative));
+            using var resposta = await http.SendAsync(pedido, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    public async Task VerificarAsync(CancellationToken cancellationToken)
+    {
+        using var saude = await EnviarAsync(() => http.GetAsync(new Uri("health", UriKind.Relative), cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        if (!saude.IsSuccessStatusCode)
+        {
+            throw new ServicoIndisponivelException($"O {Nome} em {Base} respondeu {(int)saude.StatusCode} no /health.");
+        }
+    }
+
+    private async Task<HttpResponseMessage> EnviarAsync(Func<Task<HttpResponseMessage>> enviar, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await enviar().ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new ServicoIndisponivelException(
+                $"O {Nome} não respondeu em {Base}. Suba o contêiner (docker compose up -d dublador).", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ServicoIndisponivelException(
+                $"O {Nome} em {Base} não respondeu dentro do tempo limite ({http.Timeout}); aumente Timeout.", ex);
+        }
+    }
+
+    private sealed record CorpoFalar(
+        [property: JsonPropertyName("texto")] string Texto,
+        [property: JsonPropertyName("idioma")] string Idioma,
+        [property: JsonPropertyName("referencia"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Referencia,
+        [property: JsonPropertyName("texto_referencia"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TextoReferencia,
+        [property: JsonPropertyName("duracao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Duracao,
+        [property: JsonPropertyName("modelo")] string Modelo,
+        [property: JsonPropertyName("instrucao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Instrucao);
+}

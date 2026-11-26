@@ -4,6 +4,7 @@
 #   WhisperLiveKit  -> ws://localhost:8001/asr (tempo real)
 #   Ollama          -> http://localhost:11434  (tradução)
 #   Separador       -> http://localhost:8002   (voz separada da música e dos efeitos nos filmes; Demucs)
+#   Dublador        -> http://localhost:8003   (voz da dublagem: OmniVoice, clona a voz; ligado só ao dublar)
 #
 # Requisitos: Docker Desktop com WSL2 + suporte a GPU NVIDIA.
 # Preparação completa (imagens, modelos, conferência): .\scripts\preparar-ambiente.ps1
@@ -103,6 +104,27 @@ services:
               count: all
               capabilities: [gpu]
 
+  dublador:
+    # OmniVoice (k2-fsa) + fine-tune pt-BR atrás de uma API HTTP pequena; ver docker/dublador. Parte da imagem do
+    # separador (constrói o separador antes). Os pesos (~5,7 GB: base + pt-BR) são baixados no 1º pedido para o volume.
+    # A lib liga o contêiner ao dublar e o desliga depois de ocioso (OpcoesDublagem.ConteinerDublador).
+    build:
+      context: ./docker/dublador
+    image: transcritor/dublador:omnivoice-0.2.1
+    container_name: dublador
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8003:8003"
+    volumes:
+      - dublador-hf:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   ollama:
     image: ollama/ollama:latest
     container_name: ollama
@@ -131,4 +153,7 @@ volumes:
   hf-cache-speaches:
   hf-cache-wlk:
   separador-cache:
+  dublador-hf:
+    # Nome fixo: os pesos baixados uma vez valem para qualquer clone do projeto.
+    name: transcritor-dublador-hf
   ollama:

@@ -1,0 +1,82 @@
+namespace Transcritor.Dublagem;
+
+/// <summary>De onde vem a voz clonada quando o pedido não traz uma referência.</summary>
+public enum ModoVoz
+{
+    /// <summary>
+    /// Voz criada pelo modelo em cada fala só pela <see cref="OpcoesDublagem.InstrucaoVoz"/>, sem referência e sem clonar
+    /// ninguém, com semente fixa. Escolhida pelo usuário por escuta (2026-11-26): sem sotaque americano.
+    /// </summary>
+    Instrucao,
+
+    /// <summary>
+    /// Voz criada pelo modelo a partir de <see cref="OpcoesDublagem.InstrucaoVoz"/> (sem clonar ninguém): uma fala de
+    /// amostra é gerada uma vez e serve de referência para todas, para a voz não mudar de uma fala para outra. Clonar o
+    /// falante inglês deixa sotaque americano no português (avaliação do usuário, 2026-11-26).
+    /// </summary>
+    Desenhada,
+
+    /// <summary>Um trecho do próprio áudio (a primeira frase de 4 a 10 s) para todas as falas: um falante só (curso, aula).</summary>
+    Fixa,
+
+    /// <summary>Cada fala clona a voz do próprio trecho original (filmes com vários falantes, sem saber quem fala).</summary>
+    PorFrase,
+}
+
+/// <summary>Configuração da dublagem. Seção sugerida: "Transcritor:Dublagem".</summary>
+public sealed class OpcoesDublagem
+{
+    /// <summary>URL base do serviço de voz (docker/dublador).</summary>
+    public Uri DubladorUrl { get; set; } = new("http://localhost:8003");
+
+    /// <summary>Contêiner do serviço de voz, ligado sob demanda. Vazio: a lib não liga nem desliga, só chama.</summary>
+    public string ConteinerDublador { get; set; } = "dublador";
+
+    /// <summary>Modelo do OmniVoice no Hugging Face (o fine-tune pt-BR também fala inglês).</summary>
+    public string Modelo { get; set; } = "edwixx/omnivoice-brpt-v15";
+
+    /// <summary>Tempo limite de cada fala gerada.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>De onde vem a voz clonada sem <c>PedidoDublagem.ReferenciaVoz</c>.</summary>
+    public ModoVoz Voz { get; set; } = ModoVoz.Instrucao;
+
+    /// <summary>
+    /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice (gênero, idade, tom, sotaque); nulo =
+    /// "male, portuguese accent" na dublagem para português e "male, american accent" para inglês.
+    /// </summary>
+    public string? InstrucaoVoz { get; set; }
+
+    /// <summary>Quanto a fala pode ser acelerada sem reescrever a tradução (1,15 = 15% mais rápida).</summary>
+    public double AceleracaoMaxima { get; set; } = 1.15;
+
+    /// <summary>Aceleração máxima depois de encurtar a tradução; o que ainda não couber é cortado no fim.</summary>
+    public double AceleracaoLimite { get; set; } = 1.3;
+
+    /// <summary>Quanto a fala pode começar antes do original quando não cabe (segundos).</summary>
+    public double Antecipacao { get; set; } = 0.2;
+
+    /// <summary>Quanto uma fala pode invadir o início da seguinte (segundos). O atraso nunca passa disso nem se acumula.</summary>
+    public double AtrasoMaximo { get; set; } = 0.5;
+
+    /// <summary>
+    /// Frase mais longa que isto (segundos) é dublada em partes, cortadas nas vírgulas e pausas do original, cada uma
+    /// no seu tempo (a tradução é cortada nas mesmas partes pelo modelo). 0 não divide.
+    /// </summary>
+    public double DividirFrasesAcima { get; set; } = 6;
+
+    /// <summary>Tamanho buscado de cada parte de uma frase dividida (segundos).</summary>
+    public double TamanhoParte { get; set; } = 3;
+
+    /// <summary>Reescreve mais curta (pelo modelo) a tradução que não cabe com <see cref="AceleracaoMaxima"/>.</summary>
+    public bool Encurtar { get; set; } = true;
+
+    /// <summary>Tira a voz original do fundo (música e efeitos ficam) pelo separador de voz (Demucs).</summary>
+    public bool SepararFundo { get; set; } = true;
+
+    /// <summary>Volume do áudio original sob a dublagem quando o fundo não é separado (0 = só a dublagem).</summary>
+    public double VolumeOriginal { get; set; } = 0.15;
+
+    /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
+    public string? PastaCache { get; set; }
+}

@@ -6,11 +6,13 @@
     Idempotente: pode rodar quantas vezes quiser; só faz o que falta.
       1. Confere os pré-requisitos: .NET 10, Docker com GPU NVIDIA, ffmpeg/ffprobe, espaço do Docker e memória do WSL.
       2. Constrói as imagens do Speaches (a oficial 0.8.3 com uma correção), do WhisperLiveKit (não há imagem
-         publicada) e do separador de voz (Demucs, para filmes) e sobe os serviços do docker-compose.yml.
-      3. Espera cada serviço responder. No fim, deixa Speaches, Ollama, separador e WhisperLiveKit parados: a lib
+         publicada), do separador de voz (Demucs, para filmes) e da voz da dublagem (OmniVoice) e sobe os serviços do
+         docker-compose.yml.
+      3. Espera cada serviço responder. No fim, deixa Speaches, Ollama, separador, dublador e WhisperLiveKit parados: a lib
          liga cada um quando for usá-lo e o desliga depois de 5 min sem uso.
       4. Baixa os modelos que faltam: Whisper no Speaches, os modelos de tradução no Ollama (e o da correção, com
-         -ComCorrecao) e o do separador de voz (~320 MB).
+         -ComCorrecao), o do separador de voz (~320 MB) e os da dublagem (OmniVoice + fine-tune pt-BR, ~5,7 GB, e o
+         gemma3:12b que encurta a tradução; -SemDublagem pula).
       5. Compila a solução e roda "transcritor servicos" para confirmar tudo.
       6. Baixa o Wiktionary (kaikki.org, ~600 MB) e as listas de frequência (~1,3 MB) e gera o dicionário local em
          dados/ (-SemDicionario pula).
@@ -18,8 +20,8 @@
          (dados/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
 
     Primeira vez: baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
-    -SemDicionario -SemHomofonos; o separador de voz soma ~3 GB, -SemSeparadorVoz pula) e leva de 20 a 60 minutos,
-    conforme a internet.
+    -SemDicionario -SemHomofonos; o separador de voz soma ~3 GB, -SemSeparadorVoz pula; a dublagem soma ~9 GB de pesos
+    mais as bibliotecas da imagem, não medidas, -SemDublagem pula) e leva de 20 a 60 minutos, conforme a internet.
 
 .PARAMETER SoConferir
     Só confere pré-requisitos e serviços; não constrói e não baixa nada. Serviços parados (o normal) são ligados só
@@ -31,6 +33,10 @@
 .PARAMETER SemSeparadorVoz
     Não constrói nem sobe o separador de voz (Demucs, ~3 GB). Sem ele, filmes (faixa 5.1/7.1) falham na transcrição
     enquanto Transcritor:Arquivo:SepararVoz não for "Nunca" no appsettings.json.
+
+.PARAMETER SemDublagem
+    Não constrói a imagem da voz da dublagem (OmniVoice) nem baixa os pesos (~5,7 GB) e o gemma3:12b que encurta a
+    tradução. Só o comando "dublar" precisa deles.
 
 .PARAMETER ModeloTranscricao
     Modelo Whisper do Speaches (mesmo valor de Transcritor:Arquivo:ModeloTranscricao no appsettings.json).
@@ -93,6 +99,7 @@ param(
     [switch] $SemDicionario,
     [switch] $SemHomofonos,
     [switch] $SemSeparadorVoz,
+    [switch] $SemDublagem,
     [string] $SeparadorUrl = 'http://localhost:8002',
     [string] $SpeachesUrl = 'http://localhost:8000',
     [string] $OllamaUrl = 'http://localhost:11434',
@@ -249,6 +256,24 @@ if (-not $SoConferir -and $dockerOk) {
         }
     }
 
+    if (-not $SemDublagem) {
+        # A imagem da dublagem parte da do separador (reaproveita o PyTorch): constrói o separador antes, se faltar.
+        if (-not (& docker images -q 'transcritor/separador:demucs-4.0.1')) {
+            Rodar-Programa { docker compose build separador }
+            if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do separador de voz, base da dublagem (veja o log acima).'; exit 1 }
+        }
+        $imagem = & docker images -q 'transcritor/dublador:omnivoice-0.2.1'
+        if ($imagem) { Escrever-Ok 'Imagem da voz da dublagem já existe' }
+        else {
+            Write-Host '  Construindo a imagem da voz da dublagem (OmniVoice sobre a do separador)...'
+            Rodar-Programa { docker compose build dublador }
+            if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build da voz da dublagem (veja o log acima).'; exit 1 }
+            Escrever-Ok 'Imagem da voz da dublagem construída'
+        }
+        # Cria o contêiner (fica parado: a lib liga ao dublar).
+        Rodar-Programa { docker compose create dublador }
+    }
+
     Rodar-Programa { docker compose up -d @servicos }
     if ($LASTEXITCODE -ne 0) { Escrever-Falha 'docker compose up falhou (veja o log acima).'; exit 1 }
     Escrever-Ok "Contêineres no ar: $($servicos -join ', ')"
@@ -348,11 +373,28 @@ if ($separadorNoAr -and -not $SoConferir) {
     } catch { Escrever-Falha "O separador de voz não conseguiu separar: $($_.Exception.Message)" }
 }
 
+# Dublagem: os pesos do OmniVoice (base, ~3,3 GB, e o fine-tune pt-BR, ~2,5 GB) vão para o volume
+# transcritor-dublador-hf, baixados por um contêiner descartável (sem GPU).
+if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dublador:omnivoice-0.2.1')) {
+    $baixar = "from huggingface_hub import snapshot_download as s; [s(r) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15')]"
+    $conferir = "from huggingface_hub import snapshot_download as s; [s(r, local_files_only=True) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15')]"
+    $null = & docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.1 python -c $conferir 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice (base e pt-BR)' }
+    elseif ($SoConferir) { Escrever-Falha 'Dublagem sem os pesos do OmniVoice (rode o script sem -SoConferir).' }
+    else {
+        Write-Host '  Dublagem: baixando os pesos do OmniVoice (~5,7 GB, huggingface.co)...'
+        Rodar-Programa { docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.1 python -c $baixar }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
+        else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
+    }
+}
+
 if ($ollamaNoAr) {
     $instalados = (Obter-Json "$OllamaUrl/api/tags").models.name
     $modelosOllama = @($ModeloFrases, $ModeloFrasesTempoReal, $ModeloPalavras)
     if ($ComAnaliseDeSentido) { $modelosOllama += $ModeloAnalise }
     if ($ComCorrecao) { $modelosOllama += $ModeloCorrecao }
+    if (-not $SemDublagem) { $modelosOllama += 'gemma3:12b' } # encurta a tradução que não cabe no tempo (ModeloDublagem)
     foreach ($modelo in $modelosOllama | Select-Object -Unique) {
         $nome = if ($modelo.Contains(':')) { $modelo } else { "${modelo}:latest" }
         if ($instalados -contains $nome) { Escrever-Ok "Ollama: $modelo" }

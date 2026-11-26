@@ -5,6 +5,7 @@ using Transcritor.Core;
 using Transcritor.Core.Contratos;
 using Transcritor.Core.Modelos;
 using Transcritor.Dicionario;
+using Transcritor.Dublagem;
 using Transcritor.TempoReal;
 using Transcritor.Traducao;
 
@@ -24,6 +25,7 @@ public class ExemplosDoManualTests
         services.AddTranscritorTraducao();
         services.AddTranscritorTempoReal();
         services.AddTranscritorCaptura();
+        services.AddTranscritorDublagem();
         services.AddTranscritorTraducao(o => o.OllamaUrl = new Uri("http://outra-maquina:11434"));
         services.AddTranscritorArquivo(o => o.Vocabulario = "Speaches, WhisperLiveKit");
         services.AddTranscritorTraducao(o =>
@@ -36,6 +38,22 @@ public class ExemplosDoManualTests
         Assert.NotNull(sp.GetRequiredService<IAnalisadorSentido>());
         Assert.NotNull(sp.GetRequiredService<ICorretorTranscricao>());
         Assert.NotNull(sp.GetRequiredService<IFabricaFonteAudio>());
+        Assert.NotNull(sp.GetRequiredService<IDublador>());
+    }
+
+    // Só precisa compilar (seção 5.7).
+    internal static async Task Dublagem(IServiceProvider sp, CancellationToken ct)
+    {
+        var transcritor = sp.GetRequiredService<ITranscritorArquivo>();
+        var dublador = sp.GetRequiredService<IDublador>();
+        ResultadoTranscricao r = await transcritor.ProcessarAsync(@"C:\videos\curso.mp4", Saida.Portugues, null, ct);
+        ResultadoDublagem d = await dublador.DublarAsync(new PedidoDublagem(@"C:\videos\curso.mp4", r, "pt"), null, ct);
+        foreach (var fala in d.Falas.Where(f => f.Cortada || f.Atraso > 0.3))
+        {
+            Console.WriteLine($"[{fala.Inicio:F1}] {fala.Texto} (aceleração {fala.Aceleracao:F2}, atraso {fala.Atraso:F2} s)");
+        }
+
+        Console.WriteLine(d.Midia);
     }
 
     // Só precisa compilar (seção 5.1).

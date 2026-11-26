@@ -19,6 +19,18 @@ public enum EtapaProcessamento
 
     /// <summary>Separando a voz da música e dos efeitos (filmes; ver <c>OpcoesArquivo.SepararVoz</c>).</summary>
     SeparandoVoz,
+
+    /// <summary>Dublagem: tirando a voz original do fundo (música e efeitos ficam).</summary>
+    SeparandoFundo,
+
+    /// <summary>Dublagem: gerando a voz das falas.</summary>
+    GerandoVoz,
+
+    /// <summary>Dublagem: reescrevendo mais curtas as traduções que não cabem no tempo.</summary>
+    AdaptandoTraducao,
+
+    /// <summary>Dublagem: montando a trilha e gravando a mídia dublada.</summary>
+    MontandoTrilha,
 }
 
 /// <summary>Progresso do processamento de um arquivo.</summary>

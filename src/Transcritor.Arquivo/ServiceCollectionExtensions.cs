@@ -51,6 +51,7 @@ public static class ServiceCollectionExtensions
         }).AddHttpMessageHandler(sp => new ConteinerSobDemanda(
             sp.GetRequiredService<GerenciadorConteineres>(), sp.GetRequiredService<IOptions<OpcoesArquivo>>().Value.ConteinerSeparador, "health"));
         services.TryAddTransient<ISeparadorVoz>(sp => sp.GetRequiredService<SeparadorDemucs>());
+        services.TryAddTransient<ISeparadorFundo>(sp => sp.GetRequiredService<SeparadorDemucs>());
         services.TryAddTransient<ITranscritorArquivo, TranscritorArquivo>();
 
         services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<ConversorFfmpeg>());

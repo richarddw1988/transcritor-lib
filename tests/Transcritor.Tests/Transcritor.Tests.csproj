@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\Transcritor.TempoReal\Transcritor.TempoReal.csproj" />
     <ProjectReference Include="..\..\src\Transcritor.Captura\Transcritor.Captura.csproj" />
     <ProjectReference Include="..\..\src\Transcritor.Dicionario\Transcritor.Dicionario.csproj" />
+    <ProjectReference Include="..\..\src\Transcritor.Dublagem\Transcritor.Dublagem.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

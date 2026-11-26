@@ -1,0 +1,55 @@
+using Transcritor.Dublagem;
+
+namespace Transcritor.Tests;
+
+public sealed class DublagemRevisaoTests
+{
+    [Fact]
+    public void Loop_da_traducao_e_apontado()
+    {
+        // Fala de 5:29:58 do curso (dublar.py): a mesma oração 5 vezes.
+        const string pt = "Vou verificar o servidor, ver se preciso fazer mais alguma coisa. Vou verificar o servidor, ver se preciso " +
+            "fazer mais alguma coisa. Vou verificar o servidor, ver se preciso fazer mais alguma coisa.";
+
+        Assert.Equal(RevisaoTraducao.Repeticao,
+            RevisaoTraducao.Problema("And I'm going to go and turn over to the server and see if there's anything else.", pt, null));
+    }
+
+    [Fact]
+    public void Traducao_que_copia_a_seguinte_e_apontada()
+    {
+        // 1:22 do curso, traduzido pela lib: a primeira metade trouxe a segunda junto.
+        const string esta = "Considere isso se você deseja saber como criar workloads baseados em agentes de forma eficaz, ou se está " +
+            "planejando adotar o Claude como seu principal sistema de inteligência artificial, mas é especificamente para engenheiros de software.";
+        const string seguinte = "Claude como seu principal sistema de inteligência artificial, mas é especificamente para engenheiros de software.";
+
+        Assert.Equal(RevisaoTraducao.CopiouSeguinte, RevisaoTraducao.Problema(
+            "Consider this if you want to know how to effectively build agentic workloads or you're planning to adopt.", esta, seguinte));
+    }
+
+    [Theory]
+    [InlineData("This is a reasonably long sentence about the exam guide.", "Guia.", RevisaoTraducao.Tamanho)]
+    [InlineData("This is a reasonably long sentence about the exam guide.", "Esta é uma frase razoavelmente longa sobre o guia do exame.", null)]
+    [InlineData("Okay.", "Certo, então vamos lá.", null)]
+    [InlineData("Hello there friend.", "  ", RevisaoTraducao.Vazia)]
+    public void Tamanho_e_vazio(string original, string traducao, string? esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.Problema(original, traducao, null));
+
+    [Fact]
+    public void Traducao_normal_passa()
+    {
+        Assert.Null(RevisaoTraducao.Problema(
+            "And as always, I provide you a free practice exam.", "E, como sempre, eu ofereço um exame de prática gratuito.",
+            "Portanto, se você gosta do conteúdo aqui, a melhor forma de nos apoiar é adquirir os materiais."));
+    }
+
+    [Fact]
+    public void Versao_curta_precisa_manter_os_termos_tecnicos()
+    {
+        const string en = "Open the settings.json file and set the model to Claude Sonnet 4.5 for the MCP server.";
+        const string pt = "Abra o arquivo settings.json e defina o modelo como Claude Sonnet 4.5 para o servidor MCP.";
+
+        Assert.Empty(RevisaoTraducao.TermosFaltando(en, pt, "No settings.json, use Claude Sonnet 4.5 no servidor MCP."));
+        Assert.Equal(["settings.json", "4.5"], RevisaoTraducao.TermosFaltando(en, pt, "Use o Claude Sonnet no servidor MCP."));
+    }
+}

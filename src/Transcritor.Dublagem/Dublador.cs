@@ -1,0 +1,520 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Transcritor.Arquivo;
+using Transcritor.Arquivo.Midia;
+using Transcritor.Arquivo.Separacao;
+using Transcritor.Core;
+using Transcritor.Core.Contratos;
+using Transcritor.Core.Erros;
+using Transcritor.Core.Modelos;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>
+/// Dubla uma mídia a partir do JSON da lib (ver docs/dublagem.md): revisa a tradução, gera a voz natural de cada
+/// fala, reescreve mais curta (pelo modelo) a que não cabe, encaixa no tempo (<see cref="EncaixeTempo"/>), tira a voz
+/// original do fundo (Demucs) e grava a mídia com a faixa dublada. Uma etapa por vez na GPU: cada serviço sai dela
+/// antes do próximo entrar.
+/// </summary>
+internal sealed class Dublador(
+    IVozDublagem voz,
+    IConversorMidia conversor,
+    FfmpegDublagem ffmpeg,
+    IOptions<OpcoesDublagem> opcoes,
+    IOptions<OpcoesArquivo> opcoesArquivo,
+    ITradutor? tradutor = null,
+    IAdaptadorDublagem? adaptador = null,
+    ISeparadorFundo? separador = null) : IDublador
+{
+    /// <summary>Taxa da voz gerada (OmniVoice: 24 kHz).</summary>
+    internal const int TaxaVoz = 24000;
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private readonly OpcoesDublagem _opcoes = opcoes.Value;
+
+    public async Task<ResultadoDublagem> DublarAsync(
+        PedidoDublagem pedido, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var falado = Idiomas.Normalizar(pedido.Transcricao.Arquivo.Idioma);
+        var destino = Idiomas.Normalizar(pedido.Destino);
+        if (falado == destino)
+        {
+            throw new TranscritorException($"A mídia já está em '{destino}': a dublagem é para o outro idioma.");
+        }
+
+        var info = await conversor.ObterInfoAsync(pedido.Midia, cancellationToken).ConfigureAwait(false);
+        var faixa = Faixa(info, falado);
+        var saida = pedido.Saida ?? NomeSaida(pedido.Midia, destino);
+        var pasta = Path.Combine(Path.GetTempPath(), "transcritor-dublagem-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(pasta);
+        try
+        {
+            var frases = await TraduzirFaltantesAsync(pedido.Transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
+            var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
+            await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
+            unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
+            await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+
+            var partesFundo = await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, pasta, progresso, cancellationToken).ConfigureAwait(false);
+
+            var referencias = await ReferenciasAsync(pedido, unidades, faixa, destino, pasta, cancellationToken).ConfigureAwait(false);
+            var vozes = new byte[unidades.Count][];
+            await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
+
+            var encurtar = Encurtaveis(unidades, vozes, info.Duracao);
+            if (encurtar.Count > 0)
+            {
+                await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
+                await EncurtarAsync(unidades, encurtar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
+                await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+                await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 1, cancellationToken, encurtar).ConfigureAwait(false);
+            }
+
+            var encaixes = EncaixeTempo.Calcular(
+                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, TrilhaVoz.Duracao(vozes[i]))).ToList(), info.Duracao, _opcoes);
+            progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
+            var trilha = Path.Combine(pasta, "voz.wav");
+            var falas = new List<FalaDublada>(unidades.Count);
+            using (var t = new TrilhaVoz(trilha, TaxaVoz))
+            {
+                for (var i = 0; i < unidades.Count; i++)
+                {
+                    var u = unidades[i];
+                    var e = encaixes[i];
+                    var wav = vozes[i];
+                    if (e.Aceleracao > EncaixeTempo.Tolerancia || e.Cortada)
+                    {
+                        wav = await FalarAsync(u.Texto, destino, referencias(i), e.DuracaoGerada, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    t.Acrescentar(wav, e.Inicio, e.Duracao);
+                    falas.Add(new FalaDublada(
+                        u.Frases, u.Original, u.Texto, Math.Round(e.Inicio, 3), Math.Round(e.Inicio + e.Duracao, 3),
+                        Math.Round(e.Aceleracao, 3), Math.Round(e.Inicio - u.Inicio, 3), u.Encurtada, e.Cortada, u.Revisao)
+                    {
+                        Parte = u.Parte,
+                    });
+                    progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
+                }
+
+                t.Fechar(info.Duracao);
+            }
+
+            await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
+            progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
+            await ffmpeg.MixarAsync(pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken)
+                .ConfigureAwait(false);
+            var relatorio = saida + ".dublagem.json";
+            await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
+            progresso?.Report(new(EtapaProcessamento.Concluido, 100));
+            return new ResultadoDublagem(saida, relatorio, falas);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(pasta, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    /// <summary>Saída padrão: ao lado da original, "nome.dublado.pt.mkv" (mkv fica mkv; outro vídeo vira mp4; áudio, m4a).</summary>
+    internal static string NomeSaida(string midia, string destino)
+    {
+        var ext = Path.GetExtension(midia).ToLowerInvariant();
+        var nova = ext switch
+        {
+            ".mkv" => ".mkv",
+            ".mp3" or ".wav" or ".m4a" or ".flac" or ".ogg" or ".opus" or ".aac" or ".wma" => ".m4a",
+            _ => ".mp4",
+        };
+        return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(midia))!, $"{Path.GetFileNameWithoutExtension(midia)}.dublado.{destino}{nova}");
+    }
+
+    /// <summary>Faixa de áudio do idioma falado (filme dublado tem "por" e "eng"); sem marcação, a primeira.</summary>
+    internal static int Faixa(InfoMidia info, string idioma)
+    {
+        if (info.IdiomasFaixas is { Count: > 1 } idiomas)
+        {
+            for (var i = 0; i < idiomas.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(idiomas[i]) && Idiomas.Normalizar(idiomas[i]) == idioma)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Junta e revisa as frases (<see cref="RevisaoTraducao"/>): tradução que copiou a seguinte vira uma fala só com as
+    /// duas; com outro problema, é traduzida de novo sem as vizinhas.
+    /// </summary>
+    internal async Task<List<Unidade>> RevisarAsync(IReadOnlyList<Frase> frases, string origem, string destino, CancellationToken cancellationToken)
+    {
+        var unidades = new List<Unidade>();
+        for (var i = 0; i < frases.Count; i++)
+        {
+            var f = frases[i];
+            var seguinte = i + 1 < frases.Count ? frases[i + 1].Traducao : null;
+            var problema = RevisaoTraducao.Problema(f.Texto, f.Traducao, seguinte);
+            if (problema == RevisaoTraducao.CopiouSeguinte)
+            {
+                var s = frases[i + 1];
+                unidades.Add(new Unidade([i, i + 1], f.Inicio, s.Fim, $"{f.Texto} {s.Texto}", f.Traducao!, problema)
+                {
+                    Palavras = [.. f.Palavras, .. s.Palavras],
+                });
+                i++;
+                continue;
+            }
+
+            var texto = f.Traducao ?? string.Empty;
+            if (problema is not null && tradutor is not null && !string.IsNullOrWhiteSpace(f.Texto))
+            {
+                var nova = await tradutor.TraduzirFraseAsync(new PedidoTraducaoFrase(f.Texto, origem, destino, [], []), cancellationToken)
+                    .ConfigureAwait(false);
+                if (RevisaoTraducao.Problema(f.Texto, nova, null) is null || problema == RevisaoTraducao.Vazia)
+                {
+                    texto = nova;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(texto))
+            {
+                unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, texto.Trim(), problema) { Palavras = f.Palavras });
+            }
+        }
+
+        return unidades;
+    }
+
+    /// <summary>
+    /// Frase mais longa que <see cref="OpcoesDublagem.DividirFrasesAcima"/> vira várias falas, cortadas nas vírgulas e
+    /// pausas do original (<see cref="DivisaoFrase"/>), com a tradução cortada nas mesmas partes pelo modelo. Se o modelo
+    /// reescrever em vez de só cortar, a frase fica inteira.
+    /// </summary>
+    internal async Task<List<Unidade>> DividirLongasAsync(
+        List<Unidade> unidades, string origem, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    {
+        if (adaptador is null || _opcoes.DividirFrasesAcima <= 0)
+        {
+            return unidades;
+        }
+
+        var saida = new List<Unidade>(unidades.Count);
+        var longas = unidades.Count(u => u.Fim - u.Inicio > _opcoes.DividirFrasesAcima);
+        var feitas = 0;
+        foreach (var u in unidades)
+        {
+            var partes = u.Fim - u.Inicio > _opcoes.DividirFrasesAcima ? DivisaoFrase.Partes(u.Palavras, _opcoes.TamanhoParte) : [];
+            if (partes.Count < 2)
+            {
+                saida.Add(u);
+                continue;
+            }
+
+            progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round(++feitas * 100.0 / longas, 1)));
+            var originais = partes.Select(p => string.Join(' ', u.Palavras.Skip(p.De).Take(p.Ate - p.De + 1).Select(w => w.Texto.Trim())))
+                .ToList();
+            var traduzidas = await adaptador.DividirAsync(new PedidoDividir(originais, u.Texto, origem, destino), cancellationToken)
+                .ConfigureAwait(false);
+            if (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas))
+            {
+                saida.Add(u);
+                continue;
+            }
+
+            for (var k = 0; k < partes.Count; k++)
+            {
+                var (de, ate) = partes[k];
+                saida.Add(u with
+                {
+                    Inicio = u.Palavras[de].Inicio,
+                    Fim = u.Palavras[ate].Fim,
+                    Original = originais[k],
+                    Texto = traduzidas[k].Trim(),
+                    Palavras = u.Palavras.Skip(de).Take(ate - de + 1).ToList(),
+                    Parte = k + 1,
+                });
+            }
+        }
+
+        return saida;
+    }
+
+    private async Task<IReadOnlyList<Frase>> TraduzirFaltantesAsync(
+        ResultadoTranscricao transcricao, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    {
+        if (transcricao.Frases.All(f => !string.IsNullOrWhiteSpace(f.Traducao)))
+        {
+            return transcricao.Frases;
+        }
+
+        var t = tradutor ?? throw new InvalidOperationException(
+            "A transcrição não tem tradução e nenhum ITradutor foi registrado. Chame services.AddTranscritorTraducao().");
+        progresso?.Report(new(EtapaProcessamento.Traduzindo, 0));
+        var traducoes = await t.TraduzirFrasesAsync(
+            transcricao.Frases.Select(f => f.Texto).ToList(), transcricao.Arquivo.Idioma, destino,
+            new Progress<double>(p => progresso?.Report(new(EtapaProcessamento.Traduzindo, p))), cancellationToken).ConfigureAwait(false);
+        return transcricao.Frases.Select((f, i) => f with { Traducao = traducoes[i] }).ToList();
+    }
+
+    private async Task<IReadOnlyList<string>> SepararFundoAsync(
+        string midia, int faixa, double duracao, string pasta, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.SepararFundo || separador is null)
+        {
+            return [];
+        }
+
+        progresso?.Report(new(EtapaProcessamento.SeparandoFundo, 0));
+        var parte = opcoesArquivo.Value.SegundosPorParteSeparacao > 0 ? opcoesArquivo.Value.SegundosPorParteSeparacao : 600;
+        var partes = new List<string>();
+        for (double inicio = 0; inicio < duracao; inicio += parte)
+        {
+            var wav = await ffmpeg.RecortarAsync(
+                midia, faixa, inicio, Math.Min(parte, duracao - inicio), 44100, 2, Path.Combine(pasta, "parte.wav"), cancellationToken)
+                .ConfigureAwait(false);
+            var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
+            await File.WriteAllBytesAsync(arquivo, await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false), cancellationToken)
+                .ConfigureAwait(false);
+            partes.Add(arquivo);
+            progresso?.Report(new(EtapaProcessamento.SeparandoFundo, Math.Min(100, Math.Round((inicio + parte) / duracao * 100, 1))));
+        }
+
+        await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
+        return partes;
+    }
+
+    /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>
+    private async Task<Func<int, Referencia?>> ReferenciasAsync(
+        PedidoDublagem pedido, List<Unidade> unidades, int faixa, string destino, string pasta, CancellationToken cancellationToken)
+    {
+        if (pedido.ReferenciaVoz is not null)
+        {
+            var fixa = new Referencia(await File.ReadAllBytesAsync(pedido.ReferenciaVoz, cancellationToken).ConfigureAwait(false), pedido.TextoReferencia);
+            return _ => fixa;
+        }
+
+        var temporario = Path.Combine(pasta, "ref.wav");
+        if (_opcoes.Voz == ModoVoz.Instrucao)
+        {
+            var soInstrucao = new Referencia([], null, InstrucaoVoz(destino));
+            return _ => soInstrucao;
+        }
+
+        if (_opcoes.Voz == ModoVoz.Desenhada)
+        {
+            var texto = AmostraVoz(destino);
+            var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, InstrucaoVoz(destino)).ConfigureAwait(false);
+            var desenhada = new Referencia(amostra, texto, SotaqueDe(InstrucaoVoz(destino)));
+            return _ => desenhada;
+        }
+
+        if (_opcoes.Voz == ModoVoz.PorFrase)
+        {
+            var porFrase = new Referencia[unidades.Count];
+            for (var i = 0; i < unidades.Count; i++)
+            {
+                var u = unidades[i];
+                porFrase[i] = new Referencia(
+                    await ffmpeg.RecortarAsync(pedido.Midia, faixa, u.Inicio, Math.Min(10, u.Fim - u.Inicio), TaxaVoz, 1, temporario, cancellationToken)
+                        .ConfigureAwait(false),
+                    u.Fim - u.Inicio <= 10 ? u.Original : null);
+            }
+
+            return i => porFrase[i];
+        }
+
+        var escolhida = EscolherReferencia(pedido.Transcricao.Frases);
+        if (escolhida is null)
+        {
+            return _ => null;
+        }
+
+        var unica = new Referencia(
+            await ffmpeg.RecortarAsync(pedido.Midia, faixa, escolhida.Inicio, escolhida.Fim - escolhida.Inicio, TaxaVoz, 1, temporario, cancellationToken)
+                .ConfigureAwait(false),
+            escolhida.Texto);
+        return _ => unica;
+    }
+
+    /// <summary>
+    /// Trecho para clonar a voz (modo <see cref="ModoVoz.Fixa"/>): a frase de 4 a 10 s com maior confiança média das
+    /// palavras (o OmniVoice recomenda 3 a 10 s); sem nenhuma assim, a mais longa até 10 s com 2 s ou mais.
+    /// </summary>
+    internal static Frase? EscolherReferencia(IReadOnlyList<Frase> frases)
+    {
+        static double Confianca(Frase f) =>
+            f.Palavras.Count == 0 ? 0 : f.Palavras.Average(p => p.Confianca ?? 0.5);
+
+        return frases.Where(f => f.Fim - f.Inicio is >= 4 and <= 10).OrderByDescending(Confianca).FirstOrDefault()
+            ?? frases.Where(f => f.Fim - f.Inicio is >= 2 and <= 10).OrderByDescending(f => f.Fim - f.Inicio).FirstOrDefault();
+    }
+
+    private async Task GerarNaturaisAsync(
+        List<Unidade> unidades, Func<int, Referencia?> referencias, byte[][] vozes, string destino,
+        IProgress<ProgressoProcessamento>? progresso, int passada, CancellationToken cancellationToken, IReadOnlyList<int>? so = null)
+    {
+        var indices = so ?? Enumerable.Range(0, unidades.Count).ToList();
+        for (var n = 0; n < indices.Count; n++)
+        {
+            var i = indices[n];
+            vozes[i] = await FalarAsync(unidades[i].Texto, destino, referencias(i), null, cancellationToken).ConfigureAwait(false);
+            if (passada == 0)
+            {
+                progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
+            }
+        }
+    }
+
+    /// <summary>Falas que não cabem nem acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>.</summary>
+    private List<int> Encurtaveis(List<Unidade> unidades, byte[][] vozes, double duracaoTotal)
+    {
+        if (!_opcoes.Encurtar || adaptador is null)
+        {
+            return [];
+        }
+
+        var lista = new List<int>();
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var excesso = TrilhaVoz.Duracao(vozes[i]) / (Livre(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima);
+            if (excesso > 1)
+            {
+                unidades[i] = unidades[i] with { Excesso = excesso };
+                lista.Add(i);
+            }
+        }
+
+        return lista;
+    }
+
+    private double Livre(List<Unidade> unidades, int i, double duracaoTotal) =>
+        (i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim)) - unidades[i].Inicio + _opcoes.Antecipacao;
+
+    private async Task EncurtarAsync(
+        List<Unidade> unidades, List<int> indices, string origem, string destino, IProgress<ProgressoProcessamento>? progresso,
+        CancellationToken cancellationToken)
+    {
+        progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, 0));
+        var aceitas = new List<int>();
+        for (var n = 0; n < indices.Count; n++)
+        {
+            var i = indices[n];
+            var u = unidades[i];
+            var maximo = Math.Max(10, (int)(u.Texto.Length / u.Excesso));
+            var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
+                .ConfigureAwait(false);
+            if (AceitarCurta(u.Original, u.Texto, curta))
+            {
+                unidades[i] = u with { Texto = curta, Encurtada = true };
+                aceitas.Add(i);
+            }
+
+            progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
+        }
+
+        indices.Clear();
+        indices.AddRange(aceitas);
+    }
+
+    /// <summary>A versão curta só entra se for mais curta, sem loop e com todos os termos técnicos da completa.</summary>
+    internal static bool AceitarCurta(string original, string completa, string curta) =>
+        !string.IsNullOrWhiteSpace(curta)
+        && curta.Trim().Length < completa.Trim().Length
+        && !RevisaoTraducao.TemRepeticao(curta)
+        && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0;
+
+    private async Task<byte[]> FalarAsync(
+        string texto, string idioma, Referencia? referencia, double? duracao, CancellationToken cancellationToken, string? instrucao = null)
+    {
+        instrucao ??= referencia?.Instrucao;
+        var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, instrucao);
+        var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
+        var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");
+        if (File.Exists(arquivo))
+        {
+            return await File.ReadAllBytesAsync(arquivo, cancellationToken).ConfigureAwait(false);
+        }
+
+        var wavReferencia = referencia is { Wav.Length: > 0 } ? referencia.Wav : null;
+        var wav = await voz.FalarAsync(new PedidoVoz(texto, idioma, wavReferencia, referencia?.Texto, duracao, instrucao), cancellationToken)
+            .ConfigureAwait(false);
+        Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+        await File.WriteAllBytesAsync(arquivo + ".tmp", wav, cancellationToken).ConfigureAwait(false);
+        File.Move(arquivo + ".tmp", arquivo, overwrite: true);
+        return wav;
+    }
+
+    internal static string Chave(
+        string identificador, string idioma, string texto, Referencia? referencia, double? duracao, string? instrucao = null)
+    {
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        sha.AppendData(Encoding.UTF8.GetBytes($"{identificador}\n{idioma}\n{texto}\n{referencia?.Texto}\n{instrucao}\n" +
+            (duracao is { } d ? d.ToString("0.000", CultureInfo.InvariantCulture) : "natural") + "\n"));
+        if (referencia is not null)
+        {
+            sha.AppendData(referencia.Wav);
+        }
+
+        return Convert.ToHexStringLower(sha.GetHashAndReset());
+    }
+
+    private static async Task DescarregarAsync(object? servico, CancellationToken cancellationToken)
+    {
+        if (servico is IDescarregavel d)
+        {
+            await d.DescarregarAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Instrução da voz desenhada no idioma da dublagem.</summary>
+    private string InstrucaoVoz(string destino) =>
+        _opcoes.InstrucaoVoz ?? (destino == Idiomas.Portugues ? "male, portuguese accent" : "male, american accent");
+
+    /// <summary>Só o sotaque da instrução ("portuguese accent"), que acompanha cada fala clonada da amostra.</summary>
+    internal static string? SotaqueDe(string instrucao) =>
+        instrucao.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(p => p.EndsWith("accent", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Frase da amostra da voz desenhada (8 a 10 s, entonação de narração).</summary>
+    internal static string AmostraVoz(string destino) => destino == Idiomas.Portugues
+        ? "Portanto, se você gosta do conteúdo aqui, a melhor forma de nos apoiar é adquirir os materiais opcionais do curso."
+        : "So if you like the content here, the best way to support it is to purchase the optional materials for this course.";
+
+    /// <summary>Voz para clonar (vazia = nenhuma), o que se diz nela e a instrução que acompanha cada fala.</summary>
+    internal sealed record Referencia(byte[] Wav, string? Texto, string? Instrucao = null);
+
+    /// <summary>Fala da dublagem: uma frase, ou duas juntadas pela revisão.</summary>
+    internal sealed record Unidade(IReadOnlyList<int> Frases, double Inicio, double Fim, string Original, string Texto, string? Revisao)
+    {
+        /// <summary>Palavras do original com tempo (para dividir a frase longa).</summary>
+        public IReadOnlyList<Palavra> Palavras { get; init; } = [];
+
+        /// <summary>Número da parte (1, 2, ...) quando a frase foi dividida; 0 = frase inteira.</summary>
+        public int Parte { get; init; }
+
+        public bool Encurtada { get; init; }
+
+        /// <summary>Quantas vezes a fala natural passa do tempo livre (preenchido antes de encurtar).</summary>
+        public double Excesso { get; init; } = 1;
+    }
+}

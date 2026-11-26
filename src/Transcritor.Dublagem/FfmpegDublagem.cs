@@ -1,0 +1,110 @@
+using System.Globalization;
+using Microsoft.Extensions.Options;
+using Transcritor.Arquivo;
+using Transcritor.Core.Erros;
+using Transcritor.Core.Processos;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>O que a dublagem pede ao ffmpeg: recortes do áudio original, partes para o separador e a mixagem final.</summary>
+internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<OpcoesArquivo> opcoes)
+{
+    private readonly OpcoesArquivo _opcoes = opcoes.Value;
+
+    private static string N(double valor) => valor.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>Trecho da faixa como WAV 16 bits na taxa e nos canais pedidos.</summary>
+    internal async Task<byte[]> RecortarAsync(
+        string midia, int faixa, double inicio, double duracao, int taxa, int canais, string temporario, CancellationToken cancellationToken)
+    {
+        await RodarAsync(
+            [
+                "-hide_banner", "-nostdin", "-y", "-ss", N(inicio), "-t", N(duracao), "-i", midia,
+                "-map", $"0:a:{faixa.ToString(CultureInfo.InvariantCulture)}", "-vn",
+                "-ac", canais.ToString(CultureInfo.InvariantCulture), "-ar", taxa.ToString(CultureInfo.InvariantCulture),
+                "-c:a", "pcm_s16le", "-f", "wav", temporario,
+            ],
+            $"recortar o áudio de '{midia}'",
+            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await File.ReadAllBytesAsync(temporario, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            File.Delete(temporario);
+        }
+    }
+
+    /// <summary>
+    /// Grava a mídia dublada: vídeo copiado, a faixa dublada (fundo + voz) como padrão e as faixas originais depois.
+    /// </summary>
+    /// <param name="midia">Mídia original.</param>
+    /// <param name="faixa">Faixa do idioma falado (fundo quando não há partes separadas).</param>
+    /// <param name="partesFundo">WAVs do fundo sem a voz, em ordem; vazio = usa a faixa original com <paramref name="volumeOriginal"/>.</param>
+    /// <param name="volumeOriginal">Volume da faixa original sob a voz quando não há partes do fundo.</param>
+    /// <param name="voz">Trilha da voz dublada.</param>
+    /// <param name="destino">Idioma da dublagem ("pt"/"en").</param>
+    /// <param name="saida">Arquivo de saída (a extensão escolhe o contêiner).</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    internal async Task MixarAsync(
+        string midia, int faixa, IReadOnlyList<string> partesFundo, double volumeOriginal, string voz, string destino, string saida,
+        CancellationToken cancellationToken)
+    {
+        var lista = saida + ".fundo.txt";
+        var argumentos = new List<string> { "-hide_banner", "-nostdin", "-y", "-i", midia };
+        if (partesFundo.Count > 0)
+        {
+            await File.WriteAllLinesAsync(
+                lista, partesFundo.Select(p => $"file '{Path.GetFullPath(p).Replace("'", "'\\''", StringComparison.Ordinal)}'"), cancellationToken)
+                .ConfigureAwait(false);
+            argumentos.AddRange(["-f", "concat", "-safe", "0", "-i", lista]);
+        }
+
+        var fundo = partesFundo.Count > 0 ? "[1:a]" : $"[0:a:{faixa.ToString(CultureInfo.InvariantCulture)}]volume={N(volumeOriginal)},";
+
+        var entradaVoz = partesFundo.Count > 0 ? 2 : 1;
+        argumentos.AddRange(["-i", voz]);
+        var filtro = $"{fundo}aresample=48000,aformat=channel_layouts=stereo[f];" +
+            $"[{entradaVoz}:a]aresample=48000,aformat=channel_layouts=stereo[v];[f][v]amix=inputs=2:normalize=0:duration=longest[d]";
+        var idioma = destino == "pt" ? "por" : "eng";
+        var titulo = destino == "pt" ? "Português (dublado)" : "English (dubbed)";
+        var mkv = saida.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase);
+        argumentos.AddRange(
+        [
+            "-filter_complex", filtro,
+            "-map", "0:v?", "-map", "[d]", "-map", "0:a",
+        ]);
+        if (mkv)
+        {
+            argumentos.AddRange(["-map", "0:s?", "-c:s", "copy"]);
+        }
+
+        argumentos.AddRange(
+        [
+            "-c:v", "copy", "-c:a", "copy", "-c:a:0", "aac", "-b:a:0", "192k",
+            // mp4 guarda o nome da faixa em handler_name; mkv, em title.
+            "-metadata:s:a:0", $"language={idioma}", "-metadata:s:a:0", $"title={titulo}", "-metadata:s:a:0", $"handler_name={titulo}",
+            "-disposition:a", "0", "-disposition:a:0", "default",
+            saida,
+        ]);
+        try
+        {
+            await RodarAsync(argumentos, $"gravar '{saida}'", cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            File.Delete(lista);
+        }
+    }
+
+    private async Task RodarAsync(IReadOnlyList<string> argumentos, string tarefa, CancellationToken cancellationToken)
+    {
+        var resultado = await executor.ExecutarAsync(_opcoes.CaminhoFfmpeg, argumentos, null, cancellationToken).ConfigureAwait(false);
+        if (resultado.CodigoSaida != 0)
+        {
+            var erro = resultado.Erro.Trim();
+            throw new FerramentaExternaException($"O ffmpeg falhou ao {tarefa}: {(erro.Length > 600 ? erro[^600..] : erro)}");
+        }
+    }
+}

@@ -22,13 +22,25 @@ public interface ISeparadorVoz
     Task SepararAsync(string wavEntrada, string wavSaida, Action<double>? aoAvancar, CancellationToken cancellationToken);
 }
 
+/// <summary>Tira a voz e deixa o resto (música e efeitos), para a dublagem.</summary>
+public interface ISeparadorFundo
+{
+    /// <summary>
+    /// Devolve o trecho sem a voz: WAV 44,1 kHz estéreo. Quem chama manda partes de até
+    /// <see cref="OpcoesArquivo.SegundosPorParteSeparacao"/> (o Demucs carrega o trecho inteiro na memória).
+    /// </summary>
+    /// <param name="wav">WAV PCM 16 bits (44,1 kHz estéreo de preferência).</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    Task<byte[]> SepararFundoAsync(byte[] wav, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Cliente do serviço <c>separador</c> (docker/separador: Demucs <c>htdemucs_ft</c>). O Demucs carrega o áudio inteiro
 /// na memória (um filme de 2 h derrubou a VM do WSL), então o áudio vai em partes de
 /// <see cref="OpcoesArquivo.SegundosPorParteSeparacao"/> e as vozes voltam emendadas. Depois da última parte o modelo
 /// sai da GPU (<see cref="DescarregarAsync"/>), antes do Whisper entrar.
 /// </summary>
-public sealed class SeparadorDemucs(HttpClient http, IOptions<OpcoesArquivo> opcoes) : ISeparadorVoz, IServicoVerificavel, IDescarregavel
+public sealed class SeparadorDemucs(HttpClient http, IOptions<OpcoesArquivo> opcoes) : ISeparadorVoz, ISeparadorFundo, IServicoVerificavel, IDescarregavel
 {
     internal const string Nome = "Separador de voz";
 
@@ -40,6 +52,8 @@ public sealed class SeparadorDemucs(HttpClient http, IOptions<OpcoesArquivo> opc
     public string Identificador => "demucs-htdemucs_ft-s0";
 
     private Uri Base => http.BaseAddress ?? _opcoes.SeparadorUrl;
+
+    public Task<byte[]> SepararFundoAsync(byte[] wav, CancellationToken cancellationToken) => SepararParteAsync("fundo", wav, cancellationToken);
 
     public async Task SepararAsync(string wavEntrada, string wavSaida, Action<double>? aoAvancar, CancellationToken cancellationToken)
     {
@@ -57,7 +71,7 @@ public sealed class SeparadorDemucs(HttpClient http, IOptions<OpcoesArquivo> opc
             for (double inicio = 0; inicio < duracao; inicio += parte)
             {
                 await RecorteWav.RecortarAsync(bytes, recorte, inicio, Math.Min(duracao, inicio + parte), cancellationToken).ConfigureAwait(false);
-                vozes.Add(await SepararParteAsync(await File.ReadAllBytesAsync(recorte, cancellationToken).ConfigureAwait(false), cancellationToken)
+                vozes.Add(await SepararParteAsync("separar", await File.ReadAllBytesAsync(recorte, cancellationToken).ConfigureAwait(false), cancellationToken)
                     .ConfigureAwait(false));
                 aoAvancar?.Invoke(Math.Min(100, Math.Round((inicio + parte) / duracao * 100, 1)));
             }
@@ -73,12 +87,12 @@ public sealed class SeparadorDemucs(HttpClient http, IOptions<OpcoesArquivo> opc
         await File.WriteAllBytesAsync(wavSaida, Emendar(vozes), cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<byte[]> SepararParteAsync(byte[] wav, CancellationToken cancellationToken)
+    private async Task<byte[]> SepararParteAsync(string rota, byte[] wav, CancellationToken cancellationToken)
     {
         using var conteudo = new ByteArrayContent(wav);
         conteudo.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         using var resposta = await EnviarAsync(
-            () => http.PostAsync(new Uri("separar", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
+            () => http.PostAsync(new Uri(rota, UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
         if (!resposta.IsSuccessStatusCode)
         {
             var erro = await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);

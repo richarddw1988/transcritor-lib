@@ -1,0 +1,144 @@
+using System.Globalization;
+using System.Text;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>
+/// Conferências baratas (sem modelo) da tradução antes de dublar. Pegam os erros medidos na dublagem do curso de 6 h:
+/// loops (a mesma frase repetida até 5 vezes, 29,8 s de voz para 4,8 s), tradução que copia a frase seguinte e
+/// tradução muito mais curta ou mais longa que o original.
+/// </summary>
+internal static class RevisaoTraducao
+{
+    internal const string Repeticao = "repetição";
+    internal const string Tamanho = "tamanho fora do normal";
+    internal const string CopiouSeguinte = "copiou a frase seguinte";
+    internal const string Vazia = "vazia";
+
+    /// <summary>Problema da tradução (nulo se nenhum).</summary>
+    /// <param name="original">Frase original.</param>
+    /// <param name="traducao">Tradução dela.</param>
+    /// <param name="traducaoSeguinte">Tradução da frase seguinte (nula na última).</param>
+    internal static string? Problema(string original, string? traducao, string? traducaoSeguinte)
+    {
+        if (string.IsNullOrWhiteSpace(traducao))
+        {
+            return Vazia;
+        }
+
+        if (TemRepeticao(traducao))
+        {
+            return Repeticao;
+        }
+
+        if (Copiou(traducao, traducaoSeguinte))
+        {
+            return CopiouSeguinte;
+        }
+
+        var razao = traducao.Trim().Length / (double)Math.Max(1, original.Trim().Length);
+        return original.Trim().Length >= 20 && (razao < 0.5 || razao > 2.0) ? Tamanho : null;
+    }
+
+    /// <summary>Copiou a frase seguinte: a tradução da seguinte (5+ palavras) aparece inteira no fim desta.</summary>
+    internal static bool Copiou(string traducao, string? traducaoSeguinte)
+    {
+        if (string.IsNullOrWhiteSpace(traducaoSeguinte))
+        {
+            return false;
+        }
+
+        var seguinte = Palavras(traducaoSeguinte);
+        var esta = Palavras(traducao);
+        if (seguinte.Count < 5 || esta.Count <= seguinte.Count)
+        {
+            return false;
+        }
+
+        return string.Join(' ', esta).Contains(string.Join(' ', seguinte), StringComparison.Ordinal);
+    }
+
+    /// <summary>A mesma sequência de 4 palavras 3 vezes ou mais, ou a mesma oração (5+ palavras) duas vezes.</summary>
+    internal static bool TemRepeticao(string texto)
+    {
+        var p = Palavras(texto);
+        var contagem = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i + 4 <= p.Count; i++)
+        {
+            var chave = string.Join(' ', p.Skip(i).Take(4));
+            contagem[chave] = contagem.GetValueOrDefault(chave) + 1;
+            if (contagem[chave] >= 3)
+            {
+                return true;
+            }
+        }
+
+        var oracoes = texto.Split(['.', '!', '?', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(o => string.Join(' ', Palavras(o)))
+            .Where(o => o.Count(c => c == ' ') >= 4)
+            .ToList();
+        return oracoes.Count != oracoes.Distinct(StringComparer.Ordinal).Count();
+    }
+
+    /// <summary>
+    /// Termos que a versão curta da tradução precisa manter: números, siglas e nomes técnicos (letra maiúscula fora do
+    /// começo, ponto no meio, como "settings.json") e palavras que ficaram iguais ao original (termos em inglês).
+    /// </summary>
+    internal static IReadOnlyList<string> TermosObrigatorios(string original, string traducao)
+    {
+        var doOriginal = new HashSet<string>(Palavras(original), StringComparer.Ordinal);
+        var termos = new List<string>();
+        var primeira = true;
+        foreach (var bruta in traducao.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var t = bruta.Trim('"', '“', '”', '\'', ',', ';', ':', '!', '?', '(', ')', '.');
+            var comecoFrase = primeira;
+            primeira = bruta.EndsWith('.') || bruta.EndsWith('!') || bruta.EndsWith('?');
+            if (t.Length == 0)
+            {
+                continue;
+            }
+
+            var tecnico = t.Any(char.IsDigit)
+                || t.Contains('.', StringComparison.Ordinal)
+                || t.Skip(1).Any(char.IsUpper)
+                || (!comecoFrase && char.IsUpper(t[0]) && t.Length > 1)
+                || (t.Length >= 4 && doOriginal.Contains(Normalizar(t)) && char.IsUpper(t[0]));
+            if (tecnico && !termos.Contains(t, StringComparer.OrdinalIgnoreCase))
+            {
+                termos.Add(t);
+            }
+        }
+
+        return termos;
+    }
+
+    /// <summary>Termos de <see cref="TermosObrigatorios"/> que faltam na versão curta.</summary>
+    internal static IReadOnlyList<string> TermosFaltando(string original, string traducao, string curta)
+    {
+        var curtaNormal = " " + string.Join(' ', Palavras(curta)) + " ";
+        return TermosObrigatorios(original, traducao)
+            .Where(t => !curtaNormal.Contains(" " + string.Join(' ', Palavras(t)) + " ", StringComparison.Ordinal))
+            .ToList();
+    }
+
+    internal static List<string> Palavras(string texto) =>
+        texto.Split([' ', '\t', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(Normalizar)
+            .Where(p => p.Length > 0)
+            .ToList();
+
+    private static string Normalizar(string palavra)
+    {
+        var sb = new StringBuilder(palavra.Length);
+        foreach (var c in palavra.ToLower(CultureInfo.InvariantCulture))
+        {
+            if (char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '\'')
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString().Trim('.', '-', '\'');
+    }
+}

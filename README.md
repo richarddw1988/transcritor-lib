@@ -55,8 +55,9 @@ dotnet run --project src/Transcritor.Cli -- microfone --saida Ambos --idioma pt
 |---|---|---|---|
 | Speaches | 8000 | Transcrição de arquivo com tempo por palavra | `Systran/faster-whisper-large-v3` |
 | WhisperLiveKit | 8001 | Transcrição em tempo real (WebSocket) | `large-v3-turbo` |
-| Separador | 8002 | Separa a voz da música e dos efeitos nos filmes (5.1/7.1) antes da transcrição | Demucs `htdemucs_ft` |
-| Ollama | 11434 | Tradução, análise e correção | `translategemma:12b` (arquivo), `translategemma:4b` (tempo real), `gemma3:4b` (palavra), `gemma3:12b` (correção da transcrição e análise, as duas opcionais) |
+| Separador | 8002 | Separa a voz da música e dos efeitos nos filmes (5.1/7.1) antes da transcrição; o fundo sem a voz para a dublagem | Demucs `htdemucs_ft` |
+| Dublador | 8003 | Voz da dublagem pt ↔ en (comando `dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15` |
+| Ollama | 11434 | Tradução, análise e correção | `translategemma:12b` (arquivo), `translategemma:4b` (tempo real), `gemma3:4b` (palavra), `gemma3:12b` (correção da transcrição e análise, as duas opcionais; encurtar e dividir a tradução da dublagem) |
 
 O Speaches roda numa imagem própria, a 0.8.3 oficial com uma linha corrigida ([docker/speaches](docker/speaches/Dockerfile)),
 para a lib poder tirar o Whisper da GPU entre as etapas; o `preparar-ambiente.ps1` constrói essa imagem. No
@@ -77,8 +78,9 @@ Por que esses modelos, o que mais foi testado e quanto cada um custa: [docs/mode
 | `Transcritor.Arquivo` | ffprobe/ffmpeg → WAV 16 kHz mono → Speaches → frases e palavras → tradução → análise → JSON, com cache. |
 | `Transcritor.Traducao` | Tradução pt ↔ en pelo sentido via Ollama (frase com as vizinhas como contexto, palavra com a frase), análise de sentido e correção da transcrição (homófonos por BERT em ONNX, na CPU). |
 | `Transcritor.TempoReal` | Cliente WebSocket do WhisperLiveKit: eventos `Provisorio`/`Confirmado` como `IAsyncEnumerable`, tradução dos trechos. Liga o contêiner quando uma sessão abre e desliga depois de 5 min sem uso; a sessão tem prioridade na GPU sobre o processamento de arquivo. |
+| `Transcritor.Dublagem` | Dublagem pt ↔ en: revisa a tradução, divide as frases longas, gera a voz (OmniVoice), encaixa cada fala no tempo sem acumular atraso, tira a voz original do fundo (Demucs) e grava a mídia com a faixa dublada. |
 | `Transcritor.Captura` | Windows (WASAPI/NAudio): microfone e som do sistema em PCM 16 kHz mono. |
-| `Transcritor.Cli` | Console para testar tudo: `arquivo`, `traduzir`, `palavra`, `microfone`, `sistema`, `simular`, `captura`, `servicos`, `liberar-gpu`, `dicionario`, `avaliar-fala`, `avaliar-homofonos`. |
+| `Transcritor.Cli` | Console para testar tudo: `arquivo`, `dublar`, `traduzir`, `palavra`, `microfone`, `sistema`, `simular`, `captura`, `servicos`, `liberar-gpu`, `dicionario`, `avaliar-fala`, `avaliar-homofonos`. |
 | `Transcritor.Tests` | Testes unitários com fakes de HTTP, WebSocket e processo (não precisam dos serviços). |
 
 Core, Arquivo, Traducao e TempoReal são `net10.0`; Captura, Cli e Tests são `net10.0-windows`.

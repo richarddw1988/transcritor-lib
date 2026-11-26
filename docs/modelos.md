@@ -20,10 +20,56 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 | Detecção de fala (VAD) | Silero VAD (embutido) | Speaches e WhisperLiveKit | — | — | ligado por padrão nos dois |
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
+| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar: voz pela instrução `male, portuguese accent` (`male, american accent` para inglês) | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; VRAM não medida | escolhida por escuta (sem sotaque americano); ~3 s de geração por frase curta na GPU; ver "Dublagem" |
+| Encurtar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | não medido |
+
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
 com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
 `transcritor/whisperlivekit:0.2.27` (construída do repositório oficial, tag `v0.2.27`, CUDA 12.9, com o arquivo da
 detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)).
+
+### Dublagem
+
+Comando `dublar` (manual 4.10, [dublagem.md](dublagem.md)). Voz: OmniVoice (k2-fsa, 0,6 bi de parâmetros) com o
+fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.1`,
+sobre a do separador: torch 2.5.1 + CUDA 12.4, `omnivoice==0.2.1`, `transformers==5.3.0`; a 5.24 não importa com o
+torch 2.5.1). Pesos: `k2-fsa/OmniVoice` 3,27 GB (inclui o tokenizador de áudio, que o fine-tune não traz) +
+`edwixx/omnivoice-brpt-v15` 2,46 GB, no volume `transcritor-dublador-hf`. Licença dos pesos do OmniVoice: CC-BY-NC
+(uso pessoal); o fine-tune declara Apache-2.0.
+
+**Tentativa anterior, fora da lib** (`dublar.py`, curso de 6 h, 4.580 falas; medido em 2026-11-26 no `falas.json` e nas
+vozes geradas): tradução pedida "do tamanho do inglês" ficou com 66% do tamanho (mediana) e trocou sentido; os atrasos
+de até 25 s (0:29, 5:24, 5:30, 5:57) vieram de 5 falas em loop — o Whisper, sem o reparo de trechos da lib, escreveu 899
+caracteres em 2,1 s e a tradução repetiu a frase até 5 vezes (29,8 s de voz para 4,8 s). Só 49 falas (1%) passaram do
+tempo até a seguinte. Voz pelo edge-tts (online: fere a regra de nada sair da máquina).
+
+**Escolha da voz por escuta** (usuário, 2026-11-26, mesma frase do curso):
+
+| Variante | Resultado |
+|---|---|
+| OmniVoice base clonando 6,6 s do narrador (inglês) | preterida pela pt-BR |
+| fine-tune pt-BR clonando o narrador | escolhida na 1ª rodada; no vídeo, **sotaque americano** (a clonagem entre idiomas carrega o sotaque da referência, como o OmniVoice avisa) |
+| fine-tune pt-BR clonando o narrador + instrução `portuguese accent` | não tirou o sotaque |
+| fine-tune pt-BR **sem referência, instrução `male, portuguese accent`** | **em uso**: sem sotaque; em duas frases e no 1º minuto do curso (11 falas) a voz ficou igual de uma fala para outra (semente fixa no serviço) |
+| fine-tune pt-BR clonando uma amostra gerada pela instrução (modo `Desenhada`) | alternativa, se a voz variar |
+| clonar a voz do usuário | **não usar** (pedido do usuário) |
+
+**Tempo de geração.** Na CPU (contêiner sem GPU): ~90–130 s por frase clonando, 35–67 s sem referência; o 1º minuto do
+curso (11 falas, sem separar o fundo e sem encurtar) levou 20,8 min clonando o narrador e 27,4 min com a voz pela
+instrução. Na GPU (RTX 3060, fine-tune pt-BR clonando o narrador, 32 passos), 3 frases antes da pausa da medição:
+4,88 s de fala em 2,7 s; 1,35 s em 1,6 s; 26,9 s em 7,6 s. VRAM: não medida.
+
+**Fala forçada no tempo.** Frase de 15,7 s cuja tradução completa sai com 26,9 s naturais: forçada em 16 s (1,68×) o
+Whisper errou 34 de 52 palavras, contra 5 de 52 na natural. Por isso a lib acelera só até 1,15× sem mexer no texto e,
+com o texto encurtado, até 1,3× (limites ainda não medidos entre 1× e 1,68×), e corta o resto.
+
+**Sincronia.** No 1º minuto dublado (cada frase só com início e fim alinhados), a fala coincidiu com a original em 85%
+dos quadros de 100 ms; a 1ª frase (10,3 s) terminou 1,4 s antes do original, e o usuário achou fora de sincronia. Daí a
+divisão das frases com mais de 6 s nas vírgulas e pausas (19 das 26 frases longas dos 10 min iniciais), ainda não
+medida porque o corte da tradução usa o `gemma3:12b` na GPU.
+
+**Não medido ainda:** VRAM; inteligibilidade com 1,15× e 1,3×; quantas falas precisam ser encurtadas e se o
+`gemma3:12b` mantém o sentido; a divisão das frases; português → inglês; tempo de um curso inteiro.
 
 ### Reparo de trechos na transcrição de arquivo
 
@@ -450,6 +496,17 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
 | `neuralmind/bert-large-portuguese-cased` (BERTimbau large) | homófonos (português) | também erra "concerto", perde "sessão" → "seção" no limite; 4 trocas indevidas; 2,7× mais lento | não usado | abaixo |
 | `PORTULAN/albertina-100m-portuguese-ptbr-encoder` (DeBERTa) | homófonos (português) | 5/10 casos difíceis (base: 8/10); não troca "cela" → "sela" na gravação; 8 trocas indevidas | não usado | abaixo |
 | `PORTULAN/albertina-900m-portuguese-ptbr-encoder` (DeBERTa) | homófonos (português) | 5/10; dá 0,027 a "sela" na gravação; 9 trocas indevidas ("porque" → "porquê"); 14× mais lento | não usado | abaixo |
+
+### Voz (texto para fala)
+
+Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autorizou baixar só o OmniVoice.
+
+| Modelo | Por que | Decisão |
+|---|---|---|
+| OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
+| edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
+| Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
+| IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
 
 ## Glossário do usuário (tradução fixa de termos)
 
@@ -1017,6 +1074,7 @@ audiolivro de 17 min (179 frases, Whisper quase sem erro, onde toda troca é dan
 
 Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - tempo real (WhisperLiveKit turbo) + `translategemma:4b` + Speaches ocioso: ~5–9 GB;
+- voz da dublagem (OmniVoice, fp16): não medida;
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
 - arquivo com análise de sentido: `translategemma:12b` e `gemma3:12b` (~8 GB cada) são usados um depois do outro;
