@@ -34,6 +34,9 @@ internal sealed class Dublador(
     /// <summary>Taxa da voz gerada (OmniVoice: 24 kHz).</summary>
     internal const int TaxaVoz = 24000;
 
+    /// <summary>Taxa do áudio original lido para achar a boca e medir a intensidade (PCM cru, ~350 MB em 6 h).</summary>
+    internal const int TaxaOriginal = 8000;
+
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
@@ -64,8 +67,20 @@ internal sealed class Dublador(
             var frases = await TraduzirFaltantesAsync(pedido.Transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
-            unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
+            var pcm = Path.Combine(pasta, "original.pcm");
+            await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
+            BocaOriginal boca;
+            await using (var arquivoPcm = File.OpenRead(pcm))
+            {
+                boca = BocaOriginal.DePcm(arquivoPcm, TaxaOriginal);
+            }
+
+            unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+            if (_opcoes.AjustarPelaVoz)
+            {
+                AjustarPelaVoz(unidades, boca);
+            }
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var partesFundo = ManterFundo(info, faixa)
@@ -94,9 +109,7 @@ internal sealed class Dublador(
             var encaixes = EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, TrilhaVoz.Duracao(vozes[i]))).ToList(), info.Duracao, _opcoes);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
-            var niveis = _opcoes.SeguirIntensidade
-                ? await NiveisOriginaisAsync(pedido.Midia, faixa, Central(info, faixa), unidades, pasta, cancellationToken).ConfigureAwait(false)
-                : null;
+            var niveis = _opcoes.SeguirIntensidade ? await NiveisOriginaisAsync(pcm, unidades, cancellationToken).ConfigureAwait(false) : null;
             var medianaOriginal = niveis is null ? 0 : VozGerada.Mediana(niveis);
             var medianaDublada = VozGerada.Mediana(vozes.Select(VozGerada.Nivel));
             var trilha = Path.Combine(pasta, "voz.wav");
@@ -171,18 +184,36 @@ internal sealed class Dublador(
     {
         progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, 0));
         var temporario = Path.Combine(pasta, "falante.wav");
-        var impressoes = new List<Impressao>(unidades.Count);
-        for (var i = 0; i < unidades.Count; i++)
+
+        // As partes de uma frase dividida são da mesma pessoa: a impressão é da frase inteira e todas herdam o
+        // personagem dela (por parte, no Malcolm, partes curtas caíam em personagens de 2 falas e a voz mudava no meio).
+        var frases = unidades.Select((u, i) => (Chave: string.Join(',', u.Frases), I: i)).GroupBy(x => x.Chave)
+            .Select(g => g.Select(x => x.I).ToList()).ToList();
+        var impressoes = new List<Impressao>(frases.Count);
+        var duracoes = new List<double>(frases.Count);
+        for (var k = 0; k < frases.Count; k++)
         {
-            var u = unidades[i];
-            var wav = await ffmpeg.RecortarAsync(midia, faixa, u.Inicio, Math.Max(0.3, u.Fim - u.Inicio), 16000, 1, temporario, cancellationToken, central)
+            var inicio = frases[k].Min(i => unidades[i].Inicio);
+            var fim = frases[k].Max(i => unidades[i].Fim);
+            var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
-            impressoes.Add(new Impressao([.. r.Vetor], r.F0, u.Inicio));
-            progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
+            impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio));
+            duracoes.Add(fim - inicio);
+            progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
 
-        return Falantes.Agrupar(impressoes, unidades.Select(u => u.Fim - u.Inicio).ToList());
+        var (porFrase, lista) = Falantes.Agrupar(impressoes, duracoes);
+        var rotulos = new int[unidades.Count];
+        for (var k = 0; k < frases.Count; k++)
+        {
+            foreach (var i in frases[k])
+            {
+                rotulos[i] = porFrase[k];
+            }
+        }
+
+        return (rotulos, lista);
     }
 
     /// <summary>
@@ -301,19 +332,34 @@ internal sealed class Dublador(
     /// reescrever em vez de só cortar, a frase fica inteira.
     /// </summary>
     internal async Task<List<Unidade>> DividirLongasAsync(
-        List<Unidade> unidades, string origem, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+        List<Unidade> unidades, string origem, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken,
+        BocaOriginal? boca = null)
     {
-        if (adaptador is null || _opcoes.DividirFrasesAcima <= 0)
+        if (adaptador is null)
         {
             return unidades;
         }
 
-        var saida = new List<Unidade>(unidades.Count);
-        var longas = unidades.Count(u => u.Fim - u.Inicio > _opcoes.DividirFrasesAcima);
-        var feitas = 0;
-        foreach (var u in unidades)
+        IReadOnlyList<(int De, int Ate)> PartesDe(Unidade u)
         {
-            var partes = u.Fim - u.Inicio > _opcoes.DividirFrasesAcima ? DivisaoFrase.Partes(u.Palavras, _opcoes.TamanhoParte) : [];
+            if (_opcoes.DividirFrasesAcima > 0 && u.Fim - u.Inicio > _opcoes.DividirFrasesAcima)
+            {
+                return DivisaoFrase.Partes(u.Palavras, _opcoes.TamanhoParte);
+            }
+
+            return boca is not null && _opcoes.DividirNasPausas > 0
+                ? DivisaoFrase.NasPausas(u.Palavras, boca.Pausas(u.Inicio, u.Fim, _opcoes.DividirNasPausas))
+                : [];
+        }
+
+        var saida = new List<Unidade>(unidades.Count);
+        var listas = unidades.Select(PartesDe).ToList();
+        var longas = listas.Count(p => p.Count > 1);
+        var feitas = 0;
+        for (var n = 0; n < unidades.Count; n++)
+        {
+            var u = unidades[n];
+            var partes = listas[n];
             if (partes.Count < 2)
             {
                 saida.Add(u);
@@ -566,13 +612,27 @@ internal sealed class Dublador(
         return VozGerada.Aparar(wav);
     }
 
-    /// <summary>Nível da voz original em cada fala (canal central nos filmes), para <see cref="OpcoesDublagem.SeguirIntensidade"/>.</summary>
-    private async Task<double?[]> NiveisOriginaisAsync(
-        string midia, int faixa, bool central, List<Unidade> unidades, string pasta, CancellationToken cancellationToken)
+    /// <summary>
+    /// Começo e fim de cada fala pela voz original (<see cref="BocaOriginal"/>), sem invadir a fala vizinha: a dublagem
+    /// começa e termina com a boca, não com o tempo do Whisper.
+    /// </summary>
+    internal static void AjustarPelaVoz(List<Unidade> unidades, BocaOriginal boca)
     {
-        const int taxa = 8000;
-        var pcm = Path.Combine(pasta, "original.pcm");
-        await ffmpeg.ExtrairPcmAsync(midia, faixa, taxa, central, pcm, cancellationToken).ConfigureAwait(false);
+        var fimAnterior = 0.0;
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            var proximo = i + 1 < unidades.Count ? unidades[i + 1].Inicio : double.MaxValue;
+            var (inicio, fim) = boca.Ajustar(u.Inicio, u.Fim, fimAnterior, proximo);
+            unidades[i] = u with { Inicio = inicio, Fim = fim };
+            fimAnterior = fim;
+        }
+    }
+
+    /// <summary>Nível da voz original em cada fala (canal central nos filmes), para <see cref="OpcoesDublagem.SeguirIntensidade"/>.</summary>
+    private static async Task<double?[]> NiveisOriginaisAsync(string pcm, List<Unidade> unidades, CancellationToken cancellationToken)
+    {
+        const int taxa = TaxaOriginal;
         var niveis = new double?[unidades.Count];
         await using var arquivo = new FileStream(pcm, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
         for (var i = 0; i < unidades.Count; i++)

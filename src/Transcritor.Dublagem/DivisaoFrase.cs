@@ -44,6 +44,49 @@ internal static class DivisaoFrase
         return partes;
     }
 
+    /// <summary>
+    /// Partes cortadas onde a boca para (pausas achadas na energia do áudio): cada pausa corta entre as duas palavras
+    /// cuja fronteira está mais perto do meio dela (até 0,5 s). Uma parte só = não divide.
+    /// </summary>
+    internal static IReadOnlyList<(int De, int Ate)> NasPausas(IReadOnlyList<Palavra> palavras, IReadOnlyList<(double Inicio, double Fim)> pausas)
+    {
+        var cortes = new SortedSet<int>();
+        foreach (var (inicio, fim) in pausas)
+        {
+            var meio = (inicio + fim) / 2;
+            var melhor = -1;
+            var distancia = 0.5;
+            for (var i = 0; i + 1 < palavras.Count; i++)
+            {
+                var d = Math.Abs(((palavras[i].Fim + palavras[i + 1].Inicio) / 2) - meio);
+                if (d <= distancia)
+                {
+                    (melhor, distancia) = (i, d);
+                }
+            }
+
+            if (melhor >= 0)
+            {
+                cortes.Add(melhor);
+            }
+        }
+
+        var partes = new List<(int, int)>();
+        var de = 0;
+        foreach (var c in cortes)
+        {
+            partes.Add((de, c));
+            de = c + 1;
+        }
+
+        if (palavras.Count > 0)
+        {
+            partes.Add((de, palavras.Count - 1));
+        }
+
+        return partes;
+    }
+
     private static bool Corte(Palavra palavra, Palavra seguinte) =>
         palavra.Texto.TrimEnd().EndsWith(',') || palavra.Texto.TrimEnd().EndsWith(';') || palavra.Texto.TrimEnd().EndsWith(':')
         || palavra.Texto.TrimEnd().EndsWith('.') || palavra.Texto.TrimEnd().EndsWith('?') || palavra.Texto.TrimEnd().EndsWith('!')

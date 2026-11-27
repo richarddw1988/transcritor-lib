@@ -101,6 +101,17 @@ public sealed class OpcoesDublagem
     /// </summary>
     public double DividirFrasesAcima { get; set; } = 6;
 
+    /// <summary>
+    /// Pausa da boca (segundos, achada na energia do áudio original) que divide a fala em partes, cada uma no seu tempo,
+    /// mesmo em frase curta. 0 não divide. No Malcolm, 49 de 215 frases tinham pausa de 0,25 s ou mais.
+    /// </summary>
+    public double DividirNasPausas { get; set; } = 0.3;
+
+    /// <summary>
+    /// Ajusta o começo e o fim de cada fala pela voz no áudio original (o Whisper marcava o começo 0,10 s antes da voz).
+    /// </summary>
+    public bool AjustarPelaVoz { get; set; } = true;
+
     /// <summary>Tamanho buscado de cada parte de uma frase dividida (segundos).</summary>
     public double TamanhoParte { get; set; } = 3;
 

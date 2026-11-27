@@ -426,8 +426,11 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
      se ele mudar alguma palavra, a frase fica inteira). Sem isso a voz segue o próprio ritmo e, no 1º minuto do curso,
      a 1ª frase (10 s) terminou 1,4 s antes do original.
-  4. **Encaixe no tempo**: a voz gerada perde o silêncio das pontas e começa junto com a boca (a 1ª palavra do
-     original); a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
+  4. **Encaixe no tempo**: o começo e o fim de cada fala vêm da voz no áudio original (energia do canal de diálogo),
+     não só do tempo das palavras do Whisper, que marca o começo ~0,1 s antes e estica as palavras sobre as pausas; onde
+     a boca para no meio da frase (pausa de 0,3 s ou mais), a fala é dividida ali e cada parte entra no seu tempo (o
+     `gemma3:12b` corta a tradução nas mesmas palavras). A voz gerada perde o silêncio das pontas e começa junto com a
+     boca; a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
      OmniVoice errava mais palavras. Se não couber no tempo da boca nem a 1,15×, a tradução é
      reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa); se
@@ -826,6 +829,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `Voz` | `Automatica` | Sem `--voz`: `Automatica` usa `PorFalante` em faixa com canal central (filmes) e `Desenhada` nas outras; `PorFalante` separa as falas por quem fala (impressão da voz) e cria uma voz por personagem pelo gênero (tom) dele; `Desenhada` gera uma amostra pela `InstrucaoVoz` (sem clonar ninguém) e a clona em todas as falas (mesma voz do começo ao fim); `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (a voz pode mudar entre falas); `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
 | `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
+| `DividirNasPausas` | `0.3` | Pausa da boca (s, na energia do áudio original) que divide a fala em partes, mesmo em frase curta; `0` não divide |
+| `AjustarPelaVoz` | `true` | Ajusta o começo e o fim de cada fala pela voz no áudio original (até 0,3 s do tempo do Whisper) |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
 | `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |

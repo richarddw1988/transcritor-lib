@@ -174,7 +174,19 @@ Malcolm 10 min: a voz começa a 0,03 s da 1ª palavra (mediana; p90 0,36) e term
 menos de 0,15 s em 63% das falas (antes 49%); 112 encurtadas (antes 46), 30 acima de 1,15× (máx. 1,30), 6 cortadas;
 8,6 min (vozes no cache). Encurtadas olhadas uma a uma (25): a maioria mantém o sentido ("Do you know how I achieved
 this?" → "How did I do it?"); algumas perdem ("Sorry, I can't." → "Sorry, no."; "I'm untouchable." → "Invincible.";
-"Okay, okay, okay." → "Okay."). Escuta: pendente.
+"Okay, okay, okay." → "Okay."). Escuta: "deu pouca coisa de diferença, mais um pouco você acerta".
+
+**Começo e fim pela voz do original** (2026-11-26). Os números acima comparavam com o tempo das palavras do Whisper.
+Comparando esse tempo com a energia do canal central do Malcolm (subida/descida da voz, quadros de 10 ms, limiar 12 dB
+abaixo do percentil 90 da frase): o Whisper marca o começo 0,10 s antes da voz (mediana; erro típico 0,16 s, p90
+0,31 s) e o fim 0,02 s antes (típico 0,09 s); as palavras se esticam sobre as pausas (2 de 218 frases com pausa entre
+palavras; 49 de 215 com pausa de 0,25 s ou mais na energia). Adotado (`BocaOriginal`): começo e fim de cada fala pela
+energia (até 0,3 s do Whisper, sem invadir a vizinha) e divisão da fala nas pausas de 0,3 s ou mais (`DividirNasPausas`;
+a tradução cortada nas mesmas palavras pelo `gemma3:12b`); as partes de uma frase herdam o personagem da frase inteira.
+Sincronia medida contra a voz real (mesma energia), antes → depois: começo a menos de 0,1 s da voz em 26% → 45% das
+falas (erro típico 0,20 → 0,13 s; p90 0,35 → 0,33), fim em 40% → 60% (típico 0,12 → 0,04 s; p90 0,33 → 0,32); 234 falas
+(11 a mais pelas pausas), 128 encurtadas, 3 cortadas, 15 personagens (5 com 1–2 falas), 8,2 min (vozes no cache).
+Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

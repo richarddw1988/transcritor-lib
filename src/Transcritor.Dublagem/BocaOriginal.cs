@@ -1,0 +1,199 @@
+namespace Transcritor.Dublagem;
+
+/// <summary>
+/// Onde a voz original começa, para e termina, pela energia do áudio (canal central nos filmes), em quadros de 10 ms.
+/// Os tempos das palavras do Whisper não bastam: no Malcolm o começo da frase vinha 0,10 s antes da voz (mediana; erro
+/// típico 0,16 s, p90 0,31 s) e as palavras se esticam sobre as pausas (2 de 218 frases com pausa entre palavras, 49
+/// com pausa de 0,25 s ou mais na energia).
+/// </summary>
+internal sealed class BocaOriginal
+{
+    /// <summary>Quadros por segundo do envelope.</summary>
+    internal const int Quadros = 100;
+
+    /// <summary>Abaixo do percentil 90 da fala menos isto (dB) conta como boca fechada.</summary>
+    internal const double Queda = 12;
+
+    /// <summary>Quanto o começo ou o fim pode mudar em relação ao Whisper (segundos).</summary>
+    internal const double Busca = 0.3;
+
+    /// <summary>Pedaço mínimo de cada lado de uma pausa para dividir a fala (segundos).</summary>
+    internal const double ParteMinima = 0.8;
+
+    private const int Ativos = 5;
+    private const int Inativos = 8;
+
+    private readonly float[] _db;
+
+    internal BocaOriginal(float[] db) => _db = db;
+
+    /// <summary>Envelope (dB por quadro de 10 ms) de PCM 16 bits mono cru, lido aos pedaços.</summary>
+    internal static BocaOriginal DePcm(Stream pcm, int taxa)
+    {
+        var porQuadro = taxa / Quadros;
+        var lista = new List<float>((int)(pcm.Length / 2 / porQuadro) + 1);
+        var bloco = new byte[porQuadro * 2 * 1000];
+        int lidos;
+        var resto = Array.Empty<byte>();
+        while ((lidos = pcm.Read(bloco, 0, bloco.Length)) > 0)
+        {
+            var dados = resto.Length == 0 ? bloco.AsSpan(0, lidos) : [.. resto, .. bloco.AsSpan(0, lidos)];
+            var inteiros = dados.Length / (porQuadro * 2);
+            for (var q = 0; q < inteiros; q++)
+            {
+                double s = 0;
+                for (var i = 0; i < porQuadro; i++)
+                {
+                    var a = (short)(dados[(q * porQuadro * 2) + (i * 2)] | (dados[(q * porQuadro * 2) + (i * 2) + 1] << 8));
+                    s += (double)a * a;
+                }
+
+                lista.Add((float)(10 * Math.Log10((s / porQuadro / (32768.0 * 32768.0)) + 1e-10)));
+            }
+
+            resto = dados[(inteiros * porQuadro * 2)..].ToArray();
+        }
+
+        return new BocaOriginal([.. lista]);
+    }
+
+    /// <summary>
+    /// Começo e fim da voz perto dos do Whisper (até <see cref="Busca"/>), sem passar de <paramref name="minimo"/> e
+    /// <paramref name="maximo"/>; onde não achar, fica o do Whisper.
+    /// </summary>
+    internal (double Inicio, double Fim) Ajustar(double inicio, double fim, double minimo, double maximo)
+    {
+        var limiar = Limiar(inicio, fim);
+        if (limiar is null)
+        {
+            return (inicio, fim);
+        }
+
+        var a = Q(inicio);
+        var b = Q(fim);
+        var busca = (int)(Busca * Quadros);
+        int? subida = null;
+        int? descida = null;
+        for (var d = 0; d <= busca && (subida is null || descida is null); d++)
+        {
+            foreach (var q in new[] { a + d, a - d })
+            {
+                subida ??= Sobe(q, limiar.Value) ? q : null;
+            }
+
+            foreach (var q in new[] { b - d, b + d })
+            {
+                descida ??= Desce(q, limiar.Value) ? q : null;
+            }
+        }
+
+        var novoInicio = subida is { } s ? Math.Max(minimo, s / (double)Quadros) : inicio;
+        var novoFim = descida is { } e ? Math.Min(maximo, e / (double)Quadros) : fim;
+        return novoFim - novoInicio >= 0.2 ? (novoInicio, novoFim) : (inicio, fim);
+    }
+
+    /// <summary>Pausas da boca dentro da fala (início e fim, segundos), com pelo menos <paramref name="minima"/> segundos.</summary>
+    internal IReadOnlyList<(double Inicio, double Fim)> Pausas(double inicio, double fim, double minima)
+    {
+        var pausas = new List<(double, double)>();
+        var limiar = Limiar(inicio, fim);
+        if (limiar is null)
+        {
+            return pausas;
+        }
+
+        var a = Q(inicio + ParteMinima);
+        var b = Q(fim - ParteMinima);
+        var precisa = (int)Math.Round(minima * Quadros);
+        var comeco = -1;
+        for (var q = Math.Max(0, Q(inicio)); q <= Math.Min(_db.Length - 1, Q(fim)); q++)
+        {
+            var fechada = _db[q] < limiar;
+            if (fechada && comeco < 0)
+            {
+                comeco = q;
+            }
+            else if (!fechada && comeco >= 0)
+            {
+                if (q - comeco >= precisa && comeco >= a && q <= b)
+                {
+                    pausas.Add((comeco / (double)Quadros, q / (double)Quadros));
+                }
+
+                comeco = -1;
+            }
+        }
+
+        return pausas;
+    }
+
+    private static int Q(double segundos) => (int)Math.Round(segundos * Quadros);
+
+    private float? Limiar(double inicio, double fim)
+    {
+        var a = Math.Max(0, Q(inicio));
+        var b = Math.Min(_db.Length, Q(fim));
+        if (b - a < 10)
+        {
+            return null;
+        }
+
+        var trecho = _db[a..b];
+        Array.Sort(trecho);
+        return trecho[(int)(0.9 * (trecho.Length - 1))] - (float)Queda;
+    }
+
+    /// <summary>A boca abre em <paramref name="q"/>: ativos daqui em diante e fechada antes.</summary>
+    private bool Sobe(int q, float limiar)
+    {
+        if (q - Inativos < 0 || q + Ativos > _db.Length)
+        {
+            return false;
+        }
+
+        for (var i = q; i < q + Ativos; i++)
+        {
+            if (_db[i] < limiar)
+            {
+                return false;
+            }
+        }
+
+        for (var i = q - Inativos; i < q; i++)
+        {
+            if (_db[i] >= limiar)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>A boca fecha em <paramref name="q"/>: ativos antes e fechada daqui em diante.</summary>
+    private bool Desce(int q, float limiar)
+    {
+        if (q - Ativos < 0 || q + Inativos > _db.Length)
+        {
+            return false;
+        }
+
+        for (var i = q - Ativos; i < q; i++)
+        {
+            if (_db[i] < limiar)
+            {
+                return false;
+            }
+        }
+
+        for (var i = q; i < q + Inativos; i++)
+        {
+            if (_db[i] >= limiar)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
