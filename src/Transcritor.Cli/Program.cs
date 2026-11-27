@@ -276,7 +276,7 @@ cmdDublar.SetAction(async (resultado, ct) =>
         var personagens = r.Falas.Where(f => f.Falante is not null).GroupBy(f => f.Falante).OrderBy(g => g.Key).ToList();
         if (personagens.Count > 0)
         {
-            Console.WriteLine($"Personagens: {personagens.Count} ({string.Join(", ", personagens.Select(g => $"{g.Key}: {g.Count()} falas"))})");
+            Console.WriteLine($"Personagens: {personagens.Count} ({string.Join(", ", personagens.Select(g => $"{g.Key}: {g.Count()} falas{(g.First().Voz is { } v ? $" {v}" : string.Empty)}"))})");
         }
 
         Console.WriteLine($"Tempo:      {relogio.Elapsed.TotalMinutes:F1} min");

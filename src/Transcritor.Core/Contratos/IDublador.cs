@@ -59,6 +59,12 @@ public sealed record FalaDublada(
 
     /// <summary>A tradução foi reescrita mais longa, com o mesmo sentido, para durar o tempo em que a boca fala.</summary>
     public bool Alongada { get; init; }
+
+    /// <summary>
+    /// Voz do personagem quando a voz é por personagem: "female" ou "male" (o gênero que a lib deu a ele pelo tom das
+    /// falas); nulo com uma voz só.
+    /// </summary>
+    public string? Voz { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>

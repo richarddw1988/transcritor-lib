@@ -394,7 +394,41 @@ em que a fala dublada "cobre menos de metade", em parte delas a dublada cobre as
 you looking at?", dublada de 16,54 a 17,23 s, palavras de 16,39 a 17,34 s) e a régua exagera, porque mede a fala
 original pela energia de toda a janela da legenda, que inclui barulho de cena; nas outras, o texto traduzido é curto
 para a boca mesmo alongado e a 0,75× ("Minha filha, Leah.", "Não piorarei."). 10,6 min para dublar os 10 min (11 min
-para transcrever, com separação de voz). Escuta: pendente.
+para transcrever, com separação de voz). Escuta: "ainda falta" (pontos mudos, sincronia, expressão, voz, tradução e
+volume; "a voz masculina foi para um personagem feminina também").
+
+**Gênero da voz dos personagens** (2026-11-27, mesmos 10 min). Régua: tom (pYIN, pelo `/impressao`) da voz original e
+da dublada em cada fala de 1 s ou mais; troca = original de 190 Hz ou mais e dublada abaixo de 150 Hz, ou o contrário
+(original abaixo de 140 e dublada de 175 ou mais). O medidor erra uma oitava em grito e em fala curta, então a régua
+também erra.
+
+| 10 min, 130 falas de 1 s ou mais com tom medido | Antes | Agora |
+|---|---|---|
+| Falas com o gênero da voz trocado (régua acima) | 21 | 19 |
+| Personagens / com voz feminina | 18 / 7 | 18 / 11 |
+| Furos contra a legenda (172 falas) | 16 | 14 |
+| Começo a menos de 0,1 s / 0,2 s da boca | 70% / 81% | 77% / 84% |
+| Fim a menos de 0,1 s / 0,2 s da boca | 47% / 77% | 49% / 76% |
+
+- **Tom do personagem só das falas longas:** o tom que decide o gênero é o quartil de baixo das falas de 1 s ou mais
+  (as curtas só sem nenhuma longa), sem as abaixo de 75 Hz. A estagiária de 0:51 (frases a 214 e 229 Hz e "The
+  middle?" de 0,5 s medido a 93 Hz) tinha quartil de 153 Hz e voz de homem; agora tem voz de mulher.
+- **Grupo que junta homem e mulher vira dois:** com falas de 200 Hz ou mais e de 155 Hz ou menos cuja impressão de voz
+  não se parece (semelhança média abaixo de 0,28; entre homem e mulher misturados no mesmo grupo, de 0,14 a 0,27;
+  dentro de cada lado, de 0,36 a 0,54).
+- **Amostra de voz conferida:** o OmniVoice com "female" deu voz de homem (126 Hz) em 1 de 17 sementes, e com "male"
+  uma voz ambígua (158 Hz); a amostra de cada personagem tem o tom medido e, fora de 175 Hz ou mais (mulher) ou abaixo
+  de 145 Hz (homem), troca de semente (até 4).
+- O relatório passa a dizer a voz de cada personagem (`Voz`: "female" ou "male").
+- **Tentado e descartado:** usar o tom da dublagem profissional como gabarito do gênero e treinar um classificador
+  linear sobre a impressão de voz (ECAPA) com ele (1.331 frases dos 4 episódios rotuladas). O canal central da faixa
+  brasileira mistura outras vozes e música: pelo tom dela, 78% das frases seriam de mulher, o que não bate com o
+  elenco. O classificador ficou em 83% no E01 e 42% no AMI.
+
+O que sobra: das 19 falas na régua, 12 são do personagem principal (65 falas) na cena da quesadilla e da TV, de 199 a
+445 Hz, com impressão de voz parecida com a das falas graves dele (provavelmente a mesma pessoa exaltada, com o medidor
+dobrando o tom no grito; só ouvindo para saber). Um grupo de 3 falas curtas juntou "Get in the game, Hal." (mulher) e
+"Lois, come quick." (homem) e agora dá voz de mulher às duas. Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

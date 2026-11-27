@@ -744,7 +744,8 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `TextoReferencia` (o que se diz nele). Frases sem tradução são traduzidas antes.
 - `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
   `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
-  `Ganho` é o ajuste de volume para seguir a intensidade da original (dB).
+  `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Voz` é o gênero da voz do personagem
+  ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca.
 - As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução; `AlongarAsync` tem implementação padrão que não alonga),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.

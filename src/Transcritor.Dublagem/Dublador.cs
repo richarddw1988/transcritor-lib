@@ -176,6 +176,7 @@ internal sealed class Dublador(
                         Falante = falantes?.Rotulos[i],
                         Ganho = Math.Round(ganho, 1),
                         Alongada = u.Alongada,
+                        Voz = falantes is { } fl ? fl.Lista[fl.Rotulos[i]].Atributos : null,
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
@@ -267,9 +268,23 @@ internal sealed class Dublador(
         var porFalante = new Referencia[lista.Count];
         foreach (var f in lista)
         {
+            // O OmniVoice às vezes cria voz do outro gênero (com "female", 1 de 17 sementes saiu a 126 Hz): o tom da
+            // amostra é conferido e, se não bater, outra semente.
             var instrucao = $"{f.Atributos}, {sotaque}";
-            var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: f.Numero).ConfigureAwait(false);
-            porFalante[f.Numero] = new Referencia(amostra, texto, sotaque) { InstrucaoReserva = instrucao, SementeReserva = f.Numero };
+            var semente = f.Numero;
+            var amostra = Array.Empty<byte>();
+            for (var tentativa = 0; tentativa < TentativasAmostra; tentativa++)
+            {
+                semente = f.Numero + (tentativa * 1000);
+                amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
+                var tom = impressao is null ? null : (await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false)).F0;
+                if (tom is null || (f.Atributos == "female" ? tom >= AmostraFeminina : tom < AmostraMasculina))
+                {
+                    break;
+                }
+            }
+
+            porFalante[f.Numero] = new Referencia(amostra, texto, sotaque) { InstrucaoReserva = instrucao, SementeReserva = semente };
         }
 
         return i => porFalante[rotulos[i]];
@@ -925,6 +940,21 @@ internal sealed class Dublador(
             return true;
         }
     }
+
+    /// <summary>Quantas sementes tentar para a amostra de voz de um personagem sair no gênero dele.</summary>
+    internal const int TentativasAmostra = 4;
+
+    /// <summary>
+    /// Tom mínimo (Hz) da amostra de voz feminina. Nas 17 primeiras sementes do OmniVoice com "female", 16 de 177 a
+    /// 239 Hz e uma a 126 Hz.
+    /// </summary>
+    internal const double AmostraFeminina = 175;
+
+    /// <summary>
+    /// Tom máximo (Hz) da amostra de voz masculina. Nas 17 primeiras sementes com "male", 16 de 102 a 136 Hz e uma a
+    /// 158 Hz, que soava ambígua.
+    /// </summary>
+    internal const double AmostraMasculina = 145;
 
     /// <summary>Quantas vezes pedir a mesma fala ao gerador quando ele devolve áudio sem fala.</summary>
     internal const int TentativasVoz = 6;

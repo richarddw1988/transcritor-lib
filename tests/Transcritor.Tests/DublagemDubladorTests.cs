@@ -585,7 +585,13 @@ public sealed class DublagemDubladorTests : IDisposable
         public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
         {
             Pedidos++;
-            var mulher = Mulher.Dequeue();
+
+            // Sem resposta na fila (a conferência da amostra de voz do personagem): tom desconhecido, a amostra fica.
+            if (!Mulher.TryDequeue(out var mulher))
+            {
+                return Task.FromResult(new ImpressaoVoz([0, 0, 1], null));
+            }
+
             float[] v = mulher ? [1, 0, 0] : [0, 1, 0];
             return Task.FromResult(new ImpressaoVoz(v, mulher ? 210 : 110));
         }
@@ -619,8 +625,9 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var r = await dublador.DublarAsync(pedido, null, CancellationToken.None);
 
-        Assert.Equal(4, impressao.Pedidos);
+        Assert.Equal(6, impressao.Pedidos); // 4 falas e a conferência das 2 amostras de voz
         Assert.Equal([0, 1, 0, 1], r.Falas.Select(f => f.Falante));
+        Assert.Equal(["male", "female", "male", "female"], r.Falas.Select(f => f.Voz));
         var amostras = voz.Pedidos.Where(p => p.Referencia is null).ToList();
         Assert.Equal(["male, american accent", "female, american accent"], amostras.Select(p => p.Instrucao));
         Assert.Equal([0, 1], amostras.Select(p => p.Semente));
@@ -664,6 +671,40 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(personagens, lista.Count);
         Assert.Equal(personagens == 2, rotulos[^1] == rotulos[40]);
+    }
+
+    [Fact]
+    public void Grupo_que_juntou_homem_e_mulher_vira_dois()
+    {
+        // 6 falas de um homem (110–150 Hz) e 4 de uma mulher (230–430 Hz) que o agrupamento juntaria (semelhança 0,26 entre
+        // eles, acima do limite de 0,25), e uma fala de tom no meio (180 Hz) com voz parecida com a da mulher.
+        var homem = new float[] { 1, 0, 0 };
+        var mulher = new float[] { 0.26f, 0.9656f, 0 };
+        var imp = new List<Impressao>();
+        imp.AddRange(new[] { 110.0, 120, 130, 140, 150, 125 }.Select(t => new Impressao(homem, t)));
+        imp.AddRange(new[] { 230.0, 300, 430, 260 }.Select(t => new Impressao(mulher, t)));
+        imp.Add(new Impressao([0.3f, 0.954f, 0], 180));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal(2, lista.Count);
+        Assert.Equal("male", lista[rotulos[0]].Atributos);
+        Assert.Equal("female", lista[rotulos[6]].Atributos);
+        Assert.Equal(rotulos[6], rotulos[10]); // a de 180 Hz foi para o lado de voz parecida
+    }
+
+    [Fact]
+    public void Fala_curta_e_tom_abaixo_de_75_hz_nao_decidem_o_genero()
+    {
+        // A personagem 4 do Malcolm: duas frases longas a 214 e 229 Hz e "The middle?" (0,5 s) medido a 93 Hz.
+        var imp = new List<Impressao> { new([1, 0, 0], 214), new([1, 0, 0], 229), new([1, 0, 0], 93) };
+        var (_, lista) = Falantes.Agrupar(imp, [1.5, 2.4, 0.5]);
+        Assert.Equal("female", Assert.Single(lista).Atributos);
+
+        // A personagem 3: a única longa saiu a 62 Hz (piso do medidor); as curtas a 177, 276 e 280 Hz.
+        var imp3 = new List<Impressao> { new([0, 1, 0], 62), new([0, 1, 0], 177), new([0, 1, 0], 276), new([0, 1, 0], 280) };
+        var (_, lista3) = Falantes.Agrupar(imp3, [1.5, 0.2, 0.5, 0.8]);
+        Assert.Equal("female", Assert.Single(lista3).Atributos);
     }
 
     [Fact]

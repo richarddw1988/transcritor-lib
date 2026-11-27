@@ -58,6 +58,25 @@ internal static class Falantes
     /// </summary>
     internal const double QuantilTom = 0.25;
 
+    /// <summary>
+    /// Tom abaixo disto (Hz) é erro do medidor, não voz (o piso dele é 60 Hz): "Okay, let's tidy up.", baixinha, saiu a
+    /// 62 Hz, e a personagem dela ganhou voz de homem.
+    /// </summary>
+    internal const double TomMinimo = 75;
+
+    /// <summary>Fala com tom a partir disto (Hz) conta como voz alta ao procurar grupo que mistura homem e mulher.</summary>
+    internal const double TomAlto = 200;
+
+    /// <summary>Fala com tom até isto (Hz) conta como voz baixa ao procurar grupo que mistura homem e mulher.</summary>
+    internal const double TomBaixo = 155;
+
+    /// <summary>
+    /// Semelhança média abaixo da qual as falas de voz alta e as de voz baixa de um grupo são de pessoas diferentes. No
+    /// Malcolm S01E01 (10 min), nos grupos que misturavam homem e mulher (um com 65 falas: "Is this showing off?!" a
+    /// 433 Hz com voz de homem), a semelhança entre os dois lados ficou de 0,14 a 0,27; dentro de cada lado, de 0,36 a 0,54.
+    /// </summary>
+    internal const double SeparacaoGenero = 0.28;
+
     /// <summary>Número do falante de cada fala e os falantes, em ordem da primeira fala.</summary>
     /// <param name="impressoes">Impressão de cada fala, na ordem.</param>
     /// <param name="duracoes">Duração de cada fala (segundos).</param>
@@ -114,8 +133,8 @@ internal static class Falantes
                 break;
             }
 
-            var feminino = Tom(impressoes, pequeno) >= TomFeminino;
-            var candidatos = grandes.Where(g => Tom(impressoes, g) >= TomFeminino == feminino).ToList();
+            var feminino = Tom(impressoes, pequeno, duracoes) >= TomFeminino;
+            var candidatos = grandes.Where(g => Tom(impressoes, g, duracoes) >= TomFeminino == feminino).ToList();
             var alvo = (candidatos.Count > 0 ? candidatos : grandes).MaxBy(g => Media(impressoes, g, pequeno))!;
             var semelhanca = Media(impressoes, alvo, pequeno);
             var perto = pequeno.Any(i => alvo.Any(j => Math.Abs(impressoes[i].Inicio - impressoes[j].Inicio) <= JanelaCena));
@@ -128,6 +147,9 @@ internal static class Falantes
             alvo.AddRange(pequeno);
             grupos.Remove(pequeno);
         }
+
+        SepararGeneros(impressoes, grupos);
+        double? TomDe(IReadOnlyList<int> membros) => Tom(impressoes, membros, duracoes);
 
         var rotulos = Enumerable.Repeat(-1, n).ToArray();
         for (var g = 0; g < grupos.Count; g++)
@@ -158,9 +180,35 @@ internal static class Falantes
 
         var finais = rotulos.Select(r => ordem[r]).ToArray();
         var lista = ordem.OrderBy(o => o.Value)
-            .Select(o => new Falante(o.Value, Tom(impressoes, Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList())))
+            .Select(o => new Falante(o.Value, TomDe(Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList())))
             .ToList();
         return (finais, lista);
+    }
+
+    /// <summary>
+    /// Grupo com falas de voz alta (<see cref="TomAlto"/>) e de voz baixa (<see cref="TomBaixo"/>) cujas vozes não se
+    /// parecem (<see cref="SeparacaoGenero"/>) vira dois: um homem e uma mulher que o agrupamento juntou. As falas de
+    /// tom no meio, ou sem tom, vão para o lado de voz mais parecida. A mesma pessoa gritando (tom alto, voz parecida)
+    /// fica junta.
+    /// </summary>
+    private static void SepararGeneros(IReadOnlyList<Impressao> impressoes, List<List<int>> grupos)
+    {
+        foreach (var grupo in grupos.ToList())
+        {
+            var altas = grupo.Where(i => impressoes[i].F0 >= TomAlto).ToList();
+            var baixas = grupo.Where(i => impressoes[i].F0 is { } f && f is >= TomMinimo and <= TomBaixo).ToList();
+            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= SeparacaoGenero)
+            {
+                continue;
+            }
+
+            var centroAlto = Centroide(impressoes, altas);
+            var centroBaixo = Centroide(impressoes, baixas);
+            var novo = grupo.Where(i => altas.Contains(i)
+                || (!baixas.Contains(i) && Produto(impressoes[i].Vetor, centroAlto) > Produto(impressoes[i].Vetor, centroBaixo))).ToList();
+            grupo.RemoveAll(novo.Contains);
+            grupos.Add(novo);
+        }
     }
 
     private static double Media(IReadOnlyList<Impressao> impressoes, List<int> a, List<int> b)
@@ -177,9 +225,17 @@ internal static class Falantes
         return soma / (a.Count * b.Count);
     }
 
-    private static double? Tom(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros)
+    /// <summary>
+    /// Tom do grupo: o quantil <see cref="QuantilTom"/> do tom das falas de <see cref="DuracaoMinima"/> ou mais (as curtas
+    /// só sem nenhuma longa), sem os abaixo de <see cref="TomMinimo"/>. O medidor erra uma oitava para baixo em fala
+    /// curta: no Malcolm, uma mulher com duas frases a 214 e 229 Hz e um "The middle?" de 0,5 s a 93 Hz ficou com quartil
+    /// de 153 Hz e voz de homem.
+    /// </summary>
+    private static double? Tom(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros, IReadOnlyList<double> duracoes)
     {
-        var tons = membros.Select(i => impressoes[i].F0).OfType<double>().Order().ToList();
+        var validos = membros.Where(i => impressoes[i].F0 >= TomMinimo).ToList();
+        var longos = validos.Where(i => duracoes[i] >= DuracaoMinima).ToList();
+        var tons = (longos.Count > 0 ? longos : validos).Select(i => impressoes[i].F0!.Value).Order().ToList();
         if (tons.Count == 0)
         {
             return null;
