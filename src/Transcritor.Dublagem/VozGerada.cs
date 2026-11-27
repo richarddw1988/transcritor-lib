@@ -55,6 +55,111 @@ internal static class VozGerada
         return de == 0 && ate == amostras.Length ? wav : Escrever(amostras.AsSpan(de, ate - de), taxa);
     }
 
+    /// <summary>Nível (<see cref="Nivel(byte[])"/>, dBFS) abaixo do qual o áudio gerado não é fala: a fala fica de −17 a −28.</summary>
+    internal const double NivelSemFala = -40;
+
+    /// <summary>
+    /// O gerador não falou: áudio vazio, quase mudo (nível abaixo de <see cref="NivelSemFala"/>) ou com parte audível
+    /// curta demais para o texto (menos de 0,03 s por letra, mínimo 0,1 s; a fala normal fica perto de 0,07 s por letra).
+    /// No Malcolm (en → pt, voz clonada por personagem) 16 de 734 falas voltaram com 0 amostras; com a voz masculina de
+    /// alguns personagens, texto curto ("Minha vida é", "E.") voltava com 1,4 s a −51 dBFS ou menos em 2 de cada 3
+    /// tentativas, e a lib montava isso como voz: a boca mexia sem som.
+    /// </summary>
+    internal static bool SemFala(byte[] wav, string texto)
+    {
+        var letras = texto.Count(char.IsLetterOrDigit);
+        if (letras == 0)
+        {
+            return false;
+        }
+
+        var minimo = Math.Max(0.1, 0.03 * letras);
+        return TrilhaVoz.Duracao(wav) < minimo || DuracaoAudivel(wav) < minimo || Nivel(wav) is not { } nivel || nivel < NivelSemFala;
+    }
+
+    /// <summary>Quadro abaixo do percentil 90 menos isto (dB) conta como pausa dentro da fala.</summary>
+    internal const double LimiarPausa = 25;
+
+    /// <summary>
+    /// Encurta para <paramref name="maximo"/> segundos as pausas que a voz gerada faz no meio da fala (depois de ponto
+    /// ou vírgula; até 0,6 s nas 201 falas medidas do Malcolm): a fala já é dividida onde a boca original para, então
+    /// dentro dela a boca não para, e a pausa da voz deixava a boca mexendo sem som. 0 = não mexe.
+    /// </summary>
+    internal static byte[] EncurtarPausas(byte[] wav, double maximo)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var h = Math.Max(1, (int)(Quadro * taxa));
+        var quadros = amostras.Length / h;
+        if (maximo <= 0 || quadros < 20)
+        {
+            return wav;
+        }
+
+        var db = new double[quadros];
+        for (var q = 0; q < quadros; q++)
+        {
+            double soma = 0;
+            for (var k = q * h; k < (q + 1) * h; k++)
+            {
+                soma += (double)amostras[k] * amostras[k];
+            }
+
+            db[q] = 10 * Math.Log10((soma / h) + 1e-3);
+        }
+
+        var ordenados = (double[])db.Clone();
+        Array.Sort(ordenados);
+        var limiar = ordenados[(int)(0.9 * (quadros - 1))] - LimiarPausa;
+        var primeiro = Array.FindIndex(db, d => d >= limiar);
+        var ultimo = Array.FindLastIndex(db, d => d >= limiar);
+        var manter = (int)Math.Round(maximo / Quadro);
+        var saida = new List<short>(amostras.Length);
+        var copiado = 0;
+        var rampa = Math.Max(1, (int)(0.005 * taxa));
+        for (var q = primeiro + 1; q < ultimo; q++)
+        {
+            if (db[q] >= limiar)
+            {
+                continue;
+            }
+
+            var fim = q;
+            while (fim < ultimo && db[fim] < limiar)
+            {
+                fim++;
+            }
+
+            if (fim - q > manter)
+            {
+                // Fica metade da pausa permitida de cada lado; some o meio, com 5 ms de rampa em cada ponta do corte.
+                var ate = (q + (manter / 2)) * h;
+                var de = (fim - (manter - (manter / 2))) * h;
+                var inicioTrecho = saida.Count;
+                saida.AddRange(amostras.AsSpan(copiado, ate - copiado));
+                for (var i = 0; i < rampa && i < saida.Count - inicioTrecho; i++)
+                {
+                    saida[^(i + 1)] = (short)(saida[^(i + 1)] * i / rampa);
+                }
+
+                copiado = de;
+                for (var i = 0; i < rampa && de + i < amostras.Length; i++)
+                {
+                    amostras[de + i] = (short)(amostras[de + i] * i / rampa);
+                }
+            }
+
+            q = fim;
+        }
+
+        if (copiado == 0)
+        {
+            return wav;
+        }
+
+        saida.AddRange(amostras.AsSpan(copiado));
+        return Escrever(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(saida), taxa);
+    }
+
     /// <summary>Abaixo do percentil 90 dos quadros menos isto (dB), a voz ainda não é ouvida (ver <see cref="Ataque"/>).</summary>
     internal const double LimiarAudivel = 15;
 
@@ -192,9 +297,13 @@ internal static class VozGerada
             return 0;
         }
 
+        // Mais que GanhoMaximo é áudio sem fala (o gerador falhou): amplificar só traria chiado.
         var alvo = medianaDublada + Math.Clamp(original.Value - medianaOriginal, -variacao, variacao);
-        return alvo - dublada.Value;
+        return Math.Min(GanhoMaximo, alvo - dublada.Value);
     }
+
+    /// <summary>Maior ganho aplicado a uma fala para seguir a intensidade da original (dB).</summary>
+    internal const double GanhoMaximo = 15;
 
     /// <summary>Mediana dos valores não nulos (0 sem nenhum).</summary>
     internal static double Mediana(IEnumerable<double?> valores)

@@ -34,6 +34,41 @@ public sealed class DublagemVozGeradaTests
         return c;
     }
 
+    /// <summary>Junta os WAVs (mesmo formato) num só.</summary>
+    private static byte[] Juntar(params byte[][] wavs)
+    {
+        var dados = wavs.SelectMany(w => w.Skip(44)).ToArray();
+        var c = new byte[44 + dados.Length];
+        wavs[0].AsSpan(0, 44).CopyTo(c);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(4), 36 + dados.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), dados.Length);
+        dados.CopyTo(c, 44);
+        return c;
+    }
+
+    [Fact]
+    public void Audio_vazio_ou_curto_demais_para_o_texto_nao_e_fala()
+    {
+        Assert.True(VozGerada.SemFala(Wav(0, 0, 0), "Minha vida é")); // 0 amostras, como o gerador devolveu no Malcolm
+        Assert.True(VozGerada.SemFala(Wav(0, 0.06, 0), "Minha vida é")); // 10 letras em 0,06 s
+        Assert.True(VozGerada.SemFala(Wav(0.1, 0.07, 0.1), "Minha vida é")); // 0,27 s de arquivo, só 0,07 s de som
+        Assert.True(VozGerada.SemFala(Wav(0, 1.4, 0, 0.001), "Minha vida é")); // 1,4 s a −63 dBFS: duração de fala, sem voz
+        Assert.False(VozGerada.SemFala(Wav(0, 0.9, 0), "Minha vida é"));
+        Assert.False(VozGerada.SemFala(Wav(0, 0.2, 0), "Oi."));
+    }
+
+    [Fact]
+    public void Pausa_longa_no_meio_da_voz_gerada_e_encurtada()
+    {
+        // 1 s de voz, 0,6 s de pausa (depois de um ponto), 1 s de voz: a pausa fica com 0,15 s.
+        var comPausa = Juntar(Wav(0, 1, 0.6), Wav(0, 1, 0));
+
+        Assert.Equal(2.15, TrilhaVoz.Duracao(VozGerada.EncurtarPausas(comPausa, 0.15)), 2);
+        Assert.Same(comPausa, VozGerada.EncurtarPausas(comPausa, 0)); // desligado
+        var curta = Juntar(Wav(0, 1, 0.12), Wav(0, 1, 0));
+        Assert.Same(curta, VozGerada.EncurtarPausas(curta, 0.15)); // pausa que cabe fica como está
+    }
+
     [Fact]
     public void Apara_o_silencio_das_pontas_e_deixa_a_margem()
     {

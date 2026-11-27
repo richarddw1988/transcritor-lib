@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-26. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-11-27. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina.
@@ -31,7 +31,7 @@ detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../
 ### Dublagem
 
 Comando `dublar` (manual 4.10, [dublagem.md](dublagem.md)). Voz: OmniVoice (k2-fsa, 0,6 bi de parâmetros) com o
-fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.1`,
+fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.2`,
 sobre a do separador: torch 2.5.1 + CUDA 12.4, `omnivoice==0.2.1`, `transformers==5.3.0`; a 5.24 não importa com o
 torch 2.5.1). Pesos: `k2-fsa/OmniVoice` 3,27 GB (inclui o tokenizador de áudio, que o fine-tune não traz) +
 `edwixx/omnivoice-brpt-v15` 2,46 GB, no volume `transcritor-dublador-hf`. Licença dos pesos do OmniVoice: CC-BY-NC
@@ -277,7 +277,72 @@ em inglês) como régua e a dublagem brasileira profissional ao lado, nas mesmas
 - 21,7 min para os 10 min (171 frases traduzidas na hora, 14 personagens).
 
 Não resolvido: frase com a mesma expressão repetida ("come in" três vezes) sai como uma fala só, e as repetições não
-caem cada uma na sua. Escuta: pendente.
+caem cada uma na sua. Escuta (3 min): "ainda falta" e "muitos pontos mudos, agora piorou".
+
+**Pontos mudos: duas réguas novas e as causas** (2026-11-27, mesmos 10 min do S01E01, en → pt).
+
+- **Régua 1, quadro a quadro:** em cada frase, os quadros de 10 ms em que a voz original está ativa e a dublada não
+  ("boca aberta sem voz") e o contrário ("voz de boca fechada"), como fração do tempo de voz original. Não depende de
+  achar começo e fim. As duas dublagens são medidas do mesmo jeito, na faixa já mixada com o fundo.
+- **Régua 2, a legenda** (pedida pelo usuário: "se tem fala na legenda e no áudio não, tem furo"): para cada uma das
+  172 falas da legenda profissional em inglês embutida no vídeo (sem as de música e de efeito), no trecho em que a voz
+  original fala dentro dela, é furo se não há fala dublada, se as falas dubladas cobrem menos de metade desse tempo ou
+  se há fala dublada sem som de voz. É independente da transcrição: mostra também o que o Whisper não transcreveu.
+
+| Contra a voz original, 10 min (339 s de voz) | Profissional | Lib, commit 7f1e9c0 | Lib, agora |
+|---|---|---|---|
+| Boca aberta sem voz dublada | 14% | 36% | 29% |
+| Voz dublada de boca fechada | 24% | 19% | 19% |
+| Soma | 38% | 55% | 48% |
+| Só os 3 primeiros minutos (83 s de voz): boca aberta sem voz / soma | 19% / 46% | 43% / 64% | 25% / 47% |
+| Furos contra a legenda (172 falas) | não medido | 40 (23,3%) | 21 (12,2%) |
+| Começo: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,06 s / 44% / 84% | +0,05 s / 67% / 81% | +0,05 s / 61% / 74% |
+| Fim: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,08 s / 34% / 59% | +0,04 s / 41% / 66% | +0,00 s / 50% / 67% |
+| Duração dublada ÷ original (mediana) | 1,01 | 0,97 | 0,98 |
+| Falas / encurtadas / cortadas | — | 208 / 70 / 0 | 222 / 80 / 0 |
+
+Causas achadas e o que mudou:
+
+- **Áudio vazio do gerador.** Com voz clonada de personagem, o OmniVoice devolveu WAV com 0 amostras em 16 de 734
+  falas (o corte de silêncio dele levava a fala inteira) e a lib montava isso como voz. Com a voz masculina de alguns
+  personagens, texto curto ("Minha vida é", "E.") também volta quase mudo (1,4 s a −51 dBFS ou menos) em 2 de cada 3
+  tentativas, reproduzido fora da lib com a mesma amostra; com voz feminina não aconteceu (12 de 12 certas). Agora o
+  servidor (imagem `transcritor/dublador:omnivoice-0.2.2`) gera de novo sem o corte de silêncio quando o áudio sai com
+  menos de 0,1 s ou de 0,03 s por letra, e a lib recusa áudio vazio, quase mudo (nível abaixo de −40 dBFS; a fala fica
+  de −17 a −28) ou com parte audível curta demais para o texto: pede de novo até 6 vezes (outras sementes; nas 3
+  últimas, com ponto final no texto que não tem) e só guarda no cache o que tem fala. Nesta rodada sobrou 1 fala sem
+  voz em 222 ("E.", uma letra; antes 12 em 208).
+- **Frase de 22 s sem pontuação** (4 pessoas falando, 56–78 s do episódio): o tradutor devolveu só o começo e sobraram
+  19 s de boca sem voz. Frase de mais de 6 s com tradução abaixo de 40% do tamanho do original agora é cortada nas
+  maiores pausas entre palavras e traduzida pedaço por pedaço; cada pedaço pode ser de um personagem. A voz cobre o
+  trecho, mas a tradução desses pedaços é fraca (o texto vem sem pontuação e com as falas misturadas).
+- **Tradução repartida sem olhar o tempo.** Na frase dividida em partes, o `gemma3:12b` deu 39% do texto a uma parte
+  com 90% do tempo de boca: ela ficava muda no fim e a outra era encurtada. Agora a repartição só vale se a fatia de
+  letras de cada parte ficar entre 0,6 e 1,6 vez a fatia de tempo; senão (ou se ele reescrever) a lib reparte entre
+  palavras na proporção do tempo, com preferência por pontuação.
+- **Frase longa cortada só nas vírgulas.** Numa frase de 13 s havia 0,8 s de boca parada no meio de uma parte. Agora
+  toda frase é cortada primeiro onde a boca para; só a parte que ainda passa de 6 s é cortada nas vírgulas.
+- **Pausas da voz gerada no meio da fala** (depois de ponto ou vírgula): 86 pausas acima de 0,15 s em 201 falas,
+  mediana 0,27 s, máxima 0,60 s; o que passa de 0,15 s soma 11,1 s de 361 s (3,1%). `PausaMaxima` 0,15 s tira o
+  excesso.
+- **Fala mais curta que a boca.** A 0,85×, 91 de 208 falas ainda terminavam antes de a boca fechar. Erro de palavras
+  da voz em português pelo ritmo (40 falas, 330 palavras, `atempo`, Whisper large-v3): 2,1% natural, 2,4% a 0,85×,
+  3,6% a 0,8×, 3,0% a 0,75× e a 0,7×. Adotado `DesaceleracaoMaxima` 0,75 (era 0,85). Mesmo assim 62 de 222 falas
+  ficam no limite: o texto traduzido é curto para o tempo da boca.
+- Versão encurtada com palavra abreviada ("Alim. a descartar") agora é recusada.
+
+O que os 21 furos contra a legenda são, conferidos um a um contra o JSON e o relatório: 6 falas que o Whisper não
+transcreveu (não há frase no JSON, então não há o que dublar; 4 delas seguidas, de 5:47 a 5:55) e 15 em que a fala
+dublada existe mas cobre pouco ou nada do tempo em que a boca fala (tradução curta para a boca, já a 0,75×, ou fala
+que termina antes ou começa depois).
+
+Limites: a régua 1 é medida na faixa mixada, e a voz gerada tem mais diferença entre sílabas fortes e fracas que a
+profissional, o que conta como "sem voz" em parte dos 29% (65 a 70 s dos ~100 s ficam dentro do tempo de uma fala
+dublada); um trecho cantado (6:03–6:47) não tem como acompanhar. 15,2 min para os 10 min com a maior parte das vozes
+no cache. Escuta: pendente.
+
+Não resolvido: falas que o Whisper não transcreve; texto traduzido curto para o tempo da boca (falta adaptar o tamanho
+do texto nos dois sentidos, não só encurtar); "E." de uma letra sem voz; repetições ("come in" três vezes).
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

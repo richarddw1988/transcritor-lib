@@ -82,9 +82,12 @@ public sealed class OpcoesDublagem
     public double AceleracaoMaxima { get; set; } = 1.15;
 
     /// <summary>
-    /// Quanto a fala pode ficar mais lenta para terminar junto com a boca (0,85 = 15% mais lenta; 1 não desacelera).
+    /// Quanto a fala pode ficar mais lenta para terminar junto com a boca (0,75 = 25% mais lenta; 1 não desacelera).
+    /// Com 0,85, 84 de 217 falas do Malcolm (en → pt) ainda terminavam antes de a boca fechar. Erro de palavras da voz
+    /// em português (40 falas, 330 palavras, pelo Whisper): 2,1% no ritmo natural, 2,4% a 0,85×, 3,6% a 0,8×, 3,0% a
+    /// 0,75× e a 0,7×.
     /// </summary>
-    public double DesaceleracaoMaxima { get; set; } = 0.85;
+    public double DesaceleracaoMaxima { get; set; } = 0.75;
 
     /// <summary>
     /// Quanto a fala dublada pode passar do fim da fala original (segundos), se a seguinte ainda não começou. Na dublagem
@@ -177,6 +180,13 @@ public sealed class OpcoesDublagem
 
     /// <summary>Quanto o volume de uma fala pode se afastar da mediana das falas para seguir a original (dB).</summary>
     public double VariacaoIntensidade { get; set; } = 9;
+
+    /// <summary>
+    /// Maior pausa que a voz gerada pode fazer no meio de uma fala (segundos; 0 = não mexe). A fala já é dividida onde a
+    /// boca original para (<see cref="DividirNasPausas"/>); pausa maior que esta, que o gerador faz depois de ponto ou
+    /// vírgula, deixava a boca mexendo sem som.
+    /// </summary>
+    public double PausaMaxima { get; set; } = 0.15;
 
     /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
     public string? PastaCache { get; set; }

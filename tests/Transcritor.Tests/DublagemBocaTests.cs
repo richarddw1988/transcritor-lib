@@ -114,6 +114,35 @@ public sealed class DublagemBocaTests
     }
 
     [Fact]
+    public void Frase_que_junta_varias_falas_e_cortada_nas_maiores_pausas()
+    {
+        // 3 falas de 4 s (8 palavras de 0,5 s) coladas numa frase sem pontuação, com 1 s e 0,6 s entre elas.
+        var palavras = new List<Palavra>();
+        foreach (var inicio in new[] { 0.0, 5.0, 9.6 })
+        {
+            palavras.AddRange(Enumerable.Range(0, 8).Select(i => new Palavra("p", inicio + (i * 0.5), inicio + ((i + 1) * 0.5), 0.9)));
+        }
+
+        Assert.Equal([(0, 7), (8, 15), (16, 23)], DivisaoFrase.Oracoes(palavras, 6));
+        Assert.Equal([(0, 23)], DivisaoFrase.Oracoes(palavras, 30)); // cabe inteira
+    }
+
+    [Fact]
+    public void Traducao_e_repartida_pelo_tempo_de_boca_de_cada_parte()
+    {
+        // No Malcolm: a 1ª parte tem 3,7 s de boca e a 2ª 0,4 s; o modelo deu à 1ª só o começo da tradução.
+        const string traducao = "É apenas um corpo humano normal, fazendo coisas humanas normais, entende?";
+        double[] tempos = [3.7, 0.4];
+
+        Assert.False(DivisaoFrase.Proporcionada(["É apenas um corpo humano normal,", "fazendo coisas humanas normais, entende?"], tempos));
+        var partes = DivisaoFrase.Proporcional(traducao, tempos)!;
+
+        Assert.Equal(["É apenas um corpo humano normal, fazendo coisas humanas normais,", "entende?"], partes);
+        Assert.True(DivisaoFrase.Proporcionada(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], [3.5, 4.4]));
+        Assert.Null(DivisaoFrase.Proporcional("Sim.", tempos)); // menos palavras que partes
+    }
+
+    [Fact]
     public void Pausa_curta_ou_perto_da_ponta_nao_divide()
     {
         Assert.Empty(Envelope((1.0, 2.5), (2.7, 4.5)).Pausas(1.0, 4.5, 0.3)); // 0,2 s

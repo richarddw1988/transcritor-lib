@@ -438,22 +438,27 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      não é o padrão. `--voz-original` clona um trecho de 4 a 10 s do próprio áudio, `--voz trecho.wav` (e
      `--texto-voz`) clona outro, e `--voz-por-frase` clona cada fala do próprio trecho original (filmes com vários
      falantes, sem saber quem fala).
-  3. **Frases longas em partes**: frase com mais de 6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do
-     original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
-     se ele mudar alguma palavra, a frase fica inteira). Sem isso a voz segue o próprio ritmo e, no 1º minuto do curso,
-     a 1ª frase (10 s) terminou 1,4 s antes do original.
+  3. **Frases longas em partes**: toda frase é cortada primeiro onde a boca para (item 4); a parte que ainda passa de
+     6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
+     se ele mudar alguma palavra, ou der a uma parte texto demais ou de menos para o tempo de boca dela, a lib reparte
+     a tradução entre as partes na proporção do tempo de cada uma). Sem isso a voz segue o próprio ritmo e, no 1º
+     minuto do curso, a 1ª frase (10 s) terminou 1,4 s antes do original. Frase de mais de 6 s cuja tradução saiu com
+     menos de 40% do tamanho do original (o reconhecimento juntou várias falas sem pontuação e o tradutor só traduziu
+     o começo) é cortada nas maiores pausas e traduzida pedaço por pedaço, e cada pedaço pode ser de um personagem.
   4. **Encaixe no tempo**: o começo de cada fala é onde a voz abre no áudio original (subida da energia perto da 1ª
      palavra), mais 0,05 s, como na dublagem profissional (a legenda usa outro começo, o da 1ª palavra, porque
      legenda entra um pouco antes da fala); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
      dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras); a frase de
      mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
-     boca; a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
+     boca; a pausa que ela faz no meio da fala (depois de ponto ou vírgula) fica com no máximo 0,15 s (`PausaMaxima`),
+     porque dentro de uma parte a boca não para; áudio vazio ou quase mudo do gerador (acontece em texto curto com voz clonada) é pedido de
+     novo, até 6 vezes, e não vai para o cache; a fala tenta terminar junto com a boca também (a última palavra), ficando até 25% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
      OmniVoice errava mais palavras. O que se encaixa é a parte da voz que se ouve: o começo e o fim quase mudos da voz
      gerada (ataque e cauda) ficam para fora, e a fala pode passar 0,1 s do fim da original (`FolgaFim`). Os parâmetros
      vêm da dublagem brasileira profissional do Malcolm, medida contra a voz original: ela termina 0,09 s depois e
      dura 1,03 vez a original. Se não couber no tempo da boca nem a 1,15×, a tradução é
-     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa), e
+     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
@@ -863,7 +868,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `AtrasoComeco` | `0.05` | Quanto a voz dublada começa depois de a voz original abrir (s); a dublagem profissional começa 0,06 s depois |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
-| `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |
+| `DesaceleracaoMaxima` | `0.75` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera). A voz em português erra 2,1% das palavras no ritmo natural e 3,0% a 0,75× |
+| `PausaMaxima` | `0.15` | Maior pausa que a voz gerada pode fazer no meio de uma fala (s); o que passa disso é tirado, porque a fala já é dividida onde a boca original para. `0` não mexe |
 | `FolgaFim` | `0.1` | Quanto a fala dublada pode passar do fim da fala original (s), se a seguinte ainda não começou; a dublagem profissional termina 0,09 s depois (mediana) |
 | `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |

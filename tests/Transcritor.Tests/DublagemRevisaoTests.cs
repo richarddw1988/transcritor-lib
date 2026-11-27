@@ -5,6 +5,17 @@ namespace Transcritor.Tests;
 public sealed class DublagemRevisaoTests
 {
     [Fact]
+    public void Versao_curta_com_palavra_abreviada_e_recusada()
+    {
+        // No Malcolm o modelo encurtou "alimentos sendo descartados" para "Alim. a descartar", e a voz leria "alim".
+        Assert.True(RevisaoTraducao.TemAbreviacao("Alim. a descartar"));
+        Assert.False(RevisaoTraducao.TemAbreviacao("Vão para quem precisa. Entendido?"));
+        Assert.False(RevisaoTraducao.TemAbreviacao("Espera... não vai dar."));
+        Assert.False(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Alim. a descartar"));
+        Assert.True(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Comida no lixo"));
+    }
+
+    [Fact]
     public void Loop_da_traducao_e_apontado()
     {
         // Fala de 5:29:58 do curso (dublar.py): a mesma oração 5 vezes.

@@ -101,6 +101,25 @@ internal static class RevisaoTraducao
         return string.Join(' ', esta).Contains(string.Join(' ', seguinte), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Palavra abreviada no meio do texto: termina em ponto e a seguinte começa com minúscula ("Alim. a descartar", que
+    /// o modelo escreveu ao encurtar "alimentos sendo descartados" no Malcolm). A voz leria a abreviação como está.
+    /// </summary>
+    internal static bool TemAbreviacao(string texto)
+    {
+        var p = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i + 1 < p.Length; i++)
+        {
+            if (p[i].Length >= 2 && p[i].EndsWith('.') && !p[i].EndsWith("..", StringComparison.Ordinal)
+                && char.IsLetter(p[i][^2]) && char.IsLower(p[i + 1][0]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A mesma sequência de 4 palavras 3 vezes ou mais, ou a mesma oração (5+ palavras) duas vezes.</summary>
     internal static bool TemRepeticao(string texto)
     {

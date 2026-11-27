@@ -40,6 +40,8 @@ import torch
 MODELO = os.environ.get("DUBLADOR_MODELO", "k2-fsa/OmniVoice")
 PORTA = int(os.environ.get("DUBLADOR_PORTA", "8003"))
 TAXA = 24000
+MINIMO = 0.1  # segundos: áudio menor que isso não é fala
+POR_LETRA = 0.03  # segundos por letra ou número do texto: menos que isso também não é (a fala normal fica perto de 0,07)
 
 _trava = threading.Lock()
 _modelos: dict = {}
@@ -151,6 +153,15 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             torch.cuda.reset_peak_memory_stats()
         t0 = time.perf_counter()
         audio = np.asarray(modelo.generate(**args)[0], dtype=np.float32)
+        letras = sum(c.isalnum() for c in texto)
+        if len(audio) < max(MINIMO, POR_LETRA * letras) * TAXA:
+            # O corte de silêncio do OmniVoice às vezes leva a fala inteira ou quase (0 amostras em 16 de 734 falas no
+            # Malcolm, com voz clonada de personagem; outras com 0,2 s para 10 letras). Gera de novo com a mesma semente
+            # e sem o corte; a lib apara as pontas.
+            random.seed(semente)
+            np.random.seed(semente)
+            torch.manual_seed(semente)
+            audio = np.asarray(modelo.generate(**args, postprocess_output=False)[0], dtype=np.float32)
         segundos = time.perf_counter() - t0
         pico = torch.cuda.max_memory_allocated() / 2**20 if torch.cuda.is_available() else 0
 

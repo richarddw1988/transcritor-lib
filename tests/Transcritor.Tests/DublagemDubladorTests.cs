@@ -114,7 +114,7 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
-    public async Task Divisao_que_reescreve_a_traducao_e_recusada()
+    public async Task Divisao_que_reescreve_a_traducao_e_trocada_pela_reparticao_no_tempo_de_cada_parte()
     {
         var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeira parte,", "segunda parte diferente."]);
         var (dublador, _, _) = Criar(adaptador);
@@ -124,8 +124,57 @@ public sealed class DublagemDubladorTests : IDisposable
                 "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
-        var fala = Assert.Single(r.Falas);
-        Assert.Equal(0, fala.Parte);
+        // As palavras são as da tradução (não as que o modelo inventou), cortadas perto da proporção 3,4 s : 4,4 s.
+        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+    }
+
+    [Fact]
+    public async Task Divisao_desproporcional_ao_tempo_de_boca_e_refeita()
+    {
+        // O modelo deu quase tudo à 2ª parte; a 1ª (3,4 s de 7,9 s) ficaria muda no fim.
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase, e o segundo pedaço dela."]);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
+                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+            null, CancellationToken.None);
+
+        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+    }
+
+    [Fact]
+    public async Task Frase_longa_e_cortada_primeiro_onde_a_boca_para()
+    {
+        // 10 s sem vírgula, com a boca parada de 4,0 a 4,8 s: duas partes na pausa, não três pedaços iguais por cima dela.
+        var palavras = Enumerable.Range(0, 20).Select(i => new Palavra("w" + i, i * 0.5, (i + 1) * 0.5, 0.9)).ToList();
+        var db = Enumerable.Range(0, 1100).Select(q => q / 100.0 is >= 4.0 and < 4.8 or >= 10 ? -60f : -20f).ToArray();
+        var (dublador, _, _) = Criar(new FakeAdaptador(p => p.Traducao));
+        var unidade = new Dublador.Unidade([0], 0, 10, string.Join(' ', palavras.Select(p => p.Texto)), "um dois três quatro cinco seis sete oito nove dez", null)
+        {
+            Palavras = palavras,
+        };
+
+        var partes = await dublador.DividirLongasAsync([unidade], "en", "pt", null, CancellationToken.None, new BocaOriginal(db));
+
+        Assert.Equal(2, partes.Count);
+        Assert.Equal(4.0, partes[0].Fim, 2);
+        Assert.Equal(4.8, partes[1].Inicio, 2);
+        Assert.Equal("um dois três quatro", partes[0].Texto); // 4,0 s de 9,2 s de boca: 4 das 10 palavras
+    }
+
+    /// <summary>Voz que devolve áudio vazio nas primeiras <paramref name="vazias"/> vezes.</summary>
+    private sealed class VozQueFalha(int vazias) : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "voz-que-falha";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(Wav(Pedidos.Count <= vazias ? 0 : 1));
+        }
     }
 
     [Fact]
@@ -169,7 +218,8 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     private (Dublador Dublador, FakeVoz Voz, FakeExecutorProcesso Ffmpeg) Criar(
-        IAdaptadorDublagem? adaptador = null, ISeparadorFundo? fundo = null, Action<OpcoesDublagem>? ajustar = null)
+        IAdaptadorDublagem? adaptador = null, ISeparadorFundo? fundo = null, Action<OpcoesDublagem>? ajustar = null,
+        IVozDublagem? outraVoz = null, ITradutor? tradutor = null)
     {
         var voz = new FakeVoz();
         var executor = new FakeExecutorProcesso((_, args, _) =>
@@ -192,9 +242,58 @@ public sealed class DublagemDubladorTests : IDisposable
         ajustar?.Invoke(opcoes);
         var conversor = new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"]));
         var dublador = new Dublador(
-            voz, conversor, new FfmpegDublagem(executor, Opcoes.Arquivo()), Options.Create(opcoes), Opcoes.Arquivo(),
-            new FakeTradutor(), adaptador, fundo);
+            outraVoz ?? voz, conversor, new FfmpegDublagem(executor, Opcoes.Arquivo()), Options.Create(opcoes), Opcoes.Arquivo(),
+            tradutor ?? new FakeTradutor(), adaptador, fundo);
         return (dublador, voz, executor);
+    }
+
+    [Fact]
+    public async Task Voz_vazia_e_pedida_de_novo_com_outra_semente()
+    {
+        var voz = new VozQueFalha(1);
+        var (dublador, _, _) = Criar(ajustar: o => o.Voz = ModoVoz.Fixa, outraVoz: voz);
+
+        var r = await dublador.DublarAsync(Pedido(F(1, 3, "Hello there, everyone.", "Olá, pessoal.")), null, CancellationToken.None);
+
+        Assert.Equal(2, voz.Pedidos.Count);
+        Assert.NotEqual(voz.Pedidos[0].Semente ?? 0, voz.Pedidos[1].Semente ?? 0);
+        Assert.True(r.Falas[0].Fim - r.Falas[0].Inicio > 0.5); // a fala tem voz, não 0 s
+    }
+
+    /// <summary>Tradutor que só traduz o começo de um texto longo (como o modelo fez com 22 s de conversa sem pontuação).</summary>
+    private sealed class TradutorQueTrunca : ITradutor
+    {
+        public string Identificador => "tradutor-que-trunca";
+
+        public Task<string> TraduzirFraseAsync(PedidoTraducaoFrase pedido, CancellationToken cancellationToken) =>
+            Task.FromResult(pedido.Texto.Length > 60 ? "Curta." : "pt " + pedido.Texto);
+
+        public Task<IReadOnlyList<string>> TraduzirFrasesAsync(
+            IReadOnlyList<string> frases, string origem, string destino, IProgress<double>? progresso, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(frases.Select(f => f.Length > 60 ? "Curta." : "pt " + f).ToList());
+
+        public Task<string> TraduzirPalavraAsync(PedidoTraducaoPalavra pedido, CancellationToken cancellationToken) =>
+            Task.FromResult(pedido.Palavra);
+    }
+
+    [Fact]
+    public async Task Frase_longa_com_traducao_truncada_e_traduzida_por_pedacos()
+    {
+        // 3 falas de 4 s que o reconhecimento juntou numa frase de 14,6 s sem pontuação; o tradutor só devolveu "Curta.".
+        var palavras = new List<Palavra>();
+        foreach (var (inicio, letra) in new[] { (1.0, "a"), (6.0, "b"), (10.6, "c") })
+        {
+            palavras.AddRange(Enumerable.Range(0, 8).Select(i => new Palavra(letra + i, inicio + (i * 0.5), inicio + ((i + 1) * 0.5), 0.9)));
+        }
+
+        var frase = new Frase(1, 14.6, string.Join(' ', palavras.Select(p => p.Texto)), "Curta.", palavras);
+        var (dublador, _, _) = Criar(ajustar: o => o.Voz = ModoVoz.Fixa, tradutor: new TradutorQueTrunca());
+
+        var r = await dublador.DublarAsync(Pedido(frase), null, CancellationToken.None);
+
+        Assert.Equal(["pt a0 a1 a2 a3 a4 a5 a6 a7", "pt b0 b1 b2 b3 b4 b5 b6 b7", "pt c0 c1 c2 c3 c4 c5 c6 c7"], r.Falas.Select(f => f.Texto));
+        // Cada pedaço começa na 1ª palavra dele (0,5 s para 2 letras: começa pelo tamanho dela, 0,35 s depois).
+        Assert.Equal([1.35, 6.35, 10.95], r.Falas.Select(f => Math.Round(f.Inicio, 2)));
     }
 
     private PedidoDublagem Pedido(params Frase[] frases) =>

@@ -208,7 +208,7 @@ internal sealed class Dublador(
 
         // As partes de uma frase dividida são da mesma pessoa: a impressão é da frase inteira e todas herdam o
         // personagem dela (por parte, no Malcolm, partes curtas caíam em personagens de 2 falas e a voz mudava no meio).
-        var frases = unidades.Select((u, i) => (Chave: string.Join(',', u.Frases), I: i)).GroupBy(x => x.Chave)
+        var frases = unidades.Select((u, i) => (Chave: string.Join(',', u.Frases) + "#" + u.Pedaco, I: i)).GroupBy(x => x.Chave)
             .Select(g => g.Select(x => x.I).ToList()).ToList();
         var impressoes = new List<Impressao>(frases.Count);
         var duracoes = new List<double>(frases.Count);
@@ -338,9 +338,62 @@ internal sealed class Dublador(
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(texto))
+            var pedacos = await TraduzirPorPedacosAsync(i, f, texto, origem, destino, problema, cancellationToken).ConfigureAwait(false);
+            if (pedacos is not null)
+            {
+                unidades.AddRange(pedacos);
+            }
+            else if (!string.IsNullOrWhiteSpace(texto))
             {
                 unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, RevisaoTraducao.ParaFala(texto), problema) { Palavras = f.Palavras });
+            }
+        }
+
+        return unidades;
+    }
+
+    /// <summary>
+    /// Tradução com menos que esta fração das letras do original, numa frase longa, perdeu conteúdo (no caso medido, 0,1;
+    /// uma tradução normal entre inglês e português fica perto de 1).
+    /// </summary>
+    internal const double TraducaoCurta = 0.4;
+
+    /// <summary>
+    /// Frase mais longa que <see cref="OpcoesDublagem.DividirFrasesAcima"/> cuja tradução saiu com menos de
+    /// <see cref="TraducaoCurta"/> do tamanho (o reconhecimento juntou várias falas sem pontuação e o tradutor só traduziu o começo: no Malcolm, 22 s de
+    /// conversa viraram 2,8 s de voz e 19 s de boca mexendo sem som): é cortada em pedaços nas pausas
+    /// (<see cref="DivisaoFrase.Oracoes"/>) e cada pedaço é traduzido sozinho. Nulo = fica como está.
+    /// </summary>
+    private async Task<List<Unidade>?> TraduzirPorPedacosAsync(
+        int indice, Frase f, string texto, string origem, string destino, string? problema, CancellationToken cancellationToken)
+    {
+        if (tradutor is null || _opcoes.DividirFrasesAcima <= 0 || f.Fim - f.Inicio <= _opcoes.DividirFrasesAcima
+            || texto.Count(char.IsLetterOrDigit) >= TraducaoCurta * f.Texto.Count(char.IsLetterOrDigit))
+        {
+            return null;
+        }
+
+        var pedacos = DivisaoFrase.Oracoes(f.Palavras, _opcoes.DividirFrasesAcima);
+        if (pedacos.Count < 2)
+        {
+            return null;
+        }
+
+        var unidades = new List<Unidade>(pedacos.Count);
+        for (var k = 0; k < pedacos.Count; k++)
+        {
+            var (de, ate) = pedacos[k];
+            var palavras = f.Palavras.Skip(de).Take(ate - de + 1).ToList();
+            var original = string.Join(' ', palavras.Select(p => p.Texto.Trim()));
+            var traducao = await tradutor.TraduzirFraseAsync(new PedidoTraducaoFrase(original, origem, destino, [], []), cancellationToken)
+                .ConfigureAwait(false);
+            if (RevisaoTraducao.Problema(original, traducao, null) is null or RevisaoTraducao.Tamanho)
+            {
+                unidades.Add(new Unidade([indice], palavras[0].Inicio, palavras[^1].Fim, original, RevisaoTraducao.ParaFala(traducao), problema ?? RevisaoTraducao.Tamanho)
+                {
+                    Palavras = palavras,
+                    Pedaco = k + 1,
+                });
             }
         }
 
@@ -361,17 +414,46 @@ internal sealed class Dublador(
             return unidades;
         }
 
+        // Primeiro onde a boca para (também na frase longa: no Malcolm, uma frase de 13 s cortada só nas vírgulas tinha
+        // 0,8 s de boca parada no meio de uma parte, e a voz falava por cima); depois, a parte que ainda passa de
+        // DividirFrasesAcima é cortada nas vírgulas e, sem elas, entre palavras.
         IReadOnlyList<DivisaoFrase.ParteFrase> PartesDe(Unidade u)
         {
-            if (_opcoes.DividirFrasesAcima > 0 && u.Fim - u.Inicio > _opcoes.DividirFrasesAcima)
+            if (u.Palavras.Count == 0)
             {
-                return DivisaoFrase.Forcar(
-                    u.Palavras, DivisaoFrase.Partes(u.Palavras, _opcoes.TamanhoParte), _opcoes.TamanhoParte, _opcoes.DividirFrasesAcima);
+                return [];
             }
 
-            return boca is not null && _opcoes.DividirNasPausas > 0
+            IReadOnlyList<DivisaoFrase.ParteFrase> partes = boca is not null && _opcoes.DividirNasPausas > 0
                 ? DivisaoFrase.NasPausas(u.Palavras, boca.Pausas(u.Inicio, u.Fim, _opcoes.DividirNasPausas))
-                : [];
+                : [new DivisaoFrase.ParteFrase(0, u.Palavras.Count - 1, null, null)];
+            if (_opcoes.DividirFrasesAcima <= 0)
+            {
+                return partes;
+            }
+
+            var saidaPartes = new List<DivisaoFrase.ParteFrase>(partes.Count);
+            foreach (var p in partes)
+            {
+                var inicio = p.Inicio ?? u.Palavras[p.De].Inicio;
+                var fim = p.Fim ?? u.Palavras[p.Ate].Fim;
+                if (fim - inicio <= _opcoes.DividirFrasesAcima || p.Ate == p.De)
+                {
+                    saidaPartes.Add(p);
+                    continue;
+                }
+
+                var palavras = u.Palavras.Skip(p.De).Take(p.Ate - p.De + 1).ToList();
+                var dentro = DivisaoFrase.Forcar(
+                    palavras, DivisaoFrase.Partes(palavras, _opcoes.TamanhoParte), _opcoes.TamanhoParte, _opcoes.DividirFrasesAcima);
+                for (var k = 0; k < dentro.Count; k++)
+                {
+                    saidaPartes.Add(new DivisaoFrase.ParteFrase(
+                        p.De + dentro[k].De, p.De + dentro[k].Ate, k == 0 ? p.Inicio : null, k == dentro.Count - 1 ? p.Fim : null));
+                }
+            }
+
+            return saidaPartes;
         }
 
         var saida = new List<Unidade>(unidades.Count);
@@ -393,7 +475,16 @@ internal sealed class Dublador(
                 .ToList();
             var traduzidas = await adaptador.DividirAsync(new PedidoDividir(originais, u.Texto, origem, destino), cancellationToken)
                 .ConfigureAwait(false);
-            if (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas))
+            // O modelo reescreveu em vez de cortar, ou deu a uma parte texto demais ou de menos para o tempo de boca
+            // dela: a tradução é repartida na proporção do tempo de cada parte.
+            var tempos = partes.Select(p => Math.Max(0.2, (p.Fim ?? u.Palavras[p.Ate].Fim) - (p.Inicio ?? u.Palavras[p.De].Inicio))).ToList();
+            if (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas)
+                || !DivisaoFrase.Proporcionada(traduzidas, tempos))
+            {
+                traduzidas = DivisaoFrase.Proporcional(u.Texto, tempos);
+            }
+
+            if (traduzidas is null)
             {
                 saida.Add(u);
                 continue;
@@ -646,11 +737,15 @@ internal sealed class Dublador(
         indices.AddRange(aceitas);
     }
 
-    /// <summary>A versão curta só entra se for mais curta, sem loop e com todos os termos técnicos da completa.</summary>
+    /// <summary>
+    /// A versão curta só entra se for mais curta, sem loop, sem palavra abreviada que a completa não tinha e com todos
+    /// os termos técnicos da completa.
+    /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta) =>
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
         && !RevisaoTraducao.TemRepeticao(curta)
+        && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0;
 
     private async Task<byte[]> FalarAsync(
@@ -661,19 +756,45 @@ internal sealed class Dublador(
         var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, semente is null ? instrucao : $"{instrucao}#{semente}");
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
         var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");
+        byte[] Pronta(byte[] bruto) => VozGerada.EncurtarPausas(VozGerada.Aparar(bruto), _opcoes.PausaMaxima);
+
         if (File.Exists(arquivo))
         {
-            return VozGerada.Aparar(await File.ReadAllBytesAsync(arquivo, cancellationToken).ConfigureAwait(false));
+            var guardada = Pronta(await File.ReadAllBytesAsync(arquivo, cancellationToken).ConfigureAwait(false));
+            if (!VozGerada.SemFala(guardada, texto))
+            {
+                return guardada;
+            }
         }
 
+        // O gerador às vezes devolve áudio vazio, quase mudo ou só um estalo (texto curto com voz clonada): tenta de
+        // novo com outra semente e, na metade final das tentativas, com ponto final no texto que não tem (com a voz
+        // masculina de um personagem do Malcolm, "Minha vida é" falhou nas 3 sementes e "Minha vida é." saiu na 2ª); só
+        // guarda no cache o que tem fala.
         var wavReferencia = referencia is { Wav.Length: > 0 } ? referencia.Wav : null;
-        var wav = await voz.FalarAsync(new PedidoVoz(texto, idioma, wavReferencia, referencia?.Texto, duracao, instrucao, semente), cancellationToken)
-            .ConfigureAwait(false);
-        Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
-        await File.WriteAllBytesAsync(arquivo + ".tmp", wav, cancellationToken).ConfigureAwait(false);
-        File.Move(arquivo + ".tmp", arquivo, overwrite: true);
-        return VozGerada.Aparar(wav);
+        var pronta = Array.Empty<byte>();
+        var comPonto = texto.TrimEnd() is { Length: > 0 } t && !".!?…".Contains(t[^1], StringComparison.Ordinal) ? t + "." : texto;
+        for (var tentativa = 0; tentativa < TentativasVoz; tentativa++)
+        {
+            var s = tentativa == 0 ? semente : (semente ?? 0) + tentativa;
+            var pedido = tentativa < TentativasVoz / 2 ? texto : comPonto;
+            var wav = await voz.FalarAsync(new PedidoVoz(pedido, idioma, wavReferencia, referencia?.Texto, duracao, instrucao, s), cancellationToken)
+                .ConfigureAwait(false);
+            pronta = Pronta(wav);
+            if (!VozGerada.SemFala(pronta, texto))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+                await File.WriteAllBytesAsync(arquivo + ".tmp", wav, cancellationToken).ConfigureAwait(false);
+                File.Move(arquivo + ".tmp", arquivo, overwrite: true);
+                break;
+            }
+        }
+
+        return pronta;
     }
+
+    /// <summary>Quantas vezes pedir a mesma fala ao gerador quando ele devolve áudio sem fala.</summary>
+    internal const int TentativasVoz = 6;
 
     /// <summary>
     /// Começo de cada fala pela 1ª palavra (<see cref="TempoFala.InicioPalavra"/>): o Whisper estica a 1ª
@@ -818,6 +939,12 @@ internal sealed class Dublador(
 
         /// <summary>Número da parte (1, 2, ...) quando a frase foi dividida; 0 = frase inteira.</summary>
         public int Parte { get; init; }
+
+        /// <summary>
+        /// Número do pedaço (1, 2, ...) quando a frase juntava várias falas e foi traduzida por pedaços
+        /// (<see cref="TraduzirPorPedacosAsync"/>); cada pedaço pode ser de uma pessoa. 0 = frase inteira.
+        /// </summary>
+        public int Pedaco { get; init; }
 
         public bool Encurtada { get; init; }
 

@@ -133,6 +133,134 @@ internal static class DivisaoFrase
         return saida;
     }
 
+    /// <summary>
+    /// Pedaços de até <paramref name="maximo"/> segundos de uma frase que veio longa e sem pontuação (várias falas numa
+    /// frase só: no Malcolm, 22 s com 4 pessoas falando). Corta na maior pausa entre palavras, com preferência por fim de
+    /// oração, vírgula e palavra seguinte com maiúscula, e repete em cada lado até caber.
+    /// </summary>
+    internal static IReadOnlyList<(int De, int Ate)> Oracoes(IReadOnlyList<Palavra> palavras, double maximo)
+    {
+        var pedacos = new List<(int, int)>();
+        if (palavras.Count > 0)
+        {
+            Cortar(0, palavras.Count - 1);
+        }
+
+        return pedacos;
+
+        void Cortar(int de, int ate)
+        {
+            if (ate <= de || palavras[ate].Fim - palavras[de].Inicio <= maximo)
+            {
+                pedacos.Add((de, ate));
+                return;
+            }
+
+            var melhor = -1;
+            var nota = double.MinValue;
+            for (var i = de; i < ate; i++)
+            {
+                var antes = palavras[i].Fim - palavras[de].Inicio;
+                var depois = palavras[ate].Fim - palavras[i + 1].Inicio;
+                var texto = palavras[i].Texto.TrimEnd();
+                var seguinte = palavras[i + 1].Texto.TrimStart();
+                var n = (palavras[i + 1].Inicio - palavras[i].Fim)
+                    + (texto.EndsWith('.') || texto.EndsWith('?') || texto.EndsWith('!') ? 1 : 0)
+                    + (texto.EndsWith(',') || texto.EndsWith(';') || texto.EndsWith(':') ? 0.2 : 0)
+                    + (Maiuscula(seguinte) ? 0.3 : 0)
+                    - (antes < ParteMinima || depois < ParteMinima ? 10 : 0);
+                if (n > nota)
+                {
+                    (melhor, nota) = (i, n);
+                }
+            }
+
+            Cortar(de, melhor);
+            Cortar(melhor + 1, ate);
+        }
+
+        // "I", "I'm", "I've" têm maiúscula no meio da oração em inglês: não contam como começo de oração.
+        static bool Maiuscula(string t) =>
+            t.Length > 0 && char.IsUpper(t[0]) && !(t[0] == 'I' && (t.Length == 1 || !char.IsLetter(t[1])));
+    }
+
+    /// <summary>
+    /// Reparte a tradução entre as partes na proporção do tempo de boca de cada uma, cortando entre palavras (com
+    /// preferência por pontuação perto do ponto certo). Nulo se a tradução tem menos palavras que partes.
+    /// </summary>
+    internal static IReadOnlyList<string>? Proporcional(string traducao, IReadOnlyList<double> tempos)
+    {
+        var palavras = traducao.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tempos.Count < 2 || palavras.Length < tempos.Count)
+        {
+            return null;
+        }
+
+        var acumulado = new double[palavras.Length];
+        double soma = 0;
+        for (var i = 0; i < palavras.Length; i++)
+        {
+            soma += palavras[i].Count(char.IsLetterOrDigit) + 1;
+            acumulado[i] = soma;
+        }
+
+        var total = tempos.Sum();
+        var partes = new List<string>(tempos.Count);
+        var de = 0;
+        double tempo = 0;
+        for (var k = 0; k < tempos.Count - 1; k++)
+        {
+            tempo += tempos[k];
+            var alvo = soma * tempo / total;
+            var folga = soma / tempos.Count * 0.15;
+            var ultima = palavras.Length - (tempos.Count - k); // sobra pelo menos uma palavra para cada parte seguinte
+            var corte = de;
+            var menor = double.MaxValue;
+            for (var i = de; i <= ultima; i++)
+            {
+                var p = palavras[i];
+                var erro = Math.Abs(acumulado[i] - alvo) - (p.EndsWith(',') || p.EndsWith('.') || p.EndsWith('?') || p.EndsWith('!') || p.EndsWith(';') ? folga : 0);
+                if (erro < menor)
+                {
+                    (corte, menor) = (i, erro);
+                }
+            }
+
+            partes.Add(string.Join(' ', palavras[de..(corte + 1)]));
+            de = corte + 1;
+        }
+
+        partes.Add(string.Join(' ', palavras[de..]));
+        return partes;
+    }
+
+    /// <summary>
+    /// A repartição dá a cada parte um pedaço da tradução compatível com o tempo de boca dela: a fatia de letras de
+    /// cada parte fica entre <paramref name="minimo"/> e <paramref name="maximo"/> vezes a fatia de tempo. No Malcolm o
+    /// modelo deu 39% do texto a uma parte com 90% do tempo: ela sobrou muda no fim e a outra teve de ser encurtada.
+    /// </summary>
+    internal static bool Proporcionada(IReadOnlyList<string> partes, IReadOnlyList<double> tempos, double minimo = 0.6, double maximo = 1.6)
+    {
+        var letras = partes.Select(p => (double)p.Count(char.IsLetterOrDigit)).ToList();
+        var totalLetras = letras.Sum();
+        var totalTempo = tempos.Sum();
+        if (totalLetras <= 0 || totalTempo <= 0)
+        {
+            return false;
+        }
+
+        for (var k = 0; k < partes.Count; k++)
+        {
+            var razao = letras[k] / totalLetras / (tempos[k] / totalTempo);
+            if (razao < minimo || razao > maximo)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool Corte(Palavra palavra, Palavra seguinte) =>
         palavra.Texto.TrimEnd().EndsWith(',') || palavra.Texto.TrimEnd().EndsWith(';') || palavra.Texto.TrimEnd().EndsWith(':')
         || palavra.Texto.TrimEnd().EndsWith('.') || palavra.Texto.TrimEnd().EndsWith('?') || palavra.Texto.TrimEnd().EndsWith('!')
