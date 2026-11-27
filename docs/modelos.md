@@ -245,7 +245,39 @@ o que mudou:
   mais voz, e a parte começa e termina onde a pausa diz (`DivisaoFrase.NasPausas`).
 
 Limites: medido em um trecho de 10 min e num episódio; a régua é a energia do canal central, que também tem efeitos.
-Escuta: pendente.
+Escuta: "melhorou muito", com atraso da boca em relação à dublagem em 0:14, 0:24, 0:34, 0:37–0:43 e 1:04.
+
+**O teste certo: dublar a partir da faixa que os atores falaram** (2026-11-27). Nos pontos reclamados, a boca (inglês
+original), a dublagem brasileira e a da lib (feita a partir da brasileira) não coincidem: em 0:24 a boca vai de 24,42 a
+26,89 s e a dublagem brasileira de 24,54 a 27,83 s. O teste pt → en usava como origem uma faixa que já é dublagem, e a
+lib herdava os desvios dela. O teste passou a ser en → pt nos 10 primeiros minutos do S01E01, com a boca (voz original
+em inglês) como régua e a dublagem brasileira profissional ao lado, nas mesmas 166 frases:
+
+| Contra a voz original (boca) | Profissional | Lib, começo pela 1ª palavra | Lib, começo pela subida da voz |
+|---|---|---|---|
+| Começo: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,06 s / 44% / 84% | +0,02 s / 35% / 68% | +0,05 s / 67% / 81% |
+| Fim: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,08 s / 34% / 59% | +0,03 s / 38% / 70% | +0,04 s / 41% / 66% |
+| Duração dublada ÷ original (mediana) | 1,01 | 1,00 | 0,97 |
+| Falas encurtadas / cortadas (de 208) | — | 71 / 0 | 70 / 0 |
+
+- **Começo pela subida da voz:** nos 4 episódios (1.883 frases), a dublagem profissional começa 0,18 s depois do
+  começo da 1ª palavra do Whisper (22% a menos de 0,1 s dele, descontada a mediana) e 0,06 s depois da subida da
+  energia (50%; 71% a menos de 0,2 s). A legenda profissional apontava o contrário porque legenda entra antes da fala,
+  para dar tempo de ler: serve de régua para a legenda, não para a dublagem. Adotado: `AjustarPelaVoz` ligado, a subida
+  mais perto do começo do Whisper (de 0,4 s antes a 0,4 s depois, ou até 0,15 s depois do começo corrigido da 1ª
+  palavra), mais `AtrasoComeco` 0,05 s; sem subida (fala colada na anterior), 1ª palavra + 0,1 s. Uma 1ª tentativa,
+  procurando só em torno da 1ª palavra corrigida, deu 45% / 60% (pegava uma subida já dentro da fala quando o Whisper
+  marcava o começo atrasado).
+- Deslocar todas as palavras da frase até coincidirem com a energia foi testado e descartado (piorava contra a legenda
+  em todas as faixas de deslocamento).
+- A régua do começo procura a subida do mesmo jeito que a lib (em torno do começo do Whisper), então o número do começo
+  da lib é em parte por construção; o da profissional e os do fim, não.
+- Bug achado no caminho: vídeo de 600,099 s com pedaços de 600 s deixava um pedaço de 0,099 s para o separador, que
+  falhava (erro 500). A sobra de menos de 5 s agora entra no pedaço anterior.
+- 21,7 min para os 10 min (171 frases traduzidas na hora, 14 personagens).
+
+Não resolvido: frase com a mesma expressão repetida ("come in" três vezes) sai como uma fala só, e as repetições não
+caem cada uma na sua. Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

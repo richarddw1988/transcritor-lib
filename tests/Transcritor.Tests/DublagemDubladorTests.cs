@@ -504,6 +504,19 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Theory]
+    [InlineData(600.099, new[] { 0.0 }, new[] { 600.099 })] // a sobra de 0,099 s entra no pedaço (o separador falhava nela)
+    [InlineData(1500.0, new[] { 0.0, 600, 1200 }, new[] { 600.0, 600, 300 })]
+    [InlineData(1203.0, new[] { 0.0, 600 }, new[] { 600.0, 603 })]
+    [InlineData(40.0, new[] { 0.0 }, new[] { 40.0 })]
+    public void Sobra_curta_do_fundo_entra_no_pedaco_anterior(double duracao, double[] inicios, double[] tamanhos)
+    {
+        var partes = Dublador.PartesFundo(duracao, 600);
+
+        Assert.Equal(inicios, partes.Select(p => p.Inicio));
+        Assert.Equal(tamanhos, partes.Select(p => Math.Round(p.Tamanho, 3)));
+    }
+
+    [Theory]
     [InlineData(ModoFundo.Filmes, "5.1", true)]
     [InlineData(ModoFundo.Filmes, "stereo", false)]
     [InlineData(ModoFundo.Sempre, "stereo", true)]

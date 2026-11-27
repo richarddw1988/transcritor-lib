@@ -119,11 +119,17 @@ public sealed class OpcoesDublagem
     public double DividirNasPausas { get; set; } = 0.3;
 
     /// <summary>
-    /// Ajusta o começo e o fim de cada fala pela energia da voz no áudio original. Desligado: contra a legenda
-    /// profissional do Malcolm o começo pela energia piorou (18% das frases a menos de 0,1 s, contra 29% do Whisper); o
-    /// começo vem da 1ª palavra (48%).
+    /// Põe o começo de cada fala onde a voz abre no áudio original (subida da energia, até 0,4 s do começo da 1ª
+    /// palavra). A dublagem profissional do Malcolm começa 0,06 s depois dessa subida (50% a menos de 0,1 s) e 0,18 s
+    /// depois do começo da 1ª palavra do Whisper (22%).
     /// </summary>
-    public bool AjustarPelaVoz { get; set; }
+    public bool AjustarPelaVoz { get; set; } = true;
+
+    /// <summary>
+    /// Quanto a voz dublada começa depois de a voz original abrir (segundos): a dublagem profissional começa 0,06 s
+    /// depois (mediana).
+    /// </summary>
+    public double AtrasoComeco { get; set; } = 0.05;
 
     /// <summary>
     /// Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha). Medido contra a própria

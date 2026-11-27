@@ -86,6 +86,34 @@ public sealed class DublagemBocaTests
     }
 
     [Fact]
+    public void Comeco_da_fala_vai_para_onde_a_voz_abre_como_na_dublagem_profissional()
+    {
+        // 1ª fala: o Whisper marcou 2,0 s e a voz abre em 2,3 s. 2ª fala: colada na 1ª (sem subida por perto).
+        var boca = Envelope((2.3, 6.0));
+        var unidades = new List<Dublador.Unidade>
+        {
+            new([0], 2.0, 4.0, "a", "a", null), new([1], 4.0, 6.0, "b", "b", null),
+        };
+
+        Dublador.AjustarPelaVoz(unidades, boca, comeco: true, fim: true, atrasoComeco: 0.05);
+
+        Assert.Equal(2.35, unidades[0].Inicio, 2); // subida + 0,05 s
+        Assert.Equal(4.15, unidades[1].Inicio, 2); // sem subida: 0,1 s + 0,05 s
+        Assert.Equal(6.0, unidades[1].Fim, 2);
+    }
+
+    [Fact]
+    public void Comeco_atrasado_do_reconhecimento_volta_para_onde_a_voz_abre()
+    {
+        // "I'm happy." no Malcolm: o Whisper marcou 92,22 s e a voz abre em 91,90 s.
+        var unidades = new List<Dublador.Unidade> { new([0], 2.22, 3.4, "a", "a", null) };
+
+        Dublador.AjustarPelaVoz(unidades, Envelope((1.9, 3.4)), comeco: true, fim: true, atrasoComeco: 0.05);
+
+        Assert.Equal(1.95, unidades[0].Inicio, 2);
+    }
+
+    [Fact]
     public void Pausa_curta_ou_perto_da_ponta_nao_divide()
     {
         Assert.Empty(Envelope((1.0, 2.5), (2.7, 4.5)).Pausas(1.0, 4.5, 0.3)); // 0,2 s

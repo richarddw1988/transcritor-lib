@@ -17,6 +17,9 @@ internal sealed class BocaOriginal
     /// <summary>Quanto o começo ou o fim pode mudar em relação ao Whisper (segundos).</summary>
     internal const double Busca = 0.3;
 
+    /// <summary>Quanto o começo pode mudar em relação ao da 1ª palavra (segundos); ver <see cref="OpcoesDublagem.AjustarPelaVoz"/>.</summary>
+    internal const double BuscaInicio = 0.4;
+
     /// <summary>Pedaço mínimo de cada lado de uma pausa para dividir a fala (segundos).</summary>
     internal const double ParteMinima = 0.8;
 
@@ -64,37 +67,72 @@ internal sealed class BocaOriginal
     }
 
     /// <summary>
-    /// Começo e fim da voz perto dos do Whisper (até <see cref="Busca"/>), sem passar de <paramref name="minimo"/> e
-    /// <paramref name="maximo"/>; onde não achar, fica o do Whisper.
+    /// Onde a voz abre perto de <paramref name="inicio"/> (até <see cref="BuscaInicio"/>) e fecha perto de
+    /// <paramref name="fim"/> (até <see cref="Busca"/>); nulo onde não achar subida ou descida (fala colada na vizinha).
     /// </summary>
-    internal (double Inicio, double Fim) Ajustar(double inicio, double fim, double minimo, double maximo)
+    /// <param name="inicio">Começo que o reconhecimento deu à fala.</param>
+    /// <param name="fim">Fim que o reconhecimento deu à fala.</param>
+    /// <param name="inicioMaximo">
+    /// Até onde procurar a subida depois de <paramref name="inicio"/> (o Whisper às vezes estica a 1ª palavra para trás,
+    /// e a voz abre depois); nulo = <see cref="BuscaInicio"/>. Para trás, sempre <see cref="BuscaInicio"/> (às vezes ele
+    /// marca o começo atrasado).
+    /// </param>
+    internal (double? Inicio, double? Fim) Bordas(double inicio, double fim, double? inicioMaximo = null)
     {
         var limiar = Limiar(inicio, fim);
         if (limiar is null)
         {
-            return (inicio, fim);
+            return (null, null);
         }
+
+        return Bordas(inicio, fim, limiar.Value, inicioMaximo ?? (inicio + BuscaInicio));
+    }
+
+    /// <summary>Há áudio nesse trecho para procurar a voz? (Falso além do fim do áudio ou em trecho curto demais.)</summary>
+    internal bool TemAudio(double inicio, double fim) => Limiar(inicio, fim) is not null;
+
+    private (double? Inicio, double? Fim) Bordas(double inicio, double fim, float limiarVoz, double inicioMaximo)
+    {
+        float? limiar = limiarVoz;
 
         var a = Q(inicio);
         var b = Q(fim);
-        var busca = (int)(Busca * Quadros);
         int? subida = null;
         int? descida = null;
-        for (var d = 0; d <= busca && (subida is null || descida is null); d++)
+        var frente = Math.Max(0, Q(inicioMaximo) - a);
+        var tras = (int)(BuscaInicio * Quadros);
+        for (var d = 0; d <= Math.Max(frente, tras) && subida is null; d++)
         {
-            foreach (var q in new[] { a + d, a - d })
+            if (d <= frente && Sobe(a + d, limiar.Value))
             {
-                subida ??= Sobe(q, limiar.Value) ? q : null;
+                subida = a + d;
             }
+            else if (d <= tras && Sobe(a - d, limiar.Value))
+            {
+                subida = a - d;
+            }
+        }
 
+        for (var d = 0; d <= (int)(Busca * Quadros) && descida is null; d++)
+        {
             foreach (var q in new[] { b - d, b + d })
             {
                 descida ??= Desce(q, limiar.Value) ? q : null;
             }
         }
 
-        var novoInicio = subida is { } s ? Math.Max(minimo, s / (double)Quadros) : inicio;
-        var novoFim = descida is { } e ? Math.Min(maximo, e / (double)Quadros) : fim;
+        return (subida / (double?)Quadros, descida / (double?)Quadros);
+    }
+
+    /// <summary>
+    /// Começo e fim da voz perto dos do Whisper, sem passar de <paramref name="minimo"/> e <paramref name="maximo"/>;
+    /// onde não achar, fica o do Whisper.
+    /// </summary>
+    internal (double Inicio, double Fim) Ajustar(double inicio, double fim, double minimo, double maximo)
+    {
+        var (subida, descida) = Bordas(inicio, fim);
+        var novoInicio = subida is { } s ? Math.Max(minimo, s) : inicio;
+        var novoFim = descida is { } e ? Math.Min(maximo, e) : fim;
         return novoFim - novoInicio >= 0.2 ? (novoInicio, novoFim) : (inicio, fim);
     }
 

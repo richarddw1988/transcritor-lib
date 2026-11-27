@@ -77,10 +77,14 @@ internal sealed class Dublador(
 
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
-            AjustarInicioPelaPalavra(unidades);
+            if (!_opcoes.AjustarPelaVoz)
+            {
+                AjustarInicioPelaPalavra(unidades);
+            }
+
             if (_opcoes.AjustarPelaVoz || _opcoes.AjustarFimPelaVoz)
             {
-                AjustarPelaVoz(unidades, boca, _opcoes.AjustarPelaVoz);
+                AjustarPelaVoz(unidades, boca, _opcoes.AjustarPelaVoz, _opcoes.AjustarFimPelaVoz, _opcoes.AtrasoComeco);
             }
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
@@ -432,6 +436,35 @@ internal sealed class Dublador(
         return transcricao.Frases.Select((f, i) => f with { Traducao = traducoes[i] }).ToList();
     }
 
+    /// <summary>Menor pedaço que vai sozinho ao separador (segundos); sobra menor que isso entra no pedaço anterior.</summary>
+    internal const double ParteFundoMinima = 5;
+
+    /// <summary>
+    /// Pedaços do áudio para o separador (início e tamanho, segundos). A sobra curta no fim entra no pedaço anterior: um
+    /// vídeo de 600,099 s com pedaços de 600 s deixava um pedaço de 0,099 s, e o separador falhava nele (erro 500).
+    /// </summary>
+    internal static IReadOnlyList<(double Inicio, double Tamanho)> PartesFundo(double duracao, double parte)
+    {
+        var partes = new List<(double, double)>();
+        for (double inicio = 0; inicio < duracao; inicio += parte)
+        {
+            var resto = duracao - inicio;
+            if (resto < ParteFundoMinima && partes.Count > 0)
+            {
+                partes[^1] = (partes[^1].Item1, partes[^1].Item2 + resto);
+                break;
+            }
+
+            partes.Add((inicio, resto < parte + ParteFundoMinima ? resto : parte));
+            if (resto < parte + ParteFundoMinima)
+            {
+                break;
+            }
+        }
+
+        return partes;
+    }
+
     private async Task<IReadOnlyList<string>> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
@@ -444,10 +477,9 @@ internal sealed class Dublador(
         progresso?.Report(new(EtapaProcessamento.SeparandoFundo, 0));
         var parte = opcoesArquivo.Value.SegundosPorParteSeparacao > 0 ? opcoesArquivo.Value.SegundosPorParteSeparacao : 600;
         var partes = new List<string>();
-        for (double inicio = 0; inicio < duracao; inicio += parte)
+        foreach (var (inicio, tamanho) in PartesFundo(duracao, parte))
         {
-            var wav = await ffmpeg.RecortarAsync(
-                midia, faixa, inicio, Math.Min(parte, duracao - inicio), 44100, 2, Path.Combine(pasta, "parte.wav"), cancellationToken)
+            var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, tamanho, 44100, 2, Path.Combine(pasta, "parte.wav"), cancellationToken)
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
             var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
@@ -458,7 +490,7 @@ internal sealed class Dublador(
 
             await File.WriteAllBytesAsync(arquivo, fundo, cancellationToken).ConfigureAwait(false);
             partes.Add(arquivo);
-            progresso?.Report(new(EtapaProcessamento.SeparandoFundo, Math.Min(100, Math.Round((inicio + parte) / duracao * 100, 1))));
+            progresso?.Report(new(EtapaProcessamento.SeparandoFundo, Math.Min(100, Math.Round((inicio + tamanho) / duracao * 100, 1))));
         }
 
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
@@ -660,20 +692,57 @@ internal sealed class Dublador(
         }
     }
 
+    /// <summary>Até quanto depois do começo da 1ª palavra a subida da voz é procurada (segundos).</summary>
+    internal const double ComecoSemSubida = 0.15;
+
+    /// <summary>Quanto o começo anda quando a energia não mostra onde a voz abre (fala colada na anterior), em segundos.</summary>
+    internal const double SemSubida = 0.1;
+
     /// <summary>
     /// Começo e fim de cada fala pela energia da voz original (<see cref="BocaOriginal"/>), sem invadir a fala vizinha.
-    /// Desligado por padrão: contra a legenda profissional do Malcolm, o começo pela energia piorou (18% das frases a
-    /// menos de 0,1 s, contra 29% do Whisper e 48% pela 1ª palavra).
+    /// A régua é a dublagem profissional (Malcolm S01E01–04, 1.883 frases, dublagem brasileira contra o original): ela
+    /// começa 0,18 s depois do começo da 1ª palavra do Whisper (22% a menos de 0,1 s dele) e 0,06 s depois da subida da
+    /// energia (50% a menos de 0,1 s, 71% a menos de 0,2 s). A legenda profissional, que entra antes da fala para dar
+    /// tempo de ler, apontava o contrário.
     /// </summary>
-    internal static void AjustarPelaVoz(List<Unidade> unidades, BocaOriginal boca, bool comeco = true)
+    internal static void AjustarPelaVoz(
+        List<Unidade> unidades, BocaOriginal boca, bool comeco = true, bool fim = true, double atrasoComeco = 0)
     {
         var fimAnterior = 0.0;
         for (var i = 0; i < unidades.Count; i++)
         {
             var u = unidades[i];
             var proximo = i + 1 < unidades.Count ? unidades[i + 1].Inicio : double.MaxValue;
-            var (inicio, fim) = boca.Ajustar(u.Inicio, u.Fim, fimAnterior, proximo);
-            unidades[i] = u with { Inicio = comeco ? inicio : u.Inicio, Fim = Math.Max(fim, (comeco ? inicio : u.Inicio) + 0.2) };
+            // Começo da 1ª palavra corrigido (o Whisper às vezes a estica para trás, sobre o silêncio).
+            var palavra = u.Palavras.Count > 0 && !u.InicioNaPausa
+                ? Math.Clamp(TempoFala.InicioPalavra(u.Palavras[0]), u.Inicio, Math.Max(u.Inicio, u.Fim - 0.2))
+                : u.Inicio;
+            if (!boca.TemAudio(u.Inicio, u.Fim))
+            {
+                // Sem áudio para olhar, fica a correção pela 1ª palavra.
+                unidades[i] = u with { Inicio = comeco ? Math.Max(fimAnterior, palavra) : u.Inicio };
+                fimAnterior = u.Fim;
+                continue;
+            }
+
+            // A subida mais perto do começo do Whisper: até 0,4 s antes (ele às vezes marca atrasado) e até 0,4 s depois,
+            // ou um pouco depois do começo corrigido da 1ª palavra, o que for mais longe.
+            var (subida, descida) = boca.Bordas(u.Inicio, u.Fim, Math.Max(u.Inicio + BocaOriginal.BuscaInicio, palavra + ComecoSemSubida));
+            var novoFim = fim && descida is { } d ? Math.Min(proximo, d) : u.Fim;
+            var novoInicio = u.Inicio;
+            if (comeco)
+            {
+                // A pausa já diz onde a boca abre; sem subida por perto, a fala está colada na anterior.
+                var abre = u.InicioNaPausa ? u.Inicio : subida ?? (palavra + SemSubida);
+                novoInicio = Math.Max(fimAnterior, abre + atrasoComeco);
+            }
+
+            if (novoFim - novoInicio < 0.2)
+            {
+                (novoInicio, novoFim) = (Math.Min(novoInicio, Math.Max(u.Inicio, u.Fim - 0.2)), Math.Max(novoFim, u.Fim));
+            }
+
+            unidades[i] = u with { Inicio = novoInicio, Fim = Math.Max(novoFim, novoInicio + 0.2) };
             fimAnterior = unidades[i].Fim;
         }
     }

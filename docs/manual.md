@@ -442,8 +442,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
      se ele mudar alguma palavra, a frase fica inteira). Sem isso a voz segue o próprio ritmo e, no 1º minuto do curso,
      a 1ª frase (10 s) terminou 1,4 s antes do original.
-  4. **Encaixe no tempo**: o começo de cada fala vem da 1ª palavra (o Whisper a estica para trás sobre o silêncio;
-     ver 6, JSON); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
+  4. **Encaixe no tempo**: o começo de cada fala é onde a voz abre no áudio original (subida da energia perto da 1ª
+     palavra), mais 0,05 s, como na dublagem profissional (a legenda usa outro começo, o da 1ª palavra, porque
+     legenda entra um pouco antes da fala); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
      dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras); a frase de
      mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
@@ -858,7 +859,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `DividirNasPausas` | `0.3` | Pausa da boca (s, na energia do áudio original) que divide a fala em partes, mesmo em frase curta; `0` não divide |
 | `AjustarFimPelaVoz` | `true` | Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha) |
-| `AjustarPelaVoz` | `false` | Ajusta o começo e o fim de cada fala pela energia da voz no áudio original (até 0,3 s do Whisper). Desligado: contra a legenda profissional, o começo pela energia piorou; o começo vem da 1ª palavra |
+| `AjustarPelaVoz` | `true` | Põe o começo de cada fala onde a voz abre no áudio original (subida da energia, até 0,4 s do começo da 1ª palavra); é onde a dublagem profissional começa |
+| `AtrasoComeco` | `0.05` | Quanto a voz dublada começa depois de a voz original abrir (s); a dublagem profissional começa 0,06 s depois |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
 | `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |
