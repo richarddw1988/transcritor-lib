@@ -393,7 +393,7 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Fala_que_nao_cabe_e_encurtada_mantendo_os_termos_e_acelerada_no_resto()
     {
-        // 90 caracteres = 6 s naturais para a boca de 2,8 s: excesso de 6 / (2,8 × 1,15) ≈ 1,86.
+        // 90 caracteres = 6 s naturais para a boca de ~2,9 s: excesso de 6 / (2,9 × 1,3) ≈ 1,6 (só encurta o que não cabe nem a 1,3×).
         const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(_ => "Abra o settings.json e use o Claude Sonnet no MCP.");
         var (dublador, voz, ffmpeg) = Criar(adaptador);
@@ -404,7 +404,7 @@ public sealed class DublagemDubladorTests : IDisposable
             null, CancellationToken.None);
 
         var pedido = Assert.Single(adaptador.Pedidos);
-        Assert.InRange(pedido.MaximoCaracteres, 42, 54);
+        Assert.InRange(pedido.MaximoCaracteres, 50, 60);
         Assert.True(r.Falas[0].Encurtada);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
         Assert.True(r.Falas[0].Fim <= 4.5 + 1e-9);
@@ -454,6 +454,8 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("Agradeço a chance.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Agradeço a chance. (71)"));
         Assert.Equal("Tenho 3 filhos.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Tenho 3 filhos."));
         Assert.False(Dublador.AceitarCurta("I have it.", "Eu já tenho isso aqui.", "Já tenho. (9)"));
+        Assert.False(Dublador.AceitarCurta("You want to know how I did it?", "Você quer saber como eu fiz isso?", "Como fiz?", 18)); // curta demais
+        Assert.True(Dublador.AceitarCurta("You want to know how I did it?", "Você quer saber como eu fiz isso?", "Quer saber como fiz?", 22));
     }
 
     [Fact]
@@ -483,7 +485,9 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData(1.6, 1.05, true)] // a completa seria cortada (passa de 1,3×); a curta cabe quase no ritmo natural
     [InlineData(1.25, 0.6, false)] // a curta saiu curta demais: melhor acelerar a completa 1,25× do que arrastar a curta
     [InlineData(1.2, 1.18, false)] // quase iguais: fica a completa, que diz tudo
-    public void Entre_a_completa_e_a_curta_fica_a_que_muda_menos_o_ritmo(double completa, double curta, bool usarCurta) =>
+    [InlineData(1.25, 1.0, false)] // a completa cabe a 1,25×: não tira palavra (antes ficava a curta)
+    [InlineData(0.6, 0.9, true)] // a alongada chega mais perto da boca
+    public void Encurtada_so_quando_a_completa_nao_cabe_nem_no_limite(double completa, double curta, bool usarCurta) =>
         Assert.Equal(usarCurta, Dublador.UsarCurta(completa, curta, new OpcoesDublagem()));
 
     [Fact]

@@ -118,8 +118,9 @@ internal sealed class Dublador(
                 // longa, longa demais.
                 foreach (var i in adaptadas)
                 {
-                    var tempoBoca = Boca(unidades, i, info.Duracao);
-                    if (!UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempoBoca, VozGerada.DuracaoAudivel(vozes[i]) / tempoBoca, _opcoes))
+                    // A curta é comparada no tempo que a completa pode usar sem ser encurtada; a alongada, no da boca.
+                    var tempo = unidades[i].Encurtada ? TempoSemEncurtar(unidades, i, info.Duracao) : Boca(unidades, i, info.Duracao);
+                    if (!UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempo, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes))
                     {
                         vozes[i] = completas[i];
                         unidades[i] = unidades[i] with { Texto = unidades[i].Completa ?? unidades[i].Texto, Encurtada = false, Alongada = false };
@@ -703,7 +704,12 @@ internal sealed class Dublador(
         }
     }
 
-    /// <summary>Falas que não cabem no tempo da boca nem acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>.</summary>
+    /// <summary>
+    /// Falas que não cabem no tempo da boca nem acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/>. Com
+    /// <see cref="OpcoesDublagem.AceleracaoMaxima"/> (1,15) no lugar, 104 de 230 falas do Malcolm eram encurtadas e 44
+    /// delas acabavam mais lentas que o natural: palavras tiradas à toa ("Trauma averted." → "Evitada.", "You want to know
+    /// how I did it?" → "Como fiz?"), que o usuário ouviu como palavras comidas.
+    /// </summary>
     private List<int> Encurtaveis(List<Unidade> unidades, byte[][] vozes, double duracaoTotal)
     {
         if (!_opcoes.Encurtar || adaptador is null)
@@ -714,7 +720,7 @@ internal sealed class Dublador(
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
-            var excesso = VozGerada.DuracaoAudivel(vozes[i]) / (Boca(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima);
+            var excesso = VozGerada.DuracaoAudivel(vozes[i]) / (TempoSemEncurtar(unidades, i, duracaoTotal) * _opcoes.AceleracaoLimite);
             if (excesso > 1)
             {
                 unidades[i] = unidades[i] with { Excesso = excesso };
@@ -729,6 +735,20 @@ internal sealed class Dublador(
     /// Tempo da boca: do início ao fim da fala original (sem passar do início da seguinte). A tradução é encurtada para
     /// caber nele, não até a fala seguinte: no Malcolm, medindo até a seguinte, 80 de 223 falas terminavam depois da boca.
     /// </summary>
+    /// <summary>Quanto a fala completa pode passar do fim da boca, se a seguinte ainda não começou, antes de ser encurtada (s).</summary>
+    internal const double PassarDaBocaSemEncurtar = 0.4;
+
+    /// <summary>
+    /// Tempo que a fala completa pode usar antes de ser encurtada: o da boca mais até
+    /// <see cref="PassarDaBocaSemEncurtar"/>, sem chegar na fala seguinte. No Malcolm, "You want to know how I did it?" tem
+    /// 0,77 s de boca e 1 s de silêncio depois; medida só pela boca, virava "Como fiz?" e ficava 25% mais lenta.
+    /// </summary>
+    private double TempoSemEncurtar(List<Unidade> unidades, int i, double duracaoTotal)
+    {
+        var seguinte = i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim);
+        return Math.Max(Boca(unidades, i, duracaoTotal), Math.Min(seguinte, unidades[i].Fim + _opcoes.FolgaFim + PassarDaBocaSemEncurtar) - unidades[i].Inicio);
+    }
+
     private double Boca(List<Unidade> unidades, int i, double duracaoTotal) =>
         Math.Max(0.3, Math.Min(unidades[i].Fim + _opcoes.FolgaFim, i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim))
             - unidades[i].Inicio);
@@ -825,12 +845,20 @@ internal sealed class Dublador(
     }
 
     /// <summary>
-    /// Entre a tradução completa e a adaptada (encurtada ou alongada), fica a que precisa mudar menos o ritmo para durar o tempo da boca
-    /// (<paramref name="completa"/> e <paramref name="curta"/> são duração natural ÷ tempo da boca). A que passaria de
+    /// Entre a tradução completa e a adaptada (encurtada ou alongada), qual fica (<paramref name="completa"/> e
+    /// <paramref name="curta"/> são duração natural ÷ tempo da boca): a encurtada só quando a completa passaria de
+    /// <see cref="OpcoesDublagem.AceleracaoLimite"/>; a alongada quando precisa mudar menos o ritmo. A que passaria de
     /// <see cref="OpcoesDublagem.AceleracaoLimite"/> (seria cortada) perde; no empate fica a completa, que diz tudo.
     /// </summary>
     internal static bool UsarCurta(double completa, double curta, OpcoesDublagem opcoes)
     {
+        // A versão encurtada só entra se a completa não cabe nem acelerada até o limite: acelerar até 1,3× erra 0,4% das
+        // palavras, e tirar palavras o usuário ouve como fala comida. A alongada entra se chegar mais perto da boca.
+        if (curta <= completa)
+        {
+            return completa > opcoes.AceleracaoLimite && curta < completa;
+        }
+
         double Custo(double razao) => razao > opcoes.AceleracaoLimite ? 10 + razao : Math.Abs(Math.Log(Math.Max(razao, 0.01)));
         return Custo(curta) < Custo(completa) - 0.03;
     }
@@ -848,7 +876,7 @@ internal sealed class Dublador(
             var maximo = Math.Max(10, (int)(u.Texto.Length / u.Excesso));
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
-            if (AceitarCurta(u.Original, u.Texto, curta))
+            if (AceitarCurta(u.Original, u.Texto, curta, maximo))
             {
                 unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };
                 aceitas.Add(i);
@@ -862,12 +890,19 @@ internal sealed class Dublador(
     }
 
     /// <summary>
-    /// A versão curta só entra se for mais curta, sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
+    /// Fração mínima do tamanho pedido que a versão curta precisa ter: o modelo encurta bem mais que o pedido ("Você quer
+    /// saber como eu fiz isso?", máximo de 18 caracteres, virou "Como fiz?", com 9).
+    /// </summary>
+    internal const double CurtaMinima = 0.6;
+
+    /// <summary>
+    /// A versão curta só entra se for mais curta (e não menos que <see cref="CurtaMinima"/> do tamanho pedido), sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
     /// abreviada que a completa não tinha e com todos os termos técnicos da completa.
     /// </summary>
-    internal static bool AceitarCurta(string original, string completa, string curta) =>
+    internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
+        && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)
         && !RevisaoTraducao.TemRepeticao(curta)
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))

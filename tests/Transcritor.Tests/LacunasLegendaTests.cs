@@ -127,7 +127,34 @@ public sealed class LacunasLegendaTests
         Assert.Equal(" party.", pontuadas[1].Texto); // a legenda 1 termina em ponto
         Assert.Equal(" you", pontuadas[3].Texto); // a 2 não termina sentença
         Assert.Equal(" no?", pontuadas[6].Texto); // a 3, com aspas no fim
+        Assert.Equal(" Next", pontuadas[7].Texto);
         Assert.Equal(["I'm not gonna make your anniversary party.", "I'm"], MontarTextos(pontuadas.Take(3)));
+    }
+
+    [Fact]
+    public void Sentenca_seguinte_em_minuscula_ganha_maiuscula_e_vira_outra_frase()
+    {
+        // "I fought tooth and nail for it." (ele) e "No problem, we are glad to have you." (ela): o Whisper deu "it."
+        // seguido de "problem" em minúscula, e a frase das duas pessoas não era cortada.
+        var itens = LegendaSrt.Ler("""
+            1
+            00:00:56,098 --> 00:00:57,640
+            I fought tooth and nail for it.
+
+            2
+            00:00:57,641 --> 00:00:59,392
+            No problem, we are glad to have you.
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" I", 56.17, 56.27, 0.9), new(" fought", 56.27, 56.39, 0.9), new(" for", 57.07, 57.23, 0.9), new(" it.", 57.23, 57.43, 0.9),
+            new(" problem", 57.43, 57.65, 0.9), new(" We", 57.65, 58.15, 0.9), new(" have", 58.79, 58.93, 0.9), new(" you", 58.93, 59.11, 0.9),
+            new(" so", 59.11, 59.69, 0.9),
+        };
+
+        var frases = MontadorFrasesDe([.. LacunasLegenda.Pontuar(itens, palavras)]).ToList();
+
+        Assert.Equal(["I fought for it.", "Problem We have you.", "So"], frases);
     }
 
     private static List<string> MontarTextos(IEnumerable<Palavra> palavras) =>

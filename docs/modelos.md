@@ -428,7 +428,38 @@ também erra.
 O que sobra: das 19 falas na régua, 12 são do personagem principal (65 falas) na cena da quesadilla e da TV, de 199 a
 445 Hz, com impressão de voz parecida com a das falas graves dele (provavelmente a mesma pessoa exaltada, com o medidor
 dobrando o tom no grito; só ouvindo para saber). Um grupo de 3 falas curtas juntou "Get in the game, Hal." (mulher) e
-"Lois, come quick." (homem) e agora dá voz de mulher às duas. Escuta: pendente.
+"Lois, come quick." (homem) e agora dá voz de mulher às duas. Escuta (3 min): voz feminina que deveria ser masculina
+em 0:16 (um menino), palavra comida em 0:34 e 0:39, voz que não combina com a mulher em 0:57, palavras comidas e fora
+de sincronia de 0:51 a 1:21 e frases comidas depois de 1:21.
+
+**Palavras comidas e fala de duas pessoas numa frase** (2026-11-27, mesmos 10 min).
+
+| 10 min | Profissional | Antes | Agora |
+|---|---|---|---|
+| Falas encurtadas / das quais ficaram mais lentas que o natural | — | 104 / 44 | 29 / 2 |
+| Falas acima de 1,15× / cortadas | — | 45 / 0 | 36 / 2 |
+| Furos contra a legenda (172 falas) | — | 14 | 12 |
+| Boca aberta sem voz / voz de boca fechada | 14% / 24% | 27% / 18% | 24% / 23% |
+| Só os 3 primeiros minutos: boca aberta sem voz / voz de boca fechada | 19% / 27% | 25% / 23% | 20% / 27% |
+| Começo a menos de 0,1 s / 0,2 s da boca | 44% / 84% | 77% / 84% | 68% / 80% |
+| Fim a menos de 0,1 s / 0,2 s da boca | 34% / 59% | 49% / 76% | 37% / 68% |
+
+- **Encurtar só quando não cabe nem a 1,3×** (erro de palavras de 0,4% nessa velocidade), no tempo da boca mais até
+  0,4 s depois se a fala seguinte ainda não começou; versão curta com menos de 60% do tamanho pedido é recusada. Antes
+  a curta ganhava sempre que mudava menos o ritmo, e a fala original rápida virava texto mínimo: "You want to know how
+  I did it?" (0,77 s de boca e 1 s de silêncio depois) → "Como fiz?", 25% mais lenta; agora "Quer saber como eu
+  consegui?". "Trauma averted." → "Evitada." virou "Crise evitada.".
+- **A legenda separa as falas:** onde ela termina uma sentença, a palavra seguinte da transcrição ganha maiúscula (a
+  montagem das frases só corta antes de maiúscula). "I fought tooth and nail for it. problem We are glad to have you.
+  so what you guys do?" (a estagiária e o chefe) era uma frase só, com a voz de um; agora são três, cada uma com a voz
+  de quem fala. "…take out this baby. someone actually asked…" (0:33–0:42) também.
+- O custo: a voz passa mais do fim da boca (voz de boca fechada 18% → 23%, como a profissional) e o fim fica menos
+  preso a ela (a menos de 0,2 s: 76% → 68%; a profissional, 59%).
+
+Não resolvido: o menino de 0:16 tem voz feminina (pelo tom não dá para separar criança de mulher; precisaria de um
+modelo de idade e gênero); a transcrição erra palavras que a legenda tem certas ("problem We are glad to have you"
+contra "No problem, we are glad to have you"; "You Well," contra "Well,"), e a tradução as segue; a divisão da tradução
+entre as partes às vezes troca o conteúdo de lugar ("Anyway," → "Ela é ótima."). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

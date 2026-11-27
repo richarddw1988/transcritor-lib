@@ -465,8 +465,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      OmniVoice errava mais palavras. O que se encaixa é a parte da voz que se ouve: o começo e o fim quase mudos da voz
      gerada (ataque e cauda) ficam para fora, e a fala pode passar 0,1 s do fim da original (`FolgaFim`). Os parâmetros
      vêm da dublagem brasileira profissional do Malcolm, medida contra a voz original: ela termina 0,09 s depois e
-     dura 1,03 vez a original. Se não couber no tempo da boca nem a 1,15×, a tradução é
-     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
+     dura 1,03 vez a original. Se não couber nem a 1,3× no tempo da boca mais até 0,4 s
+     depois (se a fala seguinte ainda não começou), a tradução é reescrita mais curta pelo `gemma3:12b` (entre 1,15× e
+     1,3× ela fica inteira, acelerada: tirar palavras soa como fala comida; e a curta com menos de 60% do tamanho pedido
+     é recusada) (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 25% mais lenta, o `gemma3:12b` reescreve a tradução mais longa

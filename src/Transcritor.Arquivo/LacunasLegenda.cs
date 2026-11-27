@@ -15,7 +15,7 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 3;
+    public const int Versao = 4;
 
     /// <summary>Folga em volta da legenda ao procurar palavras já transcritas e ao recortar o áudio (segundos).</summary>
     public const double Folga = 0.3;
@@ -111,7 +111,7 @@ internal static class LacunasLegenda
     /// <summary>
     /// Põe na transcrição o fim de sentença que a legenda tem e o Whisper não: se uma legenda termina em ponto,
     /// interrogação ou exclamação e a última palavra transcrita dentro dela é a mesma palavra, sem pontuação, ela recebe a
-    /// pontuação da legenda. No Malcolm, o Whisper juntou 9,7 s de conversa sem nenhum ponto ("…your anniversary party
+    /// pontuação da legenda, e a palavra seguinte, maiúscula. No Malcolm, o Whisper juntou 9,7 s de conversa sem nenhum ponto ("…your anniversary party
     /// I'm sad too… Jamie gonna make it?"), o tradutor deixou de fora o último terço e a dublagem das partes ficou fora do
     /// lugar.
     /// </summary>
@@ -142,12 +142,27 @@ internal static class LacunasLegenda
 
             var palavra = saida[k];
             var semEspaco = palavra.Texto.TrimEnd();
-            if (semEspaco.Length == 0 || char.IsPunctuation(semEspaco[^1]))
+            if (semEspaco.Length == 0)
             {
                 continue;
             }
 
-            saida[k] = palavra with { Texto = semEspaco + texto[^1] + palavra.Texto[semEspaco.Length..] };
+            if (!char.IsPunctuation(semEspaco[^1]))
+            {
+                saida[k] = palavra with { Texto = semEspaco + texto[^1] + palavra.Texto[semEspaco.Length..] };
+            }
+
+            // A sentença seguinte começa com maiúscula, senão a montagem das frases não corta ("…for it. problem We are
+            // glad to have you." ficava uma frase só, de duas pessoas, com a voz de uma).
+            var seguinte = saida[k + 1];
+            var inicio = seguinte.Texto.Length - seguinte.Texto.TrimStart().Length;
+            if (inicio < seguinte.Texto.Length && char.IsLower(seguinte.Texto[inicio]))
+            {
+                saida[k + 1] = seguinte with
+                {
+                    Texto = string.Concat(seguinte.Texto.AsSpan(0, inicio), char.ToUpperInvariant(seguinte.Texto[inicio]).ToString(), seguinte.Texto.AsSpan(inicio + 1)),
+                };
+            }
         }
 
         return saida;
