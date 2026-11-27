@@ -6,29 +6,42 @@ public sealed class DublagemEncaixeTests
 {
     private static readonly OpcoesDublagem Opcoes = new()
     {
-        AceleracaoMaxima = 1.15, AceleracaoLimite = 1.3, Antecipacao = 0.2, AtrasoMaximo = 0.5,
+        AceleracaoMaxima = 1.15, AceleracaoLimite = 1.3, Antecipacao = 0.2, AtrasoMaximo = 0.5, DesaceleracaoMaxima = 0.85,
     };
 
     [Fact]
-    public void Fala_que_cabe_fica_no_horario_e_no_ritmo_natural()
+    public void Fala_quase_do_tamanho_da_boca_fica_no_horario_e_no_ritmo_natural()
     {
-        var e = EncaixeTempo.Calcular([new(10, 12, 1.8), new(13, 14, 0.9)], 20, Opcoes);
+        var e = EncaixeTempo.Calcular([new(10, 12, 1.97), new(13, 14, 0.9)], 20, Opcoes);
 
         Assert.Equal(10, e[0].Inicio);
-        Assert.Equal(1.8, e[0].Duracao, 3);
+        Assert.Equal(1.97, e[0].Duracao, 3);
         Assert.Equal(1, e[0].Aceleracao);
         Assert.Equal(13, e[1].Inicio);
     }
 
-    [Fact]
-    public void Fala_um_pouco_longa_acelera_ate_caber_antes_da_seguinte()
+    [Theory]
+    [InlineData(1.8, 2, 0.9)] // um pouco curta: fica 10% mais lenta e termina com a boca
+    [InlineData(2.2, 2, 1.1)] // um pouco longa: acelera 10% e termina com a boca, mesmo havendo folga até a seguinte
+    [InlineData(1.2, 1.2 / 0.85, 0.85)] // curta demais: só até 15% mais lenta
+    public void Fala_termina_junto_com_a_boca(double natural, double duracao, double aceleracao)
     {
-        // 3,3 s de fala para 3 s até a próxima (já começando 0,2 s antes): acelera ~1,03 e termina às 13.
+        var e = EncaixeTempo.Calcular([new(10, 12, natural), new(14, 15, 0.9)], 20, Opcoes);
+
+        Assert.Equal(10, e[0].Inicio);
+        Assert.Equal(duracao, e[0].Duracao, 3);
+        Assert.Equal(aceleracao, e[0].Aceleracao, 3);
+    }
+
+    [Fact]
+    public void Fala_um_pouco_longa_acelera_e_cabe_antes_da_seguinte()
+    {
+        // 3,3 s de fala para a boca de 2,5 s e 3 s até a próxima: começa 0,2 s antes e acelera 1,15 (termina 12,67).
         var e = EncaixeTempo.Calcular([new(10, 12.5, 3.3), new(13, 14, 0.9)], 20, Opcoes);
 
         Assert.Equal(9.8, e[0].Inicio, 3);
-        Assert.Equal(13, e[0].Inicio + e[0].Duracao, 3);
-        Assert.True(e[0].Aceleracao is > 1 and <= 1.15);
+        Assert.Equal(9.8 + (3.3 / 1.15), e[0].Inicio + e[0].Duracao, 3);
+        Assert.Equal(1.15, e[0].Aceleracao, 3);
         Assert.False(e[0].Cortada);
         Assert.Equal(13, e[1].Inicio);
     }
@@ -77,7 +90,7 @@ public sealed class DublagemEncaixeTests
         for (var i = 0; i < itens.Count; i++)
         {
             Assert.InRange(e[i].Inicio - itens[i].Inicio, -0.2 - 1e-9, 0.5 + 1e-9);
-            Assert.True(e[i].Aceleracao <= 1.3 + 1e-9);
+            Assert.InRange(e[i].Aceleracao, 0.85 - 1e-9, 1.3 + 1e-9);
             if (i > 0)
             {
                 Assert.True(e[i].Inicio >= e[i - 1].Inicio + e[i - 1].Duracao - 1e-9, "falas sobrepostas");

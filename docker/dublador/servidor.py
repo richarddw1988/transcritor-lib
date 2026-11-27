@@ -122,6 +122,10 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
     if not texto:
         raise ValueError("texto vazio")
     args = {"text": texto, "language": pedido.get("idioma") or "pt", "num_step": int(pedido.get("passos") or 32)}
+    # Sem o silêncio de 0,1 s nem o fade de 0,1 s que o OmniVoice põe em cada ponta (o fade come o começo e o fim das
+    # palavras; a lib apara o silêncio e encaixa a voz no tempo da boca). 20 ms de fade só para não estalar.
+    args["pad_duration"] = 0.0
+    args["fade_duration"] = 0.02
     if pedido.get("duracao"):
         args["duration"] = float(pedido["duracao"])
     elif pedido.get("velocidade"):

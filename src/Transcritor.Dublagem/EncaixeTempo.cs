@@ -10,13 +10,15 @@ internal sealed record ItemEncaixe(double Inicio, double Fim, double DuracaoNatu
 /// <param name="Cortada">Gerada com <see cref="OpcoesDublagem.AceleracaoLimite"/> e cortada em <see cref="Duracao"/>.</param>
 internal sealed record Encaixe(double Inicio, double Duracao, double Aceleracao, bool Cortada)
 {
-    /// <summary>Duração a pedir ao gerador de voz (maior que <see cref="Duracao"/> quando cortada).</summary>
+    /// <summary>Duração da voz depois de mudar o ritmo (maior que <see cref="Duracao"/> quando cortada).</summary>
     public double DuracaoGerada { get; init; } = Duracao;
 }
 
 /// <summary>
-/// Encaixa as falas dubladas no tempo das originais sem deixar o atraso se acumular: cada fala tenta terminar antes da
-/// seguinte começar, acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>; se não der, pode invadir a seguinte
+/// Encaixa as falas dubladas no tempo das originais sem deixar o atraso se acumular. Primeiro tenta terminar junto com a
+/// boca (o fim da fala original), de <see cref="OpcoesDublagem.DesaceleracaoMaxima"/> (mais lenta) a
+/// <see cref="OpcoesDublagem.AceleracaoMaxima"/> (mais rápida); senão, tenta terminar antes da seguinte começar,
+/// acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>; se não der, pode invadir a seguinte
 /// em até <see cref="OpcoesDublagem.AtrasoMaximo"/> acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/>; o que
 /// ainda sobra é cortado. Como nenhuma fala passa do início da seguinte + o atraso máximo, a seguinte nunca começa mais
 /// atrasada que isso.
@@ -44,8 +46,23 @@ internal static class EncaixeTempo
             }
 
             var livre = proximo - inicio;
+            var boca = Math.Min(livre, item.Fim - inicio);
+            var razao = boca > 0 ? natural / boca : double.MaxValue;
             Encaixe e;
-            if (natural <= livre * Tolerancia)
+            if (boca > 0 && razao >= opcoes.DesaceleracaoMaxima && razao <= opcoes.AceleracaoMaxima)
+            {
+                // Termina junto com a boca; tão perto do natural que não se ouve a diferença, fica natural.
+                e = razao is >= 1 / Tolerancia and <= Tolerancia ? new(inicio, natural, 1, false) : new(inicio, boca, razao, false);
+            }
+            else if (boca > 0 && razao < opcoes.DesaceleracaoMaxima)
+            {
+                e = new(inicio, natural / opcoes.DesaceleracaoMaxima, opcoes.DesaceleracaoMaxima, false);
+            }
+            else if (natural / opcoes.AceleracaoMaxima <= livre)
+            {
+                e = new(inicio, natural / opcoes.AceleracaoMaxima, opcoes.AceleracaoMaxima, false);
+            }
+            else if (natural <= livre * Tolerancia)
             {
                 e = new(inicio, natural, 1, false);
             }

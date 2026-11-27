@@ -1,0 +1,79 @@
+using System.Buffers.Binary;
+using Transcritor.Dublagem;
+
+namespace Transcritor.Tests;
+
+public sealed class DublagemVozGeradaTests
+{
+    private const int Taxa = 24000;
+
+    /// <summary>WAV 16 bits mono: silêncio, tom de 220 Hz com a amplitude dada, silêncio.</summary>
+    private static byte[] Wav(double antes, double som, double depois, double amplitude = 0.3)
+    {
+        var n = (int)((antes + som + depois) * Taxa);
+        var c = new byte[44 + (n * 2)];
+        "RIFF"u8.CopyTo(c);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(4), 36 + (n * 2));
+        "WAVEfmt "u8.CopyTo(c.AsSpan(8));
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(16), 16);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(20), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(22), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(24), Taxa);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(28), Taxa * 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(32), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(34), 16);
+        "data"u8.CopyTo(c.AsSpan(36));
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), n * 2);
+        for (var i = 0; i < n; i++)
+        {
+            var t = i / (double)Taxa;
+            var v = t >= antes && t < antes + som ? amplitude * Math.Sin(2 * Math.PI * 220 * t) : 0;
+            BinaryPrimitives.WriteInt16LittleEndian(c.AsSpan(44 + (i * 2)), (short)(v * 32767));
+        }
+
+        return c;
+    }
+
+    [Fact]
+    public void Apara_o_silencio_das_pontas_e_deixa_a_margem()
+    {
+        var aparado = VozGerada.Aparar(Wav(0.2, 1.5, 0.19));
+
+        Assert.Equal(1.5 + (2 * VozGerada.Margem), TrilhaVoz.Duracao(aparado), 2);
+    }
+
+    [Fact]
+    public void Sem_voz_nao_apara()
+    {
+        var silencio = Wav(1, 0, 0);
+
+        Assert.Same(silencio, VozGerada.Aparar(silencio));
+    }
+
+    [Fact]
+    public void Nivel_ignora_as_pausas_e_o_ganho_muda_o_nivel()
+    {
+        var curta = VozGerada.Nivel(Wav(0, 1, 0))!.Value;
+        var comPausa = VozGerada.Nivel(Wav(0.4, 1, 0.4))!.Value;
+        var maisAlta = VozGerada.Nivel(VozGerada.Ganho(Wav(0, 1, 0), 6))!.Value;
+
+        Assert.Equal(20 * Math.Log10(0.3 / Math.Sqrt(2)), curta, 0.2);
+        Assert.Equal(curta, comPausa, 0.2);
+        Assert.Equal(curta + 6, maisAlta, 0.2);
+    }
+
+    [Fact]
+    public void Ganho_nao_deixa_o_pico_passar_de_menos_1_dBFS()
+    {
+        var alto = VozGerada.Ganho(Wav(0, 1, 0, 0.5), 20);
+
+        Assert.InRange(VozGerada.Nivel(alto)!.Value, -4.1, -3.9); // seno com pico 0,89: −1 dBFS de pico, −4 dB de média
+    }
+
+    [Theory]
+    [InlineData(-20.0, -26.0, 6.0)] // original 6 dB acima da mediana: dublada sobe 6 dB
+    [InlineData(-40.0, -26.0, -9.0)] // sussurro 20 dB abaixo: desce só até o limite de 9 dB
+    [InlineData(-30.0, -20.0, -10.0)] // dublada já alta (-20 contra mediana -26): desce até 4 dB abaixo da mediana, como a original
+    public void Ganho_segue_a_intensidade_da_original(double original, double dublada, double esperado) =>
+        Assert.Equal(esperado, VozGerada.GanhoIntensidade(original, -26, dublada, -26, 9), 3);
+}

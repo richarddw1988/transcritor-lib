@@ -160,9 +160,15 @@ public sealed class DublagemDubladorTests : IDisposable
         var voz = new FakeVoz();
         var executor = new FakeExecutorProcesso((_, args, _) =>
         {
-            // Recorte: grava 1 s no WAV de saída; mixagem: grava a mídia de saída.
+            // Recorte: grava 1 s no WAV de saída; ritmo (atempo): a entrada com a duração dividida pelo fator; mixagem:
+            // grava a mídia de saída.
             var saida = args[^1];
-            File.WriteAllBytes(saida, saida.EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            var ritmo = args.FirstOrDefault(a => a.StartsWith("atempo=", StringComparison.Ordinal));
+            var segundos = ritmo is null
+                ? 1
+                : TrilhaVoz.Duracao(File.ReadAllBytes(args[args.ToList().IndexOf("-i") + 1]))
+                    / double.Parse(ritmo["atempo=".Length..], System.Globalization.CultureInfo.InvariantCulture);
+            File.WriteAllBytes(saida, saida.EndsWith(".wav", StringComparison.Ordinal) ? Wav(segundos) : [1]);
             return new ResultadoProcesso(0, "", "");
         });
         var opcoes = new OpcoesDublagem
@@ -212,7 +218,7 @@ public sealed class DublagemDubladorTests : IDisposable
             Assert.Null(p.Referencia);
             Assert.Equal("male, portuguese accent", p.Instrucao);
         });
-        Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("pcm_s16le"));
+        Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
     }
 
     [Fact]
@@ -243,8 +249,8 @@ public sealed class DublagemDubladorTests : IDisposable
             Assert.NotNull(p.Referencia);
             Assert.Equal("portuguese accent", p.Instrucao);
         });
-        // Nada do áudio original vira referência de voz (só a mixagem usa a mídia).
-        Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("pcm_s16le"));
+        // Nada do áudio original vira referência de voz (a mídia só é lida para a mixagem e o nível de cada fala).
+        Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
     }
 
     [Fact]
@@ -267,7 +273,7 @@ public sealed class DublagemDubladorTests : IDisposable
         // 90 caracteres = 6 s naturais para 3 s livres: excesso de 6 / (3,2 × 1,15) ≈ 1,63.
         const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(_ => "Abra o settings.json e use o Claude Sonnet no MCP.");
-        var (dublador, voz, _) = Criar(adaptador);
+        var (dublador, voz, ffmpeg) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
@@ -279,7 +285,9 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.True(r.Falas[0].Encurtada);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
         Assert.True(r.Falas[0].Fim <= 4.5 + 1e-9);
-        Assert.Contains(voz.Pedidos, p => p.Duracao is not null);
+        // O ritmo muda no ffmpeg (atempo), não pedindo a duração ao modelo de voz.
+        Assert.Contains(ffmpeg.Chamadas, c => c.Argumentos.Any(a => a.StartsWith("atempo=", StringComparison.Ordinal)));
+        Assert.All(voz.Pedidos, p => Assert.Null(p.Duracao));
     }
 
     [Fact]
@@ -289,7 +297,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var adaptador = new FakeAdaptador(_ => "Abra o arquivo e escolha o modelo.");
         var (dublador, _, _) = Criar(adaptador);
 
-        var r = await dublador.DublarAsync(Pedido(F(1, 3.8, "Open the file.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
+        var r = await dublador.DublarAsync(Pedido(F(1, 3.8, "Open the settings.json file and choose the Claude Sonnet model for the MCP server now.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
 
         Assert.False(r.Falas[0].Encurtada);
         Assert.Equal(longa, r.Falas[0].Texto);
@@ -443,6 +451,23 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("male", lista[0].Atributos);
         Assert.Equal("female", lista[1].Atributos);
         Assert.Equal("female", new Falante(2, 280).Atributos); // criança não é detectada pelo tom
+    }
+
+    [Theory]
+    [InlineData(0, 3)] // a entrevistadora do início do Malcolm: longe da cena da filha, fica com voz própria
+    [InlineData(470, 2)] // na mesma cena, a sobra é da mesma pessoa
+    public void Sobra_parecida_so_junta_ao_grupo_grande_da_mesma_cena(double inicioSobra, int personagens)
+    {
+        // 40 falas de um homem (t = 100 s...), 40 de uma mulher (t = 500 s...) e 3 de uma mulher com semelhança 0,2 a ela.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 40).Select(i => new Impressao([1, 0, 0], 110, 100 + i)));
+        imp.AddRange(Enumerable.Range(0, 40).Select(i => new Impressao([0, 1, 0], 210, 500 + i)));
+        imp.AddRange(Enumerable.Range(0, 3).Select(i => new Impressao([0, 0.2f, 0.98f], 220, inicioSobra + i)));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal(personagens, lista.Count);
+        Assert.Equal(personagens == 2, rotulos[^1] == rotulos[40]);
     }
 
     [Fact]

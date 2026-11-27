@@ -18,7 +18,8 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
 
     public string NomeServico => Nome;
 
-    public string Identificador => "omnivoice-" + _opcoes.Modelo;
+    /// <summary>Muda quando o áudio que o servidor devolve muda (2: sem a borda e o fade de 0,1 s), para não usar o cache velho.</summary>
+    public string Identificador => "omnivoice-" + _opcoes.Modelo + "-2";
 
     private Uri Base => http.BaseAddress ?? _opcoes.DubladorUrl;
 

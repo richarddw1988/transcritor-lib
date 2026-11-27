@@ -81,6 +81,11 @@ public sealed class OpcoesDublagem
     /// <summary>Quanto a fala pode ser acelerada sem reescrever a tradução (1,15 = 15% mais rápida).</summary>
     public double AceleracaoMaxima { get; set; } = 1.15;
 
+    /// <summary>
+    /// Quanto a fala pode ficar mais lenta para terminar junto com a boca (0,85 = 15% mais lenta; 1 não desacelera).
+    /// </summary>
+    public double DesaceleracaoMaxima { get; set; } = 0.85;
+
     /// <summary>Aceleração máxima depois de encurtar a tradução; o que ainda não couber é cortado no fim.</summary>
     public double AceleracaoLimite { get; set; } = 1.3;
 
@@ -126,6 +131,15 @@ public sealed class OpcoesDublagem
 
     /// <summary>Fundo separado abaixo disto (dBFS) vira silêncio: sobra só música e efeitos. Nulo desliga.</summary>
     public double? PisoFundo { get; set; } = -50;
+
+    /// <summary>
+    /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
+    /// em até ±<see cref="VariacaoIntensidade"/> dB da mediana.
+    /// </summary>
+    public bool SeguirIntensidade { get; set; } = true;
+
+    /// <summary>Quanto o volume de uma fala pode se afastar da mediana das falas para seguir a original (dB).</summary>
+    public double VariacaoIntensidade { get; set; } = 9;
 
     /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
     public string? PastaCache { get; set; }

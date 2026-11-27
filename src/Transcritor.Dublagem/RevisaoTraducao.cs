@@ -14,6 +14,18 @@ internal static class RevisaoTraducao
     internal const string Tamanho = "tamanho fora do normal";
     internal const string CopiouSeguinte = "copiou a frase seguinte";
     internal const string Vazia = "vazia";
+    internal const string RespostaModelo = "resposta do modelo";
+
+    /// <summary>
+    /// Frases com que o modelo de tradução responde em vez de traduzir. No Malcolm, o trecho cantado "I" virou "Please
+    /// provide the Brazilian Portuguese text you would like me to translate." (1 em 537 frases traduzidas medidas).
+    /// "I'm sorry" não entra: é tradução comum ("Eu também sinto muito").
+    /// </summary>
+    private static readonly string[] Respostas =
+    [
+        "please provide", "would like me to translate", "here is the translation", "as an ai",
+        "forneça o texto", "por favor, forneça", "gostaria que eu traduz", "aqui está a tradução",
+    ];
 
     /// <summary>Problema da tradução (nulo se nenhum).</summary>
     /// <param name="original">Frase original.</param>
@@ -24,6 +36,11 @@ internal static class RevisaoTraducao
         if (string.IsNullOrWhiteSpace(traducao))
         {
             return Vazia;
+        }
+
+        if (Respostas.Any(r => traducao.Contains(r, StringComparison.OrdinalIgnoreCase)))
+        {
+            return RespostaModelo;
         }
 
         if (TemRepeticao(traducao))
@@ -37,7 +54,13 @@ internal static class RevisaoTraducao
         }
 
         var razao = traducao.Trim().Length / (double)Math.Max(1, original.Trim().Length);
-        return original.Trim().Length >= 20 && (razao < 0.5 || razao > 2.0) ? Tamanho : null;
+        if (original.Trim().Length >= 20 && (razao < 0.5 || razao > 2.0))
+        {
+            return Tamanho;
+        }
+
+        // Frase curta demais para a regra acima: muitas palavras a mais também é problema ("I" → 13 palavras).
+        return Palavras(traducao).Count > (2 * Palavras(original).Count) + 4 ? Tamanho : null;
     }
 
     /// <summary>

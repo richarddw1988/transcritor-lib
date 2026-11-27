@@ -48,6 +48,50 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     }
 
     /// <summary>
+    /// Muda o ritmo da fala sem mudar o tom (filtro atempo), para ela durar o tempo do original: <paramref name="fator"/>
+    /// acima de 1 acelera, abaixo desacelera. Medido em 30 falas do Malcolm (WER pelo Whisper): 1,2% na natural e de 0,4%
+    /// a 1,2% de 0,85× a 1,5×; pedir a duração ao OmniVoice dava 7,5–8,7% mais lenta e 19% a 1,15× (e não saía na duração).
+    /// </summary>
+    internal async Task<byte[]> MudarRitmoAsync(byte[] wav, double fator, string pasta, CancellationToken cancellationToken)
+    {
+        var entrada = Path.Combine(pasta, "ritmo-entrada.wav");
+        var saida = Path.Combine(pasta, "ritmo-saida.wav");
+        await File.WriteAllBytesAsync(entrada, wav, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RodarAsync(
+                [
+                    "-hide_banner", "-nostdin", "-y", "-i", entrada, "-af", "atempo=" + fator.ToString("0.####", CultureInfo.InvariantCulture),
+                    "-c:a", "pcm_s16le", "-f", "wav", saida,
+                ],
+                "mudar o ritmo da voz",
+                cancellationToken).ConfigureAwait(false);
+            return await File.ReadAllBytesAsync(saida, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            File.Delete(entrada);
+            File.Delete(saida);
+        }
+    }
+
+    /// <summary>
+    /// Grava a faixa inteira em PCM 16 bits mono cru (sem cabeçalho: a amostra do segundo t fica em t × taxa × 2), para
+    /// ler trechos sem carregar tudo na memória (6 h a 8 kHz dão ~350 MB).
+    /// </summary>
+    internal Task ExtrairPcmAsync(string midia, int faixa, int taxa, bool central, string arquivo, CancellationToken cancellationToken)
+    {
+        string[] mistura = central ? ["-af", "pan=mono|c0=FC"] : ["-ac", "1"];
+        return RodarAsync(
+            [
+                "-hide_banner", "-nostdin", "-y", "-i", midia, "-map", $"0:a:{faixa.ToString(CultureInfo.InvariantCulture)}", "-vn",
+                .. mistura, "-ar", taxa.ToString(CultureInfo.InvariantCulture), "-c:a", "pcm_s16le", "-f", "s16le", arquivo,
+            ],
+            $"extrair o áudio de '{midia}'",
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Grava a mídia dublada: vídeo copiado, a faixa dublada (fundo + voz) como padrão e as faixas originais depois.
     /// </summary>
     /// <param name="midia">Mídia original.</param>

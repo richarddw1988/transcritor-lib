@@ -1,0 +1,189 @@
+using System.Buffers.Binary;
+using Transcritor.Arquivo.Midia;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>
+/// Acertos na voz gerada antes de entrar na trilha: tira o silêncio que o OmniVoice põe nas pontas (mediana de 0,20 s no
+/// começo e 0,19 s no fim, em 200 falas do Malcolm: sem tirar, a voz entra depois da boca e cada fala perde ~0,4 s do
+/// tempo dela) e acerta o volume para seguir a intensidade da fala original.
+/// </summary>
+internal static class VozGerada
+{
+    /// <summary>Quadro abaixo do pico menos isto (dB) conta como silêncio.</summary>
+    internal const double LimiarSilencio = 35;
+
+    /// <summary>Folga deixada antes e depois da voz ao aparar (segundos).</summary>
+    internal const double Margem = 0.03;
+
+    private const double Quadro = 0.01;
+
+    /// <summary>WAV 16 bits mono sem o silêncio das pontas (mantém <see cref="Margem"/>); sem voz, devolve o mesmo.</summary>
+    internal static byte[] Aparar(byte[] wav)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var h = Math.Max(1, (int)(Quadro * taxa));
+        var quadros = amostras.Length / h;
+        if (quadros == 0)
+        {
+            return wav;
+        }
+
+        var energia = new double[quadros];
+        for (var q = 0; q < quadros; q++)
+        {
+            double s = 0;
+            for (var i = q * h; i < (q + 1) * h; i++)
+            {
+                s += (double)amostras[i] * amostras[i];
+            }
+
+            energia[q] = s / h;
+        }
+
+        var limiar = energia.Max() * Math.Pow(10, -LimiarSilencio / 10);
+        var primeiro = Array.FindIndex(energia, e => e > limiar);
+        var ultimo = Array.FindLastIndex(energia, e => e > limiar);
+        if (primeiro < 0)
+        {
+            return wav;
+        }
+
+        var margem = (int)(Margem * taxa);
+        var de = Math.Max(0, (primeiro * h) - margem);
+        var ate = Math.Min(amostras.Length, ((ultimo + 1) * h) + margem);
+        return de == 0 && ate == amostras.Length ? wav : Escrever(amostras.AsSpan(de, ate - de), taxa);
+    }
+
+    /// <summary>Silêncio tirado por <see cref="Aparar"/> (segundos).</summary>
+    internal static double Silencio(byte[] bruto, byte[] aparado) => TrilhaVoz.Duracao(bruto) - TrilhaVoz.Duracao(aparado);
+
+    /// <summary>
+    /// Nível da fala (dB relativo ao fundo de escala): média de energia da metade mais forte dos quadros de 20 ms, para
+    /// não contar pausas. Nulo sem amostras.
+    /// </summary>
+    internal static double? Nivel(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var h = Math.Max(1, (int)(0.02 * taxa));
+        var quadros = amostras.Length / h;
+        if (quadros == 0)
+        {
+            return null;
+        }
+
+        var energia = new double[quadros];
+        for (var q = 0; q < quadros; q++)
+        {
+            double s = 0;
+            for (var i = q * h; i < (q + 1) * h; i++)
+            {
+                s += (double)amostras[i] * amostras[i];
+            }
+
+            energia[q] = s / h;
+        }
+
+        Array.Sort(energia);
+        var fortes = energia.AsSpan(quadros / 2);
+        double media = 0;
+        foreach (var e in fortes)
+        {
+            media += e / fortes.Length;
+        }
+
+        return media <= 0 ? null : 10 * Math.Log10(media / (32768.0 * 32768.0));
+    }
+
+    /// <summary>Nível de um WAV 16 bits mono (ver <see cref="Nivel(ReadOnlySpan{short}, int)"/>).</summary>
+    internal static double? Nivel(byte[] wav)
+    {
+        var (amostras, taxa) = Ler(wav);
+        return Nivel(amostras, taxa);
+    }
+
+    /// <summary>Aplica <paramref name="db"/> de ganho, sem deixar o pico passar de −1 dBFS.</summary>
+    internal static byte[] Ganho(byte[] wav, double db)
+    {
+        if (Math.Abs(db) < 0.1)
+        {
+            return wav;
+        }
+
+        var (amostras, taxa) = Ler(wav);
+        var pico = 1;
+        foreach (var a in amostras)
+        {
+            pico = Math.Max(pico, Math.Abs((int)a));
+        }
+
+        var fator = Math.Min(Math.Pow(10, db / 20), 0.89 * 32767 / pico);
+        var saida = new short[amostras.Length];
+        for (var i = 0; i < amostras.Length; i++)
+        {
+            saida[i] = (short)Math.Clamp(Math.Round(amostras[i] * fator), short.MinValue, short.MaxValue);
+        }
+
+        return Escrever(saida, taxa);
+    }
+
+    /// <summary>
+    /// Ganho (dB) para a fala dublada seguir a intensidade da original: a diferença da original para a mediana das
+    /// originais, limitada a ±<paramref name="variacao"/>, aplicada sobre a mediana das dubladas.
+    /// </summary>
+    internal static double GanhoIntensidade(double? original, double medianaOriginal, double? dublada, double medianaDublada, double variacao)
+    {
+        if (original is null || dublada is null)
+        {
+            return 0;
+        }
+
+        var alvo = medianaDublada + Math.Clamp(original.Value - medianaOriginal, -variacao, variacao);
+        return alvo - dublada.Value;
+    }
+
+    /// <summary>Mediana dos valores não nulos (0 sem nenhum).</summary>
+    internal static double Mediana(IEnumerable<double?> valores)
+    {
+        var v = valores.OfType<double>().Order().ToList();
+        return v.Count == 0 ? 0 : v.Count % 2 == 1 ? v[v.Count / 2] : (v[(v.Count / 2) - 1] + v[v.Count / 2]) / 2;
+    }
+
+    private static (short[] Amostras, int Taxa) Ler(byte[] wav)
+    {
+        var (formato, inicio, tamanho) = RecorteWav.LerChunks(wav);
+        var taxa = BinaryPrimitives.ReadInt32LittleEndian(formato.AsSpan(4));
+        var n = (int)Math.Min(tamanho, wav.Length - inicio) / 2;
+        var amostras = new short[n];
+        for (var i = 0; i < n; i++)
+        {
+            amostras[i] = BinaryPrimitives.ReadInt16LittleEndian(wav.AsSpan(inicio + (i * 2)));
+        }
+
+        return (amostras, taxa);
+    }
+
+    private static byte[] Escrever(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var dados = amostras.Length * 2;
+        var c = new byte[44 + dados];
+        "RIFF"u8.CopyTo(c);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(4), 36 + dados);
+        "WAVE"u8.CopyTo(c.AsSpan(8));
+        "fmt "u8.CopyTo(c.AsSpan(12));
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(16), 16);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(20), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(22), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(24), taxa);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(28), taxa * 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(32), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(c.AsSpan(34), 16);
+        "data"u8.CopyTo(c.AsSpan(36));
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), dados);
+        for (var i = 0; i < amostras.Length; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(c.AsSpan(44 + (i * 2)), amostras[i]);
+        }
+
+        return c;
+    }
+}

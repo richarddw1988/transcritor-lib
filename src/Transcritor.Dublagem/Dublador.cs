@@ -94,6 +94,11 @@ internal sealed class Dublador(
             var encaixes = EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, TrilhaVoz.Duracao(vozes[i]))).ToList(), info.Duracao, _opcoes);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
+            var niveis = _opcoes.SeguirIntensidade
+                ? await NiveisOriginaisAsync(pedido.Midia, faixa, Central(info, faixa), unidades, pasta, cancellationToken).ConfigureAwait(false)
+                : null;
+            var medianaOriginal = niveis is null ? 0 : VozGerada.Mediana(niveis);
+            var medianaDublada = VozGerada.Mediana(vozes.Select(VozGerada.Nivel));
             var trilha = Path.Combine(pasta, "voz.wav");
             var falas = new List<FalaDublada>(unidades.Count);
             using (var t = new TrilhaVoz(trilha, TaxaVoz))
@@ -103,18 +108,22 @@ internal sealed class Dublador(
                     var u = unidades[i];
                     var e = encaixes[i];
                     var wav = vozes[i];
-                    if (e.Aceleracao > EncaixeTempo.Tolerancia || e.Cortada)
+                    if (e.Aceleracao > EncaixeTempo.Tolerancia || e.Aceleracao < 1 / EncaixeTempo.Tolerancia || e.Cortada)
                     {
-                        wav = await FalarAsync(u.Texto, destino, referencias(i), e.DuracaoGerada, cancellationToken).ConfigureAwait(false);
+                        wav = await ffmpeg.MudarRitmoAsync(wav, e.Aceleracao, pasta, cancellationToken).ConfigureAwait(false);
                     }
 
-                    t.Acrescentar(wav, e.Inicio, e.Duracao);
+                    var ganho = niveis is null
+                        ? 0
+                        : VozGerada.GanhoIntensidade(niveis[i], medianaOriginal, VozGerada.Nivel(wav), medianaDublada, _opcoes.VariacaoIntensidade);
+                    t.Acrescentar(VozGerada.Ganho(wav, ganho), e.Inicio, e.Duracao);
                     falas.Add(new FalaDublada(
                         u.Frases, u.Original, u.Texto, Math.Round(e.Inicio, 3), Math.Round(e.Inicio + e.Duracao, 3),
                         Math.Round(e.Aceleracao, 3), Math.Round(e.Inicio - u.Inicio, 3), u.Encurtada, e.Cortada, u.Revisao)
                     {
                         Parte = u.Parte,
                         Falante = falantes?.Rotulos[i],
+                        Ganho = Math.Round(ganho, 1),
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
@@ -169,7 +178,7 @@ internal sealed class Dublador(
             var wav = await ffmpeg.RecortarAsync(midia, faixa, u.Inicio, Math.Max(0.3, u.Fim - u.Inicio), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
-            impressoes.Add(new Impressao([.. r.Vetor], r.F0));
+            impressoes.Add(new Impressao([.. r.Vetor], r.F0, u.Inicio));
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
         }
 
@@ -270,6 +279,10 @@ internal sealed class Dublador(
                 if (RevisaoTraducao.Problema(f.Texto, nova, null) is null || problema == RevisaoTraducao.Vazia)
                 {
                     texto = nova;
+                }
+                else if (problema == RevisaoTraducao.RespostaModelo)
+                {
+                    texto = string.Empty; // sem tradução a fala fica sem dublagem, melhor que a voz ler a resposta do modelo
                 }
             }
 
@@ -536,7 +549,7 @@ internal sealed class Dublador(
         var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");
         if (File.Exists(arquivo))
         {
-            return await File.ReadAllBytesAsync(arquivo, cancellationToken).ConfigureAwait(false);
+            return VozGerada.Aparar(await File.ReadAllBytesAsync(arquivo, cancellationToken).ConfigureAwait(false));
         }
 
         var wavReferencia = referencia is { Wav.Length: > 0 } ? referencia.Wav : null;
@@ -545,7 +558,34 @@ internal sealed class Dublador(
         Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
         await File.WriteAllBytesAsync(arquivo + ".tmp", wav, cancellationToken).ConfigureAwait(false);
         File.Move(arquivo + ".tmp", arquivo, overwrite: true);
-        return wav;
+        return VozGerada.Aparar(wav);
+    }
+
+    /// <summary>Nível da voz original em cada fala (canal central nos filmes), para <see cref="OpcoesDublagem.SeguirIntensidade"/>.</summary>
+    private async Task<double?[]> NiveisOriginaisAsync(
+        string midia, int faixa, bool central, List<Unidade> unidades, string pasta, CancellationToken cancellationToken)
+    {
+        const int taxa = 8000;
+        var pcm = Path.Combine(pasta, "original.pcm");
+        await ffmpeg.ExtrairPcmAsync(midia, faixa, taxa, central, pcm, cancellationToken).ConfigureAwait(false);
+        var niveis = new double?[unidades.Count];
+        await using var arquivo = new FileStream(pcm, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var de = (long)(unidades[i].Inicio * taxa) * 2;
+            var tamanho = (int)Math.Max(0, Math.Min(arquivo.Length - de, (long)((unidades[i].Fim - unidades[i].Inicio) * taxa) * 2));
+            if (tamanho < 2 || de < 0)
+            {
+                continue;
+            }
+
+            var bytes = new byte[tamanho];
+            arquivo.Position = de;
+            await arquivo.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            niveis[i] = VozGerada.Nivel(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(bytes), taxa);
+        }
+
+        return niveis;
     }
 
     internal static string Chave(

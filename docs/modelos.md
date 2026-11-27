@@ -138,6 +138,34 @@ e 40,8% no AMI — aprendeu o canal, não o gênero; não adotado. Adotado: gên
 personagem (AMI 11/11; Malcolm: mulher 276 Hz, homem 144 Hz, certos) e criança fora do automático. Meninos com voz aguda
 (dublagem brasileira) devem sair com voz feminina: separar criança precisa de um modelo de idade e gênero (não baixado).
 
+**Sincronia com a boca, intensidade e personagem trocado** (2026-11-26). Escuta do usuário no Malcolm: sincronia e
+intensidade "não estão 100%" e a voz da entrevistadora do início foi parar na filha, 9 min depois. Medido:
+
+- **Silêncio nas pontas:** o OmniVoice põe 0,1 s de silêncio e fade de 0,1 s em cada ponta (pós-processamento dele;
+  mediana de 0,20 s no começo e 0,19 s no fim em 200 falas). A voz entrava ~0,2 s depois da boca e cada fala perdia
+  ~0,4 s. Agora o servidor pede borda 0 e fade de 20 ms, e a lib apara o silêncio (−35 dB do pico, 30 ms de margem).
+- **Mudar o ritmo:** em 30 falas do Malcolm (en, WER pelo Whisper large-v3), a natural tem 1,2%. Pedindo a duração ao
+  OmniVoice (sem o pós-processamento, que tira as pausas e não deixava a duração sair): 8,7% a 0,85×, 7,5% a 0,9×,
+  19,0% a 1,15×, e a fala sai com 0,82–0,91 da duração pedida (o resto vira silêncio nas pontas). Com o pós-processamento,
+  pedir 10% mais lenta saía com a mesma duração da natural. Pelo ffmpeg (`atempo` na fala natural): 1,2% a 0,85×, 0,9×,
+  1,15× e 1,5×; 0,4% a 1,3×, e a duração sai exata. Adotado: ritmo pelo `atempo`, e a fala mira terminar com a boca de
+  0,85× (`DesaceleracaoMaxima`) a 1,15×.
+- **Personagem trocado:** a entrevistadora (3 falas, 0–28 s) era uma sobra de menos de 5% das falas e foi juntada à
+  filha (540 s) com semelhança 0,22. No AMI as sobras da mesma pessoa ficam entre 0,17 e 0,20. Adotado: sobra só junta
+  com semelhança 0,15 se estiver a menos de 60 s de uma fala do grupo (mesma cena), e com 0,25 longe dele (AMI: os
+  mesmos 11 grupos, 99,5%/99,5%; janela de 30, 60 ou 120 s deu o mesmo no Malcolm).
+- **Intensidade:** volume de cada fala segue o da original (média da metade mais forte dos quadros de 20 ms, canal
+  central no filme) em até ±9 dB da mediana (`SeguirIntensidade`).
+- **Resposta do modelo no lugar da tradução:** o trecho cantado "I" virou "Please provide the Brazilian Portuguese text
+  you would like me to translate." (1 em 537 frases traduzidas medidas). A revisão pega a resposta e frase curta com
+  mais que o dobro de palavras + 4 (nenhum falso positivo nas 537) e traduz de novo.
+
+Malcolm 10 min (pt → en, mesma transcrição), antes → depois: a voz começa a 0,20 → 0,07 s da 1ª palavra (mediana; p90
+0,70 → 0,49) e termina a 0,31 → 0,15 s da última (p90 0,85 → 0,63); fim a menos de 0,15 s da boca em 29% → 49% das falas;
+17 → 9 cortadas, 61 → 46 encurtadas, 47 mais lentas, 67 com ajuste de volume acima de 3 dB (ganho p10 −3,2, p90 +4,6 dB);
+6 → 12 personagens (a entrevistadora separada da filha; 5 grupos de 1 a 7 falas); 16,1 → 14,2 min (sem gerar a voz de
+novo para acelerar). Escuta: pendente.
+
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
 ### Reparo de trechos na transcrição de arquivo

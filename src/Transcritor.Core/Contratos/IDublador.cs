@@ -31,7 +31,7 @@ public sealed record PedidoDublagem(
 /// <param name="Texto">Texto falado na dublagem.</param>
 /// <param name="Inicio">Início na trilha dublada, em segundos.</param>
 /// <param name="Fim">Fim na trilha dublada, em segundos.</param>
-/// <param name="Aceleracao">Quanto a fala foi acelerada em relação à natural (1 = natural).</param>
+/// <param name="Aceleracao">Quanto a fala foi acelerada em relação à natural (1 = natural; abaixo de 1, mais lenta para terminar com a boca).</param>
 /// <param name="Atraso">Segundos depois do início original (negativo = começou antes).</param>
 /// <param name="Encurtada">A tradução foi reescrita mais curta para caber.</param>
 /// <param name="Cortada">Mesmo acelerada até o limite não coube e o fim foi cortado.</param>
@@ -53,6 +53,9 @@ public sealed record FalaDublada(
 
     /// <summary>Número da parte (1, 2, ...) quando a frase longa foi dublada em partes; 0 = frase inteira.</summary>
     public int Parte { get; init; }
+
+    /// <summary>Ganho aplicado à voz para seguir a intensidade da fala original (dB; 0 = sem ajuste).</summary>
+    public double Ganho { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>

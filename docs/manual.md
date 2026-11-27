@@ -401,14 +401,18 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
 - `--para en` dubla português → inglês, do mesmo jeito.
 - Como funciona (detalhes em [dublagem.md](dublagem.md)):
   1. **Revisão da tradução**, sem modelo: frase repetida inventada pelo reconhecimento (igual à anterior, colada nela
-     e com menos de 0,35 s, como o "Okay. Okay." do 1º minuto do curso, que tem um "okay" só) sai; tradução em loop (a mesma frase repetida), muito curta ou longa, ou que
+     e com menos de 0,35 s, como o "Okay. Okay." do 1º minuto do curso, que tem um "okay" só) sai; tradução em loop (a mesma frase repetida), muito curta ou longa (em frase curta, mais que o dobro de
+     palavras + 4: o "I" de uma música virou 13 palavras), resposta do modelo no lugar da tradução ("Please provide the
+     text you would like me to translate"; se traduzir de novo não resolver, a fala fica sem dublagem), ou que
      copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
      sem as vizinhas.
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central) e cada personagem ganha uma voz criada
      pelo modelo com o gênero dele (pelo quartil de baixo do tom: homem ou mulher; criança não é detectada), a mesma em
      todas as falas dele; o
-     relatório traz o personagem de cada fala (`falante`). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
+     relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
+     personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
+     precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male, portuguese accent" para português, "male, american accent" para inglês; `--instrucao-voz` troca,
@@ -422,7 +426,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
      se ele mudar alguma palavra, a frase fica inteira). Sem isso a voz segue o próprio ritmo e, no 1º minuto do curso,
      a 1ª frase (10 s) terminou 1,4 s antes do original.
-  4. **Encaixe no tempo**: a fala que não cabe até a seguinte acelera até 1,15×; se ainda não couber, a tradução é
+  4. **Encaixe no tempo**: a voz gerada perde o silêncio das pontas e começa junto com a boca (a 1ª palavra do
+     original); a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
+     mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
+     OmniVoice errava mais palavras. Se não couber até a seguinte nem a 1,15×, a tradução é
      reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa) e,
      por último, acelerada até 1,3× e cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
@@ -432,6 +439,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB durante
      cada palavra do original (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e
      ele abaixa enquanto a dublagem fala (`AbaixarFundoNaFala`).
+  6. **Intensidade**: o volume de cada fala segue a original (grito mais alto, fala baixa mais baixa), em até ±9 dB
+     da mediana (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB).
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
 - No fim mostra quantas falas foram aceleradas, encurtadas, cortadas e revisadas, e o atraso médio e máximo.
@@ -682,6 +691,8 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
 - `PedidoDublagem` aceita também `Saida` (outro caminho), `ReferenciaVoz` (WAV de 3 a 10 s para clonar) e
   `TextoReferencia` (o que se diz nele). Frases sem tradução são traduzidas antes.
 - `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
+  `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
+  `Ganho` é o ajuste de volume para seguir a intensidade da original (dB).
 - As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar a tradução),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
@@ -817,6 +828,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
+| `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |
 | `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
 | `Antecipacao` | `0.2` | Quanto a fala que não cabe pode começar antes do original (s) |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
@@ -825,6 +837,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |
+| `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
+| `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
 | `AbaixarFundoNaFala` | `true` | Abaixa o fundo enquanto a dublagem fala (compressor disparado pela voz), para esconder o resto da voz original que o separador deixa junto da música |
 | `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas |
 

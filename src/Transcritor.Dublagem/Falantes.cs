@@ -1,9 +1,10 @@
 namespace Transcritor.Dublagem;
 
-/// <summary>Impressão da voz de uma fala: vetor ECAPA normalizado e tom mediano.</summary>
+/// <summary>Impressão da voz de uma fala: vetor ECAPA normalizado, tom mediano e onde a fala começa.</summary>
 /// <param name="Vetor">Vetor de 192 números, normalizado (semelhança = produto escalar).</param>
 /// <param name="F0">Tom mediano em Hz; nulo sem trecho vozeado.</param>
-internal sealed record Impressao(float[] Vetor, double? F0);
+/// <param name="Inicio">Início da fala (segundos), para saber se dois grupos estão na mesma cena.</param>
+internal sealed record Impressao(float[] Vetor, double? F0, double Inicio = 0);
 
 /// <summary>Um personagem achado pelo agrupamento das falas.</summary>
 /// <param name="Numero">0, 1, 2... em ordem da primeira fala.</param>
@@ -20,7 +21,7 @@ internal sealed record Falante(int Numero, double? F0)
 /// <summary>
 /// Agrupa as falas por quem fala, pela impressão da voz (ECAPA), sem saber quantos são. Medido no AMI (400 trechos de 4
 /// reuniões, 11 falantes): com <see cref="Limite"/> 0,25 e grupos de menos de <see cref="FracaoMinima"/> das falas
-/// juntados ao grupo grande mais parecido do mesmo gênero, 11 grupos, 99,5% dos trechos no grupo da pessoa certa e 99,5%
+/// juntados ao grupo grande mais parecido do mesmo gênero (ver <see cref="JuncaoPerto"/>), 11 grupos, 99,5% dos trechos no grupo da pessoa certa e 99,5%
 /// dos trechos de cada pessoa no grupo principal dela; o gênero pelo tom mediano acertou as 11 pessoas.
 /// </summary>
 internal static class Falantes
@@ -30,6 +31,19 @@ internal static class Falantes
 
     /// <summary>Grupo com menos que esta fração das falas é juntado a um grupo grande (sobra da mesma pessoa).</summary>
     internal const double FracaoMinima = 0.05;
+
+    /// <summary>
+    /// Semelhança mínima para juntar uma sobra a um grupo grande que não está na mesma cena (nenhuma fala a menos de
+    /// <see cref="JanelaCena"/>). No Malcolm a entrevistadora do início (3 falas, 0–28 s) ia para a filha (540 s) com
+    /// semelhança 0,22; no AMI as sobras da mesma pessoa ficam entre 0,17 e 0,20, mas sempre na mesma reunião.
+    /// </summary>
+    internal const double JuncaoDistante = Limite;
+
+    /// <summary>Semelhança mínima para juntar uma sobra a um grupo grande da mesma cena.</summary>
+    internal const double JuncaoPerto = 0.15;
+
+    /// <summary>Distância (segundos) até a fala mais próxima do grupo grande para a sobra contar como da mesma cena.</summary>
+    internal const double JanelaCena = 60;
 
     /// <summary>Fala mais curta que isto (segundos) não entra no agrupamento; vai para o grupo mais parecido.</summary>
     internal const double DuracaoMinima = 1.0;
@@ -87,12 +101,14 @@ internal static class Falantes
             grupos.RemoveAt(b);
         }
 
-        // Sobras pequenas vão para o grupo grande mais parecido do mesmo gênero.
+        // Sobras pequenas vão para o grupo grande mais parecido do mesmo gênero, se forem parecidas o bastante: na mesma
+        // cena basta JuncaoPerto; longe dela, JuncaoDistante (senão é um personagem pequeno, que fica com voz própria).
         var minimo = Math.Max(2, (int)(FracaoMinima * longas.Count));
+        var proprios = new HashSet<List<int>>();
         while (true)
         {
             var grandes = grupos.Where(g => g.Count >= minimo).ToList();
-            var pequeno = grupos.Where(g => g.Count < minimo).OrderBy(g => g.Count).FirstOrDefault();
+            var pequeno = grupos.Where(g => g.Count < minimo && !proprios.Contains(g)).OrderBy(g => g.Count).FirstOrDefault();
             if (pequeno is null || grandes.Count == 0)
             {
                 break;
@@ -101,6 +117,14 @@ internal static class Falantes
             var feminino = Tom(impressoes, pequeno) >= TomFeminino;
             var candidatos = grandes.Where(g => Tom(impressoes, g) >= TomFeminino == feminino).ToList();
             var alvo = (candidatos.Count > 0 ? candidatos : grandes).MaxBy(g => Media(impressoes, g, pequeno))!;
+            var semelhanca = Media(impressoes, alvo, pequeno);
+            var perto = pequeno.Any(i => alvo.Any(j => Math.Abs(impressoes[i].Inicio - impressoes[j].Inicio) <= JanelaCena));
+            if (semelhanca < (perto ? JuncaoPerto : JuncaoDistante))
+            {
+                proprios.Add(pequeno);
+                continue;
+            }
+
             alvo.AddRange(pequeno);
             grupos.Remove(pequeno);
         }

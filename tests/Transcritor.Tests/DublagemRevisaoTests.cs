@@ -32,6 +32,10 @@ public sealed class DublagemRevisaoTests
     [InlineData("This is a reasonably long sentence about the exam guide.", "Esta é uma frase razoavelmente longa sobre o guia do exame.", null)]
     [InlineData("Okay.", "Certo, então vamos lá.", null)]
     [InlineData("Hello there friend.", "  ", RevisaoTraducao.Vazia)]
+    [InlineData("I", "Please provide the Brazilian Portuguese text you would like me to translate.", RevisaoTraducao.RespostaModelo)]
+    [InlineData("Oi", "Por favor, forneça o texto que deseja traduzir.", RevisaoTraducao.RespostaModelo)]
+    [InlineData("Sim.", "Claro, com certeza absoluta, meu querido amigo de sempre.", RevisaoTraducao.Tamanho)]
+    [InlineData("Eu também sinto, mas não pode recusar.", "I'm sorry too, but you can't refuse.", null)]
     public void Tamanho_e_vazio(string original, string traducao, string? esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Problema(original, traducao, null));
 
