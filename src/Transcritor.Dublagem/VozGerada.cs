@@ -55,6 +55,43 @@ internal static class VozGerada
         return de == 0 && ate == amostras.Length ? wav : Escrever(amostras.AsSpan(de, ate - de), taxa);
     }
 
+    /// <summary>Abaixo do percentil 90 dos quadros menos isto (dB), a voz ainda não é ouvida (ver <see cref="Ataque"/>).</summary>
+    internal const double LimiarAudivel = 15;
+
+    /// <summary>
+    /// Quanto a voz demora, desde o começo do WAV, para ser ouvida: o 1º quadro de 10 ms acima do percentil 90 menos
+    /// <see cref="LimiarAudivel"/> (até 0,3 s). A voz gerada sobe devagar: no Malcolm, no arquivo final, a voz era
+    /// ouvida 0,08 s depois do começo planejado (mediana; p90 0,23 s).
+    /// </summary>
+    internal static double Ataque(byte[] wav)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var h = Math.Max(1, (int)(Quadro * taxa));
+        var quadros = amostras.Length / h;
+        if (quadros < 5)
+        {
+            return 0;
+        }
+
+        var db = new double[quadros];
+        for (var q = 0; q < quadros; q++)
+        {
+            double s = 0;
+            for (var i = q * h; i < (q + 1) * h; i++)
+            {
+                s += (double)amostras[i] * amostras[i];
+            }
+
+            db[q] = 10 * Math.Log10((s / h) + 1e-3);
+        }
+
+        var ordenados = (double[])db.Clone();
+        Array.Sort(ordenados);
+        var limiar = ordenados[(int)(0.9 * (quadros - 1))] - LimiarAudivel;
+        var primeiro = Array.FindIndex(db, d => d >= limiar);
+        return primeiro < 0 ? 0 : Math.Min(0.3, primeiro * Quadro);
+    }
+
     /// <summary>Silêncio tirado por <see cref="Aparar"/> (segundos).</summary>
     internal static double Silencio(byte[] bruto, byte[] aparado) => TrilhaVoz.Duracao(bruto) - TrilhaVoz.Duracao(aparado);
 

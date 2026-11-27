@@ -130,7 +130,9 @@ internal sealed class Dublador(
                     var ganho = niveis is null
                         ? 0
                         : VozGerada.GanhoIntensidade(niveis[i], medianaOriginal, VozGerada.Nivel(wav), medianaDublada, _opcoes.VariacaoIntensidade);
-                    t.Acrescentar(VozGerada.Ganho(wav, ganho), e.Inicio, e.Duracao);
+                    // A voz entra antes pelo tempo que ela demora a ser ouvida, para a parte audível cair no começo da boca.
+                    var ataque = VozGerada.Ataque(wav);
+                    t.Acrescentar(VozGerada.Ganho(wav, ganho), Math.Max(0, e.Inicio - ataque), e.Duracao + ataque);
                     falas.Add(new FalaDublada(
                         u.Frases, u.Original, u.Texto, Math.Round(e.Inicio, 3), Math.Round(e.Inicio + e.Duracao, 3),
                         Math.Round(e.Aceleracao, 3), Math.Round(e.Inicio - u.Inicio, 3), u.Encurtada, e.Cortada, u.Revisao)

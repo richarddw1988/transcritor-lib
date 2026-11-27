@@ -43,6 +43,13 @@ public sealed class DublagemVozGeradaTests
     }
 
     [Fact]
+    public void Ataque_e_o_tempo_ate_a_voz_ser_ouvida()
+    {
+        Assert.Equal(0.12, VozGerada.Ataque(Wav(0.12, 1, 0)), 2);
+        Assert.Equal(0, VozGerada.Ataque(Wav(0, 1, 0)), 2);
+    }
+
+    [Fact]
     public void Sem_voz_nao_apara()
     {
         var silencio = Wav(1, 0, 0);

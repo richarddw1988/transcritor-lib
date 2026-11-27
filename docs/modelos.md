@@ -209,7 +209,12 @@ Escuta: "tá quase lá, mais uns pequenos milissegundos". Sem `Antecipacao` (ant
 antes da boca): começo a menos de 0,1 s em 51% (erro típico 0,09 s, p90 0,22 s), fim igual (61%). Adotado `Antecipacao`
 0. Legenda (`legenda`) do E01 contra a profissional: começo mediana +0,00 s (antes −0,16 s), erro típico 0,11 s, 46% a
 menos de 0,1 s; fim = fala + 0,3 s ou o tempo de ler a 20 caracteres/s (a profissional fica 0,32 s depois da fala, em
-mediana; essa regra deu 61% dos fins a menos de 0,25 s nas frases inteiras). Escuta: pendente.
+mediana; essa regra deu 61% dos fins a menos de 0,25 s nas frases inteiras). Escuta: "a legenda tá um pouco
+adiantada" e "a dublagem tem ainda um pequeno delay". Medido no arquivo final (faixa dublada em AAC): a voz era ouvida
+0,08 s depois do começo planejado (mediana; p10 0,02, p90 0,23 s, em 83 falas com silêncio antes), porque a voz gerada
+sobe devagar. Agora cada voz entra antes pelo seu ataque (1º quadro de 10 ms acima do percentil 90 menos 15 dB):
+mediana 0,000 s, p90 0,12 s (104 falas). Para a legenda, vídeo de teste com a faixa inglesa e as duas legendas
+(a da lib e a profissional) para comparar no player. Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

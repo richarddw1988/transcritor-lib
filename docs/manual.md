@@ -447,7 +447,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras). A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
-     OmniVoice errava mais palavras. Se não couber no tempo da boca nem a 1,15×, a tradução é
+     OmniVoice errava mais palavras. A voz entra um pouco antes pelo tempo que ela demora a ser ouvida (o ataque), para a
+     parte audível cair junto com a boca. Se não couber no tempo da boca nem a 1,15×, a tradução é
      reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa); se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
