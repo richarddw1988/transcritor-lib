@@ -94,6 +94,25 @@ opções: manual 4.10; configuração `Transcritor:Dublagem`: manual 6.
 Mesmo fluxo com `--para en`. Medição com os episódios DUAL (`dados/videos`, faixas PT-BR e EN): a faixa em inglês é
 a referência profissional de tempo e texto.
 
+## Próximo: emoção na voz (planejado, não feito)
+
+O OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vem só da amostra clonada, e a
+amostra de cada personagem é neutra. Escuta do usuário (2026-11-26): "as vozes não têm expressão, parece que só estão
+falando". Regra do projeto: treinar um modelo que já usamos antes de baixar outro, e caber nos 12 GB da GPU.
+
+- **Modelo:** o próprio OmniVoice (0,6B), com o código de treino que vem no pacote (`omnivoice.training`); a instrução
+  no treino é texto livre, então dá para ensinar etiquetas de emoção ("angry", "sad", "shouting"...). Na geração a
+  biblioteca só aceita as etiquetas dela: o servidor passaria a instrução sem esse filtro. LoRA para caber em 12 GB
+  (pico de VRAM: não medido); a GPU fica só com o treino. Na dublagem nada muda (~2,2 GB).
+- **Dados:** os títulos DUAL de `dados/videos` (Malcolm S01E01–04, Mortal Kombat 2, Superman, Truque de Mestre 3,
+  Quando o Céu se Engana): canal central das duas faixas (dublagem brasileira e original em inglês), transcrito e
+  recortado por frase. Ficam locais.
+- **Etiquetas:** emoção de cada fala pelo `gemma3:12b` (texto e frases vizinhas) junto com o volume e o tom medidos
+  no áudio; na dublagem, a mesma etiqueta vai na instrução de cada fala. Nenhum modelo novo.
+- **Medida antes de adotar:** WER (não pode piorar), mesma voz entre falas e escuta do usuário num trecho de filme.
+- Alternativa avaliada e deixada de lado: Chatterbox multilingual (MIT, pt-BR; treino LoRA pede 16 GB segundo a
+  comunidade, não medido) e IndexTTS2 (separa emoção da voz, mas não fala português).
+
 ## Fora do escopo
 
 Player, escolha de faixa na tela, edição manual das falas (é do projeto de interface).

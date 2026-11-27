@@ -429,9 +429,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
   4. **Encaixe no tempo**: a voz gerada perde o silêncio das pontas e começa junto com a boca (a 1ª palavra do
      original); a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
-     OmniVoice errava mais palavras. Se não couber até a seguinte nem a 1,15×, a tradução é
-     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa) e,
-     por último, acelerada até 1,3× e cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
+     OmniVoice errava mais palavras. Se não couber no tempo da boca nem a 1,15×, a tradução é
+     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa); se
+     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
      música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo

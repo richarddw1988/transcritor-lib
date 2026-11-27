@@ -270,7 +270,7 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Fala_que_nao_cabe_e_encurtada_mantendo_os_termos_e_acelerada_no_resto()
     {
-        // 90 caracteres = 6 s naturais para 3 s livres: excesso de 6 / (3,2 × 1,15) ≈ 1,63.
+        // 90 caracteres = 6 s naturais para a boca de 2,8 s: excesso de 6 / (2,8 × 1,15) ≈ 1,86.
         const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(_ => "Abra o settings.json e use o Claude Sonnet no MCP.");
         var (dublador, voz, ffmpeg) = Criar(adaptador);
@@ -281,7 +281,7 @@ public sealed class DublagemDubladorTests : IDisposable
             null, CancellationToken.None);
 
         var pedido = Assert.Single(adaptador.Pedidos);
-        Assert.InRange(pedido.MaximoCaracteres, 50, 65);
+        Assert.InRange(pedido.MaximoCaracteres, 42, 54);
         Assert.True(r.Falas[0].Encurtada);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
         Assert.True(r.Falas[0].Fim <= 4.5 + 1e-9);

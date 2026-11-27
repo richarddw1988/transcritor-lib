@@ -164,7 +164,17 @@ Malcolm 10 min (pt → en, mesma transcrição), antes → depois: a voz começa
 0,70 → 0,49) e termina a 0,31 → 0,15 s da última (p90 0,85 → 0,63); fim a menos de 0,15 s da boca em 29% → 49% das falas;
 17 → 9 cortadas, 61 → 46 encurtadas, 47 mais lentas, 67 com ajuste de volume acima de 3 dB (ganho p10 −3,2, p90 +4,6 dB);
 6 → 12 personagens (a entrevistadora separada da filha; 5 grupos de 1 a 7 falas); 16,1 → 14,2 min (sem gerar a voz de
-novo para acelerar). Escuta: pendente.
+novo para acelerar). Escuta: "quase sincronizado, mais um pouco"; "as vozes não têm expressão, parece que só
+estão falando" (emoção: ver o plano de treino em [dublagem.md](dublagem.md)).
+
+**Encurtar para a boca** (2026-11-26). Das 223 falas, 80 ainda terminavam depois da boca (a tradução em inglês passava
+de 1,15× do tempo da fala original e invadia a pausa). Agora a tradução é encurtada quando não cabe no tempo da boca
+(antes: até a fala seguinte) e, se nem encurtada couber, acelera até 1,3× (`atempo`, WER 0,4%) para terminar com ela.
+Malcolm 10 min: a voz começa a 0,03 s da 1ª palavra (mediana; p90 0,36) e termina a 0,04 s da última (p90 0,61); fim a
+menos de 0,15 s em 63% das falas (antes 49%); 112 encurtadas (antes 46), 30 acima de 1,15× (máx. 1,30), 6 cortadas;
+8,6 min (vozes no cache). Encurtadas olhadas uma a uma (25): a maioria mantém o sentido ("Do you know how I achieved
+this?" → "How did I do it?"); algumas perdem ("Sorry, I can't." → "Sorry, no."; "I'm untouchable." → "Invincible.";
+"Okay, okay, okay." → "Okay."). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

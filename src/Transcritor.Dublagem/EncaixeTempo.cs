@@ -17,7 +17,8 @@ internal sealed record Encaixe(double Inicio, double Duracao, double Aceleracao,
 /// <summary>
 /// Encaixa as falas dubladas no tempo das originais sem deixar o atraso se acumular. Primeiro tenta terminar junto com a
 /// boca (o fim da fala original), de <see cref="OpcoesDublagem.DesaceleracaoMaxima"/> (mais lenta) a
-/// <see cref="OpcoesDublagem.AceleracaoMaxima"/> (mais rápida); senão, tenta terminar antes da seguinte começar,
+/// <see cref="OpcoesDublagem.AceleracaoMaxima"/> (mais rápida; até <see cref="OpcoesDublagem.AceleracaoLimite"/> se
+/// nem encurtada coube); senão, tenta terminar antes da seguinte começar,
 /// acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>; se não der, pode invadir a seguinte
 /// em até <see cref="OpcoesDublagem.AtrasoMaximo"/> acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/>; o que
 /// ainda sobra é cortado. Como nenhuma fala passa do início da seguinte + o atraso máximo, a seguinte nunca começa mais
@@ -57,6 +58,11 @@ internal static class EncaixeTempo
             else if (boca > 0 && razao < opcoes.DesaceleracaoMaxima)
             {
                 e = new(inicio, natural / opcoes.DesaceleracaoMaxima, opcoes.DesaceleracaoMaxima, false);
+            }
+            else if (boca > 0 && razao <= opcoes.AceleracaoLimite)
+            {
+                // Não coube na boca nem encurtada: acelera até o limite para terminar com ela, em vez de invadir a pausa.
+                e = new(inicio, boca, razao, false);
             }
             else if (natural / opcoes.AceleracaoMaxima <= livre)
             {

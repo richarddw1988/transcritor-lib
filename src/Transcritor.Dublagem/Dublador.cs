@@ -481,7 +481,7 @@ internal sealed class Dublador(
         }
     }
 
-    /// <summary>Falas que não cabem nem acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>.</summary>
+    /// <summary>Falas que não cabem no tempo da boca nem acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>.</summary>
     private List<int> Encurtaveis(List<Unidade> unidades, byte[][] vozes, double duracaoTotal)
     {
         if (!_opcoes.Encurtar || adaptador is null)
@@ -492,7 +492,7 @@ internal sealed class Dublador(
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
-            var excesso = TrilhaVoz.Duracao(vozes[i]) / (Livre(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima);
+            var excesso = TrilhaVoz.Duracao(vozes[i]) / (Boca(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima);
             if (excesso > 1)
             {
                 unidades[i] = unidades[i] with { Excesso = excesso };
@@ -503,8 +503,13 @@ internal sealed class Dublador(
         return lista;
     }
 
-    private double Livre(List<Unidade> unidades, int i, double duracaoTotal) =>
-        (i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim)) - unidades[i].Inicio + _opcoes.Antecipacao;
+    /// <summary>
+    /// Tempo da boca: do início ao fim da fala original (sem passar do início da seguinte). A tradução é encurtada para
+    /// caber nele, não até a fala seguinte: no Malcolm, medindo até a seguinte, 80 de 223 falas terminavam depois da boca.
+    /// </summary>
+    private static double Boca(List<Unidade> unidades, int i, double duracaoTotal) =>
+        Math.Max(0.3, Math.Min(unidades[i].Fim, i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim))
+            - unidades[i].Inicio);
 
     private async Task EncurtarAsync(
         List<Unidade> unidades, List<int> indices, string origem, string destino, IProgress<ProgressoProcessamento>? progresso,

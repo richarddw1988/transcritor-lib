@@ -28,6 +28,10 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 ## Como trabalhar
 - Antes de trocar um modelo padrão, meça (qualidade e tempo) e registre os números em `docs/modelos.md`;
   não escreva número que não foi medido — diga "não medido".
+- Antes de baixar um modelo ou imagem nova, veja se dá para **treinar (fine-tune/LoRA) um dos modelos que já usamos**
+  para a mesma coisa (a lib já tem `scripts/treino/` e o OmniVoice traz o código de treino); se der, proponha isso
+  primeiro. Ao propor ou baixar um modelo novo, confira se ele **cabe na GPU junto com os outros** (12 GB; VRAM de cada
+  um na tabela de `docs/modelos.md`) ou se a lib precisa descarregar os outros antes dele, e diga isso ao usuário.
 - A solução compila sem avisos (`TreatWarningsAsErrors`) e os testes passam antes de cada commit.
 - Commits com mensagem descritiva em português; push para `origin/main` quando o usuário pedir ou já tiver
   combinado.

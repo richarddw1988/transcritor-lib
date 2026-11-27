@@ -34,14 +34,14 @@ public sealed class DublagemEncaixeTests
     }
 
     [Fact]
-    public void Fala_um_pouco_longa_acelera_e_cabe_antes_da_seguinte()
+    public void Fala_longa_acelera_ate_o_limite_para_terminar_com_a_boca()
     {
-        // 3,3 s de fala para a boca de 2,5 s e 3 s até a próxima: começa 0,2 s antes e acelera 1,15 (termina 12,67).
+        // 3,3 s de fala para a boca de 2,5 s e 3 s até a próxima: começa 0,2 s antes e acelera ~1,22 (termina 12,5).
         var e = EncaixeTempo.Calcular([new(10, 12.5, 3.3), new(13, 14, 0.9)], 20, Opcoes);
 
         Assert.Equal(9.8, e[0].Inicio, 3);
-        Assert.Equal(9.8 + (3.3 / 1.15), e[0].Inicio + e[0].Duracao, 3);
-        Assert.Equal(1.15, e[0].Aceleracao, 3);
+        Assert.Equal(12.5, e[0].Inicio + e[0].Duracao, 3);
+        Assert.Equal(3.3 / 2.7, e[0].Aceleracao, 3);
         Assert.False(e[0].Cortada);
         Assert.Equal(13, e[1].Inicio);
     }
