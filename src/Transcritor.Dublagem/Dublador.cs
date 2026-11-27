@@ -239,7 +239,7 @@ internal sealed class Dublador(
             var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
-            impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio));
+            impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio, r.Genero));
             duracoes.Add(fim - inicio);
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
@@ -278,8 +278,8 @@ internal sealed class Dublador(
             {
                 semente = f.Numero + (tentativa * 1000);
                 amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
-                var tom = impressao is null ? null : (await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false)).F0;
-                if (tom is null || (f.Atributos == "female" ? tom >= AmostraFeminina : tom < AmostraMasculina))
+                var conferida = impressao is null ? null : await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
+                if (AmostraCerta(conferida, f.Feminino))
                 {
                     break;
                 }
@@ -975,6 +975,18 @@ internal sealed class Dublador(
             return true;
         }
     }
+
+    /// <summary>
+    /// A amostra de voz saiu no gênero pedido: pelo modelo de idade e gênero quando há, senão pelo tom
+    /// (<see cref="AmostraFeminina"/>, <see cref="AmostraMasculina"/>). Sem conferência possível, fica.
+    /// </summary>
+    internal static bool AmostraCerta(ImpressaoVoz? amostra, bool feminina) => amostra switch
+    {
+        null => true,
+        { Genero: { } g } => feminina ? g.Mulher > g.Homem : g.Homem > g.Mulher,
+        { F0: { } tom } => feminina ? tom >= AmostraFeminina : tom < AmostraMasculina,
+        _ => true,
+    };
 
     /// <summary>Quantas sementes tentar para a amostra de voz de um personagem sair no gênero dele.</summary>
     internal const int TentativasAmostra = 4;

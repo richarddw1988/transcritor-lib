@@ -94,7 +94,23 @@ public sealed record PedidoVoz(
 /// <summary>Impressão da voz de uma fala, para saber quem fala.</summary>
 /// <param name="Vetor">Vetor normalizado: falas da mesma pessoa têm produto escalar alto.</param>
 /// <param name="F0">Tom mediano em Hz; nulo sem trecho vozeado.</param>
-public sealed record ImpressaoVoz(IReadOnlyList<float> Vetor, double? F0);
+public sealed record ImpressaoVoz(IReadOnlyList<float> Vetor, double? F0)
+{
+    /// <summary>
+    /// Chance de a voz ser de mulher, de homem e de criança (somam 1), por um modelo de idade e gênero; nulo se o serviço
+    /// não tem esse modelo (aí o gênero vem do tom).
+    /// </summary>
+    public GeneroVoz? Genero { get; init; }
+
+    /// <summary>Idade estimada (anos); nulo se o serviço não estima.</summary>
+    public double? Idade { get; init; }
+}
+
+/// <summary>Chances de uma voz ser de mulher, de homem e de criança (somam 1).</summary>
+/// <param name="Mulher">Chance de ser voz de mulher.</param>
+/// <param name="Homem">Chance de ser voz de homem.</param>
+/// <param name="Crianca">Chance de ser voz de criança.</param>
+public sealed record GeneroVoz(double Mulher, double Homem, double Crianca);
 
 /// <summary>Tira a impressão da voz de uma fala (separar personagens na dublagem).</summary>
 public interface IImpressaoVoz

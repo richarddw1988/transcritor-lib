@@ -21,6 +21,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
+| Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
 | Encurtar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | não medido |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
@@ -31,10 +32,12 @@ detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../
 ### Dublagem
 
 Comando `dublar` (manual 4.10, [dublagem.md](dublagem.md)). Voz: OmniVoice (k2-fsa, 0,6 bi de parâmetros) com o
-fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.2`,
+fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.3`,
 sobre a do separador: torch 2.5.1 + CUDA 12.4, `omnivoice==0.2.1`, `transformers==5.3.0`; a 5.24 não importa com o
 torch 2.5.1). Pesos: `k2-fsa/OmniVoice` 3,27 GB (inclui o tokenizador de áudio, que o fine-tune não traz) +
-`edwixx/omnivoice-brpt-v15` 2,46 GB, no volume `transcritor-dublador-hf`. Licença dos pesos do OmniVoice: CC-BY-NC
+`edwixx/omnivoice-brpt-v15` 2,46 GB e, desde 2026-11-27, `audeering/wav2vec2-large-robust-24-ft-age-gender` 1,27 GB
+(gênero e idade dos personagens; só o `model.safetensors`, sem o `pytorch_model.bin` de mesmo tamanho), no volume
+`transcritor-dublador-hf`. Licença dos pesos do OmniVoice: CC-BY-NC
 (uso pessoal); o fine-tune declara Apache-2.0.
 
 **Tentativa anterior, fora da lib** (`dublar.py`, curso de 6 h, 4.580 falas; medido em 2026-11-26 no `falas.json` e nas
@@ -307,7 +310,7 @@ Causas achadas e o que mudou:
   falas (o corte de silêncio dele levava a fala inteira) e a lib montava isso como voz. Com a voz masculina de alguns
   personagens, texto curto ("Minha vida é", "E.") também volta quase mudo (1,4 s a −51 dBFS ou menos) em 2 de cada 3
   tentativas, reproduzido fora da lib com a mesma amostra; com voz feminina não aconteceu (12 de 12 certas). Agora o
-  servidor (imagem `transcritor/dublador:omnivoice-0.2.2`) gera de novo sem o corte de silêncio quando o áudio sai com
+  servidor (imagem `transcritor/dublador:omnivoice-0.2.3`) gera de novo sem o corte de silêncio quando o áudio sai com
   menos de 0,1 s ou de 0,03 s por letra, e a lib recusa áudio vazio, quase mudo (nível abaixo de −40 dBFS; a fala fica
   de −17 a −28) ou com parte audível curta demais para o texto: pede de novo até 6 vezes (outras sementes; nas 3
   últimas, com ponto final no texto que não tem) e só guarda no cache o que tem fala. Nesta rodada sobrou 1 fala sem
@@ -429,7 +432,7 @@ O que sobra: das 19 falas na régua, 12 são do personagem principal (65 falas) 
 445 Hz, com impressão de voz parecida com a das falas graves dele (provavelmente a mesma pessoa exaltada, com o medidor
 dobrando o tom no grito; só ouvindo para saber). Um grupo de 3 falas curtas juntou "Get in the game, Hal." (mulher) e
 "Lois, come quick." (homem) e agora dá voz de mulher às duas. Escuta (3 min): voz feminina que deveria ser masculina
-em 0:16 (um menino), palavra comida em 0:34 e 0:39, voz que não combina com a mulher em 0:57, palavras comidas e fora
+em 0:16 (o Hal, adulto, gritando), palavra comida em 0:34 e 0:39, voz que não combina com a mulher em 0:57, palavras comidas e fora
 de sincronia de 0:51 a 1:21 e frases comidas depois de 1:21.
 
 **Palavras comidas e fala de duas pessoas numa frase** (2026-11-27, mesmos 10 min).
@@ -456,10 +459,33 @@ de sincronia de 0:51 a 1:21 e frases comidas depois de 1:21.
 - O custo: a voz passa mais do fim da boca (voz de boca fechada 18% → 23%, como a profissional) e o fim fica menos
   preso a ela (a menos de 0,2 s: 76% → 68%; a profissional, 59%).
 
-Não resolvido: o menino de 0:16 tem voz feminina (pelo tom não dá para separar criança de mulher; precisaria de um
-modelo de idade e gênero); a transcrição erra palavras que a legenda tem certas ("problem We are glad to have you"
+Não resolvido: o Hal gritando em 0:16 tem voz feminina (pelo tom, grito de homem parece mulher); a transcrição erra palavras que a legenda tem certas ("problem We are glad to have you"
 contra "No problem, we are glad to have you"; "You Well," contra "Well,"), e a tradução as segue; a divisão da tradução
-entre as partes às vezes troca o conteúdo de lugar ("Anyway," → "Ela é ótima."). Escuta: pendente.
+entre as partes às vezes troca o conteúdo de lugar ("Anyway," → "Ela é ótima.").
+
+**Gênero pelo modelo de idade e gênero** (2026-11-27, mesmos 10 min). Modelo
+`audeering/wav2vec2-large-robust-24-ft-age-gender` no serviço `dublador` (`/impressao` devolve também as chances de
+mulher, homem e criança e a idade). Régua: o modelo rodado em 188 frases da voz original (recortes da transcrição); conta
+as 167 em que ele dá 0,8 ou mais para um lado e compara com a voz dada ao personagem da fala. No AMI ele acerta o gênero
+dos 400 trechos (o tom, 96,5%), e cortados em 0,5 s, 378 de 384 dos claros.
+
+| 10 min | Pelo tom | Modelo nas falas longas | Modelo também nas curtas |
+|---|---|---|---|
+| Falas com voz do gênero que o modelo diz (167 claras) | 148 | 151 | 160 |
+| Hal gritando "What are you looking at?" (0:16) | mulher | mulher | homem |
+| Furos contra a legenda (172 falas) | 12 | 11 | 8 |
+| Boca aberta sem voz / voz de boca fechada | — | 24% / 23% | 25% / 22% |
+
+- **Gênero do personagem pelo modelo:** média das chances das falas de 1 s ou mais; o tom fica só para quando o serviço
+  não tem o modelo. A amostra de voz de cada personagem é conferida pelo modelo (antes, pelo tom).
+- **Grupo com homem e mulher vira dois pelo modelo:** falas longas com 0,8 ou mais de mulher de um lado e de homem do
+  outro, sem exigir que as vozes não se pareçam (voz gritada se parece com a do outro gênero), antes de juntar as sobras.
+- **Fala curta (menos de 1 s) vai para um personagem do mesmo gênero** quando o modelo dá 0,8 ou mais: antes ia para o
+  personagem de voz mais parecida, e o grito do Hal (0,95 s, homem 0,98) ia para um grupo de mulheres.
+
+O que sobra: 7 falas em que a voz não bate com o modelo; 1 longa ("Well, it was just a little weird…", 2,4 s, mulher
+0,91, com voz de homem) e 6 curtas, de 0,4 a 0,96 s ("Beneath me.", "Quesadilla.", "We agreed."), em que o trecho
+medido pela lib não ficou claro para o modelo ou a fala dublada junta mais de uma frase. Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
@@ -1466,7 +1492,9 @@ audiolivro de 17 min (179 frases, Whisper quase sem erro, onde toda troca é dan
 
 Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - tempo real (WhisperLiveKit turbo) + `translategemma:4b` + Speaches ocioso: ~5–9 GB;
-- voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26);
+- voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26); o modelo de
+  idade e gênero (wav2vec2 large, fp32), carregado no mesmo serviço na separação dos personagens: pico de 1,65 GB
+  (2026-11-27); a lib descarrega o serviço antes de outras etapas;
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
 - arquivo com análise de sentido: `translategemma:12b` e `gemma3:12b` (~8 GB cada) são usados um depois do outro;

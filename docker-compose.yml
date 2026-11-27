@@ -110,7 +110,7 @@ services:
     # A lib liga o contêiner ao dublar e o desliga depois de ocioso (OpcoesDublagem.ConteinerDublador).
     build:
       context: ./docker/dublador
-    image: transcritor/dublador:omnivoice-0.2.2
+    image: transcritor/dublador:omnivoice-0.2.3
     container_name: dublador
     restart: unless-stopped
     ports:

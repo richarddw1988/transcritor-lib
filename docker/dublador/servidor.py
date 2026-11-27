@@ -17,6 +17,8 @@ API (porta 8003):
   POST /impressao   -> corpo: WAV com a fala de uma pessoa (qualquer taxa). Resposta JSON:
                          vetor  impressão da voz (ECAPA, 192 números, normalizada): falas da mesma pessoa ficam perto
                          f0     tom mediano em Hz (pYIN, 60-500 Hz) ou null sem trecho vozeado
+                         genero probabilidades {"mulher", "homem", "crianca"} (audeering wav2vec2 age-gender, 24 camadas)
+                         idade  idade estimada em anos
   POST /descarregar -> tira os modelos da GPU.
 
 Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. Uma geração por vez.
@@ -94,6 +96,48 @@ def _carregar_ecapa():
     return _ecapa
 
 
+IDADE_GENERO = "audeering/wav2vec2-large-robust-24-ft-age-gender"
+_idade = None
+
+
+def _carregar_idade():
+    """Modelo de idade e gênero da audeering (CC-BY-NC-SA 4.0; ~1,3 GB, ~1,7 GB de VRAM no pico). Só o safetensors."""
+    global _idade
+    if _idade is None:
+        import torch.nn as nn
+        from huggingface_hub import snapshot_download
+        from transformers import Wav2Vec2Processor
+        from transformers.models.wav2vec2.modeling_wav2vec2 import Wav2Vec2Model, Wav2Vec2PreTrainedModel
+
+        class Cabeca(nn.Module):
+            def __init__(self, config, saidas):
+                super().__init__()
+                self.dense = nn.Linear(config.hidden_size, config.hidden_size)
+                self.dropout = nn.Dropout(config.final_dropout)
+                self.out_proj = nn.Linear(config.hidden_size, saidas)
+
+            def forward(self, x):
+                return self.out_proj(self.dropout(torch.tanh(self.dense(self.dropout(x)))))
+
+        class IdadeGenero(Wav2Vec2PreTrainedModel):
+            def __init__(self, config):
+                super().__init__(config)
+                self.config = config
+                self.wav2vec2 = Wav2Vec2Model(config)
+                self.age = Cabeca(config, 1)
+                self.gender = Cabeca(config, 3)
+                self.post_init()
+
+            def forward(self, entrada):
+                h = self.wav2vec2(entrada)[0].mean(dim=1)
+                return self.age(h), torch.softmax(self.gender(h), dim=1)
+
+        pasta = snapshot_download(IDADE_GENERO, allow_patterns=["*.json", "*.safetensors", "*.txt"])
+        dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
+        _idade = (Wav2Vec2Processor.from_pretrained(pasta), IdadeGenero.from_pretrained(pasta).to(dispositivo).eval(), dispositivo)
+    return _idade
+
+
 def impressao(wav_bytes: bytes) -> dict:
     import librosa
 
@@ -104,15 +148,25 @@ def impressao(wav_bytes: bytes) -> dict:
     with _trava, torch.no_grad():
         modelo = _carregar_ecapa()
         vetor = modelo.encode_batch(torch.from_numpy(mono)[None]).squeeze().cpu().numpy()
+        processador, idade_genero, dispositivo = _carregar_idade()
+        entrada = processador(mono, sampling_rate=16000)["input_values"][0]
+        idade, genero = idade_genero(torch.from_numpy(np.asarray(entrada, dtype=np.float32)).to(dispositivo)[None])
+        genero = genero[0].cpu().numpy()
     vetor = vetor / (np.linalg.norm(vetor) + 1e-9)
     f0, vozeado, _ = librosa.pyin(mono, fmin=60, fmax=500, sr=16000, frame_length=1024)
     f0 = f0[vozeado & ~np.isnan(f0)] if f0 is not None else np.array([])
-    return {"vetor": [round(float(x), 5) for x in vetor], "f0": round(float(np.median(f0)), 1) if len(f0) else None}
+    return {
+        "vetor": [round(float(x), 5) for x in vetor],
+        "f0": round(float(np.median(f0)), 1) if len(f0) else None,
+        "genero": {"mulher": round(float(genero[0]), 4), "homem": round(float(genero[1]), 4), "crianca": round(float(genero[2]), 4)},
+        "idade": round(float(idade[0, 0]) * 100, 1),
+    }
 
 
 def _descarregar():
-    global _ecapa
+    global _ecapa, _idade
     _ecapa = None
+    _idade = None
     _modelos.clear()
     gc.collect()
     if torch.cuda.is_available():

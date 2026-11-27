@@ -430,9 +430,11 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
      sem as vizinhas.
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
-     são separadas por quem fala pela impressão da voz (ECAPA, no canal central) e cada personagem ganha uma voz criada
-     pelo modelo com o gênero dele (pelo quartil de baixo do tom: homem ou mulher; criança não é detectada), a mesma em
-     todas as falas dele; o
+     são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
+     criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
+     pelo modelo com o gênero dele (homem, mulher ou criança, pela média das falas de 1 s ou mais; sem o modelo de
+     idade e gênero, pelo quartil de baixo do tom, que não detecta criança), a mesma em todas as falas dele (fala de
+     menos de 1 s vai para o personagem de voz mais parecida do gênero que o modelo der, se ele estiver claro); o
      relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
      personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
      precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das

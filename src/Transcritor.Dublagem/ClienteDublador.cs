@@ -119,10 +119,21 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
 
         var r = JsonSerializer.Deserialize<RespostaImpressao>(texto)
             ?? throw new TranscritorException($"O {Nome} em {Base} devolveu uma impressão vazia.");
-        return new ImpressaoVoz(r.Vetor ?? [], r.F0);
+        return new ImpressaoVoz(r.Vetor ?? [], r.F0)
+        {
+            Genero = r.Genero is { } g ? new GeneroVoz(g.Mulher, g.Homem, g.Crianca) : null,
+            Idade = r.Idade,
+        };
     }
 
     private sealed record RespostaImpressao(
         [property: JsonPropertyName("vetor")] float[]? Vetor,
-        [property: JsonPropertyName("f0")] double? F0);
+        [property: JsonPropertyName("f0")] double? F0,
+        [property: JsonPropertyName("genero")] RespostaGenero? Genero = null,
+        [property: JsonPropertyName("idade")] double? Idade = null);
+
+    private sealed record RespostaGenero(
+        [property: JsonPropertyName("mulher")] double Mulher,
+        [property: JsonPropertyName("homem")] double Homem,
+        [property: JsonPropertyName("crianca")] double Crianca);
 }

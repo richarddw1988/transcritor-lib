@@ -698,6 +698,83 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Com_o_modelo_de_idade_e_genero_o_tom_nao_decide()
+    {
+        // O Hal gritando "What are you looking at?" a 301 Hz (o modelo: homem 0,98) e outra fala dele a 180 Hz.
+        GeneroVoz Homem() => new(0.01, 0.98, 0.01);
+        var imp = new List<Impressao> { new([1, 0, 0], 301, Genero: Homem()), new([1, 0, 0], 180, Genero: Homem()) };
+
+        var (_, lista) = Falantes.Agrupar(imp, [1.2, 2.0]);
+
+        Assert.Equal("male", Assert.Single(lista).Atributos);
+        Assert.Equal("female, child", new Falante(0, 300, new GeneroVoz(0.1, 0.1, 0.8)).Atributos);
+        Assert.Equal("male, child", new Falante(0, 300, new GeneroVoz(0.1, 0.35, 0.55)).Atributos);
+    }
+
+    [Fact]
+    public void Grupo_com_homem_e_mulher_pelo_modelo_vira_dois()
+    {
+        // Mesmo com tom parecido (180 Hz nos dois), o modelo diz quem é homem e quem é mulher.
+        var homem = new float[] { 1, 0, 0 };
+        var mulher = new float[] { 0.26f, 0.9656f, 0 };
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 5).Select(_ => new Impressao(homem, 180, Genero: new GeneroVoz(0.05, 0.94, 0.01))));
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(mulher, 180, Genero: new GeneroVoz(0.93, 0.05, 0.02))));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal(2, lista.Count);
+        Assert.Equal("male", lista[rotulos[0]].Atributos);
+        Assert.Equal("female", lista[rotulos[5]].Atributos);
+    }
+
+    [Fact]
+    public void Homem_gritando_num_grupo_de_mulheres_vai_para_um_personagem_homem()
+    {
+        // Um grupo de mulheres (4 falas) com o Hal gritando dentro (voz parecida pela impressão, homem 0,98 pelo modelo),
+        // e o Hal falando normal em outro grupo (10 falas).
+        var mulher = new float[] { 1, 0, 0 };
+        var hal = new float[] { 0, 1, 0 };
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(mulher, 240, Genero: new GeneroVoz(0.95, 0.04, 0.01))));
+        imp.Add(new Impressao([0.95f, 0.31f, 0], 300, Genero: new GeneroVoz(0.01, 0.98, 0.01)));
+        imp.AddRange(Enumerable.Range(0, 10).Select(_ => new Impressao(hal, 120, Genero: new GeneroVoz(0.02, 0.97, 0.01))));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal(rotulos[5], rotulos[4]); // o grito foi para o personagem do Hal
+        Assert.Equal("male", lista[rotulos[4]].Atributos);
+        Assert.Equal("female", lista[rotulos[0]].Atributos);
+    }
+
+    [Fact]
+    public void Fala_curta_clara_vai_para_um_personagem_do_mesmo_genero()
+    {
+        // "What are you looking at?" tem 0,95 s: não entra no agrupamento e ia para o centroide mais parecido, o das
+        // mulheres (voz gritada se parece), embora o modelo diga homem 0,98.
+        var mulher = new float[] { 1, 0, 0 };
+        var hal = new float[] { 0, 1, 0 };
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(mulher, 240, Genero: new GeneroVoz(0.95, 0.04, 0.01))));
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(hal, 120, Genero: new GeneroVoz(0.02, 0.97, 0.01))));
+        imp.Add(new Impressao([0.95f, 0.31f, 0], 300, Genero: new GeneroVoz(0.01, 0.98, 0.01)));
+        imp.Add(new Impressao([0.95f, 0.31f, 0], 300, Genero: new GeneroVoz(0.4, 0.55, 0.05))); // não clara: a voz decide
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.95, 0.95]);
+
+        Assert.Equal(rotulos[4], rotulos[8]);
+        Assert.Equal("male", lista[rotulos[8]].Atributos);
+        Assert.Equal(rotulos[0], rotulos[9]);
+    }
+
+    [Theory]
+    [InlineData(0.9, 0.1, true, true)]
+    [InlineData(0.9, 0.1, false, false)] // pediu homem, saiu mulher: troca de semente
+    [InlineData(0.2, 0.8, false, true)]
+    public void Amostra_de_voz_conferida_pelo_modelo(double mulher, double homem, bool feminina, bool certa) =>
+        Assert.Equal(certa, Dublador.AmostraCerta(new ImpressaoVoz([1, 0, 0], 150) { Genero = new GeneroVoz(mulher, homem, 0) }, feminina));
+
+    [Fact]
     public void Fala_curta_e_tom_abaixo_de_75_hz_nao_decidem_o_genero()
     {
         // A personagem 4 do Malcolm: duas frases longas a 214 e 229 Hz e "The middle?" (0,5 s) medido a 93 Hz.

@@ -4,18 +4,26 @@ namespace Transcritor.Dublagem;
 /// <param name="Vetor">Vetor de 192 números, normalizado (semelhança = produto escalar).</param>
 /// <param name="F0">Tom mediano em Hz; nulo sem trecho vozeado.</param>
 /// <param name="Inicio">Início da fala (segundos), para saber se dois grupos estão na mesma cena.</param>
-internal sealed record Impressao(float[] Vetor, double? F0, double Inicio = 0);
+/// <param name="Genero">Chances de mulher, homem e criança pelo modelo de idade e gênero; nulo sem o modelo.</param>
+internal sealed record Impressao(float[] Vetor, double? F0, double Inicio = 0, Core.Contratos.GeneroVoz? Genero = null);
 
 /// <summary>Um personagem achado pelo agrupamento das falas.</summary>
 /// <param name="Numero">0, 1, 2... em ordem da primeira fala.</param>
 /// <param name="F0">Tom das falas dele (Hz, quartil de baixo: ver <see cref="Falantes.QuantilTom"/>); nulo sem tom medido.</param>
-internal sealed record Falante(int Numero, double? F0)
+/// <param name="Genero">Média das chances de mulher, homem e criança das falas dele; nula sem o modelo de idade e gênero.</param>
+internal sealed record Falante(int Numero, double? F0, Core.Contratos.GeneroVoz? Genero = null)
 {
     /// <summary>
-    /// Atributos da voz no formato do OmniVoice, sem o sotaque ("female" ou "male"). Criança não é detectada: pelo tom
-    /// não dá para separar de mulher (no Malcolm uma mulher passou de 400 Hz e ganhou voz de criança).
+    /// Atributos da voz no formato do OmniVoice, sem o sotaque: "female" ou "male", e ", child" quando criança é o mais
+    /// provável. Pelo modelo de idade e gênero quando há; senão pelo tom, que não separa criança de mulher nem homem
+    /// gritando de mulher (o Hal gritando "What are you looking at?" a 300 Hz ganhava voz de mulher).
     /// </summary>
-    internal string Atributos => F0 >= Falantes.TomFeminino ? "female" : "male";
+    internal string Atributos => Genero is { } g
+        ? (g.Mulher >= g.Homem ? "female" : "male") + (g.Crianca > Math.Max(g.Mulher, g.Homem) ? ", child" : string.Empty)
+        : F0 >= Falantes.TomFeminino ? "female" : "male";
+
+    /// <summary>A voz do personagem é feminina (pelo modelo ou pelo tom).</summary>
+    internal bool Feminino => Atributos.StartsWith("female", StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -120,6 +128,10 @@ internal static class Falantes
             grupos.RemoveAt(b);
         }
 
+        // Grupo que juntou homem e mulher vira dois antes das sobras: a parte separada pequena vai, como sobra, para o
+        // personagem mais parecido do mesmo gênero.
+        SepararGeneros(impressoes, grupos, duracoes);
+
         // Sobras pequenas vão para o grupo grande mais parecido do mesmo gênero, se forem parecidas o bastante: na mesma
         // cena basta JuncaoPerto; longe dela, JuncaoDistante (senão é um personagem pequeno, que fica com voz própria).
         var minimo = Math.Max(2, (int)(FracaoMinima * longas.Count));
@@ -133,8 +145,8 @@ internal static class Falantes
                 break;
             }
 
-            var feminino = Tom(impressoes, pequeno, duracoes) >= TomFeminino;
-            var candidatos = grandes.Where(g => Tom(impressoes, g, duracoes) >= TomFeminino == feminino).ToList();
+            var feminino = Feminino(impressoes, pequeno, duracoes);
+            var candidatos = grandes.Where(g => Feminino(impressoes, g, duracoes) == feminino).ToList();
             var alvo = (candidatos.Count > 0 ? candidatos : grandes).MaxBy(g => Media(impressoes, g, pequeno))!;
             var semelhanca = Media(impressoes, alvo, pequeno);
             var perto = pequeno.Any(i => alvo.Any(j => Math.Abs(impressoes[i].Inicio - impressoes[j].Inicio) <= JanelaCena));
@@ -148,8 +160,8 @@ internal static class Falantes
             grupos.Remove(pequeno);
         }
 
-        SepararGeneros(impressoes, grupos);
         double? TomDe(IReadOnlyList<int> membros) => Tom(impressoes, membros, duracoes);
+        Core.Contratos.GeneroVoz? GeneroDe(IReadOnlyList<int> membros) => Genero(impressoes, membros, duracoes);
 
         var rotulos = Enumerable.Repeat(-1, n).ToArray();
         for (var g = 0; g < grupos.Count; g++)
@@ -160,14 +172,21 @@ internal static class Falantes
             }
         }
 
-        // Falas curtas: grupo de centroide mais parecido.
+        // Falas curtas: grupo de centroide mais parecido, do mesmo gênero quando o modelo de idade e gênero está claro
+        // (em trechos de 0,5 s do AMI ele acertou 378 de 384 falas claras). Pela impressão de voz só, o Hal gritando
+        // "What are you looking at?" (0,95 s, homem 0,98) ia para um grupo de mulheres.
         var centroides = grupos.Select(g => Centroide(impressoes, g)).ToList();
+        var femininos = grupos.Select(g => Feminino(impressoes, g, duracoes)).ToList();
         for (var i = 0; i < n; i++)
         {
             if (rotulos[i] < 0)
             {
                 var v = impressoes[i].Vetor;
-                rotulos[i] = Enumerable.Range(0, centroides.Count).MaxBy(g => Produto(v, centroides[g]));
+                var todos = Enumerable.Range(0, centroides.Count).ToList();
+                var mesmos = impressoes[i].Genero is { } genero && Math.Max(genero.Mulher, genero.Homem) >= ChanceClara
+                    ? todos.Where(g => femininos[g] == genero.Mulher >= genero.Homem).ToList()
+                    : todos;
+                rotulos[i] = (mesmos.Count > 0 ? mesmos : todos).MaxBy(g => Produto(v, centroides[g]));
             }
         }
 
@@ -180,24 +199,35 @@ internal static class Falantes
 
         var finais = rotulos.Select(r => ordem[r]).ToArray();
         var lista = ordem.OrderBy(o => o.Value)
-            .Select(o => new Falante(o.Value, TomDe(Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList())))
+            .Select(o =>
+            {
+                var membros = Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList();
+                return new Falante(o.Value, TomDe(membros), GeneroDe(membros));
+            })
             .ToList();
         return (finais, lista);
     }
 
     /// <summary>
-    /// Grupo com falas de voz alta (<see cref="TomAlto"/>) e de voz baixa (<see cref="TomBaixo"/>) cujas vozes não se
-    /// parecem (<see cref="SeparacaoGenero"/>) vira dois: um homem e uma mulher que o agrupamento juntou. As falas de
-    /// tom no meio, ou sem tom, vão para o lado de voz mais parecida. A mesma pessoa gritando (tom alto, voz parecida)
-    /// fica junta.
+    /// Grupo que juntou homem e mulher vira dois. Com o modelo de idade e gênero: falas de 1 s ou mais com chance de
+    /// mulher de <see cref="ChanceClara"/> ou mais de um lado e de homem do outro (o modelo acerta o gênero bem mais que a
+    /// impressão de voz: no Malcolm, o Hal gritando "What are you looking at?", homem 0,98, ficava num grupo de mulheres
+    /// porque voz gritada se parece). Sem o modelo: falas de voz alta (<see cref="TomAlto"/>) e de voz baixa
+    /// (<see cref="TomBaixo"/>) cujas vozes não se parecem (<see cref="SeparacaoGenero"/>); a mesma pessoa gritando (tom
+    /// alto, voz parecida) fica junta. As falas que não estão claras vão para o lado de voz mais parecida.
     /// </summary>
-    private static void SepararGeneros(IReadOnlyList<Impressao> impressoes, List<List<int>> grupos)
+    private static void SepararGeneros(IReadOnlyList<Impressao> impressoes, List<List<int>> grupos, IReadOnlyList<double> duracoes)
     {
         foreach (var grupo in grupos.ToList())
         {
-            var altas = grupo.Where(i => impressoes[i].F0 >= TomAlto).ToList();
-            var baixas = grupo.Where(i => impressoes[i].F0 is { } f && f is >= TomMinimo and <= TomBaixo).ToList();
-            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= SeparacaoGenero)
+            var comModelo = grupo.Any(i => impressoes[i].Genero is not null);
+            var altas = comModelo
+                ? grupo.Where(i => duracoes[i] >= DuracaoMinima && impressoes[i].Genero is { Mulher: >= ChanceClara }).ToList()
+                : grupo.Where(i => impressoes[i].F0 >= TomAlto).ToList();
+            var baixas = comModelo
+                ? grupo.Where(i => duracoes[i] >= DuracaoMinima && impressoes[i].Genero is { Homem: >= ChanceClara }).ToList()
+                : grupo.Where(i => impressoes[i].F0 is { } f && f is >= TomMinimo and <= TomBaixo).ToList();
+            if (altas.Count == 0 || baixas.Count == 0 || (!comModelo && Media(impressoes, altas, baixas) >= SeparacaoGenero))
             {
                 continue;
             }
@@ -224,6 +254,33 @@ internal static class Falantes
 
         return soma / (a.Count * b.Count);
     }
+
+    /// <summary>Chance a partir da qual o modelo de idade e gênero conta como claro para uma fala.</summary>
+    internal const double ChanceClara = 0.8;
+
+    /// <summary>
+    /// Média das chances de mulher, homem e criança das falas de <see cref="DuracaoMinima"/> ou mais (as curtas só sem
+    /// nenhuma longa); nula sem o modelo. No AMI (400 trechos, 11 pessoas) o modelo acertou o gênero de todos os trechos
+    /// (o tom, 96,5%); no Malcolm, o Hal gritando a 300 Hz saiu homem (0,98).
+    /// </summary>
+    private static Core.Contratos.GeneroVoz? Genero(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros, IReadOnlyList<double> duracoes)
+    {
+        var comGenero = membros.Where(i => impressoes[i].Genero is not null).ToList();
+        var longos = comGenero.Where(i => duracoes[i] >= DuracaoMinima).ToList();
+        var usados = longos.Count > 0 ? longos : comGenero;
+        if (usados.Count == 0)
+        {
+            return null;
+        }
+
+        return new Core.Contratos.GeneroVoz(
+            usados.Average(i => impressoes[i].Genero!.Mulher), usados.Average(i => impressoes[i].Genero!.Homem),
+            usados.Average(i => impressoes[i].Genero!.Crianca));
+    }
+
+    /// <summary>O grupo tem voz feminina: pelo modelo de idade e gênero quando há, senão pelo tom.</summary>
+    private static bool Feminino(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros, IReadOnlyList<double> duracoes) =>
+        new Falante(0, Tom(impressoes, membros, duracoes), Genero(impressoes, membros, duracoes)).Feminino;
 
     /// <summary>
     /// Tom do grupo: o quantil <see cref="QuantilTom"/> do tom das falas de <see cref="DuracaoMinima"/> ou mais (as curtas
