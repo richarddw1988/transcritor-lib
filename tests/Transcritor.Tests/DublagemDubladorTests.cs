@@ -63,10 +63,20 @@ public sealed class DublagemDubladorTests : IDisposable
         }
     }
 
-    private sealed class FakeAdaptador(Func<PedidoEncurtar, string> encurtar, Func<PedidoDividir, IReadOnlyList<string>?>? dividir = null)
+    private sealed class FakeAdaptador(
+        Func<PedidoEncurtar, string> encurtar, Func<PedidoDividir, IReadOnlyList<string>?>? dividir = null,
+        Func<PedidoAlongar, string>? alongar = null)
         : IAdaptadorDublagem
     {
         public List<PedidoEncurtar> Pedidos { get; } = [];
+
+        public List<PedidoAlongar> Alongamentos { get; } = [];
+
+        public Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
+        {
+            Alongamentos.Add(pedido);
+            return Task.FromResult(alongar?.Invoke(pedido) ?? pedido.Traducao);
+        }
 
         public List<PedidoDividir> Divisoes { get; } = [];
 
@@ -401,6 +411,72 @@ public sealed class DublagemDubladorTests : IDisposable
         // O ritmo muda no ffmpeg (atempo), não pedindo a duração ao modelo de voz.
         Assert.Contains(ffmpeg.Chamadas, c => c.Argumentos.Any(a => a.StartsWith("atempo=", StringComparison.Ordinal)));
         Assert.All(voz.Pedidos, p => Assert.Null(p.Duracao));
+    }
+
+    [Fact]
+    public async Task Fala_curta_para_a_boca_e_reescrita_mais_longa_com_o_mesmo_sentido()
+    {
+        // 13 caracteres = 0,87 s naturais para ~4 s de boca: mesmo 25% mais lenta, a fala acabaria 2,8 s antes da boca.
+        var adaptador = new FakeAdaptador(
+            p => p.Traducao, alongar: p => p.Traducao == "Vamos embora." ? "Então vamos embora agora." : p.Traducao);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 5, "Let us go now.", "Vamos embora."), F(6, 8, "Done.", "Pronto.")), null, CancellationToken.None);
+
+        var pedido = adaptador.Alongamentos[0];
+        Assert.Equal("Vamos embora.", pedido.Traducao);
+        Assert.Equal(1, pedido.MinimoPalavrasNovas); // 2 palavras, o dobro no máximo: ~2 a mais
+        Assert.Equal(3, pedido.MaximoPalavrasNovas);
+        Assert.True(r.Falas[0].Alongada);
+        Assert.Equal("Então vamos embora agora.", r.Falas[0].Texto);
+        Assert.False(r.Falas[1].Alongada); // o modelo devolveu "Pronto." igual: não é mais longa, fica a original
+    }
+
+    [Theory]
+    [InlineData("Vamos embora.", "Então vamos embora agora.", true)]
+    [InlineData("É isso.", "É isso mesmo.", true)]
+    [InlineData("Estou feliz.", "Estou feliz, mesmo.", true)]
+    [InlineData("Vamos embora.", "Vamos.", false)] // mais curta
+    [InlineData("Vamos embora.", "Vamos embora daqui agora mesmo, por favor, vamos.", false)] // palavras demais
+    [InlineData("Vamos embora.", "Então vamos embora, embora.", false)] // repetiu para encher o tempo
+    [InlineData("Vamos embora.", "Vamos emb. agora, tá?", false)] // abreviou
+    [InlineData("Eu não vou organizar a festa,", "Eu não vou conseguir organizar a festa, sinto muito,", false)] // sentido novo
+    [InlineData("Já tenho.", "Já consegui, viu.", false)] // trocou a palavra de conteúdo
+    [InlineData("Isso é", "Isso é mesmo.", false)] // o pedaço de frase virou frase inteira
+    [InlineData("Vamos embora.", "Vamos embora agora. (14)", false)] // contagem de caracteres no fim
+    public void Versao_longa_so_entra_com_o_mesmo_sentido(string completa, string longa, bool aceita) =>
+        Assert.Equal(aceita, Dublador.AceitarLonga("So let us go now.", completa, longa, 3));
+
+    [Fact]
+    public void Contagem_de_caracteres_que_o_modelo_poe_no_fim_e_tirada()
+    {
+        Assert.Equal("Agradeço a chance.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Agradeço a chance. (71)"));
+        Assert.Equal("Tenho 3 filhos.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Tenho 3 filhos."));
+        Assert.False(Dublador.AceitarCurta("I have it.", "Eu já tenho isso aqui.", "Já tenho. (9)"));
+    }
+
+    [Fact]
+    public async Task Sem_adaptador_que_alongue_a_fala_curta_fica_como_esta()
+    {
+        // O adaptador que só encurta (AlongarAsync padrão da interface) devolve a mesma tradução: nada muda.
+        var (dublador, _, _) = Criar(new SoEncurta());
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 5, "Let us go now.", "Vamos embora.")), null, CancellationToken.None);
+
+        Assert.False(r.Falas[0].Alongada);
+        Assert.Equal("Vamos embora.", r.Falas[0].Texto);
+    }
+
+    private sealed class SoEncurta : IAdaptadorDublagem
+    {
+        public string Identificador => "so-encurta";
+
+        public Task<string> EncurtarAsync(PedidoEncurtar pedido, CancellationToken cancellationToken) => Task.FromResult(pedido.Traducao);
+
+        public Task<IReadOnlyList<string>?> DividirAsync(PedidoDividir pedido, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>?>(null);
     }
 
     [Theory]

@@ -8,13 +8,14 @@ using Transcritor.Traducao.Ollama;
 namespace Transcritor.Traducao;
 
 /// <summary>
-/// Reescreve a tradução mais curta para a dublagem caber no tempo, com um modelo de instrução do Ollama
-/// (<see cref="OpcoesTraducao.ModeloDublagem"/>) e JSON Schema. Corta muletas e repetições, nunca termos técnicos.
+/// Reescreve a tradução mais curta para a dublagem caber no tempo, ou mais longa para durar o tempo da boca, com um
+/// modelo de instrução do Ollama (<see cref="OpcoesTraducao.ModeloDublagem"/>) e JSON Schema. Corta muletas e
+/// repetições, nunca termos técnicos; ao alongar, não acrescenta informação.
 /// </summary>
 internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<OpcoesTraducao> opcoes) : IAdaptadorDublagem, IDescarregavel
 {
     /// <summary>Mudar o prompt exige subir a versão (entra na chave do cache).</summary>
-    public const int Versao = 1;
+    public const int Versao = 2;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -24,6 +25,10 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
 
     private static readonly JsonElement Esquema = JsonDocument.Parse("""
         {"type":"object","properties":{"curta":{"type":"string"}},"required":["curta"]}
+        """).RootElement.Clone();
+
+    private static readonly JsonElement EsquemaLonga = JsonDocument.Parse("""
+        {"type":"object","properties":{"longa":{"type":"string"}},"required":["longa"]}
         """).RootElement.Clone();
 
     private static readonly JsonElement EsquemaPartes = JsonDocument.Parse("""
@@ -54,8 +59,52 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             cancellationToken).ConfigureAwait(false);
         try
         {
-            var curta = JsonSerializer.Deserialize<Resposta>(resposta, Json)?.Curta?.Trim();
+            var curta = SemContagem(JsonSerializer.Deserialize<Resposta>(resposta, Json)?.Curta);
             return string.IsNullOrWhiteSpace(curta) ? pedido.Traducao : curta;
+        }
+        catch (JsonException)
+        {
+            return pedido.Traducao;
+        }
+    }
+
+    public async Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var portugues = Idiomas.Normalizar(pedido.Destino) == Idiomas.Portugues;
+        var idioma = portugues ? "Brazilian Portuguese" : "English";
+        var marcas = portugues ? "mesmo, aí, né, viu, então" : "then, really, okay, right, now";
+        var ator = portugues ? "a Brazilian actor would naturally say it in a dubbed TV show" : "an actor would naturally say it in an English dub";
+
+        // Medido no Malcolm (30 falas curtas): pedir caracteres fazia o modelo passar do tamanho e mudar o sentido; pedir
+        // "só inserir" punha muleta no meio ("Estou, então, feliz, sabe?"); sem proibir, quase toda fala começava com "Olha".
+        var sistema =
+            $"You adapt a {idioma} translation for DUBBING. The actor on screen takes longer to say this line than the " +
+            $"translation takes, so rewrite it a little longer: use between {pedido.MinimoPalavrasNovas} and " +
+            $"{pedido.MaximoPalavrasNovas} more words than the translation. Say exactly the same thing, the way {ator}: the " +
+            "subject pronoun when the language allows it, complete forms instead of short ones, and, only if it still needs words, " +
+            $"one short tag at the end ({marcas}). Do not start the line with an interjection unless the original starts with one. " +
+            "Keep every important word of the translation and keep the line unfinished if it is unfinished (it is one part of a " +
+            "longer sentence). Never add facts, names, places, opinions, feelings or details that are not in the original line, " +
+            "never add a new sentence, never put fillers in the middle of a phrase, never repeat a word, never abbreviate. Answer " +
+            "only the JSON.";
+        var usuario = JsonSerializer.Serialize(
+            new
+            {
+                original = pedido.Original, translation = pedido.Traducao, min_more_words = pedido.MinimoPalavrasNovas,
+                max_more_words = pedido.MaximoPalavrasNovas,
+            },
+            Json);
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
+            EsquemaLonga,
+            maxTokens: 400,
+            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var longa = SemContagem(JsonSerializer.Deserialize<RespostaLonga>(resposta, Json)?.Longa);
+            return string.IsNullOrWhiteSpace(longa) ? pedido.Traducao : longa;
         }
         catch (JsonException)
         {
@@ -91,7 +140,16 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
 
     public Task DescarregarAsync(CancellationToken cancellationToken) => ollama.DescarregarAsync(_opcoes.ModeloDublagem, cancellationToken);
 
+    /// <summary>
+    /// Tira a contagem de caracteres que o modelo às vezes põe no fim ("... este estágio. (71)": 4 de 80 falas encurtadas
+    /// no Malcolm), que a voz leria.
+    /// </summary>
+    internal static string? SemContagem(string? texto) =>
+        texto is null ? null : System.Text.RegularExpressions.Regex.Replace(texto, @"\s*[(\[]\d+[)\]]\s*$", string.Empty).Trim();
+
     private sealed record Resposta(string? Curta);
+
+    private sealed record RespostaLonga(string? Longa);
 
     private sealed record RespostaPartes(IReadOnlyList<string>? Partes);
 }

@@ -271,7 +271,7 @@ cmdDublar.SetAction(async (resultado, ct) =>
         var atrasos = r.Falas.Select(f => f.Atraso).DefaultIfEmpty(0).ToList();
         Console.WriteLine();
         Console.WriteLine($"Falas:      {r.Falas.Count}  |  aceleradas {r.Falas.Count(f => f.Aceleracao > 1.03)}, encurtadas " +
-            $"{r.Falas.Count(f => f.Encurtada)}, cortadas {r.Falas.Count(f => f.Cortada)}, revisadas {r.Falas.Count(f => f.Revisao is not null)}");
+            $"{r.Falas.Count(f => f.Encurtada)}, alongadas {r.Falas.Count(f => f.Alongada)}, cortadas {r.Falas.Count(f => f.Cortada)}, revisadas {r.Falas.Count(f => f.Revisao is not null)}");
         Console.WriteLine($"Atraso:     médio {atrasos.Average():F2} s, máximo {atrasos.Max():F2} s");
         var personagens = r.Falas.Where(f => f.Falante is not null).GroupBy(f => f.Falante).OrderBy(g => g.Key).ToList();
         if (personagens.Count > 0)

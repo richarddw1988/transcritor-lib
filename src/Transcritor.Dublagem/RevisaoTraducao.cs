@@ -120,6 +120,49 @@ internal static class RevisaoTraducao
         return false;
     }
 
+    /// <summary>Números da versão nova que a tradução completa não tem ("(71)" que o modelo pôs no fim, por exemplo).</summary>
+    internal static bool TemNumeroNovo(string completa, string nova)
+    {
+        var numeros = new HashSet<string>(Palavras(completa).Where(p => p.Any(char.IsDigit)), StringComparer.Ordinal);
+        return Palavras(nova).Any(p => p.Any(char.IsDigit) && !numeros.Contains(p));
+    }
+
+    /// <summary>
+    /// Muletas e palavras de ligação que a versão longa pode trazer sem mudar o sentido (em minúsculas, com 4+ letras; as
+    /// menores não contam como conteúdo).
+    /// </summary>
+    private static readonly HashSet<string> Muletas = new(StringComparer.Ordinal)
+    {
+        "olha", "então", "entao", "mesmo", "sabe", "agora", "afinal", "assim", "ainda", "aqui", "isso", "pois", "certo", "claro",
+        "nossa", "puxa", "cara", "gente", "tudo", "esse", "essa", "este", "esta", "você", "voce", "vocês", "voces", "eles", "elas",
+        "really", "then", "okay", "right", "well", "just", "there", "here", "yeah", "that", "this", "they", "them", "your", "come",
+    };
+
+    /// <summary>
+    /// Palavra de conteúdo (4+ letras), comparada pelas 5 primeiras letras sem acento: "renovo" e "renovado" contam como a
+    /// mesma.
+    /// </summary>
+    private static string Raiz(string palavra)
+    {
+        var semAcento = new string(palavra.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+        return semAcento.Length > 5 ? semAcento[..5] : semAcento;
+    }
+
+    /// <summary>Palavras de conteúdo da tradução que sumiram na versão nova.</summary>
+    internal static IReadOnlyList<string> ConteudoFaltando(string traducao, string nova)
+    {
+        var nas = new HashSet<string>(Palavras(nova).Where(p => p.Length >= 4).Select(Raiz), StringComparer.Ordinal);
+        return Palavras(traducao).Where(p => p.Length >= 4 && !nas.Contains(Raiz(p))).ToList();
+    }
+
+    /// <summary>Palavras de conteúdo novas (não estão na tradução e não são muletas).</summary>
+    internal static IReadOnlyList<string> ConteudoNovo(string traducao, string nova)
+    {
+        var tinha = new HashSet<string>(Palavras(traducao).Where(p => p.Length >= 4).Select(Raiz), StringComparer.Ordinal);
+        return Palavras(nova).Where(p => p.Length >= 4 && !tinha.Contains(Raiz(p)) && !Muletas.Contains(p)).ToList();
+    }
+
     /// <summary>A mesma sequência de 4 palavras 3 vezes ou mais, ou a mesma oração (5+ palavras) duas vezes.</summary>
     internal static bool TemRepeticao(string texto)
     {

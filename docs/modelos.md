@@ -344,6 +344,58 @@ no cache. Escuta: pendente.
 Não resolvido: falas que o Whisper não transcreve; texto traduzido curto para o tempo da boca (falta adaptar o tamanho
 do texto nos dois sentidos, não só encurtar); "E." de uma letra sem voz; repetições ("come in" três vezes).
 
+**Os furos que sobravam contra a legenda** (2026-11-27, mesmos 10 min, en → pt; o corte agora leva as legendas em inglês
+do episódio, e a transcrição foi refeita com elas).
+
+| Contra a legenda e a voz original, 10 min | Profissional | Lib, 043f27c | Lib, agora |
+|---|---|---|---|
+| Furos contra a legenda (172 falas) | não medido | 21 | 16 |
+| … sem nenhuma fala dublada | — | 8 | 0 |
+| Boca aberta sem voz dublada / voz de boca fechada | 14% / 24% | 29% / 19% | 27% / 18% |
+| Só os 3 primeiros minutos: boca aberta sem voz / soma | 19% / 46% | 25% / 47% | 24% / 46% |
+| Começo: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,06 s / 44% / 84% | +0,05 s / 61% / 74% | +0,05 s / 70% / 81% |
+| Fim: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,08 s / 34% / 59% | +0,00 s / 50% / 67% | +0,07 s / 47% / 77% |
+| Duração dublada ÷ original (mediana) | 1,01 | 0,98 | 1,01 |
+| Frases / maior frase / traduções corrigidas pela revisão | — | 171 / 22,0 s / 13 | 197 / 10,4 s / 0 |
+| Falas / encurtadas / alongadas / cortadas | — | 222 / 80 / — / 0 | 230 / 99 / 18 / 0 |
+
+- **Legenda embutida como guia da transcrição** (`UsarLegenda`, ligado): cada fala da legenda no idioma falado sem
+  palavra na transcrição é transcrita de novo na faixa inteira misturada (não só no canal central); se a maior parte
+  das palavras do Whisper está na legenda, ficam elas, senão o texto da legenda, no tempo da voz e sem `confianca`.
+  Só conta como coberta a palavra que está no texto da legenda (a 1ª palavra da fala seguinte cai dentro dela), e
+  legendas seguidas não põem palavras uma por cima da outra. Recuperou as 6 falas que sumiam ("Towel! Towel! Towel!",
+  "Okay, let's tidy up.", "Lois, come quick.", da TV da cena, e outras) e mais "Whee!", "Bop.", "Stand up straight.",
+  "No, no." e "Three...": 14 frases com texto da legenda em 197. Transcrever de novo só o canal central não recuperava
+  nada (as da TV estão nos canais laterais).
+- **Pontuação pela legenda:** onde a legenda termina uma sentença e a última palavra transcrita ali é a mesma, sem
+  pontuação, ela recebe a da legenda. A frase de 22 s (4 pessoas) e a de 9,7 s viraram frases; o tradutor deixava de
+  fora o fim delas e a dublagem das partes ficava fora do lugar.
+- **Tradução alongada** (`Alongar`, ligado) para fala que termina antes da boca mesmo a 0,75×: o `gemma3:12b` reescreve
+  com o mesmo sentido e a lib só aceita com todas as palavras de conteúdo, no máximo uma palavra de conteúdo nova, a
+  mesma pontuação final e o número de palavras pedido. Testes de instrução em 30 falas curtas: pedir caracteres passava
+  do tamanho e mudava o sentido; pedir "só inserir" punha muleta no meio ("Estou, então, feliz, sabe?"); sem proibir,
+  quase toda fala começava com "Olha". A instrução final aceitou 19 de 30 ("É isso mesmo.", "Sou eu mesmo."). Nesta
+  rodada, 18 falas alongadas.
+- **Bug:** o modelo que encurta punha a contagem de caracteres no fim ("… este estágio. (71)", 4 de 80 encurtadas) e a
+  voz lia; agora é tirada e a versão com número novo é recusada.
+- **Volume da fala fora do canal central:** a intensidade era medida só no centro, e a fala da TV da cena saía 10 a
+  12 dB mais baixa; agora vale também o nível na faixa misturada, descontada a diferença mediana. "Lois, come quick."
+  passou de −9,8 para −7,4 dB da mediana (está −6,7 dB na mistura original).
+- **Quanto a dublagem profissional segue o volume do original:** nos 4 episódios (1.917 frases), inclinação 0,61
+  (correlação 0,66); fala mais de 9 dB abaixo da mediana no original fica −10,4 dB na profissional (mediana), fala mais
+  de 4 dB acima fica só +1,8 dB. A da lib, nos 10 min, tem inclinação 0,62 (a profissional, nos mesmos 10 min, 0,50):
+  ficou como está.
+- Voz de reserva: quando a voz clonada do personagem sai muda nas 6 tentativas, a fala é gerada pela instrução e pela
+  semente do personagem, sem clonar. Nesta rodada não sobrou fala sem voz.
+
+O que são os 16 furos que sobraram: 5 "sem som de voz" são falas baixas no original (de −5 a −18 dB da mediana), que a
+lib deixa baixas como a profissional faz na média; a régua conta como furo porque exige volume perto da mediana. Das 11
+em que a fala dublada "cobre menos de metade", em parte delas a dublada cobre as palavras transcritas (ex.: "What are
+you looking at?", dublada de 16,54 a 17,23 s, palavras de 16,39 a 17,34 s) e a régua exagera, porque mede a fala
+original pela energia de toda a janela da legenda, que inclui barulho de cena; nas outras, o texto traduzido é curto
+para a boca mesmo alongado e a 0,75× ("Minha filha, Leah.", "Não piorarei."). 10,6 min para dublar os 10 min (11 min
+para transcrever, com separação de voz). Escuta: pendente.
+
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
 ### Reparo de trechos na transcrição de arquivo

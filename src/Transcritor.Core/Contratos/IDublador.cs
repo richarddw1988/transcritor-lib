@@ -56,6 +56,9 @@ public sealed record FalaDublada(
 
     /// <summary>Ganho aplicado à voz para seguir a intensidade da fala original (dB; 0 = sem ajuste).</summary>
     public double Ganho { get; init; }
+
+    /// <summary>A tradução foi reescrita mais longa, com o mesmo sentido, para durar o tempo em que a boca fala.</summary>
+    public bool Alongada { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>
@@ -113,6 +116,18 @@ public interface IVozDublagem
 /// <param name="MaximoCaracteres">Tamanho máximo da nova tradução.</param>
 public sealed record PedidoEncurtar(string Original, string Traducao, string Origem, string Destino, int MaximoCaracteres);
 
+/// <summary>
+/// Pedido para reescrever uma tradução mais longa, com o mesmo sentido, para a dublagem durar o tempo em que a boca fala.
+/// </summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Traducao">Tradução completa.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+/// <param name="MinimoPalavrasNovas">Quantas palavras a mais, no mínimo.</param>
+/// <param name="MaximoPalavrasNovas">Quantas palavras a mais, no máximo.</param>
+public sealed record PedidoAlongar(
+    string Original, string Traducao, string Origem, string Destino, int MinimoPalavrasNovas, int MaximoPalavrasNovas);
+
 /// <summary>Pedido para cortar a tradução de uma frase longa nas mesmas partes em que o original foi falado.</summary>
 /// <param name="PartesOriginal">A frase original, em partes (cortadas nas pausas e vírgulas da fala).</param>
 /// <param name="Traducao">Tradução da frase inteira.</param>
@@ -120,13 +135,23 @@ public sealed record PedidoEncurtar(string Original, string Traducao, string Ori
 /// <param name="Destino">Idioma da tradução.</param>
 public sealed record PedidoDividir(IReadOnlyList<string> PartesOriginal, string Traducao, string Origem, string Destino);
 
-/// <summary>Adapta a tradução para a dublagem: mais curta com o mesmo sentido, ou cortada em partes.</summary>
+/// <summary>Adapta a tradução para a dublagem: mais curta ou mais longa com o mesmo sentido, ou cortada em partes.</summary>
 public interface IAdaptadorDublagem
 {
     /// <summary>Identifica modelo e versão do prompt; entra na chave do cache.</summary>
     string Identificador { get; }
 
     Task<string> EncurtarAsync(PedidoEncurtar pedido, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A tradução reescrita mais longa, sem informação nova. O padrão devolve a própria tradução (não alonga), para um
+    /// adaptador que só encurta continuar valendo.
+    /// </summary>
+    Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult(pedido.Traducao);
+    }
 
     /// <summary>
     /// A tradução cortada em tantas partes quantas o original, cada uma com o sentido da parte correspondente e as

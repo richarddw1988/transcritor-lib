@@ -46,6 +46,82 @@ public sealed class OpcoesLegenda
 /// </summary>
 public static class LegendaSrt
 {
+    /// <summary>
+    /// Lê um arquivo SRT: número, tempos (<c>00:01:18,579 --> 00:01:21,207</c>, também com ponto) e linhas. Bloco sem
+    /// tempo válido é ignorado; tags de formatação (<c>&lt;i&gt;</c>, <c>{\an8}</c>) são tiradas.
+    /// </summary>
+    public static IReadOnlyList<ItemLegenda> Ler(string conteudo)
+    {
+        ArgumentNullException.ThrowIfNull(conteudo);
+        var itens = new List<ItemLegenda>();
+        var blocos = System.Text.RegularExpressions.Regex.Split(conteudo.Replace("\r\n", "\n", StringComparison.Ordinal).Trim('\uFEFF', '\n', ' '), @"\n\s*\n");
+        foreach (var bloco in blocos)
+        {
+            var linhas = bloco.Split('\n').Select(l => l.Trim()).ToList();
+            var indiceTempo = linhas.FindIndex(l => l.Contains("-->", StringComparison.Ordinal));
+            if (indiceTempo < 0)
+            {
+                continue;
+            }
+
+            var partes = linhas[indiceTempo].Split("-->", StringSplitOptions.TrimEntries);
+            if (partes.Length != 2 || LerTempo(partes[0]) is not { } inicio || LerTempo(partes[1].Split(' ')[0]) is not { } fim)
+            {
+                continue;
+            }
+
+            var numero = indiceTempo > 0 && int.TryParse(linhas[indiceTempo - 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+                ? n : itens.Count + 1;
+            var texto = linhas.Skip(indiceTempo + 1)
+                .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"<[^>]*>|\{[^}]*\}", string.Empty).Trim())
+                .Where(l => l.Length > 0)
+                .ToList();
+            itens.Add(new ItemLegenda(numero, inicio, fim, texto));
+        }
+
+        return itens;
+    }
+
+    /// <summary>
+    /// O que é falado na legenda: sem descrição de som ("[door slams]", "(laughs)"), música (linha com ♪), nome de quem fala
+    /// ("LOIS: Come here.") e travessão de diálogo. Vazio se a legenda não tem fala.
+    /// </summary>
+    public static string TextoFalado(ItemLegenda item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var partes = new List<string>();
+        foreach (var linha in item.Linhas)
+        {
+            if (linha.Contains('♪', StringComparison.Ordinal) || linha.Contains('#', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var t = System.Text.RegularExpressions.Regex.Replace(linha, @"\[[^\]]*\]|\([^)]*\)", " ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"^[\s\-–—]*[A-Z][A-Z0-9 .'’]*:\s*", string.Empty);
+            t = t.Trim().TrimStart('-', '–', '—').Trim();
+            if (t.Any(char.IsLetter))
+            {
+                partes.Add(t);
+            }
+        }
+
+        return string.Join(' ', partes);
+    }
+
+    private static double? LerTempo(string texto)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(texto.Trim(), @"^(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})$");
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        var milis = m.Groups[4].Value.PadRight(3, '0');
+        return (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 3600) + (int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) * 60)
+            + int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) + (int.Parse(milis, CultureInfo.InvariantCulture) / 1000.0);
+    }
+
     /// <summary>Legendas do texto falado (<paramref name="traducao"/> falso) ou da tradução.</summary>
     public static IReadOnlyList<ItemLegenda> Montar(ResultadoTranscricao transcricao, bool traducao = false, OpcoesLegenda? opcoes = null)
     {

@@ -147,6 +147,13 @@ public sealed class OpcoesDublagem
     /// <summary>Reescreve mais curta (pelo modelo) a tradução que não cabe com <see cref="AceleracaoMaxima"/>.</summary>
     public bool Encurtar { get; set; } = true;
 
+    /// <summary>
+    /// Reescreve mais longa (pelo modelo, com o mesmo sentido) a tradução que, mesmo com
+    /// <see cref="DesaceleracaoMaxima"/>, termina antes de a boca fechar. No Malcolm (en → pt), 62 de 222 falas estavam
+    /// assim, e 15 falas da legenda ficavam com menos de metade do tempo de boca coberto pela voz.
+    /// </summary>
+    public bool Alongar { get; set; } = true;
+
     /// <summary>Quando manter o fundo, tirando a voz original pelo separador (Demucs).</summary>
     public ModoFundo Fundo { get; set; } = ModoFundo.Filmes;
 

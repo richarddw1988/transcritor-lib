@@ -15,6 +15,16 @@ public class MontadorFrasesTests
     private static List<string> Textos(TranscricaoBruta bruta) => MontadorFrases.Montar(bruta).Select(f => f.Texto).ToList();
 
     [Fact]
+    public void Texto_vindo_da_legenda_comeca_frase_nova()
+    {
+        // "leave" (do Whisper, sem pontuação) e "Towel!" (texto da legenda, sem confiança) 0,3 s depois.
+        var bruta = Bruta([new Palavra(" for", 150.9, 151.1, 0.9), new Palavra(" a", 151.1, 151.2, 0.9), new Palavra(" leave", 151.2, 151.6, 0.9),
+            new Palavra(" Towel!", 151.92, 152.19), new Palavra(" Towel!", 152.19, 152.47)]);
+
+        Assert.Equal(["for a leave", "Towel!", "Towel!"], Textos(bruta));
+    }
+
+    [Fact]
     public void Junta_pedacos_de_segmentos_ate_o_fim_da_sentenca()
     {
         // O Whisper cortou a sentença em dois segmentos (caso real do audiolivro).

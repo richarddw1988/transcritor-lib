@@ -170,6 +170,13 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   nenhuma palavra (gritos, falas curtas) são transcritos de novo, sozinhos (`PreencherLacunas`). No filme de 2 h o erro
   foi de 15,5% para 11,1% com o canal central, ~10,7% com a separação e 9,5% com a 2ª passada (nomes certos: 81% → 91%);
   a separação soma ~15 min e a 2ª passada ~11 min por 2 h de filme. Estéreo e mono não mudam.
+- **Mídia com legenda embutida no idioma falado** (SRT, ASS, WebVTT; a forçada não conta): a lib confere a transcrição
+  contra ela. Cada fala da legenda sem palavra na transcrição (fala fora do canal central, como a de uma TV ou de
+  alguém fora de quadro, ou curta no meio de barulho) é transcrita de novo na faixa inteira misturada; se o Whisper
+  ouvir o que a legenda diz, ficam as palavras dele, senão entra o texto da legenda, com o tempo tirado da voz e sem
+  `confianca` (`UsarLegenda`, seção 6). Onde a legenda termina uma sentença (ponto, interrogação, exclamação) e o
+  Whisper não pontuou a mesma palavra, a pontuação da legenda entra, e a fala corrida vira frases. Legenda de imagem
+  (PGS, VobSub) não é lida.
 - **Nomes e termos do assunto** (pessoas, lugares, siglas, jargão): ponha um por linha (ou separados por vírgula) em
   `C:\videos\aula.mp4.vocabulario.txt`, ao lado da mídia, ou passe `--vocabulario termos.txt` para todos os arquivos
   da execução (os dois somam; linhas com `#` são comentário). A lista vai ao Whisper como dica. No FLEURS, com ~15
@@ -411,7 +418,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
 ```
 - Grava `C:\videos\curso.dublado.pt.mp4` (mkv continua mkv; áudio vira m4a): o vídeo copiado, a faixa dublada como
   padrão ("Português (dublado)") e as faixas originais depois. Ao lado, `curso.dublado.pt.mp4.dublagem.json` com cada
-  fala: texto original e falado, início e fim na trilha, aceleração, atraso, se foi encurtada, cortada ou revisada.
+  fala: texto original e falado, início e fim na trilha, aceleração, atraso, se foi encurtada, alongada, cortada ou revisada.
 - Usa o JSON da lib ao lado da mídia (`curso.mp4.transcricao.json`) ou `--json`; sem ele, transcreve e traduz antes
   (4.2; `--idioma` e `--vocabulario` valem para isso).
 - `--para en` dubla português → inglês, do mesmo jeito.
@@ -452,7 +459,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a pausa que ela faz no meio da fala (depois de ponto ou vírgula) fica com no máximo 0,15 s (`PausaMaxima`),
      porque dentro de uma parte a boca não para; áudio vazio ou quase mudo do gerador (acontece em texto curto com voz clonada) é pedido de
-     novo, até 6 vezes, e não vai para o cache; a fala tenta terminar junto com a boca também (a última palavra), ficando até 25% mais lenta ou 1,15×
+     novo, até 6 vezes, depois até 3 vezes com a voz do personagem criada direto pela instrução dele (sem clonar), e não
+     vai para o cache; a fala tenta terminar junto com a boca também (a última palavra), ficando até 25% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
      OmniVoice errava mais palavras. O que se encaixa é a parte da voz que se ouve: o começo e o fim quase mudos da voz
      gerada (ataque e cauda) ficam para fora, e a fala pode passar 0,1 s do fim da original (`FolgaFim`). Os parâmetros
@@ -460,7 +468,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      dura 1,03 vez a original. Se não couber no tempo da boca nem a 1,15×, a tradução é
      reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
-     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
+     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. No sentido contrário,
+     se a fala terminaria antes de a boca fechar mesmo 25% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
+     (mesmo sentido, sem informação nova, sem repetir nem abreviar; mira 95% do tempo da boca, no máximo o dobro do
+     tamanho) e fica a versão que muda menos o ritmo (`Alongar`). Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
      música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
@@ -472,7 +483,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      da mediana (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB).
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
-- No fim mostra quantas falas foram aceleradas, encurtadas, cortadas e revisadas, e o atraso médio e máximo.
+- No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, e o atraso médio e máximo.
 - Números medidos (tempo, qualidade, VRAM) em [modelos.md](modelos.md#dublagem).
 
 ## 5. Usar a lib no seu projeto
@@ -582,7 +593,12 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   dela em 46–56% das frases (antes 20–30%), com erro típico de 0,09–0,11 s (antes 0,18–0,26 s).
 - `TempoFala.InicioPalavra(palavra)` (`Transcritor.Core.Modelos`) dá o começo corrigido de uma palavra que abre frase.
 - `LegendaSrt.Montar(resultado, traducao)` (`Transcritor.Core.Legendas`) monta as legendas (`ItemLegenda`: número,
-  início, fim, linhas) e `LegendaSrt.Srt(itens)` escreve o texto do .srt (seção 4.11).
+  início, fim, linhas) e `LegendaSrt.Srt(itens)` escreve o texto do .srt (seção 4.11). `LegendaSrt.Ler(texto)` lê um
+  .srt e `LegendaSrt.TextoFalado(item)` dá só o que é falado nele (sem "[door slams]", música e nome de quem fala).
+- `InfoMidia.Legendas` lista as faixas de legenda (`FaixaLegenda`: índice, idioma, título, se é forçada, se é texto).
+  `IConversorMidia` ganhou `ExtrairLegendaAsync(caminho, legenda, srt, ct)` e `ConverterMisturaAsync(caminho, wav,
+  faixa, ct)` (a faixa inteira em mono, mesmo com canal central); um conversor seu que não implementa não extrai
+  legenda (a transcrição fica como antes).
   Título de capítulo ("Chapter Three", "Capítulo 2", "Part IV") vira uma frase sozinha, mesmo com pausa entre a
   palavra e o número ou sem ponto depois do número.
 - Palavra que o Whisper devolve em dois pedaços, com o segundo colado e começando com sinal (" Super" + "-G.",
@@ -729,7 +745,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
 - `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
   `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB).
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar a tradução),
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução; `AlongarAsync` tem implementação padrão que não alonga),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 
@@ -757,6 +773,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `MaximoTrechosReparados` | `30` | Limite de trechos refeitos por arquivo (cada um é uma chamada a mais ao Speaches) |
 | `SegundosPorPedaco` | `30` | Transcreve em pedaços deste tamanho, cortados no ponto mais silencioso perto de cada marca; cada pedaço leva como dica as últimas palavras do anterior e o vocabulário, e frases inventadas em trecho sem fala ("Thanks for watching!") saem. Áudio de até 1,5 pedaço vai inteiro. `0` = arquivo inteiro de uma vez (no filme de 2 h: 55% de erro contra 15,6%) |
 | `SepararVoz` | `Filmes` | Separa a voz da música e dos efeitos antes de transcrever (serviço `separador`, Demucs). `Filmes`: só faixa com canal central (5.1/7.1); `Sempre`: tudo (não medido em fala limpa); `Nunca`. No filme de 2 h: 11,1% → 9,7–10,7% de erro, ~15 min a mais |
+| `UsarLegenda` | `true` | Com legenda embutida em texto no idioma falado, transcreve de novo, na faixa inteira, cada fala da legenda sem palavra na transcrição; se o Whisper não ouvir o que a legenda diz, entra o texto dela |
 | `PreencherLacunas` | `true` | Com a voz separada, transcreve de novo, sozinho, cada trecho em que a voz tem energia e não saiu palavra; só entra o que tiver chance de silêncio abaixo de 0,2 e não for frase inventada. No filme de 2 h: 10,7% → 9,5%, ~11 min a mais |
 | `SeparadorUrl` | `http://localhost:8002` | Separador de voz |
 | `ConteinerSeparador` | `separador` | Contêiner do separador de voz, ligado só quando um arquivo vai ser separado; vazio: a lib só chama |
@@ -875,6 +892,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
+| `Alongar` | `true` | Reescreve mais longa, com o mesmo sentido (pelo `ModeloDublagem`), a tradução que termina antes de a boca fechar mesmo com `DesaceleracaoMaxima`; entre a original e a longa fica a que muda menos o ritmo |
 | `Fundo` | `Filmes` | Quando manter o fundo (música e efeitos) tirando a voz original pelo separador: `Filmes` só em faixa com canal central (5.1/7.1); `Sempre`; `Nunca` (só a dublagem) |
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. `0` desliga |

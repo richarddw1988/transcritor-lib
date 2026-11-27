@@ -70,6 +70,15 @@ public sealed class DublagemVozGeradaTests
     }
 
     [Fact]
+    public void Fala_fora_do_canal_central_usa_o_nivel_da_mistura()
+    {
+        // No centro: −20, −22, −21 e −40 dB (a 4ª é a TV da cena); na mistura, 3 dB acima nas três primeiras e −24 na 4ª.
+        var niveis = Dublador.NivelComMistura([-20, -22, -21, -40], [-17, -19, -18, -24]);
+
+        Assert.Equal([-20, -22, -21, -27], niveis.Select(n => n!.Value));
+    }
+
+    [Fact]
     public void Apara_o_silencio_das_pontas_e_deixa_a_margem()
     {
         var aparado = VozGerada.Aparar(Wav(0.2, 1.5, 0.19));

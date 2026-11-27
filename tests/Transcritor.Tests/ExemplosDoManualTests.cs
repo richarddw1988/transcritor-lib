@@ -48,6 +48,8 @@ public class ExemplosDoManualTests
         var transcricao = await JsonTranscricao.LerAsync(@"C:\videos\curso.mp4.transcricao.json", ct);
         var itens = LegendaSrt.Montar(transcricao, traducao: true);
         await File.WriteAllTextAsync(@"C:\videos\curso.pt.srt", LegendaSrt.Srt(itens), ct);
+        var lidas = LegendaSrt.Ler(await File.ReadAllTextAsync(@"C:\videos\curso.en.srt", ct));
+        _ = lidas.Select(LegendaSrt.TextoFalado);
     }
 
     // Só precisa compilar (seção 5.7).
