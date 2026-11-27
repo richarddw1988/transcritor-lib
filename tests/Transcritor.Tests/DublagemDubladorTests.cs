@@ -157,6 +157,7 @@ public sealed class DublagemDubladorTests : IDisposable
     public async Task Frase_longa_e_cortada_primeiro_onde_a_boca_para()
     {
         // 10 s sem vírgula, com a boca parada de 4,0 a 4,8 s: duas partes na pausa, não três pedaços iguais por cima dela.
+        // Juntas passam de 6 s, então o corte fica, mas sem silêncio.
         var palavras = Enumerable.Range(0, 20).Select(i => new Palavra("w" + i, i * 0.5, (i + 1) * 0.5, 0.9)).ToList();
         var db = Enumerable.Range(0, 1100).Select(q => q / 100.0 is >= 4.0 and < 4.8 or >= 10 ? -60f : -20f).ToArray();
         var (dublador, _, _) = Criar(new FakeAdaptador(p => p.Traducao));
@@ -168,9 +169,9 @@ public sealed class DublagemDubladorTests : IDisposable
         var partes = await dublador.DividirLongasAsync([unidade], "en", "pt", null, CancellationToken.None, new BocaOriginal(db));
 
         Assert.Equal(2, partes.Count);
-        Assert.Equal(4.0, partes[0].Fim, 2);
+        Assert.Equal(4.8, partes[0].Fim, 2); // pausa no meio da oração (sem vírgula): a voz não para nela
         Assert.Equal(4.8, partes[1].Inicio, 2);
-        Assert.Equal("um dois três quatro", partes[0].Texto); // 4,0 s de 9,2 s de boca: 4 das 10 palavras
+        Assert.Equal("um dois três quatro cinco", partes[0].Texto); // 4,8 s de 10 s: 5 das 10 palavras
     }
 
     /// <summary>Voz que devolve áudio vazio nas primeiras <paramref name="vazias"/> vezes.</summary>
@@ -765,6 +766,12 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(rotulos[4], rotulos[8]);
         Assert.Equal("male", lista[rotulos[8]].Atributos);
         Assert.Equal(rotulos[0], rotulos[9]);
+
+        // O menino gritando "Whee!" (0,25 s; mulher 0,35, homem 0,15, criança 0,5), com voz parecida com a do Hal: homem
+        // de 0,2 ou menos já diz que não é homem.
+        imp.Add(new Impressao([0.1f, 0.99f, 0], 300, Genero: new GeneroVoz(0.35, 0.15, 0.5)));
+        var (rotulos2, _) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.95, 0.95, 0.25]);
+        Assert.Equal(rotulos2[0], rotulos2[10]);
     }
 
     [Theory]

@@ -610,7 +610,7 @@ public sealed class TranscritorArquivo(
             var lacunas = LacunasLegenda.Detectar(itens, bruta.Palavras);
             if (lacunas.Count == 0)
             {
-                return bruta;
+                return bruta with { Palavras = LacunasLegenda.Corrigir(itens, bruta.Palavras) };
             }
 
             await conversor.ConverterMisturaAsync(caminho, mistura, faixa, cancellationToken).ConfigureAwait(false);
@@ -639,7 +639,8 @@ public sealed class TranscritorArquivo(
                 }
             }
 
-            return Lacunas.Juntar(bruta, novas);
+            var juntas = Lacunas.Juntar(bruta, novas);
+            return juntas with { Palavras = LacunasLegenda.Corrigir(itens, juntas.Palavras) };
         }
         catch (InvalidDataException)
         {

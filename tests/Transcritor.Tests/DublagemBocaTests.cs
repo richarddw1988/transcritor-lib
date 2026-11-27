@@ -75,6 +75,35 @@ public sealed class DublagemBocaTests
     }
 
     [Fact]
+    public void Pausa_curta_no_meio_da_oracao_nao_corta_a_fala_que_cabe_inteira()
+    {
+        // "So instead of unused food getting dumped it | goes to people who actually need it." (pausa de 0,55 s depois de
+        // "it", sem vírgula) e "Do | them want to come?" (0,75 s): cada parte, gerada sozinha, terminava com entonação de
+        // fim de frase e a voz parecia ter comido palavra. A pausa depois de vírgula e a de 1 s ou mais continuam cortando.
+        var palavras = new List<Palavra>
+        {
+            new(" dumped", 73.53, 73.85, 0.9), new(" it", 73.85, 74.10, 0.9), new(" goes", 74.65, 74.77, 0.9), new(" people", 74.77, 75.07, 0.9),
+            new(" need", 75.07, 75.39, 0.9), new(" it,", 75.39, 75.61, 0.9), new(" okay?", 76.0, 76.4, 0.9), new(" Bye", 77.6, 77.9, 0.9),
+            new(" now", 77.9, 78.2, 0.9),
+        };
+        var partes = new List<DivisaoFrase.ParteFrase>
+        {
+            new(0, 1, null, 74.10), new(2, 5, 74.65, 75.61), new(6, 6, 76.0, 76.4), new(7, 8, 77.6, null),
+        };
+
+        var juntas = DivisaoFrase.JuntarPausasCurtas(palavras, partes, 6);
+
+        Assert.Equal([(0, 5), (6, 6), (7, 8)], juntas.Select(p => (p.De, p.Ate)));
+        Assert.Equal(75.61, juntas[0].Fim!.Value, 2);
+
+        // Juntas passariam do máximo: o corte fica, mas a parte de antes vai até o começo da seguinte (sem silêncio).
+        var longas = DivisaoFrase.JuntarPausasCurtas(palavras, partes, 1.5);
+        Assert.Equal([(0, 1), (2, 5), (6, 6), (7, 8)], longas.Select(p => (p.De, p.Ate)));
+        Assert.Equal(74.65, longas[0].Fim!.Value, 2);
+        Assert.Equal(75.61, longas[1].Fim!.Value, 2); // depois de vírgula: a pausa fica
+    }
+
+    [Fact]
     public void Parte_longa_sem_pontuacao_e_cortada_entre_palavras()
     {
         // 18 palavras de 0,5 s coladas (9 s), sem vírgula nem pausa: 3 pedaços de 3 s.

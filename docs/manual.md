@@ -175,8 +175,11 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   alguém fora de quadro, ou curta no meio de barulho) é transcrita de novo na faixa inteira misturada; se o Whisper
   ouvir o que a legenda diz, ficam as palavras dele, senão entra o texto da legenda, com o tempo tirado da voz e sem
   `confianca` (`UsarLegenda`, seção 6). Onde a legenda termina uma sentença (ponto, interrogação, exclamação) e o
-  Whisper não pontuou a mesma palavra, a pontuação da legenda entra, e a fala corrida vira frases. Legenda de imagem
-  (PGS, VobSub) não é lida.
+  Whisper não pontuou a mesma palavra (ou pôs vírgula), a pontuação da legenda entra, e a fala corrida vira frases. As
+  palavras são alinhadas com as da legenda e, entre duas que casam, o que o Whisper ouviu diferente vira o que a legenda
+  diz (até 3 palavras; o tempo é o do Whisper e `ouvida` guarda o que ele ouviu): "problem" → "No problem", "instal" →
+  "install"; palavra que só o Whisper tem sai se a confiança dele for abaixo de 0,3 ("You" antes de "Well,"), e várias
+  viram menos só se soarem parecido com a legenda ("want to" → "wanna"). Legenda de imagem (PGS, VobSub) não é lida.
 - **Nomes e termos do assunto** (pessoas, lugares, siglas, jargão): ponha um por linha (ou separados por vírgula) em
   `C:\videos\aula.mp4.vocabulario.txt`, ao lado da mídia, ou passe `--vocabulario termos.txt` para todos os arquivos
   da execução (os dois somam; linhas com `#` são comentário). A lista vai ao Whisper como dica. No FLEURS, com ~15
@@ -457,7 +460,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
   4. **Encaixe no tempo**: o começo de cada fala é onde a voz abre no áudio original (subida da energia perto da 1ª
      palavra), mais 0,05 s, como na dublagem profissional (a legenda usa outro começo, o da 1ª palavra, porque
      legenda entra um pouco antes da fala); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
-     dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras); a frase de
+     dividida ali e cada parte entra no seu tempo (pausa de menos de 1 s no meio da oração, sem pontuação antes, só
+     divide se a fala inteira passar de 6 s, e aí sem silêncio entre as partes: cada parte gerada sozinha termina com
+     entonação de fim de frase e soava como palavra comida) (o `gemma3:12b` corta a tradução nas mesmas palavras); a frase de
      mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a pausa que ela faz no meio da fala (depois de ponto ou vírgula) fica com no máximo 0,15 s (`PausaMaxima`),
      porque dentro de uma parte a boca não para; áudio vazio ou quase mudo do gerador (acontece em texto curto com voz clonada) é pedido de

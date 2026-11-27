@@ -15,7 +15,19 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 4;
+    public const int Versao = 7;
+
+    /// <summary>
+    /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
+    /// antes de "Well," virou "Você: Bem," e 1,5 s de silêncio na dublagem.
+    /// </summary>
+    public const double ConfiancaInventada = 0.3;
+
+    /// <summary>Maior número de palavras, de cada lado, em que a legenda troca o que o Whisper ouviu.</summary>
+    public const int TrocaMaxima = 3;
+
+    /// <summary>Distância entre legendas (segundos) que separa os blocos alinhados um a um.</summary>
+    public const double SeparacaoBlocos = 0.5;
 
     /// <summary>Folga em volta da legenda ao procurar palavras já transcritas e ao recortar o áudio (segundos).</summary>
     public const double Folga = 0.3;
@@ -57,9 +69,9 @@ internal static class LacunasLegenda
                 continue;
             }
 
-            var daLegenda = new HashSet<string>(Normalizar(texto), StringComparer.Ordinal);
+            var daLegenda = Chaves(texto);
             var dentro = palavras.Where(p => (p.Inicio + p.Fim) / 2 >= item.Inicio - 0.15 && (p.Inicio + p.Fim) / 2 <= item.Fim + 0.15).ToList();
-            var casam = dentro.Where(p => Normalizar(p.Texto).Any(daLegenda.Contains)).ToList();
+            var casam = dentro.Where(p => Casa(p.Texto, daLegenda)).ToList();
             var outras = dentro.Except(casam).ToList();
             if (casam.Count == 0)
             {
@@ -151,6 +163,12 @@ internal static class LacunasLegenda
             {
                 saida[k] = palavra with { Texto = semEspaco + texto[^1] + palavra.Texto[semEspaco.Length..] };
             }
+            else if (semEspaco[^1] is ',' or ';' or ':')
+            {
+                // O Whisper pôs vírgula onde a legenda termina a sentença: "…six months, You know I can call back later."
+                // (ela e o homem no telefone) ficava uma frase só, com a voz dela.
+                saida[k] = palavra with { Texto = semEspaco[..^1] + texto[^1] + palavra.Texto[semEspaco.Length..] };
+            }
 
             // A sentença seguinte começa com maiúscula, senão a montagem das frases não corta ("…for it. problem We are
             // glad to have you." ficava uma frase só, de duas pessoas, com a voz de uma).
@@ -186,8 +204,8 @@ internal static class LacunasLegenda
             .Select(p => p with { Inicio = Math.Round(inicioRecorte + p.Inicio, 3), Fim = Math.Round(inicioRecorte + p.Fim, 3) })
             .Where(p => (p.Inicio + p.Fim) / 2 >= lacuna.Inicio - 0.1 && (p.Inicio + p.Fim) / 2 <= lacuna.Fim + 0.1)
             .ToList();
-        var daLegenda = new HashSet<string>(Normalizar(lacuna.Texto), StringComparer.Ordinal);
-        var naLegenda = doWhisper.Count(p => Normalizar(p.Texto).Any(daLegenda.Contains));
+        var daLegenda = Chaves(lacuna.Texto);
+        var naLegenda = doWhisper.Count(p => Casa(p.Texto, daLegenda));
         if (doWhisper.Count > 0 && naLegenda >= Concordancia * doWhisper.Count)
         {
             var texto = string.Concat(doWhisper.Select(p => p.Texto.StartsWith(' ') ? p.Texto : " " + p.Texto)).Trim();
@@ -237,9 +255,254 @@ internal static class LacunasLegenda
         return (Math.Round(inicioRecorte + (primeiro * PedacosAudio.PassoEnergia), 3), Math.Round(inicioRecorte + ((ultimo + 1) * PedacosAudio.PassoEnergia), 3));
     }
 
+    /// <summary>
+    /// Corrige a transcrição pela legenda: alinha as palavras do Whisper com as da legenda (maior sequência comum, por
+    /// blocos de legendas separados por <see cref="SeparacaoBlocos"/>) e, entre duas palavras que casam, troca o que o
+    /// Whisper ouviu pelo que a legenda diz (até <see cref="TrocaMaxima"/> palavras de cada lado; o tempo continua o do
+    /// Whisper, e <see cref="Palavra.Ouvida"/> guarda o que ele ouviu), põe as palavras que só a legenda tem na palavra
+    /// vizinha da mesma legenda ("problem" → "No problem,") e tira as que só o Whisper tem com confiança abaixo de
+    /// <see cref="ConfiancaInventada"/>. Palavra que o Whisper ouviu com confiança e a legenda não tem fica (a legenda
+    /// às vezes resume a fala).
+    /// </summary>
+    public static IReadOnlyList<Palavra> Corrigir(IReadOnlyList<ItemLegenda> itens, IReadOnlyList<Palavra> palavras)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        ArgumentNullException.ThrowIfNull(palavras);
+        var ordenados = itens.Where(i => i.Fim > i.Inicio).OrderBy(i => i.Inicio).ToList();
+        if (ordenados.Count == 0 || palavras.Count == 0)
+        {
+            return palavras;
+        }
+
+        // Blocos: legendas seguidas sem folga entre elas; cada palavra vai para o bloco do seu meio.
+        var limites = new List<double>();
+        for (var n = 0; n + 1 < ordenados.Count; n++)
+        {
+            if (ordenados[n + 1].Inicio - ordenados[n].Fim >= SeparacaoBlocos)
+            {
+                limites.Add((ordenados[n].Fim + ordenados[n + 1].Inicio) / 2);
+            }
+        }
+
+        var legendaPorBloco = Enumerable.Range(0, limites.Count + 1).Select(_ => new List<PalavraLegenda>()).ToList();
+        for (var n = 0; n < ordenados.Count; n++)
+        {
+            var bloco = Bloco(limites, (ordenados[n].Inicio + ordenados[n].Fim) / 2);
+            foreach (var t in LegendaSrt.TextoFalado(ordenados[n]).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var chave = string.Concat(Normalizar(t));
+                if (chave.Length > 0)
+                {
+                    legendaPorBloco[bloco].Add(new PalavraLegenda(t, chave, n));
+                }
+            }
+        }
+
+        var palavrasPorBloco = Enumerable.Range(0, limites.Count + 1).Select(_ => new List<int>()).ToList();
+        for (var i = 0; i < palavras.Count; i++)
+        {
+            palavrasPorBloco[Bloco(limites, (palavras[i].Inicio + palavras[i].Fim) / 2)].Add(i);
+        }
+
+        var saida = palavras.Cast<Palavra?>().ToArray();
+        for (var b = 0; b < palavrasPorBloco.Count; b++)
+        {
+            CorrigirBloco(palavras, palavrasPorBloco[b], legendaPorBloco[b], saida);
+        }
+
+        return [.. saida.OfType<Palavra>()];
+    }
+
+    private readonly record struct PalavraLegenda(string Texto, string Chave, int Item);
+
+    private static int Bloco(List<double> limites, double tempo)
+    {
+        var b = 0;
+        while (b < limites.Count && tempo >= limites[b])
+        {
+            b++;
+        }
+
+        return b;
+    }
+
+    private static void CorrigirBloco(IReadOnlyList<Palavra> palavras, List<int> indices, List<PalavraLegenda> legenda, Palavra?[] saida)
+    {
+        if (indices.Count == 0 || legenda.Count == 0)
+        {
+            return;
+        }
+
+        var chaves = indices.Select(i => string.Concat(Normalizar(palavras[i].Texto))).ToArray();
+        var (n, m) = (chaves.Length, legenda.Count);
+        var lcs = new int[n + 1, m + 1];
+        for (var i = n - 1; i >= 0; i--)
+        {
+            for (var j = m - 1; j >= 0; j--)
+            {
+                lcs[i, j] = chaves[i].Length > 0 && chaves[i] == legenda[j].Chave ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+            }
+        }
+
+        // Pares que casam, em ordem; entre dois pares seguidos fica o que só um dos lados tem.
+        var pares = new List<(int W, int L)>();
+        for (int i = 0, j = 0; i < n && j < m;)
+        {
+            if (chaves[i].Length > 0 && chaves[i] == legenda[j].Chave)
+            {
+                pares.Add((i, j));
+                i++;
+                j++;
+            }
+            else if (lcs[i + 1, j] >= lcs[i, j + 1])
+            {
+                i++;
+            }
+            else
+            {
+                j++;
+            }
+        }
+
+        if (pares.Count == 0)
+        {
+            return;
+        }
+
+        for (var k = 0; k <= pares.Count; k++)
+        {
+            var (w0, l0) = k == 0 ? (-1, -1) : pares[k - 1];
+            var (w1, l1) = k == pares.Count ? (n, m) : pares[k];
+            var soWhisper = Enumerable.Range(w0 + 1, w1 - w0 - 1).ToList();
+            var soLegenda = Enumerable.Range(l0 + 1, l1 - l0 - 1).ToList();
+            if (soWhisper.Count == 0 && soLegenda.Count is > 0 and <= TrocaMaxima)
+            {
+                Acrescentar(palavras, indices, legenda, saida, soLegenda, w0, l0, w1, l1, n);
+            }
+            else if (soLegenda.Count == 0 && soWhisper.Count is > 0 and <= 2
+                && soWhisper.All(i => palavras[indices[i]].Confianca is < ConfiancaInventada))
+            {
+                foreach (var i in soWhisper)
+                {
+                    saida[indices[i]] = null;
+                }
+            }
+            else if (soWhisper.Count is > 0 and <= TrocaMaxima && soLegenda.Count is > 0 and <= TrocaMaxima
+                && (soLegenda.Count >= soWhisper.Count
+                    || soWhisper.All(i => palavras[indices[i]].Confianca is < ConfiancaInventada)
+                    || Parecidas(string.Concat(soWhisper.Select(i => chaves[i])), string.Concat(soLegenda.Select(j => legenda[j].Chave)))))
+            {
+                // Cada palavra do Whisper fica com a sua fatia das palavras da legenda; com menos palavras na legenda,
+                // as primeiras ficam com uma cada e as que sobram saem ("want to" → "wanna", não "want wanna").
+                for (var q = 0; q < soWhisper.Count; q++)
+                {
+                    var (de, ate) = soLegenda.Count >= soWhisper.Count
+                        ? (q * soLegenda.Count / soWhisper.Count, (q + 1) * soLegenda.Count / soWhisper.Count)
+                        : (q, Math.Min(q + 1, soLegenda.Count));
+                    var original = palavras[indices[soWhisper[q]]];
+                    saida[indices[soWhisper[q]]] = ate > de
+                        ? original with
+                        {
+                            Texto = " " + string.Join(' ', soLegenda.Skip(de).Take(ate - de).Select(j => legenda[j].Texto)),
+                            Ouvida = original.Ouvida ?? original.Texto.Trim(),
+                        }
+                        : null;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Palavras que só a legenda tem continuam a palavra anterior (da mesma legenda, sem fim de sentença na legenda depois
+    /// dela: "do that" + "thing.") ou abrem a seguinte (da mesma legenda: "No" + "problem").
+    /// </summary>
+    private static void Acrescentar(
+        IReadOnlyList<Palavra> palavras, List<int> indices, List<PalavraLegenda> legenda, Palavra?[] saida, List<int> soLegenda,
+        int w0, int l0, int w1, int l1, int n)
+    {
+        var texto = string.Join(' ', soLegenda.Select(j => legenda[j].Texto));
+        var continua = w0 >= 0 && soLegenda.All(j => legenda[j].Item == legenda[l0].Item) && !".?!".Contains(legenda[l0].Texto[^1], StringComparison.Ordinal);
+        if (!continua && w1 < n && soLegenda.All(j => legenda[j].Item == legenda[l1].Item))
+        {
+            var alvo = palavras[indices[w1]];
+            var resto = alvo.Texto.Trim();
+            if (resto.Length > 0 && char.IsUpper(resto[0]) && char.IsLower(legenda[l1].Texto[0]))
+            {
+                resto = char.ToLowerInvariant(resto[0]) + resto[1..];
+            }
+
+            saida[indices[w1]] = alvo with { Texto = " " + texto + " " + resto, Ouvida = alvo.Ouvida ?? alvo.Texto.Trim() };
+        }
+        else if (w0 >= 0 && soLegenda.All(j => legenda[j].Item == legenda[l0].Item) && saida[indices[w0]] is { } anterior)
+        {
+            // A pontuação que o Whisper (ou a legenda, por Pontuar) pôs na anterior sai se a legenda continua a frase
+            // ("that." + "thing." → "that thing.", não "that. thing.").
+            var antes = anterior.Texto.Trim();
+            if (antes.Length > 1 && ".?!,".Contains(antes[^1], StringComparison.Ordinal) && !legenda[l0].Texto.EndsWith(antes[^1]))
+            {
+                antes = antes[..^1];
+            }
+
+            saida[indices[w0]] = anterior with
+            {
+                Texto = " " + antes + " " + texto,
+                Ouvida = anterior.Ouvida ?? palavras[indices[w0]].Texto.Trim(),
+            };
+        }
+    }
+
+    /// <summary>Semelhança mínima de letras para a legenda trocar mais palavras do Whisper por menos ("want to" → "wanna": 0,5).</summary>
+    public const double SemelhancaTroca = 0.5;
+
+    /// <summary>
+    /// O que o Whisper ouviu e o que a legenda escreveu soam parecido (distância de edição sobre o tamanho maior): só
+    /// então palavras do Whisper com confiança saem. Na música repetida do Malcolm ("your sex takes me to paradise" 5
+    /// vezes), o alinhamento casava as repetições fora de ordem e duas linhas inteiras sumiam.
+    /// </summary>
+    private static bool Parecidas(string a, string b)
+    {
+        var anterior = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var atual = new int[b.Length + 1];
+            atual[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                atual[j] = Math.Min(Math.Min(atual[j - 1] + 1, anterior[j] + 1), anterior[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            }
+
+            anterior = atual;
+        }
+
+        return 1 - ((double)anterior[b.Length] / Math.Max(1, Math.Max(a.Length, b.Length))) >= SemelhancaTroca;
+    }
+
+    /// <summary>Palavras da legenda normalizadas e as juntadas de 2 e 3 seguidas ("Under growth" casa com "Undergrowth").</summary>
+    private static HashSet<string> Chaves(string texto)
+    {
+        var t = Normalizar(texto);
+        var chaves = new HashSet<string>(t, StringComparer.Ordinal);
+        for (var i = 0; i + 1 < t.Length; i++)
+        {
+            chaves.Add(t[i] + t[i + 1]);
+            if (i + 2 < t.Length)
+            {
+                chaves.Add(t[i] + t[i + 1] + t[i + 2]);
+            }
+        }
+
+        return chaves;
+    }
+
+    private static bool Casa(string palavra, HashSet<string> chaves)
+    {
+        var t = Normalizar(palavra);
+        return t.Any(chaves.Contains) || chaves.Contains(string.Concat(t));
+    }
+
     private static int Contar(string texto) => texto.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
 
     private static string[] Normalizar(string texto) =>
-        new string(texto.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) || c == '\'' ? c : ' ').ToArray())
+        new string(texto.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) || c == '\'' ? c : c == '’' ? '\'' : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
 }

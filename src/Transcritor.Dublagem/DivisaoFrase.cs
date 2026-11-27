@@ -97,6 +97,47 @@ internal static class DivisaoFrase
         return partes;
     }
 
+    /// <summary>Pausa sem pontuação antes dela que corta a fala mesmo quando ela caberia inteira (segundos).</summary>
+    internal const double PausaSemPontuacao = 1.0;
+
+    /// <summary>
+    /// Junta de novo as partes cortadas numa pausa curta (menos de <see cref="PausaSemPontuacao"/>) no meio da oração
+    /// (palavra antes dela sem pontuação), se juntas não passam de <paramref name="maximo"/> segundos; se passam, a parte
+    /// de antes vai até o começo da seguinte, sem silêncio entre elas. Cada parte é gerada sozinha e termina com
+    /// entonação de fim de frase: no Malcolm, "…para integrar seus | softwares…" e "…eles vão | para pessoas…", com a
+    /// pausa de 0,35 e 0,55 s do original, soavam como palavra comida, e "Do... them want to come?" virou "Eles"
+    /// arrastado e depois "eles querem vir?".
+    /// </summary>
+    internal static IReadOnlyList<ParteFrase> JuntarPausasCurtas(IReadOnlyList<Palavra> palavras, IReadOnlyList<ParteFrase> partes, double maximo)
+    {
+        var saida = new List<ParteFrase>(partes.Count);
+        foreach (var p in partes)
+        {
+            if (saida.Count > 0)
+            {
+                var a = saida[^1];
+                var texto = palavras[a.Ate].Texto.TrimEnd();
+                var pontuada = texto.Length > 0 && char.IsPunctuation(texto[^1]);
+                var inicioSeguinte = p.Inicio ?? palavras[p.De].Inicio;
+                if (!pontuada && inicioSeguinte - (a.Fim ?? palavras[a.Ate].Fim) < PausaSemPontuacao)
+                {
+                    var juntas = (p.Fim ?? palavras[p.Ate].Fim) - (a.Inicio ?? palavras[a.De].Inicio);
+                    if (maximo <= 0 || juntas <= maximo)
+                    {
+                        saida[^1] = new ParteFrase(a.De, p.Ate, a.Inicio, p.Fim);
+                        continue;
+                    }
+
+                    saida[^1] = a with { Fim = inicioSeguinte };
+                }
+            }
+
+            saida.Add(p);
+        }
+
+        return saida;
+    }
+
     /// <summary>
     /// Corta entre palavras, sem pontuação nem pausa, a parte que ainda passa de <paramref name="maximo"/> segundos, em
     /// pedaços de perto de <paramref name="alvo"/>: a transcrição de fala corrida às vezes vem sem vírgula nenhuma (no

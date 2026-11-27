@@ -459,7 +459,8 @@ internal sealed class Dublador(
             }
 
             IReadOnlyList<DivisaoFrase.ParteFrase> partes = boca is not null && _opcoes.DividirNasPausas > 0
-                ? DivisaoFrase.NasPausas(u.Palavras, boca.Pausas(u.Inicio, u.Fim, _opcoes.DividirNasPausas))
+                ? DivisaoFrase.JuntarPausasCurtas(
+                    u.Palavras, DivisaoFrase.NasPausas(u.Palavras, boca.Pausas(u.Inicio, u.Fim, _opcoes.DividirNasPausas)), _opcoes.DividirFrasesAcima)
                 : [new DivisaoFrase.ParteFrase(0, u.Palavras.Count - 1, null, null)];
             if (_opcoes.DividirFrasesAcima <= 0)
             {

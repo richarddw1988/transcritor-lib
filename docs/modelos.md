@@ -485,7 +485,44 @@ dos 400 trechos (o tom, 96,5%), e cortados em 0,5 s, 378 de 384 dos claros.
 
 O que sobra: 7 falas em que a voz não bate com o modelo; 1 longa ("Well, it was just a little weird…", 2,4 s, mulher
 0,91, com voz de homem) e 6 curtas, de 0,4 a 0,96 s ("Beneath me.", "Quesadilla.", "We agreed."), em que o trecho
-medido pela lib não ficou claro para o modelo ou a fala dublada junta mais de uma frase. Escuta: pendente.
+medido pela lib não ficou claro para o modelo ou a fala dublada junta mais de uma frase. Escuta (3 min): "melhorou
+muito", sincronia "quase 100%"; voz de mulher em 0:19, "você bem," e silêncio em 1:00, silêncio que parece palavra comida
+em 1:06 e 1:13, a voz da mulher emendada na do homem do telefone em 2:06, frase pontuada errado em 2:13 e "ele" perdido
+antes de "eles querem vir, né?" em 2:50.
+
+**Transcrição corrigida pela legenda e pausa curta sem corte** (2026-11-27, mesmos 10 min). Régua: os pontos ouvidos,
+as palavras trocadas contra a transcrição anterior (lidas uma a uma), furos contra a legenda, voz contra o modelo de
+gênero (agora casando a fala pelo texto, não pelo tempo) e boca contra a voz.
+
+| 10 min | Antes | Agora |
+|---|---|---|
+| Palavras da transcrição mudadas pela legenda | — | 54 trechos (2 só tirados; 52 trocados ou com palavra acrescentada) |
+| Furos contra a legenda (172 falas) | 8 | 9 |
+| Falas com voz do gênero que o modelo diz (por texto) | 161 de 167 | 156 de 162 |
+| Boca aberta sem voz / voz de boca fechada | 25% / 22% | 24% / 25% |
+| Começo a menos de 0,1 s / 0,2 s da boca | 66% / 78% | 70% / 82% |
+
+- **A legenda corrige o que o Whisper ouviu:** as palavras são alinhadas com as da legenda (maior sequência comum, por
+  blocos de legendas seguidas) e, entre duas que casam, até 3 palavras do Whisper viram as da legenda, com o tempo do
+  Whisper ("Problem We are glad" → "No problem We are glad"; "Soif Sauvage" → "Suave Savage"); a que só o Whisper tem
+  sai se a confiança for abaixo de 0,3 ("You", 0,02, antes de "Well," virava "Você: Bem," e 1,5 s de silêncio); mais
+  palavras viram menos só se soarem parecido ("want to" → "wanna"). Sem essa trava, na música repetida de 7:05 o
+  alinhamento casava as repetições fora de ordem e duas linhas cantadas sumiam.
+- **Vírgula onde a legenda termina a sentença vira ponto:** "…six months, You know I can call back later." (ela e o
+  homem no telefone) virou duas falas, cada uma com a sua voz.
+- **Palavra colada conta como a da legenda:** "Undergrowth" contra "Under growth." era tomada por fala faltando, e a
+  fala saía duas vezes ("Matéria-prima" e "Crescimento excessivo").
+- **Pausa curta no meio da oração não corta a fala:** pausa de menos de 1 s sem pontuação antes só divide se a fala
+  inteira passar de 6 s, e aí sem silêncio entre as partes. Cada parte é gerada sozinha e termina com entonação de fim
+  de frase: "…para integrar seus | softwares…" (pausa de 0,35 s no original) e "…eles vão | para pessoas…" (0,55 s)
+  soavam como palavra comida, e "Do... them want to come?" virou "Eles" arrastado e depois "eles querem vir, né?".
+- **Fala curta só vai para personagem do mesmo gênero também quando o modelo diz "não é homem"** (homem 0,2 ou menos;
+  no AMI cortado em 0,5 s, 162 de 167 certas).
+
+O que sobra: em 0:19 quem grita "Whee!" é o menino no banco de trás; no trecho de 0,3 s que a lib mede o modelo fica em
+dúvida (homem 0,25, criança 0,45, mulher 0,31) e o "Uau!" sai com a voz do Hal (medida na dublagem: homem 0,99); a voz
+de mulher ouvida ali pode ser o grito original que ficou no fundo (não medido). A tradução às vezes põe "(a)" para os
+dois gêneros ("tê-lo(a)"), e a divisão ainda troca conteúdo de lugar ("Anyway," → "Ela é ótima."). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

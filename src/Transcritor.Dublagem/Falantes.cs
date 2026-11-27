@@ -172,9 +172,10 @@ internal static class Falantes
             }
         }
 
-        // Falas curtas: grupo de centroide mais parecido, do mesmo gênero quando o modelo de idade e gênero está claro
-        // (em trechos de 0,5 s do AMI ele acertou 378 de 384 falas claras). Pela impressão de voz só, o Hal gritando
-        // "What are you looking at?" (0,95 s, homem 0,98) ia para um grupo de mulheres.
+        // Falas curtas: grupo de centroide mais parecido, do mesmo gênero quando o modelo de idade e gênero está claro:
+        // homem com ChanceClara ou mais, ou homem com 1 - ChanceClara ou menos (mulher ou criança). Em trechos de 0,5 s do
+        // AMI: 218 de 219 e 162 de 167. Pela impressão de voz só, o Hal gritando "What are you looking at?" (0,95 s, homem
+        // 0,98) ia para um grupo de mulheres, e o menino gritando "Whee!" (homem 0,15), para o grupo do Hal.
         var centroides = grupos.Select(g => Centroide(impressoes, g)).ToList();
         var femininos = grupos.Select(g => Feminino(impressoes, g, duracoes)).ToList();
         for (var i = 0; i < n; i++)
@@ -183,8 +184,8 @@ internal static class Falantes
             {
                 var v = impressoes[i].Vetor;
                 var todos = Enumerable.Range(0, centroides.Count).ToList();
-                var mesmos = impressoes[i].Genero is { } genero && Math.Max(genero.Mulher, genero.Homem) >= ChanceClara
-                    ? todos.Where(g => femininos[g] == genero.Mulher >= genero.Homem).ToList()
+                var mesmos = impressoes[i].Genero is { } genero && (genero.Homem >= ChanceClara || genero.Homem <= 1 - ChanceClara)
+                    ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
                     : todos;
                 rotulos[i] = (mesmos.Count > 0 ? mesmos : todos).MaxBy(g => Produto(v, centroides[g]));
             }

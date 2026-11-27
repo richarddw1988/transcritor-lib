@@ -157,6 +157,114 @@ public sealed class LacunasLegendaTests
         Assert.Equal(["I fought for it.", "Problem We have you.", "So"], frases);
     }
 
+    [Fact]
+    public void Virgula_onde_a_legenda_termina_a_sentenca_vira_ponto()
+    {
+        // "- Oh. - These things have lasted for six months." e "You know, I can call back later." (o homem no telefone):
+        // o Whisper deu "months," e as duas falas ficavam numa frase, com a voz dela.
+        var itens = LegendaSrt.Ler("""
+            1
+            00:02:03,580 --> 00:02:05,620
+            - Oh. - These things have lasted for six months.
+
+            2
+            00:02:05,620 --> 00:02:07,170
+            <i>You know, I can call back later.</i>
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" These", 123.85, 124.1, 0.9), new(" six", 124.9, 125.1, 0.9), new(" months,", 125.1, 125.5, 0.9),
+            new(" You", 125.6, 125.8, 0.9), new(" know", 125.8, 126.0, 0.9), new(" later.", 126.5, 126.8, 0.9),
+        };
+
+        var frases = MontadorFrasesDe([.. LacunasLegenda.Pontuar(itens, palavras)]).ToList();
+
+        Assert.Equal(["These six months.", "You know later."], frases);
+    }
+
+    [Fact]
+    public void Palavra_colada_conta_como_a_legenda_separada()
+    {
+        // Legenda "Under growth."; o Whisper ouviu "Undergrowth": a legenda era tomada por lacuna e a fala saía duas vezes.
+        var itens = LegendaSrt.Ler("""
+            1
+            00:02:13,300 --> 00:02:14,380
+            Under growth.
+            """);
+
+        Assert.Empty(LacunasLegenda.Detectar(itens, [new Palavra(" Undergrowth", 133.51, 133.91, 0.9)]));
+    }
+
+    [Fact]
+    public void Corrige_o_que_o_whisper_ouviu_pelo_que_a_legenda_diz()
+    {
+        var itens = LegendaSrt.Ler("""
+            1
+            00:00:57,641 --> 00:00:59,392
+            No problem, we are glad to have you.
+
+            2
+            00:00:59,393 --> 00:01:01,310
+            So, what do you guys do?
+
+            3
+            00:01:02,650 --> 00:01:04,900
+            Well, we install computer systems
+
+            4
+            00:01:10,000 --> 00:01:12,000
+            I really go there.
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" Problem", 57.43, 57.65, 0.9), new(" We", 57.65, 58.15, 0.9), new(" are", 58.15, 58.3, 0.9), new(" glad", 58.3, 58.6, 0.9),
+            new(" to", 58.6, 58.79, 0.9), new(" have", 58.79, 58.93, 0.9), new(" you.", 58.93, 59.11, 0.9),
+            new(" So", 59.54, 59.69, 0.71), new(" what", 59.69, 60.27, 0.92), new(" you", 60.27, 60.47, 0.56), new(" guys", 60.47, 60.65, 0.98),
+            new(" do?", 60.65, 60.85, 0.99), new(" You", 60.85, 60.97, 0.022), new(" Well,", 62.45, 62.97, 0.86), new(" we", 62.97, 63.29, 0.99),
+            new(" instal", 63.29, 63.79, 0.4), new(" computer", 63.79, 64.17, 0.99), new(" systems", 64.17, 64.75, 0.99),
+            new(" I", 70.0, 70.2, 0.9), new(" really", 70.2, 70.5, 0.9), new(" really", 70.5, 70.8, 0.9), new(" go", 70.8, 71.0, 0.9),
+            new(" there.", 71.0, 71.3, 0.9),
+        };
+
+        var corrigidas = LacunasLegenda.Corrigir(itens, palavras);
+        var texto = string.Concat(corrigidas.Select(p => p.Texto));
+
+        // "No" e "do" entram; "You" (0,02) sai; "instal" vira "install"; o 2º "really" (0,9) fica.
+        Assert.Equal(
+            " No problem We are glad to have you. So what do you guys do? Well, we install computer systems I really really go there.", texto);
+        Assert.Equal("Problem", corrigidas[0].Ouvida);
+
+        // "want to" na legenda é "wanna"; "that." seguido de "thing" só na legenda; apóstrofo curvo é o mesmo.
+        var outra = LegendaSrt.Ler("""
+            1
+            00:01:40,000 --> 00:01:42,000
+            You wanna know how? You do that thing. It’s fine.
+            """);
+        var ouvidas = new List<Palavra>
+        {
+            new(" You", 100.0, 100.2, 0.9), new(" want", 100.2, 100.5, 0.99), new(" to", 100.5, 100.7, 1), new(" know", 100.7, 100.9, 0.9),
+            new(" how?", 100.9, 101.1, 0.9), new(" You", 101.1, 101.2, 0.9), new(" do", 101.2, 101.3, 0.9), new(" that.", 101.3, 101.5, 0.9),
+            new(" It's", 101.6, 101.7, 0.9), new(" fine.", 101.7, 101.9, 0.9),
+        };
+        Assert.Equal(
+            " You wanna know how? You do that thing. It's fine.", string.Concat(LacunasLegenda.Corrigir(outra, ouvidas).Select(p => p.Texto)));
+
+        // Palavras com confiança que não soam como a legenda ficam (música repetida, alinhada fora de ordem).
+        var musica = LegendaSrt.Ler("""
+            1
+            00:07:05,759 --> 00:07:08,927
+            Takes me to para--
+            """);
+        var cantadas = new List<Palavra>
+        {
+            new(" takes", 426.0, 426.3, 0.99), new(" me", 426.3, 426.5, 0.99), new(" your", 426.5, 426.7, 0.99), new(" sex", 426.7, 427.0, 0.99),
+            new(" sounds", 427.0, 427.3, 0.99),
+        };
+        Assert.Equal(5, LacunasLegenda.Corrigir(musica, cantadas).Count);
+        Assert.Equal("instal", corrigidas.Single(p => p.Texto == " install").Ouvida);
+        Assert.Equal(62.45, corrigidas.Single(p => p.Texto == " Well,").Inicio);
+    }
+
     private static List<string> MontarTextos(IEnumerable<Palavra> palavras) =>
         [.. MontadorFrasesDe([new Palavra(" I'm", 140.57, 140.67, 0.9), new Palavra(" not", 140.67, 140.77, 0.9), new Palavra(" gonna", 140.77, 140.91, 0.9),
             new Palavra(" make", 140.91, 141.09, 0.9), new Palavra(" your", 141.09, 141.21, 0.9), .. palavras])];
