@@ -396,11 +396,14 @@ dotnet run --project src/Transcritor.Cli -- legenda C:\videos\curso.mp4.transcri
 ```
 - Grava `curso.mp4.en.srt` (o texto falado) ou, com `--traducao`, `curso.mp4.pt.srt`; `--saida` escolhe outro caminho.
 - Formato SRT com milissegundos (`00:01:18,579 --> 00:01:21,207`): até 2 linhas de 42 caracteres, de 0,833 s a 7 s na
-  tela e 0,083 s entre uma legenda e a seguinte. A frase longa é cortada pelo tempo das palavras (de preferência depois
+  tela e 0,083 s entre uma legenda e a seguinte; fica 0,3 s depois de a fala acabar e pelo menos o tempo de ler (20
+  caracteres por segundo), como a legenda profissional. A legenda do texto falado segue o tempo daquela faixa de áudio:
+  num filme dublado, escolha no player a faixa do idioma da legenda. A frase longa é cortada pelo tempo das palavras (de preferência depois
   de pontuação); a tradução, que não tem tempo por palavra, é cortada nos mesmos tempos.
 - O JSON já tem tudo o que a legenda precisa: início e fim de cada frase e de cada palavra, em segundos com 3 casas
-  (milissegundos). O começo da frase vem da 1ª palavra corrigida (ver 5.1); JSON gravado antes disso mantém o começo
-  do Whisper, uns 0,1–0,25 s adiantado, até ser transcrito de novo.
+  (milissegundos). O começo vem da 1ª palavra corrigida (ver 5.1), também em JSON gravado antes disso. Malcolm E01
+  contra a legenda profissional em inglês: começo da legenda com mediana de +0,00 s (antes −0,16 s), erro típico 0,11 s
+  (antes 0,19 s), 46% a menos de 0,1 s.
 
 ### 4.10 Dublar
 ```powershell
@@ -566,6 +569,7 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   para trás sobre o silêncio antes dela. Se a 1ª palavra dura mais que 0,05 s + 0,05 s por letra, o começo é o fim
   dela menos isso. Contra a legenda profissional em inglês do Malcolm (4 episódios), o começo ficou a menos de 0,1 s
   dela em 46–56% das frases (antes 20–30%), com erro típico de 0,09–0,11 s (antes 0,18–0,26 s).
+- `TempoFala.InicioPalavra(palavra)` (`Transcritor.Core.Modelos`) dá o começo corrigido de uma palavra que abre frase.
 - `LegendaSrt.Montar(resultado, traducao)` (`Transcritor.Core.Legendas`) monta as legendas (`ItemLegenda`: número,
   início, fim, linhas) e `LegendaSrt.Srt(itens)` escreve o texto do .srt (seção 4.11).
   Título de capítulo ("Chapter Three", "Capítulo 2", "Part IV") vira uma frase sozinha, mesmo com pausa entre a
@@ -854,7 +858,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
 | `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |
 | `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
-| `Antecipacao` | `0.2` | Quanto a fala que não cabe pode começar antes do original (s) |
+| `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
 | `Fundo` | `Filmes` | Quando manter o fundo (música e efeitos) tirando a voz original pelo separador: `Filmes` só em faixa com canal central (5.1/7.1); `Sempre`; `Nunca` (só a dublagem) |

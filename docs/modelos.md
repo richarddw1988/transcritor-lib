@@ -205,7 +205,11 @@ Adotado: começo da frase pela 1ª palavra já na transcrição (`MontadorFrases
 do Malcolm (pt → en), contra a energia do canal central: começo pela 1ª palavra e fim pela energia
 (`AjustarFimPelaVoz`) dão começo a menos de 0,1 s em 45% das falas (erro típico 0,11 s, p90 0,30) e fim em 61% (0,04 s);
 sem o fim pela energia, 43% (0,11 s). O fim não tem referência independente (a legenda fica mais tempo na tela).
-Escuta: pendente.
+Escuta: "tá quase lá, mais uns pequenos milissegundos". Sem `Antecipacao` (antes 0,2 s: 58 de 234 falas começavam
+antes da boca): começo a menos de 0,1 s em 51% (erro típico 0,09 s, p90 0,22 s), fim igual (61%). Adotado `Antecipacao`
+0. Legenda (`legenda`) do E01 contra a profissional: começo mediana +0,00 s (antes −0,16 s), erro típico 0,11 s, 46% a
+menos de 0,1 s; fim = fala + 0,3 s ou o tempo de ler a 20 caracteres/s (a profissional fica 0,32 s depois da fala, em
+mediana; essa regra deu 61% dos fins a menos de 0,25 s nas frases inteiras). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

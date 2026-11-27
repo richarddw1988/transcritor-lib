@@ -614,7 +614,7 @@ internal sealed class Dublador(
     }
 
     /// <summary>
-    /// Começo de cada fala pela 1ª palavra (<see cref="Arquivo.MontadorFrases.InicioFrase"/>): o Whisper estica a 1ª
+    /// Começo de cada fala pela 1ª palavra (<see cref="TempoFala.InicioPalavra"/>): o Whisper estica a 1ª
     /// palavra para trás sobre o silêncio. O JSON novo já vem assim; isto corrige o gravado antes (aplicar de novo não muda).
     /// </summary>
     internal static void AjustarInicioPelaPalavra(List<Unidade> unidades)
@@ -624,7 +624,7 @@ internal sealed class Dublador(
             var u = unidades[i];
             if (u.Palavras.Count > 0)
             {
-                var inicio = Math.Min(u.Fim - 0.1, Math.Max(u.Inicio, Arquivo.MontadorFrases.InicioFrase(u.Palavras[0])));
+                var inicio = Math.Min(u.Fim - 0.1, Math.Max(u.Inicio, TempoFala.InicioPalavra(u.Palavras[0])));
                 unidades[i] = u with { Inicio = Math.Max(u.Inicio, inicio) };
             }
         }

@@ -89,8 +89,12 @@ public sealed class OpcoesDublagem
     /// <summary>Aceleração máxima depois de encurtar a tradução; o que ainda não couber é cortado no fim.</summary>
     public double AceleracaoLimite { get; set; } = 1.3;
 
-    /// <summary>Quanto a fala pode começar antes do original quando não cabe (segundos).</summary>
-    public double Antecipacao { get; set; } = 0.2;
+    /// <summary>
+    /// Quanto a fala pode começar antes do original quando não cabe (segundos). 0: no Malcolm, com 0,2 s, 58 de 234 falas
+    /// começavam antes da boca; sem antecipação, começo a menos de 0,1 s em 51% das falas (antes 45%), p90 0,22 s (antes
+    /// 0,30 s), e o que não cabe é encurtado ou acelerado.
+    /// </summary>
+    public double Antecipacao { get; set; }
 
     /// <summary>Quanto uma fala pode invadir o início da seguinte (segundos). O atraso nunca passa disso nem se acumula.</summary>
     public double AtrasoMaximo { get; set; } = 0.5;

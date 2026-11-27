@@ -24,7 +24,9 @@ public sealed class LegendaSrtTests
     {
         var srt = LegendaSrt.Srt(LegendaSrt.Montar(R(F(78.579, "Hi. My name is Peter Parker."))));
 
-        Assert.Equal("1\n00:01:18,579 --> 00:01:20,379\nHi. My name is Peter Parker.\n\n", srt);
+        // "Hi." de 0,3 s começa pelo tamanho dela (0,15 s antes do fim); a fala acaba em 1:20,379 e a legenda fica 0,3 s
+        // a mais para leitura.
+        Assert.Equal("1\n00:01:18,729 --> 00:01:20,679\nHi. My name is Peter Parker.\n\n", srt);
     }
 
     [Fact]

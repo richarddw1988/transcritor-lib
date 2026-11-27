@@ -24,6 +24,18 @@ public sealed class OpcoesLegenda
 
     /// <summary>Intervalo mínimo entre uma legenda e a seguinte (segundos; 2 quadros a 24 fps).</summary>
     public double Intervalo { get; set; } = 0.083;
+
+    /// <summary>
+    /// Quanto a legenda fica na tela depois de a fala acabar (segundos). Na legenda profissional inglesa do Malcolm (E01,
+    /// 345 legendas), mediana de 0,32 s depois do fim da fala.
+    /// </summary>
+    public double FolgaFim { get; set; } = 0.3;
+
+    /// <summary>
+    /// Velocidade de leitura (caracteres por segundo): a legenda fica pelo menos o tempo de ler. Com 0,3 s de folga e 20
+    /// caracteres por segundo, o fim ficou a menos de 0,25 s do da legenda profissional em 61% (erro típico 0,20 s).
+    /// </summary>
+    public double CaracteresPorSegundo { get; set; } = 20;
 }
 
 /// <summary>
@@ -48,7 +60,7 @@ public static class LegendaSrt
                 continue;
             }
 
-            var partes = Partes(frase, opcoes.CaracteresPorLinha, opcoes.Linhas, opcoes.DuracaoMaxima);
+            var partes = Partes(Corrigida(frase), opcoes.CaracteresPorLinha, opcoes.Linhas, opcoes.DuracaoMaxima);
             if (partes.Count == 1 || !traducao)
             {
                 blocos.AddRange(partes.Select(p => (p.Inicio, p.Fim, traducao ? texto : p.Texto)));
@@ -68,8 +80,11 @@ public static class LegendaSrt
         {
             var (inicio, fim, texto) = blocos[i];
             var proximo = i + 1 < blocos.Count ? blocos[i + 1].Inicio - opcoes.Intervalo : double.MaxValue;
-            // Fica pelo menos o mínimo na tela, mas sai antes da seguinte entrar (e nunca passa do máximo).
-            fim = Math.Min(Math.Min(Math.Max(fim, inicio + opcoes.DuracaoMinima), proximo), inicio + opcoes.DuracaoMaxima);
+            // Fica a folga depois da fala, o tempo de ler e o mínimo na tela, mas sai antes da seguinte entrar (e nunca
+            // passa do máximo).
+            var leitura = inicio + (texto.Length / opcoes.CaracteresPorSegundo);
+            fim = Math.Max(Math.Max(fim + opcoes.FolgaFim, leitura), inicio + opcoes.DuracaoMinima);
+            fim = Math.Min(Math.Min(fim, proximo), inicio + opcoes.DuracaoMaxima);
             fim = Math.Max(fim, inicio + 0.1);
             itens.Add(new ItemLegenda(itens.Count + 1, Math.Round(inicio, 3), Math.Round(fim, 3), Quebrar(texto, opcoes.CaracteresPorLinha)));
         }
@@ -102,6 +117,18 @@ public static class LegendaSrt
     {
         var ms = (long)Math.Round(Math.Max(0, segundos) * 1000, MidpointRounding.AwayFromZero);
         return string.Create(CultureInfo.InvariantCulture, $"{ms / 3_600_000:00}:{ms / 60_000 % 60:00}:{ms / 1000 % 60:00},{ms % 1000:000}");
+    }
+
+    /// <summary>Frase com o começo da 1ª palavra corrigido (<see cref="TempoFala.InicioPalavra"/>; JSON antigo).</summary>
+    private static Frase Corrigida(Frase frase)
+    {
+        if (frase.Palavras.Count == 0)
+        {
+            return frase;
+        }
+
+        var inicio = Math.Min(frase.Fim, Math.Max(frase.Inicio, TempoFala.InicioPalavra(frase.Palavras[0])));
+        return frase with { Inicio = inicio };
     }
 
     /// <summary>Pedaços da frase que cabem numa legenda, cortados entre palavras (de preferência depois de pontuação).</summary>
