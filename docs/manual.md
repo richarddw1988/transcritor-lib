@@ -389,6 +389,19 @@ antes e depois (pelo `nvidia-smi`, contando outros programas). O tempo real liga
 - `--conteiner` troca o nome do contêiner do WhisperLiveKit (padrão `whisperlivekit`).
 - Os serviços não precisam de nada para voltar: o Ollama e o Speaches carregam o modelo de novo na próxima chamada.
 
+### 4.11 Legenda (.srt)
+```powershell
+dotnet run --project src/Transcritor.Cli -- legenda C:\videos\curso.mp4.transcricao.json
+dotnet run --project src/Transcritor.Cli -- legenda C:\videos\curso.mp4.transcricao.json --traducao
+```
+- Grava `curso.mp4.en.srt` (o texto falado) ou, com `--traducao`, `curso.mp4.pt.srt`; `--saida` escolhe outro caminho.
+- Formato SRT com milissegundos (`00:01:18,579 --> 00:01:21,207`): até 2 linhas de 42 caracteres, de 0,833 s a 7 s na
+  tela e 0,083 s entre uma legenda e a seguinte. A frase longa é cortada pelo tempo das palavras (de preferência depois
+  de pontuação); a tradução, que não tem tempo por palavra, é cortada nos mesmos tempos.
+- O JSON já tem tudo o que a legenda precisa: início e fim de cada frase e de cada palavra, em segundos com 3 casas
+  (milissegundos). O começo da frase vem da 1ª palavra corrigida (ver 5.1); JSON gravado antes disso mantém o começo
+  do Whisper, uns 0,1–0,25 s adiantado, até ser transcrito de novo.
+
 ### 4.10 Dublar
 ```powershell
 dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
@@ -426,10 +439,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
      se ele mudar alguma palavra, a frase fica inteira). Sem isso a voz segue o próprio ritmo e, no 1º minuto do curso,
      a 1ª frase (10 s) terminou 1,4 s antes do original.
-  4. **Encaixe no tempo**: o começo e o fim de cada fala vêm da voz no áudio original (energia do canal de diálogo),
-     não só do tempo das palavras do Whisper, que marca o começo ~0,1 s antes e estica as palavras sobre as pausas; onde
-     a boca para no meio da frase (pausa de 0,3 s ou mais), a fala é dividida ali e cada parte entra no seu tempo (o
-     `gemma3:12b` corta a tradução nas mesmas palavras). A voz gerada perde o silêncio das pontas e começa junto com a
+  4. **Encaixe no tempo**: o começo de cada fala vem da 1ª palavra (o Whisper a estica para trás sobre o silêncio;
+     ver 6, JSON); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
+     dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras). A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
      OmniVoice errava mais palavras. Se não couber no tempo da boca nem a 1,15×, a tradução é
@@ -550,6 +562,12 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   `ProcessarLoteAsync` tem implementação padrão no `ITranscritorArquivo` (um arquivo por vez), então quem implementa a
   interface não precisa escrever o lote.
 - Frase = sentença completa (não corta em "Mrs." nem no meio da sentença); `traducao` só quando a saída pede.
+- Tempos em segundos com 3 casas (milissegundos). O começo da frase não é o que o Whisper dá à 1ª palavra: ele a estica
+  para trás sobre o silêncio antes dela. Se a 1ª palavra dura mais que 0,05 s + 0,05 s por letra, o começo é o fim
+  dela menos isso. Contra a legenda profissional em inglês do Malcolm (4 episódios), o começo ficou a menos de 0,1 s
+  dela em 46–56% das frases (antes 20–30%), com erro típico de 0,09–0,11 s (antes 0,18–0,26 s).
+- `LegendaSrt.Montar(resultado, traducao)` (`Transcritor.Core.Legendas`) monta as legendas (`ItemLegenda`: número,
+  início, fim, linhas) e `LegendaSrt.Srt(itens)` escreve o texto do .srt (seção 4.11).
   Título de capítulo ("Chapter Three", "Capítulo 2", "Part IV") vira uma frase sozinha, mesmo com pausa entre a
   palavra e o número ou sem ponto depois do número.
 - Palavra que o Whisper devolve em dois pedaços, com o segundo colado e começando com sinal (" Super" + "-G.",
@@ -830,7 +848,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `DividirNasPausas` | `0.3` | Pausa da boca (s, na energia do áudio original) que divide a fala em partes, mesmo em frase curta; `0` não divide |
-| `AjustarPelaVoz` | `true` | Ajusta o começo e o fim de cada fala pela voz no áudio original (até 0,3 s do tempo do Whisper) |
+| `AjustarFimPelaVoz` | `true` | Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha) |
+| `AjustarPelaVoz` | `false` | Ajusta o começo e o fim de cada fala pela energia da voz no áudio original (até 0,3 s do Whisper). Desligado: contra a legenda profissional, o começo pela energia piorou; o começo vem da 1ª palavra |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
 | `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |

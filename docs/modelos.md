@@ -186,6 +186,25 @@ a tradução cortada nas mesmas palavras pelo `gemma3:12b`); as partes de uma fr
 Sincronia medida contra a voz real (mesma energia), antes → depois: começo a menos de 0,1 s da voz em 26% → 45% das
 falas (erro típico 0,20 → 0,13 s; p90 0,35 → 0,33), fim em 40% → 60% (típico 0,12 → 0,04 s; p90 0,33 → 0,32); 234 falas
 (11 a mais pelas pausas), 128 encurtadas, 3 cortadas, 15 personagens (5 com 1–2 falas), 8,2 min (vozes no cache).
+Escuta: "ainda não, acho que é questão de milissegundos".
+
+**Referência independente: legenda profissional** (2026-11-26). A medida acima usava a própria energia como régua.
+Contra a legenda inglesa embutida nos episódios do Malcolm (S01E01–04; o começo da legenda profissional entra com a
+voz), casando cada legenda à frase do JSON que começa com as mesmas palavras (1.088 frases):
+
+| Começo da frase | E01 | E02 | E03 | E04 |
+|---|---|---|---|---|
+| Whisper (JSON até agora): a menos de 0,1 s / erro típico | 29% / 0,19 s | 30% / 0,18 s | 25% / 0,20 s | 20% / 0,26 s |
+| Pela energia do canal central (`AjustarPelaVoz`) | 18% / 0,23 s | — | — | — |
+| **Pela 1ª palavra** (0,05 s + 0,05 s por letra) | **48% / 0,11 s** | **56% / 0,09 s** | **47% / 0,11 s** | **46% / 0,11 s** |
+
+O Whisper estica a 1ª palavra para trás sobre o silêncio: com ela até 0,2 s o começo batia (−0,005 s), de 0,2 a 0,4 s
+vinha 0,11 s antes e acima de 0,4 s, 0,26 s antes. Calibrado no E01 e conferido no E02–E04 (não usados na calibragem).
+Adotado: começo da frase pela 1ª palavra já na transcrição (`MontadorFrases.InicioFrase`, versão 7 da montagem: o JSON
+é refeito na próxima transcrição) e na dublagem (para JSON antigo); `AjustarPelaVoz` desligado. Medido só em inglês. Na dublagem
+do Malcolm (pt → en), contra a energia do canal central: começo pela 1ª palavra e fim pela energia
+(`AjustarFimPelaVoz`) dão começo a menos de 0,1 s em 45% das falas (erro típico 0,11 s, p90 0,30) e fim em 61% (0,04 s);
+sem o fim pela energia, 43% (0,11 s). O fim não tem referência independente (a legenda fica mais tempo na tela).
 Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.

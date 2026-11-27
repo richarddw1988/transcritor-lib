@@ -5,6 +5,7 @@ using Transcritor.Core;
 using Transcritor.Core.Contratos;
 using Transcritor.Core.Modelos;
 using Transcritor.Dicionario;
+using Transcritor.Core.Legendas;
 using Transcritor.Dublagem;
 using Transcritor.TempoReal;
 using Transcritor.Traducao;
@@ -39,6 +40,14 @@ public class ExemplosDoManualTests
         Assert.NotNull(sp.GetRequiredService<ICorretorTranscricao>());
         Assert.NotNull(sp.GetRequiredService<IFabricaFonteAudio>());
         Assert.NotNull(sp.GetRequiredService<IDublador>());
+    }
+
+    // Só precisa compilar (seção 5.1, legenda).
+    internal static async Task Legenda(CancellationToken ct)
+    {
+        var transcricao = await JsonTranscricao.LerAsync(@"C:\videos\curso.mp4.transcricao.json", ct);
+        var itens = LegendaSrt.Montar(transcricao, traducao: true);
+        await File.WriteAllTextAsync(@"C:\videos\curso.pt.srt", LegendaSrt.Srt(itens), ct);
     }
 
     // Só precisa compilar (seção 5.7).

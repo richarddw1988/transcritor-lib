@@ -25,9 +25,9 @@ public class MontadorFrasesTests
 
         Assert.Equal(["an enterprise which you have regarded.", "I arrived."], frases.Select(f => f.Texto));
         Assert.Equal(6, frases[0].Palavras.Count);
-        Assert.Equal(0, frases[0].Inicio);
+        Assert.Equal(0.15, frases[0].Inicio, 3); // "an" de 0,3 s: começa no fim menos 0,05 + 2 × 0,05 (InicioFrase)
         Assert.Equal(1.8, frases[0].Fim);
-        Assert.Equal(1.8, frases[1].Inicio);
+        Assert.Equal(2.0, frases[1].Inicio, 3); // "I" de 0,3 s: fim (2,1) menos 0,05 + 1 × 0,05
         Assert.Null(frases[0].Traducao);
     }
 
@@ -38,7 +38,7 @@ public class MontadorFrasesTests
 
         Assert.Equal("The mind behind Linux", frase.Texto);
         Assert.Equal(["The", "mind", "behind", "Linux"], frase.Palavras.Select(p => p.Texto));
-        Assert.Equal(12.4, frase.Inicio);
+        Assert.Equal(12.5, frase.Inicio, 3); // "The" de 0,3 s: fim menos 0,05 + 3 × 0,05 (InicioFrase)
     }
 
     [Theory]
@@ -128,10 +128,21 @@ public class MontadorFrasesTests
         Assert.Equal(1, frase.Inicio);
     }
 
+    [Theory]
+    [InlineData(" So", 10.0, 10.12, 10.0)] // curta: o começo do Whisper fica
+    [InlineData(" Well,", 9.5, 10.4, 10.15)] // 0,9 s para 4 letras: esticada sobre o silêncio, começa 0,25 s antes do fim
+    public void Primeira_palavra_esticada_comeca_pelo_tamanho_dela(string texto, double inicio, double fim, double esperado)
+    {
+        var frase = Assert.Single(MontadorFrases.Montar(Bruta([new Palavra(texto, inicio, fim), new Palavra(" yes.", fim, fim + 0.3)])));
+
+        Assert.Equal(esperado, frase.Inicio, 3);
+        Assert.Equal(esperado, frase.Palavras[0].Inicio, 3);
+    }
+
     [Fact]
     public void Arredonda_tempos_em_milissegundos()
     {
-        var palavra = MontadorFrases.Montar(Bruta([new Palavra(" x", 0.12345, 0.67891)]))[0].Palavras[0];
+        var palavra = MontadorFrases.Montar(Bruta([new Palavra(" extraordinary", 0.12345, 0.67891)]))[0].Palavras[0];
         Assert.Equal(0.123, palavra.Inicio);
         Assert.Equal(0.679, palavra.Fim);
     }

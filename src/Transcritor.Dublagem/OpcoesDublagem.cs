@@ -108,9 +108,18 @@ public sealed class OpcoesDublagem
     public double DividirNasPausas { get; set; } = 0.3;
 
     /// <summary>
-    /// Ajusta o começo e o fim de cada fala pela voz no áudio original (o Whisper marcava o começo 0,10 s antes da voz).
+    /// Ajusta o começo e o fim de cada fala pela energia da voz no áudio original. Desligado: contra a legenda
+    /// profissional do Malcolm o começo pela energia piorou (18% das frases a menos de 0,1 s, contra 29% do Whisper); o
+    /// começo vem da 1ª palavra (48%).
     /// </summary>
-    public bool AjustarPelaVoz { get; set; } = true;
+    public bool AjustarPelaVoz { get; set; }
+
+    /// <summary>
+    /// Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha). Medido contra a própria
+    /// energia (sem referência independente para o fim): no Malcolm, fim a menos de 0,1 s em 60% das falas com o ajuste
+    /// e 43% sem ele.
+    /// </summary>
+    public bool AjustarFimPelaVoz { get; set; } = true;
 
     /// <summary>Tamanho buscado de cada parte de uma frase dividida (segundos).</summary>
     public double TamanhoParte { get; set; } = 3;

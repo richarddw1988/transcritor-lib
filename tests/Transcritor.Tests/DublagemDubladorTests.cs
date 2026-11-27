@@ -109,8 +109,8 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(["one two three four five six seven,", "eight nine ten eleven twelve thirteen fourteen fifteen sixteen"], divisao.PartesOriginal);
         Assert.Equal(2, r.Falas.Count);
         Assert.Equal([1, 2], r.Falas.Select(f => f.Parte));
-        Assert.Equal(10, r.Falas[0].Inicio);
-        Assert.Equal(13.5, r.Falas[1].Inicio);
+        Assert.InRange(r.Falas[0].Inicio, 10, 10.3); // a 1ª palavra ("one", 0,5 s) começa pelo tamanho dela (InicioFrase)
+        Assert.Equal(13.6, r.Falas[1].Inicio, 3); // "eight" (0,4 s) também começa pelo tamanho dela: 13,9 − 0,3
     }
 
     [Fact]
@@ -151,8 +151,22 @@ public sealed class DublagemDubladorTests : IDisposable
         }
     }
 
-    private static Frase F(double inicio, double fim, string texto, string? traducao) =>
-        new(inicio, fim, texto, traducao, [new Palavra(texto, inicio, fim, 0.9)]);
+    /// <summary>Frase com as palavras em sequência a partir de <paramref name="inicio"/>, cada uma com a duração de uma palavra falada.</summary>
+    private static Frase F(double inicio, double fim, string texto, string? traducao)
+    {
+        var palavras = new List<Palavra>();
+        var t = inicio;
+        var textos = texto.Split(' ');
+        for (var i = 0; i < textos.Length; i++)
+        {
+            // Duração de uma palavra falada (a mesma estimativa do MontadorFrases), sem passar do fim da frase.
+            var ate = Math.Min(fim, t + (0.05 * textos[i].Length));
+            palavras.Add(new Palavra(textos[i], t, ate, 0.9));
+            t = ate;
+        }
+
+        return new(inicio, fim, texto, traducao, palavras);
+    }
 
     private (Dublador Dublador, FakeVoz Voz, FakeExecutorProcesso Ffmpeg) Criar(
         IAdaptadorDublagem? adaptador = null, ISeparadorFundo? fundo = null, Action<OpcoesDublagem>? ajustar = null)

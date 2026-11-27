@@ -77,9 +77,10 @@ internal sealed class Dublador(
 
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
-            if (_opcoes.AjustarPelaVoz)
+            AjustarInicioPelaPalavra(unidades);
+            if (_opcoes.AjustarPelaVoz || _opcoes.AjustarFimPelaVoz)
             {
-                AjustarPelaVoz(unidades, boca);
+                AjustarPelaVoz(unidades, boca, _opcoes.AjustarPelaVoz);
             }
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
@@ -613,10 +614,28 @@ internal sealed class Dublador(
     }
 
     /// <summary>
-    /// Começo e fim de cada fala pela voz original (<see cref="BocaOriginal"/>), sem invadir a fala vizinha: a dublagem
-    /// começa e termina com a boca, não com o tempo do Whisper.
+    /// Começo de cada fala pela 1ª palavra (<see cref="Arquivo.MontadorFrases.InicioFrase"/>): o Whisper estica a 1ª
+    /// palavra para trás sobre o silêncio. O JSON novo já vem assim; isto corrige o gravado antes (aplicar de novo não muda).
     /// </summary>
-    internal static void AjustarPelaVoz(List<Unidade> unidades, BocaOriginal boca)
+    internal static void AjustarInicioPelaPalavra(List<Unidade> unidades)
+    {
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            if (u.Palavras.Count > 0)
+            {
+                var inicio = Math.Min(u.Fim - 0.1, Math.Max(u.Inicio, Arquivo.MontadorFrases.InicioFrase(u.Palavras[0])));
+                unidades[i] = u with { Inicio = Math.Max(u.Inicio, inicio) };
+            }
+        }
+    }
+
+    /// <summary>
+    /// Começo e fim de cada fala pela energia da voz original (<see cref="BocaOriginal"/>), sem invadir a fala vizinha.
+    /// Desligado por padrão: contra a legenda profissional do Malcolm, o começo pela energia piorou (18% das frases a
+    /// menos de 0,1 s, contra 29% do Whisper e 48% pela 1ª palavra).
+    /// </summary>
+    internal static void AjustarPelaVoz(List<Unidade> unidades, BocaOriginal boca, bool comeco = true)
     {
         var fimAnterior = 0.0;
         for (var i = 0; i < unidades.Count; i++)
@@ -624,8 +643,8 @@ internal sealed class Dublador(
             var u = unidades[i];
             var proximo = i + 1 < unidades.Count ? unidades[i + 1].Inicio : double.MaxValue;
             var (inicio, fim) = boca.Ajustar(u.Inicio, u.Fim, fimAnterior, proximo);
-            unidades[i] = u with { Inicio = inicio, Fim = fim };
-            fimAnterior = fim;
+            unidades[i] = u with { Inicio = comeco ? inicio : u.Inicio, Fim = Math.Max(fim, (comeco ? inicio : u.Inicio) + 0.2) };
+            fimAnterior = unidades[i].Fim;
         }
     }
 

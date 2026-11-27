@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Transcritor.Arquivo;
 using Transcritor.Core;
+using Transcritor.Core.Legendas;
 using Transcritor.Core.Contratos;
 using Transcritor.Captura;
 using Transcritor.TempoReal;
@@ -343,6 +344,34 @@ cmdPalavra.SetAction(async (resultado, ct) =>
         return 0;
     });
 });
+
+// ---- legenda ---------------------------------------------------------------
+var argJsonLegenda = new Argument<string>("json") { Description = "JSON da transcrição (.transcricao.json)." };
+var optTraducaoLegenda = new Option<bool>("--traducao") { Description = "Legenda da tradução (padrão: o texto falado)." };
+var optSaidaLegenda = new Option<string?>("--saida") { Description = "Arquivo .srt (padrão: ao lado do JSON, .pt.srt ou .en.srt)." };
+var cmdLegenda = new Command("legenda", "Gera a legenda .srt (00:01:18,579 --> 00:01:21,207) a partir do JSON da transcrição.")
+{
+    argJsonLegenda, optTraducaoLegenda, optSaidaLegenda,
+};
+cmdLegenda.SetAction(async (resultado, ct) => await Executar(async () =>
+{
+    var json = resultado.GetValue(argJsonLegenda)!;
+    var traducao = resultado.GetValue(optTraducaoLegenda);
+    var transcricao = await JsonTranscricao.LerAsync(json, ct);
+    var idioma = traducao ? (transcricao.Arquivo.Idioma == "pt" ? "en" : "pt") : transcricao.Arquivo.Idioma;
+    var saida = resultado.GetValue(optSaidaLegenda)
+        ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(json))!, Path.GetFileName(json).Replace(".transcricao.json", string.Empty, StringComparison.OrdinalIgnoreCase) + $".{idioma}.srt");
+    var itens = LegendaSrt.Montar(transcricao, traducao);
+    if (itens.Count == 0)
+    {
+        Console.Error.WriteLine(traducao ? "O JSON não tem tradução." : "O JSON não tem frases.");
+        return 1;
+    }
+
+    await File.WriteAllTextAsync(saida, LegendaSrt.Srt(itens), new UTF8Encoding(false), ct);
+    Console.WriteLine($"{itens.Count} legendas: {saida}");
+    return 0;
+}));
 
 // ---- servicos --------------------------------------------------------------
 var cmdServicos = new Command("servicos", "Verifica ffmpeg, Speaches, Ollama (com os modelos), WhisperLiveKit, separador e dublador.");
@@ -1001,7 +1030,7 @@ cmdAvaliarHomofonos.SetAction(async (resultado, ct) => await Executar(async () =
 
 var raiz = new RootCommand("Cli de teste da Transcritor lib.")
 {
-    cmdArquivo, cmdDublar, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
+    cmdArquivo, cmdDublar, cmdLegenda, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
     cmdAvaliarHomofonos,
 };
 return await raiz.Parse(args).InvokeAsync();
