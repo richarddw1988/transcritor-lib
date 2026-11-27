@@ -104,11 +104,23 @@ internal sealed class Dublador(
                 await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
                 await EncurtarAsync(unidades, encurtar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+                var completas = encurtar.ToDictionary(i => i, i => vozes[i]);
                 await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 1, cancellationToken, encurtar).ConfigureAwait(false);
+
+                // Fica a versão cuja duração chega mais perto do tempo da boca: a curta às vezes sai curta demais.
+                foreach (var i in encurtar)
+                {
+                    var tempoBoca = Boca(unidades, i, info.Duracao);
+                    if (!UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempoBoca, VozGerada.DuracaoAudivel(vozes[i]) / tempoBoca, _opcoes))
+                    {
+                        vozes[i] = completas[i];
+                        unidades[i] = unidades[i] with { Texto = unidades[i].Completa ?? unidades[i].Texto, Encurtada = false };
+                    }
+                }
             }
 
             var encaixes = EncaixeTempo.Calcular(
-                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, TrilhaVoz.Duracao(vozes[i]))).ToList(), info.Duracao, _opcoes);
+                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i]))).ToList(), info.Duracao, _opcoes);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
             var niveis = _opcoes.SeguirIntensidade ? await NiveisOriginaisAsync(pcm, unidades, cancellationToken).ConfigureAwait(false) : null;
             var medianaOriginal = niveis is null ? 0 : VozGerada.Mediana(niveis);
@@ -130,9 +142,11 @@ internal sealed class Dublador(
                     var ganho = niveis is null
                         ? 0
                         : VozGerada.GanhoIntensidade(niveis[i], medianaOriginal, VozGerada.Nivel(wav), medianaDublada, _opcoes.VariacaoIntensidade);
-                    // A voz entra antes pelo tempo que ela demora a ser ouvida, para a parte audível cair no começo da boca.
-                    var ataque = VozGerada.Ataque(wav);
-                    t.Acrescentar(VozGerada.Ganho(wav, ganho), Math.Max(0, e.Inicio - ataque), e.Duracao + ataque);
+                    // O encaixe é da parte que se ouve: a voz entra antes pelo ataque e a cauda fica depois do fim (as
+                    // pontas quase mudas podem se misturar com as das falas vizinhas).
+                    var (ataque, cauda) = VozGerada.Bordas(wav);
+                    t.Acrescentar(
+                        VozGerada.Ganho(wav, ganho), Math.Max(0, e.Inicio - ataque), e.Duracao + ataque + (e.Cortada ? 0 : cauda));
                     falas.Add(new FalaDublada(
                         u.Frases, u.Original, u.Texto, Math.Round(e.Inicio, 3), Math.Round(e.Inicio + e.Duracao, 3),
                         Math.Round(e.Aceleracao, 3), Math.Round(e.Inicio - u.Inicio, 3), u.Encurtada, e.Cortada, u.Revisao)
@@ -343,11 +357,12 @@ internal sealed class Dublador(
             return unidades;
         }
 
-        IReadOnlyList<(int De, int Ate)> PartesDe(Unidade u)
+        IReadOnlyList<DivisaoFrase.ParteFrase> PartesDe(Unidade u)
         {
             if (_opcoes.DividirFrasesAcima > 0 && u.Fim - u.Inicio > _opcoes.DividirFrasesAcima)
             {
-                return DivisaoFrase.Partes(u.Palavras, _opcoes.TamanhoParte);
+                return DivisaoFrase.Forcar(
+                    u.Palavras, DivisaoFrase.Partes(u.Palavras, _opcoes.TamanhoParte), _opcoes.TamanhoParte, _opcoes.DividirFrasesAcima);
             }
 
             return boca is not null && _opcoes.DividirNasPausas > 0
@@ -382,11 +397,13 @@ internal sealed class Dublador(
 
             for (var k = 0; k < partes.Count; k++)
             {
-                var (de, ate) = partes[k];
+                var (de, ate, inicioPausa, fimPausa) = partes[k];
+                var inicio = inicioPausa ?? u.Palavras[de].Inicio;
                 saida.Add(u with
                 {
-                    Inicio = u.Palavras[de].Inicio,
-                    Fim = u.Palavras[ate].Fim,
+                    Inicio = inicio,
+                    Fim = Math.Max(inicio + 0.2, fimPausa ?? u.Palavras[ate].Fim),
+                    InicioNaPausa = inicioPausa is not null,
                     Original = originais[k],
                     Texto = traduzidas[k].Trim(),
                     Palavras = u.Palavras.Skip(de).Take(ate - de + 1).ToList(),
@@ -541,7 +558,7 @@ internal sealed class Dublador(
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
-            var excesso = TrilhaVoz.Duracao(vozes[i]) / (Boca(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima);
+            var excesso = VozGerada.DuracaoAudivel(vozes[i]) / (Boca(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima);
             if (excesso > 1)
             {
                 unidades[i] = unidades[i] with { Excesso = excesso };
@@ -556,9 +573,20 @@ internal sealed class Dublador(
     /// Tempo da boca: do início ao fim da fala original (sem passar do início da seguinte). A tradução é encurtada para
     /// caber nele, não até a fala seguinte: no Malcolm, medindo até a seguinte, 80 de 223 falas terminavam depois da boca.
     /// </summary>
-    private static double Boca(List<Unidade> unidades, int i, double duracaoTotal) =>
-        Math.Max(0.3, Math.Min(unidades[i].Fim, i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim))
+    private double Boca(List<Unidade> unidades, int i, double duracaoTotal) =>
+        Math.Max(0.3, Math.Min(unidades[i].Fim + _opcoes.FolgaFim, i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim))
             - unidades[i].Inicio);
+
+    /// <summary>
+    /// Entre a tradução completa e a encurtada, fica a que precisa mudar menos o ritmo para durar o tempo da boca
+    /// (<paramref name="completa"/> e <paramref name="curta"/> são duração natural ÷ tempo da boca). A que passaria de
+    /// <see cref="OpcoesDublagem.AceleracaoLimite"/> (seria cortada) perde; no empate fica a completa, que diz tudo.
+    /// </summary>
+    internal static bool UsarCurta(double completa, double curta, OpcoesDublagem opcoes)
+    {
+        double Custo(double razao) => razao > opcoes.AceleracaoLimite ? 10 + razao : Math.Abs(Math.Log(Math.Max(razao, 0.01)));
+        return Custo(curta) < Custo(completa) - 0.03;
+    }
 
     private async Task EncurtarAsync(
         List<Unidade> unidades, List<int> indices, string origem, string destino, IProgress<ProgressoProcessamento>? progresso,
@@ -575,7 +603,7 @@ internal sealed class Dublador(
                 .ConfigureAwait(false);
             if (AceitarCurta(u.Original, u.Texto, curta))
             {
-                unidades[i] = u with { Texto = curta, Encurtada = true };
+                unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };
                 aceitas.Add(i);
             }
 
@@ -624,7 +652,7 @@ internal sealed class Dublador(
         for (var i = 0; i < unidades.Count; i++)
         {
             var u = unidades[i];
-            if (u.Palavras.Count > 0)
+            if (u.Palavras.Count > 0 && !u.InicioNaPausa)
             {
                 var inicio = Math.Min(u.Fim - 0.1, Math.Max(u.Inicio, TempoFala.InicioPalavra(u.Palavras[0])));
                 unidades[i] = u with { Inicio = Math.Max(u.Inicio, inicio) };
@@ -723,6 +751,12 @@ internal sealed class Dublador(
         public int Parte { get; init; }
 
         public bool Encurtada { get; init; }
+
+        /// <summary>Tradução completa, guardada quando <see cref="Texto"/> é a versão encurtada.</summary>
+        public string? Completa { get; init; }
+
+        /// <summary>O início veio de uma pausa da boca (energia do áudio): não é corrigido pela 1ª palavra.</summary>
+        public bool InicioNaPausa { get; init; }
 
         /// <summary>Quantas vezes a fala natural passa do tempo livre (preenchido antes de encurtar).</summary>
         public double Excesso { get; init; } = 1;

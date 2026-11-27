@@ -20,6 +20,12 @@ internal sealed class BocaOriginal
     /// <summary>Pedaço mínimo de cada lado de uma pausa para dividir a fala (segundos).</summary>
     internal const double ParteMinima = 0.8;
 
+    /// <summary>Pausa a partir da qual basta <see cref="ParteMinimaPausaLonga"/> de cada lado (segundos).</summary>
+    internal const double PausaLonga = 0.5;
+
+    /// <summary>Pedaço mínimo de cada lado de uma pausa longa (segundos).</summary>
+    internal const double ParteMinimaPausaLonga = 0.25;
+
     private const int Ativos = 5;
     private const int Inativos = 8;
 
@@ -102,8 +108,6 @@ internal sealed class BocaOriginal
             return pausas;
         }
 
-        var a = Q(inicio + ParteMinima);
-        var b = Q(fim - ParteMinima);
         var precisa = (int)Math.Round(minima * Quadros);
         var comeco = -1;
         for (var q = Math.Max(0, Q(inicio)); q <= Math.Min(_db.Length - 1, Q(fim)); q++)
@@ -115,7 +119,9 @@ internal sealed class BocaOriginal
             }
             else if (!fechada && comeco >= 0)
             {
-                if (q - comeco >= precisa && comeco >= a && q <= b)
+                // Pausa longa divide mesmo com um pedaço curto de um lado ("Você... quer vir conosco?").
+                var lado = q - comeco >= (int)(PausaLonga * Quadros) ? ParteMinimaPausaLonga : ParteMinima;
+                if (q - comeco >= precisa && comeco >= Q(inicio + lado) && q <= Q(fim - lado))
                 {
                     pausas.Add((comeco / (double)Quadros, q / (double)Quadros));
                 }

@@ -47,7 +47,7 @@ internal static class EncaixeTempo
             }
 
             var livre = proximo - inicio;
-            var boca = Math.Min(livre, item.Fim - inicio);
+            var boca = Math.Min(livre, item.Fim - inicio + opcoes.FolgaFim);
             var razao = boca > 0 ? natural / boca : double.MaxValue;
             Encaixe e;
             if (boca > 0 && razao >= opcoes.DesaceleracaoMaxima && razao <= opcoes.AceleracaoMaxima)

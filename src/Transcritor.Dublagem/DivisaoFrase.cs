@@ -10,6 +10,13 @@ namespace Transcritor.Dublagem;
 /// </summary>
 internal static class DivisaoFrase
 {
+    /// <summary>Parte de uma frase: índices das palavras (inclusive) e, quando vêm de uma pausa da boca, os tempos dela.</summary>
+    /// <param name="De">Índice da 1ª palavra.</param>
+    /// <param name="Ate">Índice da última palavra.</param>
+    /// <param name="Inicio">Onde a boca volta a abrir depois da pausa anterior; nulo = o começo da 1ª palavra.</param>
+    /// <param name="Fim">Onde a boca fecha na pausa seguinte; nulo = o fim da última palavra.</param>
+    internal readonly record struct ParteFrase(int De, int Ate, double? Inicio, double? Fim);
+
     /// <summary>Pausa entre palavras que já serve de corte, mesmo sem pontuação (segundos).</summary>
     internal const double PausaMinima = 0.3;
 
@@ -45,46 +52,85 @@ internal static class DivisaoFrase
     }
 
     /// <summary>
-    /// Partes cortadas onde a boca para (pausas achadas na energia do áudio): cada pausa corta entre as duas palavras
-    /// cuja fronteira está mais perto do meio dela (até 0,5 s). Uma parte só = não divide.
+    /// Partes cortadas onde a boca para (pausas achadas na energia do áudio). O Whisper estica a palavra vizinha por
+    /// cima da pausa ("quer" de 115,25 a 116,49 s com a boca parada de 115,44 a 116,49 s, no Malcolm), então cada palavra
+    /// fica do lado da pausa onde tem mais tempo com voz, e a parte começa e termina onde a pausa diz, não onde a palavra
+    /// diz. Uma parte só = não divide.
     /// </summary>
-    internal static IReadOnlyList<(int De, int Ate)> NasPausas(IReadOnlyList<Palavra> palavras, IReadOnlyList<(double Inicio, double Fim)> pausas)
+    internal static IReadOnlyList<ParteFrase> NasPausas(IReadOnlyList<Palavra> palavras, IReadOnlyList<(double Inicio, double Fim)> pausas)
     {
-        var cortes = new SortedSet<int>();
-        foreach (var (inicio, fim) in pausas)
+        var cortes = new SortedDictionary<int, (double Inicio, double Fim)>();
+        foreach (var pausa in pausas)
         {
-            var meio = (inicio + fim) / 2;
-            var melhor = -1;
-            var distancia = 0.5;
-            for (var i = 0; i + 1 < palavras.Count; i++)
+            var ultima = -1;
+            for (var i = 0; i < palavras.Count; i++)
             {
-                var d = Math.Abs(((palavras[i].Fim + palavras[i + 1].Inicio) / 2) - meio);
-                if (d <= distancia)
+                var antes = Math.Max(0, Math.Min(palavras[i].Fim, pausa.Inicio) - palavras[i].Inicio);
+                var depois = Math.Max(0, palavras[i].Fim - Math.Max(palavras[i].Inicio, pausa.Fim));
+                if (antes > 0 && antes >= depois)
                 {
-                    (melhor, distancia) = (i, d);
+                    ultima = i;
                 }
             }
 
-            if (melhor >= 0)
+            if (ultima >= 0 && ultima < palavras.Count - 1)
             {
-                cortes.Add(melhor);
+                cortes[ultima] = pausa;
             }
         }
 
-        var partes = new List<(int, int)>();
+        var partes = new List<ParteFrase>();
         var de = 0;
-        foreach (var c in cortes)
+        double? inicio = null;
+        foreach (var (corte, pausa) in cortes)
         {
-            partes.Add((de, c));
-            de = c + 1;
+            partes.Add(new ParteFrase(de, corte, inicio, pausa.Inicio));
+            de = corte + 1;
+            inicio = pausa.Fim;
         }
 
         if (palavras.Count > 0)
         {
-            partes.Add((de, palavras.Count - 1));
+            partes.Add(new ParteFrase(de, palavras.Count - 1, inicio, null));
         }
 
         return partes;
+    }
+
+    /// <summary>
+    /// Corta entre palavras, sem pontuação nem pausa, a parte que ainda passa de <paramref name="maximo"/> segundos, em
+    /// pedaços de perto de <paramref name="alvo"/>: a transcrição de fala corrida às vezes vem sem vírgula nenhuma (no
+    /// Malcolm, uma fala de 8,7 s ficou inteira e a voz chegou fora da boca no fim dela).
+    /// </summary>
+    internal static IReadOnlyList<ParteFrase> Forcar(
+        IReadOnlyList<Palavra> palavras, IReadOnlyList<(int De, int Ate)> partes, double alvo, double maximo)
+    {
+        var saida = new List<ParteFrase>();
+        foreach (var (de, ate) in partes)
+        {
+            var duracao = palavras[ate].Fim - palavras[de].Inicio;
+            var pedacos = duracao > maximo ? Math.Max(2, (int)Math.Round(duracao / alvo)) : 1;
+            var inicio = de;
+            for (var k = 1; k < pedacos && inicio < ate; k++)
+            {
+                var tempo = palavras[de].Inicio + (duracao * k / pedacos);
+                var corte = inicio;
+                for (var i = inicio; i < ate; i++)
+                {
+                    if (Math.Abs(palavras[i].Fim - tempo) < Math.Abs(palavras[corte].Fim - tempo))
+                    {
+                        corte = i;
+                    }
+                }
+
+                saida.Add(new ParteFrase(inicio, corte, null, null));
+                inicio = corte + 1;
+            }
+
+            saida.Add(new ParteFrase(inicio, ate, null, null));
+        }
+
+        return saida;
     }
 
     private static bool Corte(Palavra palavra, Palavra seguinte) =>

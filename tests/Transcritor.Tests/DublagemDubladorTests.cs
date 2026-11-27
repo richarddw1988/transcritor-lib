@@ -304,6 +304,13 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.All(voz.Pedidos, p => Assert.Null(p.Duracao));
     }
 
+    [Theory]
+    [InlineData(1.6, 1.05, true)] // a completa seria cortada (passa de 1,3×); a curta cabe quase no ritmo natural
+    [InlineData(1.25, 0.6, false)] // a curta saiu curta demais: melhor acelerar a completa 1,25× do que arrastar a curta
+    [InlineData(1.2, 1.18, false)] // quase iguais: fica a completa, que diz tudo
+    public void Entre_a_completa_e_a_curta_fica_a_que_muda_menos_o_ritmo(double completa, double curta, bool usarCurta) =>
+        Assert.Equal(usarCurta, Dublador.UsarCurta(completa, curta, new OpcoesDublagem()));
+
     [Fact]
     public async Task Versao_curta_sem_os_termos_tecnicos_e_recusada()
     {
@@ -523,7 +530,7 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
-    public void Trilha_corta_a_fala_que_passa_e_completa_com_silencio()
+    public void Trilha_corta_a_fala_que_passa_soma_as_pontas_e_completa_com_silencio()
     {
         var caminho = Path.Combine(_pasta.Caminho, "t.wav");
         using (var t = new TrilhaVoz(caminho, 24000))
@@ -535,11 +542,13 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var wav = File.ReadAllBytes(caminho);
         Assert.Equal(10, TrilhaVoz.Duracao(wav), 3);
-        // Em 2,49 s (fim da 1ª, cortada com fade) a amostra já é quase zero; em 2,6 s a 2ª fala começou depois do fim da 1ª.
+        // A 1ª vai de 1 a 2,5 s (cortada com fade); a 2ª entra em 2 s, sobre o fim da 1ª, e as duas se somam ali.
         short Amostra(double s) => BinaryPrimitives.ReadInt16LittleEndian(wav.AsSpan(44 + ((int)(s * 24000) * 2)));
+        Assert.Equal(0, Amostra(0.5));
         Assert.InRange(Amostra(1.2), 999, 1000);
-        Assert.InRange(Amostra(2.499), 0, 50);
-        Assert.Equal(1000, Amostra(2.6));
+        Assert.Equal(2000, Amostra(2.2));
+        Assert.InRange(Amostra(2.499), 1000, 1050);
+        Assert.Equal(1000, Amostra(2.9));
         Assert.Equal(0, Amostra(9));
     }
 

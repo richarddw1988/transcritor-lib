@@ -18,6 +18,10 @@ internal sealed class TrilhaVoz : IDisposable
     private readonly int _taxa;
     private long _amostras;
 
+    // Última fala, ainda fora do disco: a seguinte pode começar antes do fim dela (ataque sobre a cauda) e as duas se somam.
+    private int[] _pendente = [];
+    private long _inicioPendente;
+
     internal TrilhaVoz(string caminho, int taxa)
     {
         _taxa = taxa;
@@ -25,11 +29,11 @@ internal sealed class TrilhaVoz : IDisposable
         _arquivo.Write(new byte[44]);
     }
 
-    internal double Segundos => _amostras / (double)_taxa;
+    internal double Segundos => Math.Max(_amostras, _inicioPendente + _pendente.Length) / (double)_taxa;
 
     /// <summary>Põe a fala em <paramref name="inicio"/>, com no máximo <paramref name="duracao"/> segundos (o resto é cortado com fade).</summary>
     /// <param name="wav">WAV 16 bits mono na taxa da trilha.</param>
-    /// <param name="inicio">Segundos na trilha; antes do fim do que já foi gravado, a fala começa no fim.</param>
+    /// <param name="inicio">Segundos na trilha; se cair sobre o fim da fala anterior, as duas se somam ali.</param>
     /// <param name="duracao">Máximo de segundos.</param>
     internal void Acrescentar(byte[] wav, double inicio, double duracao)
     {
@@ -42,15 +46,9 @@ internal sealed class TrilhaVoz : IDisposable
             throw new TranscritorException($"Voz em formato inesperado: {canais} canal(is), {bits} bits, {taxa} Hz (esperado mono, 16 bits, {_taxa} Hz).");
         }
 
-        var alvo = (long)Math.Round(inicio * _taxa);
-        if (alvo > _amostras)
-        {
-            Silencio(alvo - _amostras);
-        }
-
         var total = (int)(tamanhoDados / 2);
         var usar = Math.Min(total, (int)Math.Round(duracao * _taxa));
-        var amostras = new short[usar];
+        var amostras = new int[usar];
         for (var i = 0; i < usar; i++)
         {
             amostras[i] = BinaryPrimitives.ReadInt16LittleEndian(wav.AsSpan((int)inicioDados + (i * 2)));
@@ -62,23 +60,40 @@ internal sealed class TrilhaVoz : IDisposable
             for (var i = 0; i < fade; i++)
             {
                 var p = usar - fade + i;
-                amostras[p] = (short)(amostras[p] * (1 - ((i + 1) / (double)fade)));
+                amostras[p] = (int)(amostras[p] * (1 - ((i + 1) / (double)fade)));
             }
         }
 
-        var bytes = new byte[usar * 2];
-        for (var i = 0; i < usar; i++)
+        // Nunca antes do começo da fala pendente (o que veio antes dela já está no disco).
+        var alvo = Math.Max((long)Math.Round(inicio * _taxa), _inicioPendente);
+        var fimPendente = _inicioPendente + _pendente.Length;
+        if (alvo >= fimPendente)
         {
-            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), amostras[i]);
+            Descarregar();
+            _inicioPendente = alvo;
+            _pendente = amostras;
+            return;
         }
 
-        _arquivo.Write(bytes);
-        _amostras += usar;
+        // Sobre a pendente: grava o que vem antes do alvo e soma o trecho em comum.
+        var antes = (int)(alvo - _inicioPendente);
+        Gravar(_pendente.AsSpan(0, antes));
+        var resto = _pendente.AsSpan(antes);
+        var junto = new int[Math.Max(resto.Length, amostras.Length)];
+        resto.CopyTo(junto);
+        for (var i = 0; i < amostras.Length; i++)
+        {
+            junto[i] += amostras[i];
+        }
+
+        _inicioPendente = alvo;
+        _pendente = junto;
     }
 
     /// <summary>Completa com silêncio até <paramref name="segundos"/> e acerta o cabeçalho.</summary>
     internal void Fechar(double segundos)
     {
+        Descarregar();
         var alvo = (long)Math.Round(segundos * _taxa);
         if (alvo > _amostras)
         {
@@ -111,6 +126,36 @@ internal sealed class TrilhaVoz : IDisposable
     }
 
     public void Dispose() => _arquivo.Dispose();
+
+    /// <summary>Grava a fala pendente (com o silêncio antes dela).</summary>
+    private void Descarregar()
+    {
+        if (_pendente.Length == 0)
+        {
+            return;
+        }
+
+        Gravar(_pendente);
+        _pendente = [];
+    }
+
+    private void Gravar(ReadOnlySpan<int> amostras)
+    {
+        if (_inicioPendente > _amostras)
+        {
+            Silencio(_inicioPendente - _amostras);
+        }
+
+        var bytes = new byte[amostras.Length * 2];
+        for (var i = 0; i < amostras.Length; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), (short)Math.Clamp(amostras[i], short.MinValue, short.MaxValue));
+        }
+
+        _arquivo.Write(bytes);
+        _amostras += amostras.Length;
+        _inicioPendente = _amostras;
+    }
 
     private void Silencio(long amostras)
     {

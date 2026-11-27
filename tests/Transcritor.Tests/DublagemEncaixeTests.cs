@@ -6,7 +6,7 @@ public sealed class DublagemEncaixeTests
 {
     private static readonly OpcoesDublagem Opcoes = new()
     {
-        AceleracaoMaxima = 1.15, AceleracaoLimite = 1.3, Antecipacao = 0.2, AtrasoMaximo = 0.5, DesaceleracaoMaxima = 0.85,
+        AceleracaoMaxima = 1.15, AceleracaoLimite = 1.3, Antecipacao = 0.2, AtrasoMaximo = 0.5, DesaceleracaoMaxima = 0.85, FolgaFim = 0,
     };
 
     [Fact]
@@ -31,6 +31,21 @@ public sealed class DublagemEncaixeTests
         Assert.Equal(10, e[0].Inicio);
         Assert.Equal(duracao, e[0].Duracao, 3);
         Assert.Equal(aceleracao, e[0].Aceleracao, 3);
+    }
+
+    [Fact]
+    public void Com_folga_a_fala_pode_terminar_um_pouco_depois_da_boca_como_na_dublagem_profissional()
+    {
+        var opcoes = new OpcoesDublagem { AceleracaoMaxima = 1.15, AceleracaoLimite = 1.3, DesaceleracaoMaxima = 0.85, FolgaFim = 0.1 };
+
+        // 2,1 s de fala para a boca de 2 s, com a seguinte só em 14: fica natural e termina 0,1 s depois da boca.
+        var e = EncaixeTempo.Calcular([new(10, 12, 2.1), new(14, 15, 0.9)], 20, opcoes);
+        Assert.Equal(1, e[0].Aceleracao);
+        Assert.Equal(12.1, e[0].Inicio + e[0].Duracao, 3);
+
+        // Com a seguinte colada, não passa do começo dela.
+        e = EncaixeTempo.Calcular([new(10, 12, 2.1), new(12, 13, 0.9)], 20, opcoes);
+        Assert.Equal(12, e[0].Inicio + e[0].Duracao, 3);
     }
 
     [Fact]

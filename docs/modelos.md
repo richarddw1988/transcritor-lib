@@ -214,7 +214,38 @@ adiantada" e "a dublagem tem ainda um pequeno delay". Medido no arquivo final (f
 0,08 s depois do começo planejado (mediana; p10 0,02, p90 0,23 s, em 83 falas com silêncio antes), porque a voz gerada
 sobe devagar. Agora cada voz entra antes pelo seu ataque (1º quadro de 10 ms acima do percentil 90 menos 15 dB):
 mediana 0,000 s, p90 0,12 s (104 falas). Para a legenda, vídeo de teste com a faixa inglesa e as duas legendas
-(a da lib e a profissional) para comparar no player. Escuta: pendente.
+(a da lib e a profissional) para comparar no player. Escuta: fora de sincronia em 0:15 ("country") e em 1:53.
+
+**Régua: a dublagem profissional** (2026-11-27, ideia do usuário). Os títulos DUAL têm a dublagem brasileira e o
+original no mesmo arquivo. Medido no Malcolm S01E01 inteiro: para cada frase do original (inglês), onde a voz abre e
+fecha no canal central do original e no da dublagem (energia em quadros de 10 ms, 12 dB abaixo do percentil 90). A
+dublagem da lib (10 min, pt → en) medida do mesmo jeito, no arquivo final:
+
+| | Profissional (pt-BR sobre en) | Lib antes | Lib agora |
+|---|---|---|---|
+| Começo: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,07 s / 44% / 80% | −0,02 s / 43% / 79% | −0,01 s / 42% / 79% |
+| Fim: mediana / a menos de 0,1 s / a menos de 0,2 s | +0,09 s / 30% / 57% | −0,15 s / 18% / 33% | −0,05 s / 42% / 65% |
+| Duração dublada ÷ original (mediana; p10–p90) | 1,03 (0,77–1,40) | 0,88 (0,56–1,35) | 0,96 (0,52–1,28) |
+| Falas encurtadas / cortadas (de 243) | — | 112 / 3 | 56 / 1 |
+
+O começo já estava no nível da profissional; a diferença era o fim: as falas da lib acabavam antes da boca. Causas e
+o que mudou:
+
+- **Cauda da voz gerada:** como o começo, o fim da voz gerada some devagar; a lib contava esse trecho quase mudo como
+  fala. Agora o encaixe é da parte que se ouve (`VozGerada.Bordas`: do 1º ao último quadro acima do percentil 90
+  menos 15 dB), o ataque entra antes do começo e a cauda fica depois do fim; as pontas podem se somar com as das falas
+  vizinhas (`TrilhaVoz`). Foi o que mais pesou (com as outras mudanças e sem esta: fim −0,17 s, 37% a menos de 0,2 s).
+- **Folga no fim** (`FolgaFim` 0,1 s): a fala pode passar 0,1 s do fim da original, como a profissional (+0,09 s).
+- **Completa ou curta:** entre a tradução completa e a encurtada fica a que precisa mudar menos o ritmo
+  (`Dublador.UsarCurta`); a curta saía curta demais ("Let's shop later?" para uma fala de 1,9 s).
+- **Fala longa sem pontuação:** a de 6,7 a 15,4 s ("...por todo o país") não tinha vírgula nem pausa na transcrição e
+  saía inteira; agora a parte que passa de 6 s é cortada entre palavras em pedaços de ~3 s (`DivisaoFrase.Forcar`).
+- **Pausa perto do começo da fala** (1:53, "Você... quer vir conosco?"): o Whisper esticou "quer" sobre 1 s de boca
+  parada. Pausa de 0,5 s ou mais divide mesmo com só 0,25 s de um lado, cada palavra fica do lado da pausa onde tem
+  mais voz, e a parte começa e termina onde a pausa diz (`DivisaoFrase.NasPausas`).
+
+Limites: medido em um trecho de 10 min e num episódio; a régua é a energia do canal central, que também tem efeitos.
+Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

@@ -86,6 +86,13 @@ public sealed class OpcoesDublagem
     /// </summary>
     public double DesaceleracaoMaxima { get; set; } = 0.85;
 
+    /// <summary>
+    /// Quanto a fala dublada pode passar do fim da fala original (segundos), se a seguinte ainda não começou. Na dublagem
+    /// profissional brasileira do Malcolm (S01E01, contra a voz original em inglês) a fala termina 0,09 s depois da
+    /// original (mediana) e dura 1,03 vez a original; a da lib terminava 0,15 s antes e durava 0,88.
+    /// </summary>
+    public double FolgaFim { get; set; } = 0.1;
+
     /// <summary>Aceleração máxima depois de encurtar a tradução; o que ainda não couber é cortado no fim.</summary>
     public double AceleracaoLimite { get; set; } = 1.3;
 

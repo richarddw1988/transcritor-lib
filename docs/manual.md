@@ -444,12 +444,16 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      a 1ª frase (10 s) terminou 1,4 s antes do original.
   4. **Encaixe no tempo**: o começo de cada fala vem da 1ª palavra (o Whisper a estica para trás sobre o silêncio;
      ver 6, JSON); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
-     dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras). A voz gerada perde o silêncio das pontas e começa junto com a
+     dividida ali e cada parte entra no seu tempo (o `gemma3:12b` corta a tradução nas mesmas palavras); a frase de
+     mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a fala tenta terminar junto com a boca também (a última palavra), ficando até 15% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
-     OmniVoice errava mais palavras. A voz entra um pouco antes pelo tempo que ela demora a ser ouvida (o ataque), para a
-     parte audível cair junto com a boca. Se não couber no tempo da boca nem a 1,15×, a tradução é
-     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa); se
+     OmniVoice errava mais palavras. O que se encaixa é a parte da voz que se ouve: o começo e o fim quase mudos da voz
+     gerada (ataque e cauda) ficam para fora, e a fala pode passar 0,1 s do fim da original (`FolgaFim`). Os parâmetros
+     vêm da dublagem brasileira profissional do Malcolm, medida contra a voz original: ela termina 0,09 s depois e
+     dura 1,03 vez a original. Se não couber no tempo da boca nem a 1,15×, a tradução é
+     reescrita mais curta pelo `gemma3:12b` (sem perder números, nomes e termos técnicos, senão fica a completa), e
+     entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
@@ -858,6 +862,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
 | `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
 | `DesaceleracaoMaxima` | `0.85` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera) |
+| `FolgaFim` | `0.1` | Quanto a fala dublada pode passar do fim da fala original (s), se a seguinte ainda não começou; a dublagem profissional termina 0,09 s depois (mediana) |
 | `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |

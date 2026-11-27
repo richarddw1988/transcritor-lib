@@ -50,7 +50,39 @@ public sealed class DublagemBocaTests
         var (inicio, fim) = Assert.Single(pausas);
         Assert.Equal(2.5, inicio, 2);
         Assert.Equal(2.9, fim, 2);
-        Assert.Equal([(0, 2), (3, 4)], DivisaoFrase.NasPausas(palavras, pausas));
+        var partes = DivisaoFrase.NasPausas(palavras, pausas);
+        Assert.Equal([(0, 2), (3, 4)], partes.Select(p => (p.De, p.Ate)));
+        Assert.Equal(2.5, partes[0].Fim!.Value, 2); // a parte acaba onde a boca fecha, não no fim esticado de "home"
+        Assert.Equal(2.9, partes[1].Inicio!.Value, 2);
+    }
+
+    [Fact]
+    public void Palavra_esticada_sobre_a_pausa_fica_do_lado_onde_tem_voz()
+    {
+        // "Você quer vir conosco?" no Malcolm: voz até 115,44, boca parada até 116,49; o Whisper deu "quer" de 115,25 a 116,49.
+        var boca = Envelope((5.0, 5.44), (6.49, 7.37));
+        var palavras = new List<Palavra>
+        {
+            new("Você", 5.01, 5.25, 0.9), new("quer", 5.25, 6.49, 0.9), new("vir", 6.49, 6.77, 0.9), new("conosco?", 6.77, 7.37, 0.9),
+        };
+
+        var pausas = boca.Pausas(5.01, 7.37, 0.3); // 1 s de pausa: divide mesmo com só 0,43 s antes dela
+        var partes = DivisaoFrase.NasPausas(palavras, pausas);
+
+        Assert.Equal([(0, 1), (2, 3)], partes.Select(p => (p.De, p.Ate)));
+        Assert.Equal(5.44, partes[0].Fim!.Value, 2);
+        Assert.Equal(6.49, partes[1].Inicio!.Value, 2);
+    }
+
+    [Fact]
+    public void Parte_longa_sem_pontuacao_e_cortada_entre_palavras()
+    {
+        // 18 palavras de 0,5 s coladas (9 s), sem vírgula nem pausa: 3 pedaços de 3 s.
+        var palavras = Enumerable.Range(0, 18).Select(i => new Palavra("p" + i, i * 0.5, (i + 1) * 0.5, 0.9)).ToList();
+
+        var partes = DivisaoFrase.Forcar(palavras, DivisaoFrase.Partes(palavras, 3), 3, 6);
+
+        Assert.Equal([(0, 5), (6, 11), (12, 17)], partes.Select(p => (p.De, p.Ate)));
     }
 
     [Fact]

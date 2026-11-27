@@ -50,6 +50,16 @@ public sealed class DublagemVozGeradaTests
     }
 
     [Fact]
+    public void Parte_audivel_nao_conta_o_comeco_e_o_fim_quase_mudos()
+    {
+        var (ataque, cauda) = VozGerada.Bordas(Wav(0.12, 1, 0.2));
+
+        Assert.Equal(0.12, ataque, 2);
+        Assert.Equal(0.2, cauda, 2);
+        Assert.Equal(1, VozGerada.DuracaoAudivel(Wav(0.12, 1, 0.2)), 2);
+    }
+
+    [Fact]
     public void Sem_voz_nao_apara()
     {
         var silencio = Wav(1, 0, 0);
