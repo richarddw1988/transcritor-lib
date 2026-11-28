@@ -23,17 +23,22 @@ assim e como decidir.
 1. **Dados** — faixa PT-BR (dublagem brasileira) de cada título DUAL, **sem a mídia de teste da dublagem**
    (Malcolm S01E01): treinar nela vaza a resposta para a medição. Transcrição pela lib (`--idioma pt`), canal central,
    voz separada pelo Demucs **a 24 kHz** (`preparar.py`), recorte por frase com confiança ≥ 0,55 e 1–15 s.
-2. **Etiquetas** — `etiquetar.py`: emoção (neutral, happy, sad, angry, scared, surprised) + entrega (normal, shouting,
+2. **Etiquetas** — desde a 2ª rodada, a emoção vem do áudio (`rotular_audio.py`, emotion2vec+; `treinar.py --rotulos
+   audio`): rótulo do texto ensina a emoção pelas palavras. A entrega (grito, sussurro) continua a do `etiquetar.py`: emoção (neutral, happy, sad, angry, scared, surprised) + entrega (normal, shouting,
    whisper) por fala, com o texto, 3 vizinhas de cada lado e volume/tom relativos ao normal da voz. Leia uma amostra
    das etiquetas antes de treinar (ex.: 30 falas com emoção e 30 neutras, com o texto): etiqueta ruim ensina errado.
-3. **Treino** — `treinar.py --teste 20` primeiro (pico de VRAM e s/passo); depois o treino. Cada amostra imita o
+3. **Treino** — sempre com `--sem-condicao 0.1` (o adaptador fica ligado no ramo sem condição do CFG na geração) e
+   `--por-classe` para a classe grande não abafar as outras. `treinar.py --teste 20` primeiro (pico de VRAM e s/passo); depois o treino. Cada amostra imita o
    pedido da dublagem: referência neutra de **outra fala da mesma voz** (ECAPA ≥ 0,6) + alvo com emoção + instrução
    `portuguese accent, <emoção>[, <entrega>]`; a perda só no alvo. Registre: pares, distribuição das etiquetas, perda
    de avaliação antes/depois, pico de VRAM, tempo.
 4. **Servidor** — copie `passo-N/` para o volume `transcritor-dublador-hf` (`/root/.cache/huggingface/emocao/vN`),
    `DUBLADOR_LORA` no compose, imagem com `lora.py`. Modo `emocao` (padrão): o adaptador só liga nas falas com
    etiqueta; as neutras saem iguais a antes.
-5. **Medir antes de adotar** (skill `avaliar-dublagem`, mesmos 10 min do Malcolm S01E01, `dublar ... --emocao`
+5. **Bancada** (`bancada.py`) com os passos salvos (`--guardar`) contra a versão sem adaptador: timbre (ECAPA com a
+   amostra) não pode cair; tom das falas com etiqueta menos o das neutras deve ir na direção da emoção (raiva e
+   alegria acima, tristeza abaixo). O emotion2vec na voz gerada quase não acha emoção: não decida por ele.
+6. **Medir antes de adotar** (skill `avaliar-dublagem`, mesmos 10 min do Malcolm S01E01, `dublar ... --emocao`
    contra a rodada sem):
    - erro de palavras da voz nos 3 primeiros minutos (transcrição da faixa dublada x textos do relatório): **não pode
      piorar**;
@@ -42,8 +47,9 @@ assim e como decidir.
    - tom da fala x original (`medir.py`, hoje r 0,63; profissional 0,72) e volume;
    - quantas falas ganharam etiqueta e quais (o relatório `.dublagem.json` traz `emocao`): confira as de grito e choro
      no vídeo (`quadros.py`/`pontos.py`).
-   Depois mande 3 min para o usuário ouvir, dizendo os tempos das falas com emoção para ele prestar atenção.
-6. **Decidir e registrar** — `docs/modelos.md` (tabelas "em uso"/"testados", VRAM, data no topo), `docs/dublagem.md`,
+   Depois mande para o usuário ouvir: a página fala a fala (original em inglês e as versões em ordem sorteada) e 3 min
+   com e sem emoção, dizendo os tempos das falas com emoção.
+7. **Decidir e registrar** — `docs/modelos.md` (tabelas "em uso"/"testados", VRAM, data no topo), `docs/dublagem.md`,
    manual (seções 4, 5 e 6), `appsettings.json` (`Emocao`), README se mudar o uso do modelo; adote (padrão ligado) só
    se as réguas não pioraram e o usuário ouviu. Commit com os números no corpo.
 

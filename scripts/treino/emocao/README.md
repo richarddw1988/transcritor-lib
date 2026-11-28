@@ -10,7 +10,9 @@ são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Na
 |---|---|
 | `preparar.py` | Voz separada (Demucs `htdemucs_ft`, 24 kHz), recorte por frase da transcrição da lib, nível e tom no canal central a 8 kHz (as mesmas contas da lib), impressão da voz (ECAPA) e tokens de áudio do OmniVoice |
 | `etiquetar.py` | Emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper) de cada fala pelo `gemma3:12b`, com o texto, as vizinhas e o volume/tom em relação às falas de voz parecida. A instrução é a mesma de `AdaptadorDublagemOllama.InstrucaoEmocao` (um teste confere) |
+| `rotular_audio.py` | Emoção de cada fala pelo áudio (emotion2vec+ large, na CPU): `falas/<título>.emo2vec.json`. Rótulo da 2ª rodada (`treinar.py --rotulos audio`) |
 | `treinar.py` | Pares (referência neutra da mesma voz → fala com emoção) e treino LoRA com o código do pacote (`omnivoice.training`: construtor, processador, colador, `OmniTrainer`); `--teste N` só mede memória e tempo |
+| `bancada.py` | As mesmas falas sem adaptador e com cada adaptador, em vozes criadas pela instrução: timbre (ECAPA com a amostra), tom, dinâmica; para escolher o passo antes de dublar |
 | `../../../docker/dublador/lora.py` | O adaptador (sem `peft`): o treino salva `lora.safetensors` + `lora.json`; o servidor carrega e liga por pedido |
 
 ## Passo a passo
@@ -39,6 +41,23 @@ docker run --rm --gpus all --shm-size 4g -e PYTORCH_CUDA_ALLOC_CONF=expandable_s
   -v transcritor-dublador-hf:/root/.cache/huggingface -v DADOS:/dados `
   -v ${PWD}\scripts\treino\emocao:/s -v ${PWD}\docker\dublador:/app --entrypoint python transcritor/dublador:omnivoice-0.2.4 `
   /s/treinar.py /dados /dados/lora
+```
+
+2ª rodada (rótulo pelo áudio, ramo sem condição do CFG; adaptador v3):
+
+```powershell
+# 5b. Rótulo pelo áudio (CPU, ~28 min; o volume emocao-cache guarda o emotion2vec e o pip)
+docker run --rm -v emocao-cache:/root/.cache -v DADOS:/dados -v ${PWD}\scripts\treino\emocao:/s `
+  --entrypoint bash transcritor/separador:demucs-4.0.1 -c "pip install -q funasr && python /s/rotular_audio.py /dados"
+
+# 6b. Treino v3 (90 min, pico 3,30 GB)
+docker run ... (como no passo 6) /s/treinar.py /dados /dados/lora-v3 --rotulos audio --por-classe 500 `
+  --passos 1000 --lr 2e-4 --guardar 500 --sem-condicao 0.1
+
+# 7. Bancada (GPU; ~15 min por variante, quase tudo no pYIN): falas.json = lista de {id, texto, voz, emocao}
+docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v DADOS:/dados `
+  -v ${PWD}\scripts\treino\emocao:/s -v ${PWD}\docker\dublador:/app -v SAIDA:/saida --entrypoint python `
+  transcritor/dublador:omnivoice-0.2.4 /s/bancada.py /saida/falas.json /saida base v3=/dados/lora-v3/passo-1000
 ```
 
 O treino salva `DADOS\lora\passo-N\` (`lora.safetensors`, `lora.json`). Para o dublador usar, copie a pasta para o volume

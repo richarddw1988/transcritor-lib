@@ -44,6 +44,13 @@ REFERENCIA_MIN, REFERENCIA_MAX = 2.5, 10.0
 MIN_VIZINHOS = 5  # alvo sem outras falas da mesma voz costuma ser fala misturada (duas pessoas) ou ruído
 MAX_TOKENS_ALVO = 375  # 15 s a 25 quadros por segundo
 NEUTRAS_POR_EMOCAO = 1.0  # neutras no máximo tantas quanto as com emoção, para não ensinar a ignorar a etiqueta
+# Rótulo pelo áudio (rotular_audio.py, emotion2vec+): a classe mais provável, se passar de CONFIANCA_AUDIO (neutra com
+# qualquer nota); as classes sem etiqueta no OmniVoice (disgusted, other, unknown) tiram a fala do treino. Nos 4.766
+# recortes, "angry" sai em 31% (também em frases calmas no texto), mas separa a voz: +1,3 dB e +2,5 st contra -0,6 dB e
+# -1,3 st das neutras, sem o emotion2vec ver essas medidas.
+MAPA_AUDIO = {"neutral": "neutral", "happy": "happy", "sad": "sad", "angry": "angry", "fearful": "scared",
+              "surprised": "surprised"}
+CONFIANCA_AUDIO = 0.6
 
 
 def instrucao(rotulo: dict) -> str:
@@ -55,22 +62,41 @@ def instrucao(rotulo: dict) -> str:
     return ", ".join(partes)
 
 
+def rotulo_audio(pontuacao: dict | None, rotulo: dict) -> dict:
+    """Emoção pela classificação do áudio; a entrega (grito, sussurro) fica a de etiquetar.py, já conferida pela medida."""
+    emocao = None
+    if pontuacao:
+        classe, nota = max(pontuacao.items(), key=lambda kv: kv[1])
+        if classe == "neutral" or (nota >= CONFIANCA_AUDIO and classe in MAPA_AUDIO):
+            emocao = MAPA_AUDIO[classe]  # neutra com qualquer nota: é a falta de emoção forte (e serve de referência)
+    return {**rotulo, "emocao": emocao, "emocao_texto": rotulo.get("emocao")}
+
+
 def pontuado(texto: str) -> str:
     texto = texto.strip()
     return texto if texto and texto[-1] in ".!?…" else texto + "."
 
 
-def montar_pares(pasta: str, semente: int = 0) -> tuple[list[dict], list[dict], dict]:
-    """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação."""
+def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
+                 por_classe: int = 0) -> tuple[list[dict], list[dict], dict]:
+    """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
+
+    rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
+    por_classe: no máximo tantos pares por instrução (0 = sem limite), para a classe grande não abafar as outras.
+    """
     rng = random.Random(semente)
     pares, avaliacao = [], []
-    resumo: dict = {"titulos": {}, "instrucoes": {}}
+    todos_emocao, todos_neutras = [], []
+    resumo: dict = {"titulos": {}, "instrucoes": {}, "rotulos": rotulos_de, "por_classe": por_classe}
     for caminho in sorted(glob.glob(os.path.join(pasta, "falas", "*.rotulos.json"))):
         nome = os.path.basename(caminho)[: -len(".rotulos.json")]
         with open(os.path.join(pasta, "falas", f"{nome}.json"), encoding="utf-8") as arq:
             falas = json.load(arq)
         with open(caminho, encoding="utf-8") as arq:
             rotulos = json.load(arq)
+        if rotulos_de == "audio":
+            with open(os.path.join(pasta, "falas", f"{nome}.emo2vec.json"), encoding="utf-8") as arq:
+                rotulos = [rotulo_audio(e, r) for e, r in zip(json.load(arq), rotulos)]
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
@@ -88,24 +114,40 @@ def montar_pares(pasta: str, semente: int = 0) -> tuple[list[dict], list[dict], 
             melhores = candidatas[np.argsort(-sem[i, candidatas])][:2]
             emocional = instrucao(r) != SOTAQUE
             for j in (melhores if emocional else melhores[:1]):
-                par = {"titulo": nome, "alvo": i, "referencia": int(j), "texto": f["texto"],
+                par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
                        "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
                        "semelhanca": round(float(sem[i, j]), 3)}
                 (com_emocao if emocional else so_neutras).append(par)
-        rng.shuffle(so_neutras)
-        so_neutras = so_neutras[: int(len(com_emocao) * NEUTRAS_POR_EMOCAO)]
-        for par in com_emocao + so_neutras:
-            chave = int(hashlib.md5(f"{nome}/{par['alvo']}".encode()).hexdigest(), 16)
-            par["tokens_alvo"] = tokens[par["alvo"]]
-            par["tokens_referencia"] = tokens[par["referencia"]]
-            (avaliacao if chave % 33 == 0 else pares).append(par)
-            resumo["instrucoes"][par["instrucao"]] = resumo["instrucoes"].get(par["instrucao"], 0) + 1
+        if not por_classe:  # como no adaptador v1: neutras limitadas por título
+            rng.shuffle(so_neutras)
+            so_neutras = so_neutras[: int(len(com_emocao) * NEUTRAS_POR_EMOCAO)]
+        todos_emocao += com_emocao
+        todos_neutras += so_neutras
         resumo["titulos"][nome] = {"falas": len(falas), "com_emocao": len(com_emocao), "neutras": len(so_neutras)}
+    if por_classe:
+        por_instrucao: dict = {}
+        for par in todos_emocao:
+            por_instrucao.setdefault(par["instrucao"], []).append(par)
+        todos_emocao = []
+        for lista in por_instrucao.values():
+            rng.shuffle(lista)
+            todos_emocao += lista[:por_classe]
+        rng.shuffle(todos_neutras)
+        todos_neutras = todos_neutras[: int(len(todos_emocao) * NEUTRAS_POR_EMOCAO)]
+    for par in todos_emocao + todos_neutras:
+        chave = int(hashlib.md5(f"{par['titulo']}/{par['alvo']}".encode()).hexdigest(), 16)
+        (avaliacao if chave % 33 == 0 else pares).append(par)
+        resumo["instrucoes"][par["instrucao"]] = resumo["instrucoes"].get(par["instrucao"], 0) + 1
     return pares, avaliacao, resumo
 
 
-def amostra(par: dict) -> dict:
+def amostra(par: dict, sem_condicao: float = 0.0) -> dict:
     ref, alvo = par["tokens_referencia"].long(), par["tokens_alvo"].long()
+    if sem_condicao and random.random() < sem_condicao:
+        # Ramo sem condição do CFG: na geração o OmniVoice também prevê só com os tokens da fala (sem texto, referência
+        # nem instrução) e amplia a diferença; o adaptador fica ligado nesse ramo, então precisa treiná-lo. Sem
+        # clean_start_token_idx o processador tira a condição (drop_cond_ratio = 1 na config).
+        return {"audio_tokens": alvo, "label": {"text": par["texto"].strip(), "language_id": "pt"}}
     return {
         "audio_tokens": torch.cat([ref, alvo], dim=1),
         "label": {
@@ -120,15 +162,15 @@ def amostra(par: dict) -> dict:
 class Lotes(IterableDataset):
     """Lotes de amostras de tamanho parecido, até `tokens_lote` tokens (preenchidos) por lote, embaralhados por época."""
 
-    def __init__(self, pares, processador, colador, tokens_lote, semente=0, repetir=True):
-        self.pares, self.processador, self.colador = pares, processador, colador
+    def __init__(self, pares, processador, colador, tokens_lote, semente=0, repetir=True, sem_condicao=0.0):
+        self.pares, self.processador, self.colador, self.sem_condicao = pares, processador, colador, sem_condicao
         self.tokens_lote, self.semente, self.repetir, self.epoca = tokens_lote, semente, repetir, 0
 
     def set_epoch(self, epoca):
         self.epoca = epoca
 
     def _lotes(self, rng):
-        processadas = [self.processador(amostra(p)) for p in self.pares]
+        processadas = [self.processador(amostra(p, self.sem_condicao)) for p in self.pares]
         ordem = sorted(range(len(processadas)), key=lambda i: processadas[i]["length"] + rng.random() * 40)
         lotes, atual, maior = [], [], 0
         for i in ordem:
@@ -165,14 +207,23 @@ def main() -> None:
     p.add_argument("--r", type=int, default=16)
     p.add_argument("--alpha", type=float, default=32)
     p.add_argument("--teste", type=int, default=0)
+    p.add_argument("--rotulos", choices=["texto", "audio"], default="texto", help="v1: texto; v2: audio")
+    p.add_argument("--por-classe", type=int, default=0, help="máximo de pares por instrução (0 = sem limite)")
+    p.add_argument("--guardar", type=int, default=0, help="salva o adaptador a cada N passos (0 = só no fim)")
+    p.add_argument("--so-pares", action="store_true", help="só mostra o resumo dos pares, sem treinar")
+    p.add_argument("--sem-condicao", type=float, default=0.0,
+                   help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
 
-    torch.cuda.set_per_process_memory_fraction(11 / 12)  # no Windows passar de 12 GB transborda para a RAM (10x lento)
+    if torch.cuda.is_available():  # no Windows passar de 12 GB transborda para a RAM (10x lento)
+        torch.cuda.set_per_process_memory_fraction(11 / 12)
     from huggingface_hub import snapshot_download
 
-    pares, avaliacao, resumo = montar_pares(a.dados)
+    pares, avaliacao, resumo = montar_pares(a.dados, rotulos_de=a.rotulos, por_classe=a.por_classe)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
+    if a.so_pares:
+        return
 
     config = TrainingConfig(
         output_dir=a.saida,
@@ -186,11 +237,11 @@ def main() -> None:
         language_ratio=1.0,  # a lib sempre manda o idioma
         instruct_ratio=1.0,  # e sempre a instrução (no mínimo o sotaque)
         only_instruct_ratio=0.0,
-        drop_cond_ratio=0.0,
+        drop_cond_ratio=1.0 if a.sem_condicao else 0.0,  # só chega às amostras sem clean_start (as sem condição)
         use_pinyin_ratio=0.0,
         logging_steps=25,
         eval_steps=100,
-        save_steps=10**9,
+        save_steps=a.guardar or 10**9,
         num_workers=0,
         warmup_type="ratio",
         warmup_ratio=0.05,
@@ -215,7 +266,7 @@ def main() -> None:
         use_pinyin_ratio=config.use_pinyin_ratio, instruct_ratio=config.instruct_ratio,
         only_instruct_ratio=config.only_instruct_ratio)
     colador = PaddingDataCollator(processador, config.batch_tokens)
-    lotes_treino = Lotes(pares, processador, colador, a.tokens_lote)
+    lotes_treino = Lotes(pares, processador, colador, a.tokens_lote, sem_condicao=a.sem_condicao)
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
     print(f"lotes por época: {por_epoca}; passos: {config.steps}", flush=True)
@@ -236,7 +287,7 @@ def main() -> None:
                 return
             lora.salvar(self.accelerator.unwrap_model(self.model), os.path.join(a.saida, f"passo-{step}"), {
                 "r": a.r, "alpha": a.alpha, "alvos": list(lora.ALVOS), "modelo": MODELO, "passos": step,
-                "sotaque": SOTAQUE, "resumo": resumo, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
+                "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
             })
 
     treinador = TreinadorLora(model=modelo, config=config, train_dataloader=carregador,

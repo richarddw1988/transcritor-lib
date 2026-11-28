@@ -60,3 +60,17 @@
   melhores. As réguas não pegam estranheza de timbre/prosódia: não ligue por padrão só porque não pioraram. Antes da
   próxima rodada, ouça as falas com etiqueta uma a uma contra as neutras e compare com a dublagem mais nova (sem emoção)
   da outra sessão, não com uma versão antiga.
+- 2ª rodada (2026-11-28), rótulo pelo áudio: o emotion2vec+ na voz da dublagem profissional chama 31% das falas de
+  "angry", também frases calmas no texto (nota 1,0), mas a classe separa a voz (+1,3 dB e +2,5 st contra −0,6 dB e
+  −1,3 st das neutras) sem ver essas medidas; o gemma via os números no pedido, então a separação dele é circular. Rótulo
+  relativo ao normal de cada voz separou menos. Na CPU leva ~28 min para 4.766 falas (não precisa da GPU).
+- O CFG do OmniVoice (escala 2) compara com um ramo que só tem os tokens da fala; o adaptador fica ligado nele. O
+  processador do pacote nunca tira a condição de amostra com `clean_start_token_idx`: para treinar esse ramo, mande
+  amostras só com o alvo e `drop_cond_ratio = 1` (`--sem-condicao`). A v3 (com isso e lr 2e-4) foi a que mais mexeu no
+  tom; a v2 (lr 5e-5, sem isso) quase não mudou nada.
+- Na bancada, o pYIN leva quase todo o tempo (~15 min por variante de 127 falas); a geração é ~1 s por fala.
+- O emotion2vec na voz gerada quase não muda entre versões (falas neutras na dublagem: 55 sem e 56 com emoção): régua
+  da original e da profissional, não da saída.
+- Usar de novo as faixas dos dubladores profissionais (sem consentimento deles) precisa ser dito ao usuário.
+- Escuta fala a fala: página HTML com MP3 embutido (original em inglês + versões em ordem sorteada por fala, "qual é
+  qual" escondido); `trecho.*.mkv` e `escuta-emocao-*.html` ficam fora do Git.

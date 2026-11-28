@@ -887,6 +887,59 @@ vozes do cache). VRAM na geração com o adaptador: não medida (o OmniVoice usa
 (`DUBLADOR_LORA`). Escuta (trechos de 3 min com e sem emoção, 2026-11-28): "as vozes ficaram estranhas"; a dublagem sem emoção da rodada seguinte (v15: música mantida, Kelly numa voz só, voz menos lenta) soou melhor. As réguas não
 pegaram o que o ouvido pegou; a emoção fica **experimental, desligada por padrão** (`Emocao = false`, `--emocao`).
 
+**Emoção na voz, 2ª rodada: rótulo pelo áudio** (2026-11-28, mesmos 10 min; experimental, `--emocao`). O usuário
+aprovou a v21 e pediu para tentar de novo, com a pesquisa dele: rótulo vindo do texto faz o modelo aprender a emoção
+pelas palavras e ignorar a etiqueta; o fine-tune oficial treina bem mais passos.
+
+- **Rótulos pelo áudio:** emotion2vec+ large (`rotular_audio.py`, na CPU: ~28 min para os 4.766 recortes) na voz
+  separada de cada fala da dublagem profissional. Classe mais provável: angry 1.473, neutral 1.355, happy 939, sad 297,
+  surprised 285, `<unk>` 187, fearful 113, disgusted 106. "Angry" sai também em frases calmas no texto (nota 1,0 em
+  "Tomemos, por exemplo, diamantes criados em laboratório."), mas separa a voz: as falas angry (≥ 0,6) ficam em média
+  +1,3 dB e +2,5 st, as neutras −0,6 dB e −1,3 st, sem o emotion2vec ver essas medidas. Rótulo relativo ao normal de
+  cada voz (como o volume e o tom) separou menos (+0,4 dB / +1,1 st) e não foi usado. Concordância com o gemma
+  (texto) baixa: das 1.246 falas angry pelo áudio, o gemma marcou 231 angry e 708 neutral.
+- **Pares:** classe ≥ 0,6 (neutra com qualquer nota; disgusted, other e `<unk>` ficam de fora), no máximo 500 pares por
+  instrução, neutras tantas quanto as com emoção: **1.779 pares** de treino e 47 de avaliação (angry 500, neutra 608,
+  happy 367, sad 103, surprised 81, angry+shouting 49, scared 22...). Sad, surprised e scared ficam abaixo dos ~200 que
+  a pesquisa sugere.
+- **Treino v2:** 1.000 passos (~24 épocas), lr 5e-5: **79,3 min, pico de 3,30 GB**. Perda de avaliação 5,16 → 4,81.
+- **Ramo sem condição (v3):** na geração o OmniVoice faz CFG entre a previsão com condição (texto, referência,
+  instrução) e uma só com os tokens da fala, com escala 2; o adaptador fica ligado também nesse ramo, que v1 e v2 nunca
+  treinaram (o processador do pacote não tira a condição de amostra com referência). A v3 manda 10% das amostras sem
+  condição (`--sem-condicao 0.1`, a proporção do OmniVoice), com lr 2e-4: **90,2 min, pico de 3,30 GB**; perda de
+  avaliação 5,16 → 4,61.
+
+Bancada (`bancada.py`): 127 falas do Malcolm S01E01 (97 com etiqueta do gemma, 30 neutras) em vozes criadas pela
+instrução, como as dos personagens; a mesma semente em todas as versões.
+
+| 127 falas | Sem adaptador | v1 | v2 (1.000) | v3 (1.000) |
+|---|---|---|---|---|
+| Timbre: ECAPA com a amostra (com etiqueta / neutras) | 0,573 / 0,689 | 0,581 / 0,708 | 0,586 / 0,701 | 0,579 / 0,695 |
+| Erro de palavras (Speaches) | 6,5% (48 de 744) | 6,2% | 4,6% | 5,8% |
+| Tom das falas angry / happy / surprised / sad menos o das neutras (st) | +1,1 / +1,8 / −0,9 / −1,9 | +1,5 / +2,0 / +0,1 / +0,8 | +0,9 / +1,7 / −0,7 / −0,6 | +2,5 / +2,7 / +0,2 / 0,0 |
+| emotion2vec nas falas angry: nota de "angry" / "neutral" | 0,00 / 0,55 | 0,01 / 0,47 | 0,05 / 0,52 | 0,05 / 0,33 |
+
+O timbre não muda em nenhuma versão. A v3 é a que mais muda a voz (o tom de raiva e alegria sobe em relação às
+neutras), mas também sobe o tom das neutras (+0,7 st) e da tristeza, que devia descer. O emotion2vec quase não acha
+raiva na voz gerada em nenhuma versão (a pesquisa já tinha visto que ele não confere com o ouvido em voz sintética).
+
+Dublagem dos 10 min sobre a v21 com a v3 (contêiner à parte, modo `emocao`: o adaptador só nas falas com etiqueta):
+99 de 220 falas etiquetadas (happy 20, angry+shouting 19, surprised 12, angry 10, sad 10, whisper 10...), 30,8 min
+(vozes novas, sem cache).
+
+| 10 min | v21 | v21 + emoção v3 | Original | Profissional |
+|---|---|---|---|---|
+| Furos / boca aberta sem voz / voz de boca fechada | 7 / 19% / 24% | 6 / 19% / 25% | — | ~14% / 24% |
+| Tom da fala x original (r) / tom do personagem x ator | 0,06 / 2,32 st | 0,10 / 2,34 st | — | 0,72 / — |
+| Volume (inclinação) / chrF | 0,31 / 45,3 | 0,37 / 45,0 | — | 0,40 / — |
+| emotion2vec: falas neutras (de 150 com 1 s ou mais) / intensidade | 55 / 0,68 | 56 / 0,67 | 35 / 0,77 | 22 / 0,84 |
+
+**Decisão:** as réguas não pioraram, mas o ganho medido é pequeno; a emoção continua **experimental, desligada por
+padrão**, até a escuta fala a fala (página com o original e as versões sem adaptador, v2 e v3 em ordem sorteada) e do
+trecho de 3 min da v21 com e sem emoção. O adaptador v3 fica no volume (`emocao/v3`); o `docker-compose.yml` continua
+apontando para o v1 até a escuta decidir. Usa de novo a voz dos dubladores profissionais, sem consentimento deles: o
+usuário foi avisado. Escuta: pendente.
+
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
 ### Reparo de trechos na transcrição de arquivo
@@ -1323,6 +1376,7 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 |---|---|---|
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
 | OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **experimental, desligado por padrão** (escuta 2026-11-28: "as vozes ficaram estranhas"; `--emocao` liga); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
+| Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **em escuta**; sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
