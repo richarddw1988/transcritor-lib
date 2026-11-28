@@ -522,7 +522,50 @@ gênero (agora casando a fala pelo texto, não pelo tempo) e boca contra a voz.
 O que sobra: em 0:19 quem grita "Whee!" é o menino no banco de trás; no trecho de 0,3 s que a lib mede o modelo fica em
 dúvida (homem 0,25, criança 0,45, mulher 0,31) e o "Uau!" sai com a voz do Hal (medida na dublagem: homem 0,99); a voz
 de mulher ouvida ali pode ser o grito original que ficou no fundo (não medido). A tradução às vezes põe "(a)" para os
-dois gêneros ("tê-lo(a)"), e a divisão ainda troca conteúdo de lugar ("Anyway," → "Ela é ótima."). Escuta: pendente.
+dois gêneros ("tê-lo(a)"), e a divisão ainda troca conteúdo de lugar ("Anyway," → "Ela é ótima."). Escuta (3 min):
+"melhorou muito"; a voz do Malcolm virava mulher de 1:19 a 1:41, "conosco" estranho em 0:59 (o "(a)"), "em
+desenvolvimento" do nada em 2:13, "eles realmente querem vir, né" em 2:52, vozes com cara de microfone e o volume
+caindo quando a câmera muda de personagem.
+
+**Gênero conferido no vídeo, legenda para falas curtas, volume e timbre** (2026-11-27, mesmos 10 min). Régua: quem fala
+conferido no quadro do vídeo nas falas em dúvida (o modelo de gênero não serve de régua: ele erra o Malcolm), furos
+contra a legenda, boca contra a voz, e, na voz separada pelo Demucs das três faixas (original, profissional e lib), o
+espectro médio das falas e o volume de cada fala da legenda.
+
+| 10 min | Antes | Agora |
+|---|---|---|
+| Falas do Malcolm (conferidas no vídeo) com voz de mulher | 11 (monólogo de 1:20 a 1:42, os gritos de 4:27 a 4:40, "It's not that hard.") | 1 ("Is this stuck up?!", grito de 0,8 s) |
+| Falas da Lois (conferidas) com voz de homem | 3 ("Let's not go past it.", "Well, it was just a little weird…", "We agreed.") | 1 ("Well, it was just a little weird…") |
+| Furos contra a legenda (173 falas) | 9 | 6 |
+| Boca aberta sem voz / voz de boca fechada | 24% / 25% | 26% / 24% (profissional 14% / 24%) |
+| Volume da fala seguindo o original (inclinação; profissional 0,40) | 0,85 | 0,34 |
+| Salto de volume mediano entre falas seguidas (original 1,7 dB, profissional 1,7) | 1,7 dB | 1,1 dB |
+| Grave 60–150 Hz / presença 1–3 kHz contra a voz original | +3,9 / −3,6 dB | +2,4 / −2,4 dB |
+| Falas alongadas com muleta ("né", "viu", "realmente", "sabe") | 13 de 18 | 1 de 13 ("…emocionalmente, sabe?"; "sabe" agora também é recusada, não medido de novo) |
+
+- **O modelo de gênero não separa sozinho falas da mesma voz:** um grupo só vira dois se as vozes dos dois lados
+  também diferirem (semelhança abaixo de 0,28). Ele deu mulher (0,85 a 0,99) a 7 falas do Malcolm, a 120–184 Hz, e homem
+  (0,88) à Lois gritando "Guys, the moment was magical."; nos dois casos a semelhança entre os lados era 0,36 e 0,37.
+  O que se perde: "Well, it was just a little weird…" (Lois, mulher 0,88) fica no grupo do Hal, com 0,38.
+- **Fala curta só segue o modelo quando a voz está em dúvida:** vai para o grupo do mesmo gênero só se ele estiver a
+  menos de 0,07 de semelhança do mais parecido (Hal gritando: 0,01; "You wanna know how I did it?", do Malcolm, mulher
+  0,87 pelo modelo: 0,18).
+- **Fala curta na mesma legenda de uma longa, sem travessão, é da mesma pessoa:** com a legenda embutida, a curta escrita
+  na legenda vai para o personagem da longa que tem pelo menos metade das palavras dela ("I'm happy," junto de "I'm
+  successful,"). Exigindo só 2 palavras em comum, "Well, it was just a little weird…" levava "Was lovely." e "No!" da
+  Lois para o Hal por causa de "it", "was", "before" e "the".
+- **Volume segue 40% da variação da original** (`ProporcaoIntensidade`), como a dublagem profissional; copiando tudo,
+  a fala de um personagem longe da câmera saía 6 a 13 dB mais baixa que a do outro.
+- **Timbre igualado pela voz original** (`IgualarTimbre`): equalização por bandas até 3 kHz, de até ±6 dB, calculada
+  pelo espectro das falas no canal central contra o da voz gerada. Só corrige parte da diferença: o canal central também
+  tem música e efeitos, e a correção calculada sai menor que a medida na voz separada.
+- **Terminação dos dois gêneros sai antes da voz** ("tê-lo(a)", "bem-vindo/a", "Ele/Ela" → a primeira forma), e o
+  alongamento não aceita mais muleta nova ("Eles realmente querem vir, né?" → "Eles querem vir?").
+
+O que sobra: "Is this stuck up?!" (Malcolm gritando, 0,8 s, sozinho na legenda) e "Well, it was just a little weird…"
+com o gênero trocado; "Whee!" (o menino) com a voz do Hal; "Under growth." (o Hal, sobre pelos, num vídeo de puberdade)
+traduzido "Em desenvolvimento." e com voz de outro personagem; timbre ainda com grave a mais (usar a voz separada do
+original como referência resolveria, com uma separação a mais por filme). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

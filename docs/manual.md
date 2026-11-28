@@ -437,8 +437,12 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
      pelo modelo com o gênero dele (homem, mulher ou criança, pela média das falas de 1 s ou mais; sem o modelo de
      idade e gênero, pelo quartil de baixo do tom, que não detecta criança), a mesma em todas as falas dele (fala de
-     menos de 1 s vai para o personagem de voz mais parecida do gênero que o modelo der, se ele estiver claro); o
-     relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
+     menos de 1 s vai para o personagem de voz mais parecida; para o do gênero que o modelo der, se ele estiver claro e
+     a voz estiver em dúvida entre os dois). Um grupo só vira dois (homem e mulher) quando o modelo separa as falas
+     longas e as vozes dos dois lados também diferem: o modelo erra a mesma pessoa (no Malcolm deu mulher a 7 falas
+     dele) e, sozinho, trocava a voz no meio de um monólogo. Com legenda embutida no idioma falado (`UsarLegenda`), a fala
+     curta escrita na mesma legenda que uma longa, sem travessão de diálogo, fica com o personagem da longa ("I'm
+     happy," junto de "I'm successful,"). O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
      personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
      precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
@@ -479,8 +483,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 25% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
-     (mesmo sentido, sem informação nova, sem repetir nem abreviar; mira 95% do tempo da boca, no máximo o dobro do
-     tamanho) e fica a versão que muda menos o ritmo (`Alongar`). Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
+     (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
+     estranho; mira 95% do tempo da boca, no máximo o dobro do tamanho) e fica a versão que muda menos o ritmo
+     (`Alongar`). A terminação dos dois gêneros que o tradutor às vezes põe ("tê-lo(a)", "bem-vindo/a") sai antes da voz. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
      música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
@@ -488,8 +493,11 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB durante
      cada palavra do original (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e
      ele abaixa enquanto a dublagem fala (`AbaixarFundoNaFala`).
-  6. **Intensidade**: o volume de cada fala segue a original (grito mais alto, fala baixa mais baixa), em até ±9 dB
-     da mediana (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB).
+  6. **Intensidade e timbre**: o volume de cada fala segue 40% da diferença da original para a mediana (grito mais
+     alto, fala baixa mais baixa, como na dublagem profissional; `ProporcaoIntensidade`), em até ±9 dB
+     (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
+     espectro da voz original, até 3 kHz e ±6 dB por banda (`IgualarTimbre`): a voz gerada tinha grave de mais e
+     presença de menos.
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
 - No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, e o atraso médio e máximo.
@@ -909,6 +917,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
+| `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
+| `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
 | `AbaixarFundoNaFala` | `true` | Abaixa o fundo enquanto a dublagem fala (compressor disparado pela voz), para esconder o resto da voz original que o separador deixa junto da música |
 | `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas |
 

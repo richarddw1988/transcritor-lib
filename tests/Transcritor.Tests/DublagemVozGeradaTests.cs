@@ -137,4 +137,11 @@ public sealed class DublagemVozGeradaTests
     [InlineData(-30.0, -20.0, -10.0)] // dublada já alta (-20 contra mediana -26): desce até 4 dB abaixo da mediana, como a original
     public void Ganho_segue_a_intensidade_da_original(double original, double dublada, double esperado) =>
         Assert.Equal(esperado, VozGerada.GanhoIntensidade(original, -26, dublada, -26, 9), 3);
+
+    [Theory]
+    [InlineData(-20.0, -26.0, 2.4)] // original 6 dB acima da mediana: com proporção 0,4, a dublada sobe 2,4 dB
+    [InlineData(-36.0, -26.0, -4.0)] // 10 dB abaixo: desce 4 dB
+    [InlineData(-30.0, -20.0, -7.6)] // dublada já alta: desce até 1,6 dB abaixo da mediana
+    public void Ganho_segue_so_parte_da_variacao_como_a_dublagem_profissional(double original, double dublada, double esperado) =>
+        Assert.Equal(esperado, VozGerada.GanhoIntensidade(original, -26, dublada, -26, 9, 0.4), 3);
 }

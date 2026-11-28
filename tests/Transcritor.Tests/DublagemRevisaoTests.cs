@@ -54,6 +54,11 @@ public sealed class DublagemRevisaoTests
     [InlineData("But also, everything *about* me is different.", "But also, everything about me is different.")]
     [InlineData("Use o `settings.json` e _não_ o  outro.", "Use o settings.json e não o outro.")]
     [InlineData("Arquivo CLAUDE.md e my_var.", "Arquivo CLAUDE.md e my_var.")]
+    [InlineData("Estamos felizes em tê-lo(a) conosco.", "Estamos felizes em tê-lo conosco.")]
+    [InlineData("Bem-vindo/a, caro(a) amigo(s)!", "Bem-vindo, caro amigo!")]
+    [InlineData("Você e/ou ele (a pé).", "Você e/ou ele (a pé).")]
+    [InlineData("Ele/Ela.", "Ele.")]
+    [InlineData("O carro dele/dela a 80 km/h.", "O carro dele a 80 km/h.")]
     public void Marcacao_de_enfase_sai_antes_da_voz(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
 

@@ -94,7 +94,7 @@ internal sealed class Dublador(
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
-                ? await FalantesAsync(pedido.Midia, faixa, Central(info, faixa), unidades, pasta, progresso, cancellationToken).ConfigureAwait(false)
+                ? await FalantesAsync(pedido.Midia, info, faixa, falado, unidades, pasta, progresso, cancellationToken).ConfigureAwait(false)
                 : null;
             var referencias = falantes is not null
                 ? await ReferenciasPorFalanteAsync(falantes.Value.Lista, falantes.Value.Rotulos, destino, cancellationToken).ConfigureAwait(false)
@@ -163,7 +163,8 @@ internal sealed class Dublador(
 
                     var ganho = niveis is null
                         ? 0
-                        : VozGerada.GanhoIntensidade(niveis[i], medianaOriginal, VozGerada.Nivel(wav), medianaDublada, _opcoes.VariacaoIntensidade);
+                        : VozGerada.GanhoIntensidade(
+                            niveis[i], medianaOriginal, VozGerada.Nivel(wav), medianaDublada, _opcoes.VariacaoIntensidade, _opcoes.ProporcaoIntensidade);
                     // O encaixe é da parte que se ouve: a voz entra antes pelo ataque e a cauda fica depois do fim (as
                     // pontas quase mudas podem se misturar com as das falas vizinhas).
                     var (ataque, cauda) = VozGerada.Bordas(wav);
@@ -187,9 +188,12 @@ internal sealed class Dublador(
 
             await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
+            var filtroVoz = _opcoes.IgualarTimbre && Central(info, faixa)
+                ? await FiltroTimbreAsync(pcm, trilha, unidades, falas, cancellationToken).ConfigureAwait(false)
+                : null;
             await ffmpeg.MixarAsync(
-                pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken, _opcoes.AbaixarFundoNaFala)
-                .ConfigureAwait(false);
+                pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken, _opcoes.AbaixarFundoNaFala,
+                filtroVoz).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.Concluido, 100));
@@ -207,6 +211,22 @@ internal sealed class Dublador(
         }
     }
 
+    /// <summary>
+    /// Equalização que deixa a voz dublada com o timbre da original (<see cref="Timbre"/>): espectro das falas no áudio
+    /// original (canal central, 8 kHz) contra o da trilha dublada. Nulo se faltar fala em uma das duas.
+    /// </summary>
+    private static async Task<string?> FiltroTimbreAsync(
+        string pcmOriginal, string trilha, IReadOnlyList<Unidade> unidades, IReadOnlyList<FalaDublada> falas, CancellationToken cancellationToken)
+    {
+        var bytes = await File.ReadAllBytesAsync(pcmOriginal, cancellationToken).ConfigureAwait(false);
+        var original = new short[bytes.Length / 2];
+        Buffer.BlockCopy(bytes, 0, original, 0, original.Length * 2);
+        var (dublada, taxa) = VozGerada.Amostras(await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false));
+        var eOriginal = Timbre.Espectro(original, TaxaOriginal, unidades.Select(u => (u.Inicio, u.Fim)));
+        var eDublada = Timbre.Espectro(dublada, taxa, falas.Select(f => (f.Inicio, f.Fim)));
+        return eOriginal is null || eDublada is null ? null : Timbre.Filtro(Timbre.Correcao(eOriginal, eDublada));
+    }
+
     /// <summary>Modo de voz desta mídia: <see cref="ModoVoz.Automatica"/> vira por personagem só em faixa 5.1/7.1.</summary>
     internal ModoVoz ModoEfetivo(InfoMidia info, int faixa) => _opcoes.Voz switch
     {
@@ -220,9 +240,10 @@ internal sealed class Dublador(
 
     /// <summary>Impressão da voz de cada fala (canal central nos filmes) e o agrupamento por personagem.</summary>
     private async Task<(int[] Rotulos, IReadOnlyList<Falante> Lista)?> FalantesAsync(
-        string midia, int faixa, bool central, List<Unidade> unidades, string pasta, IProgress<ProgressoProcessamento>? progresso,
+        string midia, InfoMidia info, int faixa, string falado, List<Unidade> unidades, string pasta, IProgress<ProgressoProcessamento>? progresso,
         CancellationToken cancellationToken)
     {
+        var central = Central(info, faixa);
         progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, 0));
         var temporario = Path.Combine(pasta, "falante.wav");
 
@@ -244,7 +265,10 @@ internal sealed class Dublador(
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
 
-        var (porFrase, lista) = Falantes.Agrupar(impressoes, duracoes);
+        var textos = frases.Select(f => (f.Min(i => unidades[i].Inicio), f.Max(i => unidades[i].Fim), string.Join(' ', f.Select(i => unidades[i].Original))))
+            .ToList();
+        var mesmaPessoa = await MesmaPessoaAsync(midia, info, falado, textos, pasta, cancellationToken).ConfigureAwait(false);
+        var (porFrase, lista) = Falantes.Agrupar(impressoes, duracoes, mesmaPessoa);
         var rotulos = new int[unidades.Count];
         for (var k = 0; k < frases.Count; k++)
         {
@@ -255,6 +279,25 @@ internal sealed class Dublador(
         }
 
         return (rotulos, lista);
+    }
+
+    /// <summary>
+    /// Fala longa da mesma pessoa de cada fala curta, pela legenda embutida no idioma falado
+    /// (<see cref="Falantes.MesmaPessoaPelaLegenda"/>); nulo sem legenda ou com <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
+    /// </summary>
+    private async Task<int[]?> MesmaPessoaAsync(
+        string midia, InfoMidia info, string falado, IReadOnlyList<(double Inicio, double Fim, string Texto)> frases, string pasta,
+        CancellationToken cancellationToken)
+    {
+        if (!opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not { } legenda)
+        {
+            return null;
+        }
+
+        var srt = Path.Combine(pasta, "falantes.srt");
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? Falantes.MesmaPessoaPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
+            : null;
     }
 
     /// <summary>
@@ -818,7 +861,8 @@ internal sealed class Dublador(
     /// <summary>
     /// A versão longa só entra se tiver de 1 a <paramref name="maximoNovas"/> + 1 palavras a mais, todas as palavras de
     /// conteúdo da completa, no máximo uma palavra de conteúdo nova (fora as muletas: "mesmo", "então", "você"...), a
-    /// mesma pontuação no fim (pedaço de frase continua pedaço: "Isso é" não pode virar "Isso é mesmo."), sem loop, sem
+    /// mesma pontuação no fim (pedaço de frase continua pedaço: "Isso é" não pode virar "Isso é mesmo."), sem muleta nova de
+    /// fim de fala ou de reforço ("né", "viu", "realmente": ver <see cref="RevisaoTraducao.MuletasNovas"/>), sem loop, sem
     /// palavra repetida em sequência, sem número novo, sem resposta do modelo no lugar do texto, sem palavra abreviada e com
     /// todos os termos técnicos. Medido no Malcolm (30 falas curtas): recusava "eu sinto muito também", "mas você precisa
     /// entender" e "É muito importante!" e aceitava "É isso mesmo.", "Sou eu mesmo." e "Estou feliz, mesmo.".
@@ -836,6 +880,7 @@ internal sealed class Dublador(
         return novas >= 1 && novas <= maximoNovas + 1
             && RevisaoTraducao.ConteudoFaltando(completa, longa).Count == 0
             && RevisaoTraducao.ConteudoNovo(completa, longa).Count <= 1
+            && RevisaoTraducao.MuletasNovas(completa, longa).Count == 0
             && Fecha(completa) == Fecha(longa)
             && !palavras.Zip(palavras.Skip(1)).Any(p => p.First == p.Second && !RevisaoTraducao.Palavras(completa).Zip(RevisaoTraducao.Palavras(completa).Skip(1)).Any(c => c.First == p.First && c.Second == p.Second))
             && !RevisaoTraducao.TemRepeticao(longa)

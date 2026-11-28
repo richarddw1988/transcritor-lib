@@ -73,17 +73,19 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         ArgumentNullException.ThrowIfNull(pedido);
         var portugues = Idiomas.Normalizar(pedido.Destino) == Idiomas.Portugues;
         var idioma = portugues ? "Brazilian Portuguese" : "English";
-        var marcas = portugues ? "mesmo, aí, né, viu, então" : "then, really, okay, right, now";
+        var marcas = portugues ? "né, viu, aí, hein, sabe, realmente, não é mesmo?" : "right?, okay, really, huh, isn't it?";
         var ator = portugues ? "a Brazilian actor would naturally say it in a dubbed TV show" : "an actor would naturally say it in an English dub";
 
         // Medido no Malcolm (30 falas curtas): pedir caracteres fazia o modelo passar do tamanho e mudar o sentido; pedir
         // "só inserir" punha muleta no meio ("Estou, então, feliz, sabe?"); sem proibir, quase toda fala começava com "Olha".
+        // Com muleta no fim permitida, saíam "Eles realmente querem vir, né?" e "tudo em mim é bem diferente, viu.", que o
+        // usuário ouviu como fala estranha: agora são proibidas, e a fala cresce só pela forma mais completa.
         var sistema =
             $"You adapt a {idioma} translation for DUBBING. The actor on screen takes longer to say this line than the " +
             $"translation takes, so rewrite it a little longer: use between {pedido.MinimoPalavrasNovas} and " +
             $"{pedido.MaximoPalavrasNovas} more words than the translation. Say exactly the same thing, the way {ator}: the " +
-            "subject pronoun when the language allows it, complete forms instead of short ones, and, only if it still needs words, " +
-            $"one short tag at the end ({marcas}). Do not start the line with an interjection unless the original starts with one. " +
+            "subject pronoun when the language allows it, complete forms instead of short ones. Never add tags or " +
+            $"intensifiers ({marcas}). Do not start the line with an interjection unless the original starts with one. " +
             "Keep every important word of the translation and keep the line unfinished if it is unfinished (it is one part of a " +
             "longer sentence). Never add facts, names, places, opinions, feelings or details that are not in the original line, " +
             "never add a new sentence, never put fillers in the middle of a phrase, never repeat a word, never abbreviate. Answer " +

@@ -288,9 +288,11 @@ internal static class VozGerada
 
     /// <summary>
     /// Ganho (dB) para a fala dublada seguir a intensidade da original: a diferença da original para a mediana das
-    /// originais, limitada a ±<paramref name="variacao"/>, aplicada sobre a mediana das dubladas.
+    /// originais, vezes <paramref name="proporcao"/> e limitada a ±<paramref name="variacao"/>, aplicada sobre a mediana das
+    /// dubladas.
     /// </summary>
-    internal static double GanhoIntensidade(double? original, double medianaOriginal, double? dublada, double medianaDublada, double variacao)
+    internal static double GanhoIntensidade(
+        double? original, double medianaOriginal, double? dublada, double medianaDublada, double variacao, double proporcao = 1)
     {
         if (original is null || dublada is null)
         {
@@ -298,7 +300,7 @@ internal static class VozGerada
         }
 
         // Mais que GanhoMaximo é áudio sem fala (o gerador falhou): amplificar só traria chiado.
-        var alvo = medianaDublada + Math.Clamp(original.Value - medianaOriginal, -variacao, variacao);
+        var alvo = medianaDublada + Math.Clamp(proporcao * (original.Value - medianaOriginal), -variacao, variacao);
         return Math.Min(GanhoMaximo, alvo - dublada.Value);
     }
 
@@ -311,6 +313,9 @@ internal static class VozGerada
         var v = valores.OfType<double>().Order().ToList();
         return v.Count == 0 ? 0 : v.Count % 2 == 1 ? v[v.Count / 2] : (v[(v.Count / 2) - 1] + v[v.Count / 2]) / 2;
     }
+
+    /// <summary>Amostras e taxa de um WAV 16 bits mono.</summary>
+    internal static (short[] Amostras, int Taxa) Amostras(byte[] wav) => Ler(wav);
 
     private static (short[] Amostras, int Taxa) Ler(byte[] wav)
     {

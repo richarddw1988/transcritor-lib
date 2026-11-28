@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Transcritor.Dublagem;
 
@@ -8,7 +9,7 @@ namespace Transcritor.Dublagem;
 /// loops (a mesma frase repetida até 5 vezes, 29,8 s de voz para 4,8 s), tradução que copia a frase seguinte e
 /// tradução muito mais curta ou mais longa que o original.
 /// </summary>
-internal static class RevisaoTraducao
+internal static partial class RevisaoTraducao
 {
     internal const string Repeticao = "repetição";
     internal const string Tamanho = "tamanho fora do normal";
@@ -65,10 +66,13 @@ internal static class RevisaoTraducao
 
     /// <summary>
     /// Texto pronto para a voz: sem marcação de ênfase que o modelo de tradução às vezes põe ("everything *about* me", no
-    /// Malcolm) e que a voz poderia ler; espaços repetidos viram um.
+    /// Malcolm) e que a voz poderia ler, sem a terminação dos dois gêneros ("tê-lo(a)", "bem-vindo/a": a voz lia "tê-lo a"
+    /// e o usuário ouviu como fala estranha), com a primeira de duas formas da mesma palavra ("Ele/Ela", de "It.") e com
+    /// espaços repetidos virando um.
     /// </summary>
     internal static string ParaFala(string texto) =>
-        string.Join(' ', texto.Replace("*", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal)
+        string.Join(' ', DuasFormas().Replace(DoisGeneros().Replace(texto, string.Empty), m => MesmaPalavra(m.Groups[1].Value, m.Groups[2].Value) ? m.Groups[1].Value : m.Value)
+            .Replace("*", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal)
             .Replace("~", string.Empty, StringComparison.Ordinal)
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
@@ -154,6 +158,50 @@ internal static class RevisaoTraducao
     {
         var nas = new HashSet<string>(Palavras(nova).Where(p => p.Length >= 4).Select(Raiz), StringComparer.Ordinal);
         return Palavras(traducao).Where(p => p.Length >= 4 && !nas.Contains(Raiz(p))).ToList();
+    }
+
+    /// <summary>
+    /// Muletas que soam estranhas acrescentadas pelo alongamento: no Malcolm, "Eles realmente querem vir, né?" (de "Do...
+    /// them want to come?") e "tudo em mim é bem diferente, viu." o usuário ouviu como fala estranha; das 18 alongadas, 13
+    /// tinham uma delas ("…emocionalmente, sabe?").
+    /// </summary>
+    private static readonly HashSet<string> MuletasEstranhas = new(StringComparer.Ordinal)
+    {
+        "né", "ne", "viu", "aí", "hein", "realmente", "sabe", "right", "huh", "really",
+    };
+
+    /// <summary>
+    /// Pergunta de confirmação no fim, que soa como o "né": "Isso é para exibir, não é mesmo?" (de "Is this showing
+    /// off?!", no Malcolm).
+    /// </summary>
+    private static readonly string[] PerguntasNoFim = ["não é mesmo", "não é", "nao e mesmo", "nao e", "certo", "isn't it", "right"];
+
+    /// <summary>
+    /// Muletas estranhas (<see cref="MuletasEstranhas"/>) que a versão nova tem a mais que a tradução, e a pergunta de
+    /// confirmação no fim (<see cref="PerguntasNoFim"/>) que a tradução não tinha.
+    /// </summary>
+    internal static IReadOnlyList<string> MuletasNovas(string traducao, string nova)
+    {
+        var tinha = Palavras(traducao).Where(MuletasEstranhas.Contains).ToList();
+        var lista = new List<string>();
+        string Fim(string t) => " " + string.Join(' ', Palavras(t).Select(p => p.Trim('.', '-', '\''))).TrimEnd();
+        var fimNova = Fim(nova);
+        var fimTraducao = Fim(traducao);
+        if (PerguntasNoFim.FirstOrDefault(q => fimNova.EndsWith(" " + q, StringComparison.Ordinal)) is { } pergunta
+            && !fimTraducao.EndsWith(" " + pergunta, StringComparison.Ordinal))
+        {
+            lista.Add(pergunta);
+        }
+
+        foreach (var p in Palavras(nova).Where(MuletasEstranhas.Contains))
+        {
+            if (!tinha.Remove(p))
+            {
+                lista.Add(p);
+            }
+        }
+
+        return lista;
     }
 
     /// <summary>Palavras de conteúdo novas (não estão na tradução e não são muletas).</summary>
@@ -245,5 +293,25 @@ internal static class RevisaoTraducao
         }
 
         return sb.ToString().Trim('.', '-', '\'');
+    }
+
+    /// <summary>Terminação dos dois gêneros colada na palavra: "(a)", "(as)", "(os)", "(s)", "/a", "/as".</summary>
+    [GeneratedRegex(@"(?<=\p{L})(?:\((?:a|as|o|os|s|es)\)|/(?:a|as|o|os)\b)", RegexOptions.CultureInvariant)]
+    private static partial Regex DoisGeneros();
+
+    /// <summary>Duas palavras separadas por barra ("Ele/Ela", "e/ou", "km/h").</summary>
+    [GeneratedRegex(@"\b(\p{L}+)/(\p{L}+)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex DuasFormas();
+
+    /// <summary>Formas da mesma palavra: as duas começam igual (2 letras ou mais) e só o fim muda ("ele/ela", "dele/dela").</summary>
+    private static bool MesmaPalavra(string a, string b)
+    {
+        var comum = 0;
+        while (comum < Math.Min(a.Length, b.Length) && char.ToLowerInvariant(a[comum]) == char.ToLowerInvariant(b[comum]))
+        {
+            comum++;
+        }
+
+        return comum >= 2 && !a.Equals(b, StringComparison.OrdinalIgnoreCase);
     }
 }

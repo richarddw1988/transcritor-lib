@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Transcritor.Arquivo.Midia;
 using Transcritor.Arquivo.Separacao;
 using Transcritor.Core.Contratos;
+using Transcritor.Core.Legendas;
 using Transcritor.Core.Modelos;
 using Transcritor.Core.Processos;
 using Transcritor.Dublagem;
@@ -446,6 +447,11 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Já tenho.", "Já consegui, viu.", false)] // trocou a palavra de conteúdo
     [InlineData("Isso é", "Isso é mesmo.", false)] // o pedaço de frase virou frase inteira
     [InlineData("Vamos embora.", "Vamos embora agora. (14)", false)] // contagem de caracteres no fim
+    [InlineData("Eles querem vir?", "Eles realmente querem vir, né?", false)] // muletas que o usuário ouviu como estranhas
+    [InlineData("Tudo em mim é diferente.", "Tudo em mim é bem diferente, viu.", false)]
+    [InlineData("Isso é para exibir?", "Isso é para exibir, não é mesmo?", false)] // pergunta de confirmação nova no fim
+    [InlineData("Nunca quero me expor.", "Nunca quero me expor assim, sabe?", false)]
+    [InlineData("Né, você viu?", "Né, você viu isso aí?", false)] // "aí" novo; "né" e "viu" já estavam
     public void Versao_longa_so_entra_com_o_mesmo_sentido(string completa, string longa, bool aceita) =>
         Assert.Equal(aceita, Dublador.AceitarLonga("So let us go now.", completa, longa, 3));
 
@@ -730,36 +736,37 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
-    public void Homem_gritando_num_grupo_de_mulheres_vai_para_um_personagem_homem()
+    public void Fala_longa_de_voz_parecida_fica_no_grupo_mesmo_com_o_modelo_dizendo_outro_genero()
     {
-        // Um grupo de mulheres (4 falas) com o Hal gritando dentro (voz parecida pela impressão, homem 0,98 pelo modelo),
-        // e o Hal falando normal em outro grupo (10 falas).
-        var mulher = new float[] { 1, 0, 0 };
+        // A Lois gritando "Guys, the moment was magical." (2 s, 332 Hz): o modelo diz homem 0,88, mas a voz é a do grupo
+        // dela. Separada só pelo modelo, ganhava voz de homem; como o modelo também errava o Malcolm (mulher 0,85 a 0,99 em
+        // 7 falas), a voz precisa diferir para separar.
+        var lois = new float[] { 1, 0, 0 };
         var hal = new float[] { 0, 1, 0 };
         var imp = new List<Impressao>();
-        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(mulher, 240, Genero: new GeneroVoz(0.95, 0.04, 0.01))));
-        imp.Add(new Impressao([0.95f, 0.31f, 0], 300, Genero: new GeneroVoz(0.01, 0.98, 0.01)));
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(lois, 240, Genero: new GeneroVoz(0.95, 0.04, 0.01))));
+        imp.Add(new Impressao([0.95f, 0.31f, 0], 332, Genero: new GeneroVoz(0.12, 0.88, 0)));
         imp.AddRange(Enumerable.Range(0, 10).Select(_ => new Impressao(hal, 120, Genero: new GeneroVoz(0.02, 0.97, 0.01))));
 
         var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
 
-        Assert.Equal(rotulos[5], rotulos[4]); // o grito foi para o personagem do Hal
-        Assert.Equal("male", lista[rotulos[4]].Atributos);
-        Assert.Equal("female", lista[rotulos[0]].Atributos);
+        Assert.Equal(rotulos[0], rotulos[4]);
+        Assert.Equal("female", lista[rotulos[4]].Atributos);
+        Assert.Equal("male", lista[rotulos[5]].Atributos);
     }
 
     [Fact]
     public void Fala_curta_clara_vai_para_um_personagem_do_mesmo_genero()
     {
         // "What are you looking at?" tem 0,95 s: não entra no agrupamento e ia para o centroide mais parecido, o das
-        // mulheres (voz gritada se parece), embora o modelo diga homem 0,98.
+        // mulheres (voz gritada se parece; quase empatado com o do Hal), embora o modelo diga homem 0,98.
         var mulher = new float[] { 1, 0, 0 };
         var hal = new float[] { 0, 1, 0 };
         var imp = new List<Impressao>();
         imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(mulher, 240, Genero: new GeneroVoz(0.95, 0.04, 0.01))));
         imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(hal, 120, Genero: new GeneroVoz(0.02, 0.97, 0.01))));
-        imp.Add(new Impressao([0.95f, 0.31f, 0], 300, Genero: new GeneroVoz(0.01, 0.98, 0.01)));
-        imp.Add(new Impressao([0.95f, 0.31f, 0], 300, Genero: new GeneroVoz(0.4, 0.55, 0.05))); // não clara: a voz decide
+        imp.Add(new Impressao([0.72f, 0.69f, 0], 300, Genero: new GeneroVoz(0.01, 0.98, 0.01)));
+        imp.Add(new Impressao([0.72f, 0.69f, 0], 300, Genero: new GeneroVoz(0.4, 0.55, 0.05))); // não clara: a voz decide
 
         var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.95, 0.95]);
 
@@ -767,11 +774,79 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("male", lista[rotulos[8]].Atributos);
         Assert.Equal(rotulos[0], rotulos[9]);
 
-        // O menino gritando "Whee!" (0,25 s; mulher 0,35, homem 0,15, criança 0,5), com voz parecida com a do Hal: homem
-        // de 0,2 ou menos já diz que não é homem.
-        imp.Add(new Impressao([0.1f, 0.99f, 0], 300, Genero: new GeneroVoz(0.35, 0.15, 0.5)));
-        var (rotulos2, _) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.95, 0.95, 0.25]);
+        // O menino gritando "Whee!" (0,25 s; mulher 0,35, homem 0,15, criança 0,5), com voz um pouco mais parecida com a do
+        // Hal: homem de 0,2 ou menos já diz que não é homem.
+        imp.Add(new Impressao([0.68f, 0.73f, 0], 300, Genero: new GeneroVoz(0.35, 0.15, 0.5)));
+
+        // "You wanna know how I did it?" (0,9 s): o modelo diz mulher 0,87, mas a voz é claramente a do grupo do Malcolm
+        // (aqui, o do Hal): fica nele.
+        imp.Add(new Impressao([0.25f, 0.97f, 0], 166, Genero: new GeneroVoz(0.87, 0.13, 0)));
+        var (rotulos2, _) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.95, 0.95, 0.25, 0.9]);
         Assert.Equal(rotulos2[0], rotulos2[10]);
+        Assert.Equal(rotulos2[4], rotulos2[11]);
+    }
+
+    [Fact]
+    public void Fala_curta_na_mesma_legenda_de_uma_longa_e_da_mesma_pessoa()
+    {
+        // Malcolm S01E01: "No! Before or after the party." e "We agreed. You can do anything you want," são da Lois;
+        // "- Stand up straight. - I am stood straight." tem travessão (duas pessoas); "How's Sonia?" está perto no tempo da
+        // legenda seguinte, mas não escrita nela; "Well, it was just a little weird..." tem só "it" e "was" de "It was
+        // lovely. Hal, thank you." e não leva o "Was lovely." junto.
+        var legenda = new List<ItemLegenda>
+        {
+            new(1, 467.13, 469.88, ["No! Before or after the party."]),
+            new(2, 469.89, 472.35, ["We agreed. You can do anything you want,"]),
+            new(3, 472.35, 474.76, ["as often as you want, before or after."]),
+            new(4, 352.73, 354.27, ["{\\an8}- Stand up straight.", "<i>- I am stood straight.</i>"]),
+            new(5, 163.2, 165.3, ["<i>Oh, um, it's not Sonia anymore,</i>"]),
+            new(6, 462.09, 464.42, ["It was lovely. Hal, thank you."]),
+        };
+        var frases = new List<(double, double, string)>
+        {
+            (467.27, 467.66, "No!"), (468.26, 469.50, "Before or after the party."), (470.10, 470.79, "We agreed."),
+            (470.87, 474.71, "You can do anything you want, as often as you want, before or after."),
+            (352.9, 353.7, "Stand up straight."), (353.7, 354.8, "I am stood straight."),
+            (162.95, 163.81, "How's Sonia?"), (163.81, 165.33, "Oh, um, it's not Sonia anymore."),
+            (462.73, 463.5, "Was lovely."), (464.72, 467.07, "Well, it was just a little weird two weeks before the anniversary."),
+        };
+
+        var mesma = Falantes.MesmaPessoaPelaLegenda(frases, legenda);
+
+        Assert.Equal([1, -1, 3, -1, -1, -1, -1, -1, -1, -1], mesma);
+
+        // No agrupamento, a curta fica com o personagem da longa, mesmo com a voz mais parecida com outro grupo.
+        var lois = new float[] { 1, 0, 0 };
+        var malcolm = new float[] { 0, 1, 0 };
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(lois, 240, Genero: new GeneroVoz(0.95, 0.04, 0.01))));
+        imp.AddRange(Enumerable.Range(0, 4).Select(_ => new Impressao(malcolm, 140, Genero: new GeneroVoz(0.02, 0.97, 0.01))));
+        imp.Add(new Impressao([0.3f, 0.95f, 0], 230, Genero: new GeneroVoz(0.91, 0.09, 0)));
+        int[] junto = [-1, -1, -1, -1, -1, -1, -1, -1, 0];
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.7], junto);
+
+        Assert.Equal(rotulos[0], rotulos[8]);
+        Assert.Equal("female", lista[rotulos[8]].Atributos);
+    }
+
+    [Fact]
+    public void Modelo_de_genero_nao_separa_falas_da_mesma_voz()
+    {
+        // O monólogo do Malcolm para a câmera: o modelo dá mulher (0,85 a 0,99) a metade das falas longas e homem à outra
+        // metade, mas a voz é a mesma (semelhança 0,36 entre os lados): continua um personagem só, com voz de homem.
+        var imp = new List<Impressao>();
+        for (var k = 0; k < 6; k++)
+        {
+            var genero = k % 2 == 0 ? new GeneroVoz(0.93, 0.07, 0) : new GeneroVoz(0.03, 0.97, 0);
+            imp.Add(new Impressao([0.6f + (0.05f * k), 0.8f - (0.05f * k), 0], 150, Genero: genero));
+        }
+
+        imp[1] = imp[1] with { Genero = new GeneroVoz(0.01, 0.99, 0) };
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Select(_ => 2.0)]);
+
+        Assert.All(rotulos, r => Assert.Equal(0, r));
+        Assert.Equal("male", Assert.Single(lista).Atributos);
     }
 
     [Theory]

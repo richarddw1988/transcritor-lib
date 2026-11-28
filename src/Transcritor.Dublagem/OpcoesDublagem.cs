@@ -189,6 +189,20 @@ public sealed class OpcoesDublagem
     public double VariacaoIntensidade { get; set; } = 9;
 
     /// <summary>
+    /// Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0
+    /// deixa todas iguais. A dublagem profissional do Malcolm segue a original com inclinação 0,40; a lib, copiando tudo,
+    /// ficava em 0,85, e o usuário ouvia o volume cair quando a câmera mudava de personagem.
+    /// </summary>
+    public double ProporcaoIntensidade { get; set; } = 0.4;
+
+    /// <summary>
+    /// Iguala o timbre da voz dublada ao da voz original nas faixas com canal central (filmes): equalização por bandas até
+    /// 3 kHz, de até ±6 dB (ver <see cref="Timbre"/>). A voz gerada tinha grave de mais e presença de menos ("parece
+    /// falando no microfone").
+    /// </summary>
+    public bool IgualarTimbre { get; set; } = true;
+
+    /// <summary>
     /// Maior pausa que a voz gerada pode fazer no meio de uma fala (segundos; 0 = não mexe). A fala já é dividida onde a
     /// boca original para (<see cref="DividirNasPausas"/>); pausa maior que esta, que o gerador faz depois de ponto ou
     /// vírgula, deixava a boca mexendo sem som.

@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using Transcritor.Core.Legendas;
+
 namespace Transcritor.Dublagem;
 
 /// <summary>Impressão da voz de uma fala: vetor ECAPA normalizado, tom mediano e onde a fala começa.</summary>
@@ -88,7 +91,12 @@ internal static class Falantes
     /// <summary>Número do falante de cada fala e os falantes, em ordem da primeira fala.</summary>
     /// <param name="impressoes">Impressão de cada fala, na ordem.</param>
     /// <param name="duracoes">Duração de cada fala (segundos).</param>
-    internal static (int[] Rotulos, IReadOnlyList<Falante> Lista) Agrupar(IReadOnlyList<Impressao> impressoes, IReadOnlyList<double> duracoes)
+    /// <param name="mesmaPessoa">
+    /// Para cada fala curta, a fala longa da mesma pessoa pela legenda (<see cref="MesmaPessoaPelaLegenda"/>), ou -1; nulo
+    /// sem legenda.
+    /// </param>
+    internal static (int[] Rotulos, IReadOnlyList<Falante> Lista) Agrupar(
+        IReadOnlyList<Impressao> impressoes, IReadOnlyList<double> duracoes, IReadOnlyList<int>? mesmaPessoa = null)
     {
         var n = impressoes.Count;
         if (n == 0)
@@ -172,22 +180,30 @@ internal static class Falantes
             }
         }
 
-        // Falas curtas: grupo de centroide mais parecido, do mesmo gênero quando o modelo de idade e gênero está claro:
-        // homem com ChanceClara ou mais, ou homem com 1 - ChanceClara ou menos (mulher ou criança). Em trechos de 0,5 s do
-        // AMI: 218 de 219 e 162 de 167. Pela impressão de voz só, o Hal gritando "What are you looking at?" (0,95 s, homem
-        // 0,98) ia para um grupo de mulheres, e o menino gritando "Whee!" (homem 0,15), para o grupo do Hal.
+        // Falas curtas: grupo de centroide mais parecido; quando o modelo de idade e gênero está claro (homem com
+        // ChanceClara ou mais, ou com 1 - ChanceClara ou menos) e a impressão de voz está em dúvida (o grupo do mesmo
+        // gênero fica a menos de MargemGenero do mais parecido), o do mesmo gênero. Em trechos de 0,5 s do AMI o modelo
+        // acertou 218 de 219 e 162 de 167; pela impressão só, o Hal gritando "What are you looking at?" (0,95 s, homem 0,98,
+        // semelhança 0,12 com um grupo de mulheres e 0,13 com o dele) ia para as mulheres. Mas no Malcolm o modelo dá
+        // mulher a ele ("You wanna know how I did it?", 0,87; semelhança 0,30 com o grupo dele e 0,12 com o de mulher).
         var centroides = grupos.Select(g => Centroide(impressoes, g)).ToList();
         var femininos = grupos.Select(g => Feminino(impressoes, g, duracoes)).ToList();
         for (var i = 0; i < n; i++)
         {
-            if (rotulos[i] < 0)
+            if (rotulos[i] < 0 && mesmaPessoa is { } mesma && mesma[i] >= 0 && rotulos[mesma[i]] >= 0)
+            {
+                rotulos[i] = rotulos[mesma[i]];
+            }
+            else if (rotulos[i] < 0)
             {
                 var v = impressoes[i].Vetor;
                 var todos = Enumerable.Range(0, centroides.Count).ToList();
+                var perto = todos.MaxBy(g => Produto(v, centroides[g]));
                 var mesmos = impressoes[i].Genero is { } genero && (genero.Homem >= ChanceClara || genero.Homem <= 1 - ChanceClara)
                     ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
-                    : todos;
-                rotulos[i] = (mesmos.Count > 0 ? mesmos : todos).MaxBy(g => Produto(v, centroides[g]));
+                    : [];
+                var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
+                rotulos[i] = Produto(v, centroides[mesmo]) >= Produto(v, centroides[perto]) - MargemGenero ? mesmo : perto;
             }
         }
 
@@ -210,12 +226,16 @@ internal static class Falantes
     }
 
     /// <summary>
-    /// Grupo que juntou homem e mulher vira dois. Com o modelo de idade e gênero: falas de 1 s ou mais com chance de
-    /// mulher de <see cref="ChanceClara"/> ou mais de um lado e de homem do outro (o modelo acerta o gênero bem mais que a
-    /// impressão de voz: no Malcolm, o Hal gritando "What are you looking at?", homem 0,98, ficava num grupo de mulheres
-    /// porque voz gritada se parece). Sem o modelo: falas de voz alta (<see cref="TomAlto"/>) e de voz baixa
-    /// (<see cref="TomBaixo"/>) cujas vozes não se parecem (<see cref="SeparacaoGenero"/>); a mesma pessoa gritando (tom
-    /// alto, voz parecida) fica junta. As falas que não estão claras vão para o lado de voz mais parecida.
+    /// Grupo que juntou homem e mulher vira dois: falas de um gênero de um lado e do outro cujas vozes não se parecem
+    /// (<see cref="SeparacaoGenero"/>). O gênero de cada fala de 1 s ou mais é o do modelo de idade e gênero quando ele dá
+    /// <see cref="ChanceClara"/> ou mais; sem o modelo, voz alta (<see cref="TomAlto"/>) ou baixa (<see cref="TomBaixo"/>).
+    /// A voz também precisa diferir porque o modelo erra a mesma pessoa: no Malcolm S01E01 (10 min) ele deu mulher (0,85 a
+    /// 0,99) a 7 falas do Malcolm (o monólogo para a câmera, a 120–184 Hz, e os gritos "Is this showing off?!") e homem
+    /// (0,88) à Lois em "Guys, the moment was magical."; separado só pelo modelo, o Malcolm trocava de voz no meio do
+    /// monólogo. A semelhança entre os dois lados foi de 0,36 e 0,37, com 0,46 a 0,50 dentro de cada lado; nos grupos de
+    /// pessoas diferentes, de 0,14 a 0,27. O que se perde: "Well, it was just a little weird..." (Lois, mulher 0,88,
+    /// semelhança 0,38 com o grupo do Hal) fica com a voz dele. As falas que não estão claras vão para o lado de voz mais
+    /// parecida.
     /// </summary>
     private static void SepararGeneros(IReadOnlyList<Impressao> impressoes, List<List<int>> grupos, IReadOnlyList<double> duracoes)
     {
@@ -228,7 +248,7 @@ internal static class Falantes
             var baixas = comModelo
                 ? grupo.Where(i => duracoes[i] >= DuracaoMinima && impressoes[i].Genero is { Homem: >= ChanceClara }).ToList()
                 : grupo.Where(i => impressoes[i].F0 is { } f && f is >= TomMinimo and <= TomBaixo).ToList();
-            if (altas.Count == 0 || baixas.Count == 0 || (!comModelo && Media(impressoes, altas, baixas) >= SeparacaoGenero))
+            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= SeparacaoGenero)
             {
                 continue;
             }
@@ -241,6 +261,74 @@ internal static class Falantes
             grupos.Add(novo);
         }
     }
+
+    /// <summary>
+    /// Fração mínima das palavras da legenda que a fala longa precisa ter: palavras soltas em comum não bastam. No Malcolm,
+    /// "Well, it was just a little weird two weeks before the anniversary" (perto no tempo) tinha "it", "was", "before" e
+    /// "the" das legendas vizinhas da Lois ("It was lovely. Hal, thank you.", "No! Before or after the party.") e levava as
+    /// falas curtas dela para o grupo do Hal; com metade das palavras, só a fala certa entra.
+    /// </summary>
+    internal const double CoberturaLegenda = 0.5;
+
+    /// <summary>Folga (segundos) entre o tempo da fala e o da legenda: a legenda entra e sai um pouco antes ou depois.</summary>
+    internal const double FolgaLegenda = 0.5;
+
+    /// <summary>
+    /// Para cada fala curta (menos de <see cref="DuracaoMinima"/>), a fala longa da mesma pessoa pela legenda, ou -1: as
+    /// duas estão na mesma legenda (perto no tempo; a curta com todas as palavras escritas nela e a longa com pelo menos
+    /// <see cref="CoberturaLegenda"/> delas) e a legenda não tem travessão de
+    /// diálogo, então é uma pessoa só. Na fala curta a impressão de voz é fraca (semelhança de 0,12 a 0,30 com os grupos) e
+    /// muda com o recorte: no Malcolm, "I'm happy." (de "I'm happy, I'm successful,"), "It's not that hard." (de "and do
+    /// the exact opposite. It's not that hard.") e "We agreed." (de "We agreed. You can do anything you want,") iam para
+    /// personagens de outro gênero.
+    /// </summary>
+    /// <param name="frases">Início, fim e texto original de cada fala.</param>
+    /// <param name="legenda">Legenda no idioma falado.</param>
+    internal static int[] MesmaPessoaPelaLegenda(IReadOnlyList<(double Inicio, double Fim, string Texto)> frases, IReadOnlyList<ItemLegenda> legenda)
+    {
+        var n = frases.Count;
+        var resultado = Enumerable.Repeat(-1, n).ToArray();
+        var palavras = frases.Select(f => PalavrasLegenda(f.Texto)).ToList();
+        foreach (var item in legenda)
+        {
+            var escritas = new HashSet<string>(PalavrasLegenda(LegendaSrt.TextoFalado(item)), StringComparer.Ordinal);
+            if (escritas.Count == 0 || Dialogo(item))
+            {
+                continue;
+            }
+
+            bool Perto(int i) => frases[i].Inicio < item.Fim + FolgaLegenda && frases[i].Fim > item.Inicio - FolgaLegenda;
+            var longa = Enumerable.Range(0, n)
+                .Where(j => frases[j].Fim - frases[j].Inicio >= DuracaoMinima && Perto(j))
+                .Select(j => (J: j, Comuns: escritas.Count(palavras[j].Contains)))
+                .Where(x => x.Comuns >= 2 && x.Comuns >= CoberturaLegenda * escritas.Count)
+                .OrderByDescending(x => x.Comuns)
+                .FirstOrDefault(x => x.Comuns > 0);
+            if (longa.Comuns == 0)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < n; i++)
+            {
+                if (resultado[i] < 0 && frases[i].Fim - frases[i].Inicio < DuracaoMinima && Perto(i) && palavras[i].Count > 0
+                    && palavras[i].All(escritas.Contains))
+                {
+                    resultado[i] = longa.J;
+                }
+            }
+        }
+
+        return resultado;
+    }
+
+    /// <summary>Legenda com travessão de diálogo numa linha ("- Stand up straight. - I am stood straight."): mais de uma pessoa.</summary>
+    private static bool Dialogo(ItemLegenda item) =>
+        item.Linhas.Any(l => Regex.Replace(l, @"^(\s|\{[^}]*\}|<[^>]*>)+", string.Empty) is { Length: > 0 } t && t[0] is '-' or '–' or '—');
+
+    private static List<string> PalavrasLegenda(string texto) =>
+        [.. Regex.Matches(texto.ToLowerInvariant().Replace('’', '\''), @"[\p{L}\p{N}']+").Select(m => m.Value.Trim('\''))
+            .Where(p => p.Length > 0)];
 
     private static double Media(IReadOnlyList<Impressao> impressoes, List<int> a, List<int> b)
     {
@@ -258,6 +346,14 @@ internal static class Falantes
 
     /// <summary>Chance a partir da qual o modelo de idade e gênero conta como claro para uma fala.</summary>
     internal const double ChanceClara = 0.8;
+
+    /// <summary>
+    /// Fala curta com gênero claro pelo modelo vai para o grupo mais parecido do mesmo gênero só se ele ficar a menos
+    /// disto (semelhança) do grupo mais parecido de todos. No Malcolm S01E01 (10 min), onde o modelo acertou a diferença
+    /// ficou de 0,01 a 0,05 (Hal gritando, o menino do "Whee!", a Lois no "No!"); onde errou ("You wanna know how I did
+    /// it?" e "It's not that hard.", do Malcolm, "BE!", do coro de homens), de 0,10 a 0,24.
+    /// </summary>
+    internal const double MargemGenero = 0.07;
 
     /// <summary>
     /// Média das chances de mulher, homem e criança das falas de <see cref="DuracaoMinima"/> ou mais (as curtas só sem
