@@ -206,8 +206,10 @@ public sealed class OpcoesDublagem
     /// Desloca o tom de cada fala dublada para seguir a entonação da original (<see cref="Entonacao"/>): o tom da fala
     /// em relação ao normal do personagem vira <see cref="ProporcaoTom"/> do tom da original em relação ao normal dele.
     /// Precisa do filtro <c>rubberband</c> do ffmpeg (as builds completas têm); sem ele, a lib segue sem mexer no tom.
+    /// Desligado por padrão: no Malcolm a correlação do tom com o original foi de −0,05 a 0,63, mas o usuário ouviu a voz
+    /// "mudando para agudo, grave e desacelerando um pouco" de uma fala para outra.
     /// </summary>
-    public bool SeguirTom { get; set; } = true;
+    public bool SeguirTom { get; set; }
 
     /// <summary>
     /// Fração do tom relativo da fala original que a dublada segue. A dublagem profissional do Malcolm segue a original

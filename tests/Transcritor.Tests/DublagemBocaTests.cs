@@ -104,6 +104,25 @@ public sealed class DublagemBocaTests
     }
 
     [Fact]
+    public void Voz_curta_vai_para_o_trecho_de_boca_que_ela_cobre_depois_da_hesitacao()
+    {
+        // 2:51 do Malcolm: "Do" (1,14–1,6), 0,7 s de hesitação, "them want to come?" (2,3–3,33); a voz "Eles querem
+        // vir?" dura 1,17 s no mais lento. No começo da fala ela cobria 0,47 s de boca; depois da pausa, 1,03 s.
+        var boca = Envelope((1.14, 1.6), (2.3, 3.33));
+        var pausas = boca.Pausas(1.14, 3.33, Dublador.PausaHesitacao);
+
+        Assert.Equal(2.3, Dublador.InicioNaBoca(1.14, 3.33, pausas, 1.17), 2);
+        Assert.Equal(1.14, Dublador.InicioNaBoca(1.14, 3.33, pausas, 2.5), 2); // a voz preenche a fala: fica onde está
+        Assert.Equal(1.14, Dublador.InicioNaBoca(1.14, 3.33, [], 1.17), 2); // sem pausa: fica
+        Assert.Equal(1.0, Dublador.InicioNaBoca(1.0, 4.0, [(3.0, 3.4)], 1.9), 2); // começo já cobre mais
+
+        // A fala ajustada pela voz começa em 1,4: só 0,2 s de "Do" antes da pausa (no Malcolm, 0,23 s). Para dividir não vale (fica sem
+        // pausa); para escolher o começo, sim.
+        Assert.Empty(boca.Pausas(1.4, 3.33, Dublador.PausaHesitacao));
+        Assert.Equal(2.3, Dublador.InicioNaBoca(1.4, 3.33, boca.Pausas(1.4, 3.33, Dublador.PausaHesitacao, ladoMinimo: 0.1), 1.17), 2);
+    }
+
+    [Fact]
     public void Parte_longa_sem_pontuacao_e_cortada_entre_palavras()
     {
         // 18 palavras de 0,5 s coladas (9 s), sem vírgula nem pausa: 3 pedaços de 3 s.

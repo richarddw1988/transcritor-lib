@@ -132,6 +132,7 @@ internal sealed partial class Dublador(
                 }
             }
 
+            EncaixarNaBoca(unidades, vozes, boca);
             var encaixes = EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i]))).ToList(), info.Duracao, _opcoes);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
@@ -293,6 +294,65 @@ internal sealed partial class Dublador(
         }).ToList();
         return Entonacao.Deslocamentos(
             originais, dubladas, rotulos ?? new int[unidades.Count], _opcoes.ProporcaoTom, _opcoes.DeslocamentoTomMaximo);
+    }
+
+    /// <summary>
+    /// Fala cuja voz não preenche o tempo da boca nem no ritmo mais lento (<see cref="OpcoesDublagem.DesaceleracaoMaxima"/>)
+    /// e cuja boca tem pausa no meio começa no trecho de boca que a voz cobre melhor (<see cref="InicioNaBoca"/>).
+    /// </summary>
+    private void EncaixarNaBoca(List<Unidade> unidades, byte[][] vozes, BocaOriginal boca)
+    {
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            var lenta = VozGerada.DuracaoAudivel(vozes[i]) / _opcoes.DesaceleracaoMaxima;
+            if (lenta <= 0 || lenta >= u.Fim - u.Inicio)
+            {
+                continue;
+            }
+
+            // Aqui não se corta a fala, só se escolhe onde a voz começa: vale pausa colada na ponta (em 2:51 a fala começa
+            // em 171,34 s, ajustada pela voz, e sobram só 0,23 s de "Do" antes da hesitação).
+            var inicio = InicioNaBoca(u.Inicio, u.Fim, boca.Pausas(u.Inicio, u.Fim, PausaHesitacao, ladoMinimo: 0.1), lenta);
+            if (inicio > u.Inicio)
+            {
+                unidades[i] = u with { Inicio = inicio };
+            }
+        }
+    }
+
+    /// <summary>Pausa mínima da boca (segundos) que conta como hesitação ao encaixar uma voz curta.</summary>
+    internal const double PausaHesitacao = 0.3;
+
+    /// <summary>Quanto de boca a mais (segundos) a voz precisa cobrir para mudar de lugar.</summary>
+    internal const double GanhoEncaixe = 0.2;
+
+    /// <summary>
+    /// Começo da voz curta (<paramref name="duracao"/> segundos, já no ritmo mais lento) entre os começos dos trechos de
+    /// boca aberta da fala: o que deixa mais boca aberta coberta pela voz, se cobrir ao menos <see cref="GanhoEncaixe"/>
+    /// a mais que o começo da fala. Em 2:51 do Malcolm, "Do... them want to come?" tem "Do" (171,14–171,6 s), 0,7 s de
+    /// hesitação e "them want to come?" (172,3–173,33 s); "Eles querem vir?" (1,17 s no mais lento) começava no "Do" e
+    /// caía inteira na pausa, e a boca seguia falando sem voz: o usuário ouvia "ele fica mudo um tempo".
+    /// </summary>
+    internal static double InicioNaBoca(double inicio, double fim, IReadOnlyList<(double Inicio, double Fim)> pausas, double duracao)
+    {
+        if (pausas.Count == 0 || duracao >= fim - inicio)
+        {
+            return inicio;
+        }
+
+        var trechos = new List<(double Inicio, double Fim)>();
+        var de = inicio;
+        foreach (var (pi, pf) in pausas.OrderBy(p => p.Inicio))
+        {
+            trechos.Add((de, pi));
+            de = pf;
+        }
+
+        trechos.Add((de, fim));
+        double Coberta(double c) => trechos.Sum(t => Math.Max(0, Math.Min(c + duracao, t.Fim) - Math.Max(c, t.Inicio)));
+        var melhor = trechos.Select(t => t.Inicio).Where(c => c < fim).MaxBy(Coberta);
+        return Coberta(melhor) >= Coberta(inicio) + GanhoEncaixe ? melhor : inicio;
     }
 
     /// <summary>Pausa (segundos) a partir da qual começa outra cena ao passar a tradução para o jeito falado.</summary>

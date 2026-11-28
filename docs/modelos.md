@@ -641,7 +641,7 @@ pelo Whisper (368 palavras); furos e boca.
 | Original | — | 4,9 st | — | — | — |
 | Profissional | 0,72 | 4,2 st | não medido | — | 14% / 24% |
 | Antes | −0,05 | 2,0 st | 4,3% | 7 | 29% / 22% |
-| **Tom seguindo a original (padrão, `SeguirTom`)** | **0,63** | 2,2 st | 4,6% | 8 ("Uh, yeah, yeah.", no limite, já oscilou antes) | 30% / 21% |
+| Tom seguindo a original (`SeguirTom`, **desligado** depois da escuta) | 0,63 | 2,2 st | 4,6% | 8 ("Uh, yeah, yeah.", no limite, já oscilou antes) | 30% / 21% |
 
 - **Diagnóstico:** a variação de tom dentro de cada fala é a mesma nas três (3,5 a 4,2 st); o que faltava era a fala
   seguir o ator: quando ele sobe a voz, o dublador sobe (inclinação 0,62 na profissional), e a voz gerada saía sempre no
@@ -659,8 +659,24 @@ pelo Whisper (368 palavras); furos e boca.
 O que sobra: a Kelly continua em 3 personagens; "Okay, let's tidy up." (quase sussurrada) tem semelhança abaixo de 0,11
 com o grupo dela, e a impressão de voz (ECAPA) não acha a mesma pessoa. Silêncio em 2:51: "Do... them want to come?" tem
 uma hesitação longa que a transcrição perdeu ("Do them"), e "Eles querem vir?" cobre só 0,9 s dos 2,3 s da boca.
-Emoção (grito, choro) além do tom: treino do OmniVoice com etiquetas, plano em [dublagem.md](dublagem.md). Escuta:
-pendente.
+Emoção (grito, choro) além do tom: treino do OmniVoice com etiquetas, plano em [dublagem.md](dublagem.md). Escuta
+(3 min): o deslocamento de tom soou artificial ("ficou mudando o áudio para agudo, grave e desacelerando a voz um
+pouco"); `SeguirTom` ficou desligado por padrão. O silêncio de 2:51 continuava.
+
+**Voz curta encaixada no trecho de boca que ela cobre** (2026-11-28, mesmos 10 min). Em 2:51, "Do... them want to come?"
+tem "Do" (171,14–171,6 s), 0,7 s de hesitação e "them want to come?" (172,3–173,33 s); "Eles querem vir?" (0,88 s, 1,17 s
+no mais lento) começava no "Do" e caía inteira na pausa, e a boca seguia falando sem voz. Agora, quando a voz não
+preenche a fala nem 25% mais lenta e a boca tem pausa de 0,3 s ou mais no meio, ela começa no começo do trecho de boca
+que deixa mais boca coberta (se cobrir 0,2 s a mais). A pausa colada na ponta vale aqui (a fala, ajustada pela voz,
+começava em 171,34 s, a 0,23 s da pausa), mas continua não valendo para dividir a fala.
+
+| 10 min | Antes | Agora |
+|---|---|---|
+| "Eles querem vir?" (2:51) | 171,34–172,22 s (na hesitação) | 172,49–173,37 s (com "them want to come?") |
+| Falas que mudaram de lugar | — | 2 (a outra, um verso da música em 6:16, foi para 376,93 s; a legenda dele começa em 376,92 s) |
+| Furos / boca aberta sem voz / voz de boca fechada | 7 / 29% / 22% | 7 / 29% / 21% |
+
+Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

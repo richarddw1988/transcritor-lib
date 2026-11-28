@@ -486,7 +486,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      1,3× ela fica inteira, acelerada: tirar palavras soa como fala comida; e a curta com menos de 60% do tamanho pedido
      é recusada) (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
-     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. No sentido contrário,
+     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Se a voz não preencher
+     a fala nem 25% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), ela começa no trecho
+     de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 25% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
@@ -500,10 +502,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB durante
      cada palavra do original (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e
      ele abaixa enquanto a dublagem fala (`AbaixarFundoNaFala`).
-  6. **Entonação, intensidade e timbre**: o tom de cada fala dublada é deslocado (sem mudar a duração nem o timbre,
-     pelo filtro `rubberband` do ffmpeg) para ter 60% do tom da fala original em relação ao normal do personagem, até
-     ±4 semitons (`SeguirTom`): o ator que sobe a voz faz a dublada subir; sem o filtro no ffmpeg, a lib segue sem mexer
-     no tom. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
+  6. **Entonação, intensidade e timbre**: com `SeguirTom` (desligado por padrão: o usuário ouviu a voz "mudando para
+     agudo e grave"), o tom de cada fala dublada é deslocado pelo filtro `rubberband` do ffmpeg para ter 60% do tom da
+     fala original em relação ao normal do personagem, até ±4 semitons. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
      alto, fala baixa mais baixa, como na dublagem profissional; `ProporcaoIntensidade`), em até ±9 dB
      (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
      espectro da voz original (a mistura menos o fundo separado, sem outra passada do separador), até 3 kHz e ±6 dB por
@@ -928,7 +929,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
-| `SeguirTom` | `true` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). A voz gerada saía sempre no mesmo tom ("vozes sem expressão") |
+| `SeguirTom` | `false` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). Desligado: segue o ator na medida (correlação 0,63), mas o usuário ouviu a voz "mudando para agudo, grave e desacelerando" |
 | `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |

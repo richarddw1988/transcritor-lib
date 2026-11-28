@@ -23,6 +23,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 
 ## Armadilhas da lib
 
+- O `transcritor.exe` lê o `appsettings.json` da pasta de saída (`bin/.../`): mudou um padrão no appsettings do Cli,
+  compile antes de dublar, senão a rodada usa o valor antigo (a v12 saiu com o tom ligado por isso).
+- Voz curta numa fala com hesitação cai na pausa se começar junto com a boca: `Dublador.InicioNaBoca` escolhe o
+  trecho de boca que ela cobre; `BocaOriginal.Pausas` exige margem nas pontas só para dividir.
+
 - `dublar` reaproveita `<mídia>.transcricao.json`; para retranscrever apague-o e passe `--idioma en` (sem ele escolheu a
   faixa já dublada em pt).
 - Fala curta (< 1 s) tem impressão de voz fraca (semelhança 0,12–0,30): personagem dela vem da legenda (mesma legenda
@@ -40,6 +45,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 
 ## Tentado e não adotado (não repita sem fato novo)
 
+- Deslocar o tom de cada fala pelo rubberband para seguir o ator (`SeguirTom`): a medida melhorou (r −0,05 → 0,63),
+  mas o usuário ouviu "mudando para agudo, grave e desacelerando". Medida boa não basta: mande ouvir antes de dar por
+  resolvido. Ficou como opção desligada.
+
 - Impressão de voz na voz separada em vez do canal central: não junta melhor a Kelly e espalha outras falas.
 - "Fala de personagem avulso entre duas falas do mesmo personagem é dele": 1 de 4 erradas (diálogo A-B-A é comum).
 - "Personagem da cena" por semelhança com margem 0,1: levou "I'm happy." do Malcolm para a estagiária.
@@ -48,7 +57,6 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 ## Ainda em aberto (atualize quando resolver)
 
 - Kelly em 3 personagens: fala curta ou sussurrada fica longe do grupo dela na impressão ECAPA (< 0,11).
-- 2:51: hesitação "Do... them" perdida na transcrição; a legenda tem o "..." e poderia passá-lo para a frase.
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".
