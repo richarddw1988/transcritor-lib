@@ -262,7 +262,7 @@ if (-not $SoConferir -and $dockerOk) {
             Rodar-Programa { docker compose build separador }
             if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do separador de voz, base da dublagem (veja o log acima).'; exit 1 }
         }
-        $imagem = & docker images -q 'transcritor/dublador:omnivoice-0.2.3'
+        $imagem = & docker images -q 'transcritor/dublador:omnivoice-0.2.4'
         if ($imagem) { Escrever-Ok 'Imagem da voz da dublagem já existe' }
         else {
             Write-Host '  Construindo a imagem da voz da dublagem (OmniVoice sobre a do separador)...'
@@ -375,18 +375,18 @@ if ($separadorNoAr -and -not $SoConferir) {
 
 # Dublagem: os pesos do OmniVoice (base, ~3,3 GB, e o fine-tune pt-BR, ~2,5 GB) vão para o volume
 # transcritor-dublador-hf, baixados por um contêiner descartável (sem GPU).
-if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dublador:omnivoice-0.2.3')) {
+if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dublador:omnivoice-0.2.4')) {
     # speechbrain/spkrec-ecapa-voxceleb (~89 MB): impressão da voz, para separar os personagens dos filmes.
     # audeering/wav2vec2-large-robust-24-ft-age-gender (~1,3 GB, só o safetensors): gênero e idade de cada personagem.
     $idade = "s('audeering/wav2vec2-large-robust-24-ft-age-gender', allow_patterns=['*.json', '*.safetensors', '*.txt']"
     $baixar = "from huggingface_hub import snapshot_download as s; [s(r) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15', 'speechbrain/spkrec-ecapa-voxceleb')]; $idade)"
     $conferir = "from huggingface_hub import snapshot_download as s; [s(r, local_files_only=True) for r in ('k2-fsa/OmniVoice', 'edwixx/omnivoice-brpt-v15', 'speechbrain/spkrec-ecapa-voxceleb')]; $idade, local_files_only=True)"
-    $null = & docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.3 python -c $conferir 2>$null
+    $null = & docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 python -c $conferir 2>$null
     if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice (base e pt-BR), da impressão da voz e de idade e gênero' }
     elseif ($SoConferir) { Escrever-Falha 'Dublagem sem os pesos do OmniVoice (rode o script sem -SoConferir).' }
     else {
         Write-Host '  Dublagem: baixando os pesos do OmniVoice, da impressão da voz e de idade e gênero (~7,1 GB, huggingface.co)...'
-        Rodar-Programa { docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.3 python -c $baixar }
+        Rodar-Programa { docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 python -c $baixar }
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
     }

@@ -11,7 +11,12 @@ API (porta 8003):
                          velocidade  >1 mais rápido (opcional)
                          passos      passos de difusão (padrão 32; 16 é mais rápido)
                          modelo      repositório no Hugging Face (padrão: variável DUBLADOR_MODELO)
-                         instrucao   atributos da voz ("male, portuguese accent"); sem referência, cria a voz por eles
+                         instrucao   atributos da voz ("male, portuguese accent"); sem referência, cria a voz por eles.
+                                     Aceita também a emoção da fala, como no treino do adaptador de emoção
+                                     (scripts/treino/emocao): "portuguese accent, angry, shouting" (emoções: neutral,
+                                     happy, sad, angry, scared, surprised; entrega: shouting, whisper)
+                         lora        liga (true) ou desliga (false) o adaptador de emoção neste pedido; sem o campo,
+                                     segue DUBLADOR_LORA_MODO
                          semente     semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
                        Resposta: WAV PCM 16 bits, 24 kHz, mono.
   POST /impressao   -> corpo: WAV com a fala de uma pessoa (qualquer taxa). Resposta JSON:
@@ -22,6 +27,10 @@ API (porta 8003):
   POST /descarregar -> tira os modelos da GPU.
 
 Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. Uma geração por vez.
+
+Adaptador de emoção (LoRA, opcional): DUBLADOR_LORA = pasta com lora.json e lora.safetensors (de
+scripts/treino/emocao/treinar.py). Vale só para o modelo com que foi treinado. DUBLADOR_LORA_MODO: "emocao" (padrão:
+liga só quando a instrução traz uma emoção ou entrega), "sempre" (liga em todo pedido com referência) ou "nunca".
 """
 
 import base64
@@ -30,6 +39,7 @@ import io
 import json
 import os
 import random
+import re
 import tempfile
 import threading
 import time
@@ -45,8 +55,48 @@ TAXA = 24000
 MINIMO = 0.1  # segundos: áudio menor que isso não é fala
 POR_LETRA = 0.03  # segundos por letra ou número do texto: menos que isso também não é (a fala normal fica perto de 0,07)
 
+LORA = os.environ.get("DUBLADOR_LORA", "")
+LORA_MODO = os.environ.get("DUBLADOR_LORA_MODO", "emocao")
+EMOCOES = {"neutral", "happy", "sad", "angry", "scared", "surprised"}
+ENTREGAS = {"shouting", "whisper"}  # "whisper" também é da biblioteca, mas a ordem fica a do treino
+
 _trava = threading.Lock()
 _modelos: dict = {}
+_lora_info: dict = {}
+
+
+def _itens(instrucao: str) -> list[str]:
+    return [i for i in re.split(r"\s*[,，]\s*", instrucao.strip()) if i]
+
+
+def _com_emocao(instrucao: str | None) -> bool:
+    return bool(instrucao) and any(i.lower() in (EMOCOES - {"neutral"}) | ENTREGAS
+                                   for i in _itens(instrucao))
+
+
+def _permitir_emocao() -> None:
+    """A biblioteca recusa instrução fora da lista dela; a emoção do adaptador passa como foi treinada (mesma ordem e
+    grafia), e o resto continua conferido por ela."""
+    import omnivoice.models.omnivoice as m
+
+    if getattr(m._resolve_instruct, "_dublador", False):
+        return
+    original = m._resolve_instruct
+
+    def resolver(instruct, use_zh=False):
+        if not instruct:
+            return original(instruct, use_zh)
+        itens = _itens(instruct)
+        extras = [i for i in itens if i.lower() in EMOCOES | ENTREGAS]
+        if not extras:
+            return original(instruct, use_zh)
+        resto = [i for i in itens if i not in extras]
+        if resto:
+            original(", ".join(resto), use_zh)  # só confere (erro de grafia continua dando erro)
+        return ", ".join(i.lower() for i in itens if i.lower() != "neutral")
+
+    resolver._dublador = True
+    m._resolve_instruct = resolver
 
 
 def _pasta_modelo(nome: str) -> str:
@@ -76,7 +126,18 @@ def _carregar(nome: str):
 
         dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
         tipo = torch.float16 if torch.cuda.is_available() else torch.float32
-        _modelos[nome] = OmniVoice.from_pretrained(_pasta_modelo(nome), device_map=dispositivo, dtype=tipo)
+        modelo = OmniVoice.from_pretrained(_pasta_modelo(nome), device_map=dispositivo, dtype=tipo)
+        if LORA and os.path.isfile(os.path.join(LORA, "lora.json")):
+            import lora
+
+            with open(os.path.join(LORA, "lora.json"), encoding="utf-8") as arq:
+                treinado = json.load(arq).get("modelo")
+            if treinado == nome:
+                _lora_info[nome] = lora.carregar(modelo, LORA)
+                print(f"Adaptador de emoção {LORA} ({_lora_info[nome].get('passos')} passos), modo {LORA_MODO}",
+                      flush=True)
+        _permitir_emocao()
+        _modelos[nome] = modelo
     return _modelos[nome]
 
 
@@ -197,7 +258,27 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             args["ref_audio"] = ref
             if pedido.get("texto_referencia"):
                 args["ref_text"] = pedido["texto_referencia"]
-        modelo = _carregar(pedido.get("modelo") or MODELO)
+        nome = pedido.get("modelo") or MODELO
+        modelo = _carregar(nome)
+        usar_lora = False
+        if nome in _lora_info:
+            import lora
+
+            if "lora" in pedido and pedido["lora"] is not None:
+                usar_lora = bool(pedido["lora"])
+            elif LORA_MODO == "sempre":
+                usar_lora = bool(pedido.get("referencia"))
+            elif LORA_MODO == "emocao":
+                usar_lora = _com_emocao(pedido.get("instrucao"))
+            lora.ligar(modelo, usar_lora)
+        if not usar_lora and args.get("instruct"):
+            # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;
+            # "whisper" fica, porque a biblioteca já o entende.
+            itens = [i for i in _itens(args["instruct"]) if i.lower() not in (EMOCOES | {"shouting"})]
+            if itens:
+                args["instruct"] = ", ".join(itens)
+            else:
+                del args["instruct"]
         # Semente fixa: sem referência, a voz sai da amostragem; com a mesma semente, o mesmo pedido dá o mesmo áudio.
         semente = int(pedido.get("semente") or 0)
         random.seed(semente)
@@ -221,7 +302,8 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
 
     saida = io.BytesIO()
     soundfile.write(saida, np.clip(audio, -1, 1), TAXA, subtype="PCM_16", format="WAV")
-    info = {"segundos": round(segundos, 3), "duracao": round(len(audio) / TAXA, 3), "vram_mib": round(pico)}
+    info = {"segundos": round(segundos, 3), "duracao": round(len(audio) / TAXA, 3), "vram_mib": round(pico),
+            "lora": usar_lora}
     return saida.getvalue(), info
 
 

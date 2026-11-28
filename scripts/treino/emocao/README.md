@@ -1,0 +1,49 @@
+# Treino de emoção do OmniVoice (adaptador LoRA)
+
+Ensina o fine-tune pt-BR do OmniVoice (`edwixx/omnivoice-brpt-v15`, a voz da dublagem) a seguir uma etiqueta de emoção
+na instrução: `portuguese accent, angry, shouting`, `portuguese accent, sad`, `portuguese accent, whisper`... Os dados
+são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Nada disto vai para o Git além dos scripts
+(as falas ficam em `dados/treino-emocao/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
+[docs/modelos.md](../../../docs/modelos.md) e [docs/dublagem.md](../../../docs/dublagem.md).
+
+| Arquivo | O que faz |
+|---|---|
+| `preparar.py` | Voz separada (Demucs `htdemucs_ft`, 24 kHz), recorte por frase da transcrição da lib, nível e tom no canal central a 8 kHz (as mesmas contas da lib), impressão da voz (ECAPA) e tokens de áudio do OmniVoice |
+| `etiquetar.py` | Emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper) de cada fala pelo `gemma3:12b`, com o texto, as vizinhas e o volume/tom em relação às falas de voz parecida. A instrução é a mesma de `AdaptadorDublagemOllama.InstrucaoEmocao` (um teste confere) |
+| `treinar.py` | Pares (referência neutra da mesma voz → fala com emoção) e treino LoRA com o código do pacote (`omnivoice.training`: construtor, processador, colador, `OmniTrainer`); `--teste N` só mede memória e tempo |
+| `../../../docker/dublador/lora.py` | O adaptador (sem `peft`): o treino salva `lora.safetensors` + `lora.json`; o servidor carrega e liga por pedido |
+
+## Passo a passo
+
+Rode com a GPU livre (nenhum outro serviço nem outra sessão usando). `DADOS` = `F:\Projeto\transcritor-lib\dados\treino-emocao`.
+
+```powershell
+# 1. Faixa PT-BR de cada título (S01E01 fica de fora: é a mídia de teste da dublagem)
+ffmpeg -i "dados\videos\Malcolm ... S01E02 ... DUAL 5.1.mkv" -map 0:a:0 -c copy DADOS\midias\malcolm_e02.pt.mka   # idem para os outros
+
+# 2. Transcrição em português pela lib (grava DADOS\midias\<nome>.pt.mka.transcricao.json)
+transcritor arquivo DADOS\midias\*.pt.mka --idioma pt --saida Portugues
+
+# 3. Canal central de cada faixa
+ffmpeg -i DADOS\midias\malcolm_e02.pt.mka -af "pan=mono|c0=FC" -ar 44100 -c:a pcm_s16le DADOS\central\malcolm_e02.wav
+
+# 4. Preparo (separação, recorte, medidas, tokens)
+docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v transcritor_separador-cache:/root/.cache/torch `
+  -v DADOS:/dados -v ${PWD}\scripts\treino\emocao:/s --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/preparar.py /dados
+
+# 5. Etiquetas (Ollama ligado com gemma3:12b; docker compose up -d ollama)
+python scripts\treino\emocao\etiquetar.py DADOS
+
+# 6. Treino (pare o Ollama antes: docker stop ollama)
+docker run --rm --gpus all --shm-size 4g -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True `
+  -v transcritor-dublador-hf:/root/.cache/huggingface -v DADOS:/dados `
+  -v ${PWD}\scripts\treino\emocao:/s -v ${PWD}\docker\dublador:/app --entrypoint python transcritor/dublador:omnivoice-0.2.4 `
+  /s/treinar.py /dados /dados/lora
+```
+
+O treino salva `DADOS\lora\passo-N\` (`lora.safetensors`, `lora.json`). Para o dublador usar, copie a pasta para o volume
+do serviço e aponte `DUBLADOR_LORA` para ela (ver `docker-compose.yml`):
+
+```powershell
+docker run --rm -v transcritor-dublador-hf:/hf -v DADOS\lora\passo-N:/de alpine sh -c "mkdir -p /hf/emocao/v1 && cp /de/* /hf/emocao/v1/"
+```

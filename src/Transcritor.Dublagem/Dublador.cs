@@ -98,6 +98,13 @@ internal sealed partial class Dublador(
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
                 ? await FalantesAsync(pedido.Midia, info, faixa, falado, unidades, pasta, progresso, cancellationToken).ConfigureAwait(false)
                 : null;
+            if (_opcoes.Emocao && adaptador is not null)
+            {
+                await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
+                await EmocoesAsync(unidades, pcm, falantes?.Rotulos, cancellationToken).ConfigureAwait(false);
+                await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+            }
+
             var referencias = falantes is not null
                 ? await ReferenciasPorFalanteAsync(falantes.Value.Lista, falantes.Value.Rotulos, destino, cancellationToken).ConfigureAwait(false)
                 : await ReferenciasAsync(pedido, unidades, faixa, destino, modo, pasta, cancellationToken).ConfigureAwait(false);
@@ -203,6 +210,7 @@ internal sealed partial class Dublador(
                         Alongada = u.Alongada,
                         Tom = tom,
                         Voz = falantes is { } fl ? fl.Lista[fl.Rotulos[i]].Atributos : null,
+                        Emocao = u.Emocao,
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
@@ -265,6 +273,40 @@ internal sealed partial class Dublador(
     private async Task<double?[]> DeslocamentosTomAsync(
         string pcmOriginal, List<Unidade> unidades, byte[][] vozes, int[]? rotulos, CancellationToken cancellationToken)
     {
+        var originais = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
+        var dubladas = vozes.Select(v =>
+        {
+            var (amostras, taxa) = VozGerada.Amostras(v);
+            return Entonacao.Tom(amostras, taxa);
+        }).ToList();
+        return Entonacao.Deslocamentos(
+            originais, dubladas, rotulos ?? new int[unidades.Count], _opcoes.ProporcaoTom, _opcoes.DeslocamentoTomMaximo);
+    }
+
+    /// <summary>
+    /// Etiqueta de emoção de cada fala (<see cref="EmocaoFalas"/>) pelo adaptador, com o volume e o tom da original no
+    /// canal central em relação ao normal do personagem. Pedido que falhar deixa as falas dele sem etiqueta (neutras).
+    /// </summary>
+    private async Task EmocoesAsync(List<Unidade> unidades, string pcmOriginal, int[]? rotulos, CancellationToken cancellationToken)
+    {
+        var niveis = await NiveisOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
+        var tons = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
+        var medidas = EmocaoFalas.Medidas(
+            unidades.Select(u => u.Texto).ToList(), niveis, tons, unidades.Select(u => u.Fim - u.Inicio).ToList(),
+            rotulos ?? new int[unidades.Count]);
+        foreach (var (inicio, pedido) in EmocaoFalas.Pedidos(medidas))
+        {
+            var etiquetas = await adaptador!.EmocoesAsync(pedido, cancellationToken).ConfigureAwait(false);
+            for (var k = 0; etiquetas is not null && k < etiquetas.Count && k < pedido.Falas.Count; k++)
+            {
+                unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(EmocaoFalas.ConferirEntrega(etiquetas[k], pedido.Falas[k])) };
+            }
+        }
+    }
+
+    /// <summary>Tom (<see cref="Entonacao.Tom"/>) de cada fala no PCM da original.</summary>
+    private static async Task<double?[]> TonsOriginaisAsync(string pcmOriginal, List<Unidade> unidades, CancellationToken cancellationToken)
+    {
         var originais = new double?[unidades.Count];
         await using (var arquivo = File.OpenRead(pcmOriginal))
         {
@@ -286,13 +328,7 @@ internal sealed partial class Dublador(
             }
         }
 
-        var dubladas = vozes.Select(v =>
-        {
-            var (amostras, taxa) = VozGerada.Amostras(v);
-            return Entonacao.Tom(amostras, taxa);
-        }).ToList();
-        return Entonacao.Deslocamentos(
-            originais, dubladas, rotulos ?? new int[unidades.Count], _opcoes.ProporcaoTom, _opcoes.DeslocamentoTomMaximo);
+        return originais;
     }
 
     /// <summary>Pausa (segundos) a partir da qual começa outra cena ao passar a tradução para o jeito falado.</summary>
@@ -973,7 +1009,12 @@ internal sealed partial class Dublador(
         for (var n = 0; n < indices.Count; n++)
         {
             var i = indices[n];
-            vozes[i] = await FalarAsync(unidades[i].Texto, destino, referencias(i), null, cancellationToken).ConfigureAwait(false);
+            var referencia = referencias(i);
+            // A emoção só acompanha a fala clonada: o adaptador foi treinado com uma referência da mesma voz.
+            var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
+                ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
+                : null;
+            vozes[i] = await FalarAsync(unidades[i].Texto, destino, referencia, null, cancellationToken, instrucao).ConfigureAwait(false);
             if (passada == 0)
             {
                 progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
@@ -1474,5 +1515,8 @@ internal sealed partial class Dublador(
 
         /// <summary>Quantas vezes a fala natural passa do tempo livre (preenchido antes de encurtar).</summary>
         public double Excesso { get; init; } = 1;
+
+        /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
+        public string? Emocao { get; init; }
     }
 }

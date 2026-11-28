@@ -108,9 +108,13 @@ services:
     # OmniVoice (k2-fsa) + fine-tune pt-BR atrás de uma API HTTP pequena; ver docker/dublador. Parte da imagem do
     # separador (constrói o separador antes). Os pesos (~5,7 GB: base + pt-BR) são baixados no 1º pedido para o volume.
     # A lib liga o contêiner ao dublar e o desliga depois de ocioso (OpcoesDublagem.ConteinerDublador).
+    # DUBLADOR_LORA: adaptador de emoção (OpcoesDublagem.Emocao / dublar --emocao), treinado aqui, não baixado
+    # (scripts/treino/emocao/README.md); sem a pasta no volume o serviço segue sem ele e tira as etiquetas da instrução.
     build:
       context: ./docker/dublador
-    image: transcritor/dublador:omnivoice-0.2.3
+    image: transcritor/dublador:omnivoice-0.2.4
+    environment:
+      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v1
     container_name: dublador
     restart: unless-stopped
     ports:

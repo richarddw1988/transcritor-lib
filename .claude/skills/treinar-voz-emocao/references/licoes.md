@@ -29,5 +29,30 @@
   `treinar.py` tira o tensorboard do `Accelerator` do `OmniTrainer`.
 - Processo com CUDA + `multiprocessing` com fork pode travar: `preparar.py` usa `spawn` e só os filhos sem CUDA.
 - Arquivos lidos por teste em C#: o checkout no Windows pode ter CRLF (`ReplaceLineEndings`).
+- A mixagem dos filmes é comprimida: o volume das falas em relação ao normal da voz quase não passa de ±4 dB (Malcolm
+  S01E02: 2% a 98% entre −6 e +3,6 dB). Com a instrução pedindo "+6 dB para grito, −8 dB para sussurro", o gemma
+  ignorava os números e marcava sussurro pelas palavras (59 de 317 falas, várias com volume acima do normal). Por isso
+  a entrega passa por uma régua medida (`conferir_entrega` / `EmocaoFalas.ConferirEntrega`: sussurro só com ≤ −4 dB;
+  grito só com ≥ +1,5 dB ou tom ≥ +4 st), a mesma no treino e na lib (um teste confere). `entrega_modelo` no
+  `.rotulos.json` guarda o que o modelo disse.
+- Rodar algo em segundo plano com `( ... ) &` dentro do Bash solta o processo do controle de tarefas: o `TaskStop` não
+  o para mais, e a GPU fica presa até ele acabar. Rode o comando direto com `run_in_background`.
+- Esperar uma fase pelo log: confira a **última** linha de progresso, não "alguma linha" (as linhas de cache do começo
+  da transcrição casaram com o padrão e a pausa matou o MK2 no meio, ~10 min perdidos). E `tr` no meio de um
+  `tail -F | ... | grep` segura a saída (sem `--line-buffered`): ponha o `grep --line-buffered -a` direto no `tail`.
+- Tempos medidos (RTX 3060): transcrição PT dos 3 filmes (5 h 40 min de mídia) ~1 h 40 min; `preparar.py` nos 7
+  títulos (9 h de mídia → 4.766 falas, ~200 min de voz) ~1 h, pico 5,02 GB; `etiquetar.py` ~0,75 s por fala.
 - Outra sessão costuma rodar `dublar` seguidos e depois medir com o separador: combine pela mensagem "GPU livre"
   (skill `gpu-compartilhada`), não só pelo processo sumir.
+- O `OmniTrainer` com lotes de 6.000 tokens passou de 11 GB só de ativações (OOM com o limite de 11/12): com
+  `modelo.llm.gradient_checkpointing_enable(use_reentrant=False)` o pico caiu para 3,27 GB e o passo ficou em ~4,9 s.
+- Rodada v1 (2026-11-28): 2.305 pares, 4 épocas = 214 passos, 17,5 min; perda de avaliação 5,21 → 4,94 (ruidosa:
+  mascaramento sorteado e só 58 amostras; não decida por ela). Na dublagem, r do tom 0,63 → 0,67, erro de palavras
+  5,1% → 4,5%, mesma voz igual. Números completos em `docs/modelos.md` ("Emoção na voz").
+- Para testar sem mexer no contêiner `dublador` de outra sessão: crie um contêiner à parte (`docker create --name
+  dublador-emocao --gpus all -p 127.0.0.1:8003:8003 -v transcritor-dublador-hf:/root/.cache/huggingface -e
+  DUBLADOR_LORA=... transcritor/dublador:omnivoice-0.2.4`) e rode a lib com
+  `TRANSCRITOR_Transcritor__Dublagem__ConteinerDublador=dublador-emocao`. Apague-o no fim.
+- A comparação de tempo total entre rodadas engana: a lib reaproveita do cache as vozes já geradas (mesmo texto e
+  instrução). O custo da etapa de emoção sai do log do serviço (`docker logs -t`: intervalo entre a última `/impressao`
+  e a primeira `/falar`, ~3,7 min nos 10 min).

@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-27. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-11-28. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina.
@@ -22,6 +22,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
+| Emoção da voz da dublagem, **opcional, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino: pico de 3,27 GB, 17,5 min | Malcolm (10 min): tom x original r 0,63 → 0,67, erro de palavras da voz 5,1% → 4,5%, mesma voz 0,390 → 0,385 nas falas com etiqueta; 97 de 220 falas etiquetadas; ~3,7 min a mais; escuta pendente (ver "Emoção na voz") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
@@ -32,7 +33,7 @@ detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../
 ### Dublagem
 
 Comando `dublar` (manual 4.10, [dublagem.md](dublagem.md)). Voz: OmniVoice (k2-fsa, 0,6 bi de parâmetros) com o
-fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.3`,
+fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, no contêiner `dublador` (imagem `transcritor/dublador:omnivoice-0.2.4`, com o adaptador de emoção opcional desde 2026-11-28,
 sobre a do separador: torch 2.5.1 + CUDA 12.4, `omnivoice==0.2.1`, `transformers==5.3.0`; a 5.24 não importa com o
 torch 2.5.1). Pesos: `k2-fsa/OmniVoice` 3,27 GB (inclui o tokenizador de áudio, que o fine-tune não traz) +
 `edwixx/omnivoice-brpt-v15` 2,46 GB e, desde 2026-11-27, `audeering/wav2vec2-large-robust-24-ft-age-gender` 1,27 GB
@@ -659,8 +660,49 @@ pelo Whisper (368 palavras); furos e boca.
 O que sobra: a Kelly continua em 3 personagens; "Okay, let's tidy up." (quase sussurrada) tem semelhança abaixo de 0,11
 com o grupo dela, e a impressão de voz (ECAPA) não acha a mesma pessoa. Silêncio em 2:51: "Do... them want to come?" tem
 uma hesitação longa que a transcrição perdeu ("Do them"), e "Eles querem vir?" cobre só 0,9 s dos 2,3 s da boca.
-Emoção (grito, choro) além do tom: treino do OmniVoice com etiquetas, plano em [dublagem.md](dublagem.md). Escuta:
-pendente.
+Emoção (grito, choro) além do tom: adaptador treinado (abaixo). Escuta: pendente.
+
+**Emoção na voz** (2026-11-28, mesmos 10 min; opcional, `--emocao`). O OmniVoice não tem etiqueta de emoção: a
+emoção só vinha da amostra clonada, e a de cada personagem é neutra. Treinado aqui, sem baixar modelo: um adaptador LoRA
+sobre o `edwixx/omnivoice-brpt-v15` com o código de treino do pacote (`omnivoice.training`), para seguir a etiqueta no
+fim da instrução (`portuguese accent, angry, shouting`). Passo a passo e scripts em
+[scripts/treino/emocao](../scripts/treino/emocao/README.md).
+
+- **Dados:** a faixa da dublagem brasileira dos títulos DUAL de `dados/videos` menos a mídia de teste (Malcolm S01E02–04,
+  Mortal Kombat 2, Quando o Céu se Engana, Superman, Truque de Mestre 3; 9 h de mídia), transcrita pela lib, voz do
+  canal central separada pelo Demucs a 24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55): **4.766 falas, ~200
+  min de voz**. Preparo: ~1 h, pico de **5,02 GB** de VRAM.
+- **Etiquetas:** `gemma3:12b`, 12 falas por pedido com 3 vizinhas de cada lado e o volume e o tom de cada fala em
+  relação às falas de voz parecida (ECAPA ≥ 0,55); ~0,75 s por fala. A mixagem é comprimida (2% a 98% das falas do
+  Malcolm entre −6 e +3,6 dB do normal): pedindo "+6 dB para grito", o modelo ignorava o número e marcava sussurro pelas
+  palavras (59 de 317 falas no Malcolm S01E02, várias acima do volume normal). A entrega passou a valer só com a medida
+  (sussurro ≤ −4 dB; grito ≥ +1,5 dB ou tom ≥ +4 st), igual no treino e na dublagem. Leitura de uma amostra: grito e
+  choro batem com o texto e a medida; "surprised" sai demais (~1 em 4 parece neutra).
+- **Treino:** pares referência neutra de outra fala da mesma voz (ECAPA ≥ 0,6) → fala alvo com a etiqueta, imitando o
+  pedido da dublagem; neutras limitadas ao número de falas com emoção: **2.305 pares** de treino e 58 de avaliação
+  (sad 313, angry 266, happy 169, surprised 150, angry+shouting 83, surprised+shouting 51, shouting 50, whisper 41,
+  scared 26, happy+shouting 25, sad+whisper 15, sem etiqueta 1.169). LoRA r 16 (10,1 M parâmetros) nas camadas do
+  Qwen3, lr 1e-4, 4 épocas = 214 passos, gradient checkpointing (sem ele, lotes de 6.000 tokens passaram de 11 GB):
+  **17,5 min, pico de 3,27 GB** de VRAM. Perda na avaliação 5,21 → 4,94 (4,83 no passo 200; varia com o mascaramento
+  sorteado). Adaptador: 40 MB.
+- **Na dublagem:** antes das vozes, o `gemma3:12b` etiqueta as falas (mesmo pedido do treino; ~3,7 min nos 10 min, pelo
+  log do serviço) e o `dublador` liga o adaptador só nas falas com etiqueta; as neutras saem iguais a sem a opção. 97 de
+  220 falas ganharam etiqueta (happy 22, whisper 13, angry+shouting 11, angry 11, surprised 10, sad 8, happy+shouting
+  7, surprised+shouting 7...).
+
+| 10 min | Tom da fala x original (r) | Variação de tom entre falas | Erro de palavras da voz | Furos | Mesma voz: falas com etiqueta / neutras (ECAPA) |
+|---|---|---|---|---|---|
+| Sem emoção | 0,63 | 2,21 st | 5,1% (19 de 374) | 8 | 0,390 / 0,418 |
+| Com emoção (`--emocao`) | **0,67** | 2,12 st | 4,5% (16 de 359) | 7 | 0,385 / 0,411 |
+
+"Mesma voz": semelhança média de cada fala dublada de 1 s ou mais (voz separada) com as falas neutras do mesmo
+personagem; com outros personagens, 0,21 nas duas. Boca aberta sem voz / voz de boca fechada 30%/21% → 29%/22%, chrF
+45,5 → 45,4 e volume (inclinação) 0,34 → 0,35: iguais. Tempo total não comparável (a rodada sem emoção reaproveitou
+vozes do cache). VRAM na geração com o adaptador: não medida (o OmniVoice usa ~2,2 GB; o adaptador tem 40 MB).
+
+**Decisão:** as réguas não pioraram (tom e erro de palavras melhoraram um pouco); o adaptador vai para o serviço
+(`DUBLADOR_LORA`) e a emoção fica **desligada por padrão** até a escuta do usuário (`Emocao`, `--emocao`). Escuta:
+pendente (trechos de 3 min com e sem emoção enviados).
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
@@ -1097,6 +1139,7 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Modelo | Por que | Decisão |
 |---|---|---|
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
+| OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **opcional** (`--emocao`), desligado por padrão até a escuta; r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
@@ -1669,7 +1712,9 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - tempo real (WhisperLiveKit turbo) + `translategemma:4b` + Speaches ocioso: ~5–9 GB;
 - voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26); o modelo de
   idade e gênero (wav2vec2 large, fp32), carregado no mesmo serviço na separação dos personagens: pico de 1,65 GB
-  (2026-11-27); a lib descarrega o serviço antes de outras etapas;
+  (2026-11-27); a lib descarrega o serviço antes de outras etapas; com o adaptador de emoção ligado: não medido;
+- treino do adaptador de emoção (fora da lib, sozinho na GPU, 2026-11-28): preparo dos dados (Demucs + tokens do
+  OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
 - arquivo com análise de sentido: `translategemma:12b` e `gemma3:12b` (~8 GB cada) são usados um depois do outro;

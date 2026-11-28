@@ -203,6 +203,14 @@ public sealed class OpcoesDublagem
     public double ProporcaoIntensidade { get; set; } = 0.4;
 
     /// <summary>
+    /// Emoção na voz: o modelo de texto (<c>OpcoesTraducao.ModeloDublagem</c>) etiqueta cada fala (raiva, tristeza,
+    /// grito, sussurro...) pela tradução e pelo volume e tom da original, e a etiqueta vai na instrução do OmniVoice, que
+    /// precisa do adaptador de emoção ligado no serviço (<c>DUBLADOR_LORA</c>, ver docs/dublagem.md). Desligado, toda fala
+    /// sai com a instrução de sempre.
+    /// </summary>
+    public bool Emocao { get; set; }
+
+    /// <summary>
     /// Desloca o tom de cada fala dublada para seguir a entonação da original (<see cref="Entonacao"/>): o tom da fala
     /// em relação ao normal do personagem vira <see cref="ProporcaoTom"/> do tom da original em relação ao normal dele.
     /// Precisa do filtro <c>rubberband</c> do ffmpeg (as builds completas têm); sem ele, a lib segue sem mexer no tom.

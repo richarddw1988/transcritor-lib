@@ -94,24 +94,34 @@ opções: manual 4.10; configuração `Transcritor:Dublagem`: manual 6.
 Mesmo fluxo com `--para en`. Medição com os episódios DUAL (`dados/videos`, faixas PT-BR e EN): a faixa em inglês é
 a referência profissional de tempo e texto.
 
-## Próximo: emoção na voz (planejado, não feito)
+## Emoção na voz (adaptador LoRA, opcional)
 
-O OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vem só da amostra clonada, e a
+O OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vinha só da amostra clonada, e a
 amostra de cada personagem é neutra. Escuta do usuário (2026-11-26): "as vozes não têm expressão, parece que só estão
 falando". Regra do projeto: treinar um modelo que já usamos antes de baixar outro, e caber nos 12 GB da GPU.
 
-- **Modelo:** o próprio OmniVoice (0,6B), com o código de treino que vem no pacote (`omnivoice.training`); a instrução
-  no treino é texto livre, então dá para ensinar etiquetas de emoção ("angry", "sad", "shouting"...). Na geração a
-  biblioteca só aceita as etiquetas dela: o servidor passaria a instrução sem esse filtro. LoRA para caber em 12 GB
-  (pico de VRAM: não medido); a GPU fica só com o treino. Na dublagem nada muda (~2,2 GB).
-- **Dados:** os títulos DUAL de `dados/videos` (Malcolm S01E01–04, Mortal Kombat 2, Superman, Truque de Mestre 3,
-  Quando o Céu se Engana): canal central das duas faixas (dublagem brasileira e original em inglês), transcrito e
-  recortado por frase. Ficam locais.
-- **Etiquetas:** emoção de cada fala pelo `gemma3:12b` (texto e frases vizinhas) junto com o volume e o tom medidos
-  no áudio; na dublagem, a mesma etiqueta vai na instrução de cada fala. Nenhum modelo novo.
-- **Medida antes de adotar:** WER (não pode piorar), mesma voz entre falas e escuta do usuário num trecho de filme.
+- **Modelo:** o próprio OmniVoice pt-BR com um adaptador LoRA (`docker/dublador/lora.py`, sem `peft`) treinado pelo
+  código do pacote (`omnivoice.training`) para seguir uma etiqueta no fim da instrução: `portuguese accent, angry,
+  shouting`. Etiquetas: emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper).
+- **Dados:** a faixa da dublagem brasileira dos títulos DUAL de `dados/videos`, sem a mídia de teste (Malcolm S01E01),
+  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treino-emocao`).
+  Nunca `dados/gravacoes` (voz do usuário).
+- **Etiquetas:** `gemma3:12b` com o texto, 3 falas vizinhas de cada lado e o volume e o tom medidos como a lib mede
+  (canal central a 8 kHz), relativos ao normal da voz; grito e sussurro só ficam se a medida confirmar
+  (`EmocaoFalas.ConferirEntrega`, as mesmas réguas no treino).
+- **Treino:** cada amostra imita o pedido da dublagem (referência neutra de outra fala da mesma voz → fala com emoção,
+  perda só no alvo). 2.305 pares, 17,5 min, pico de 3,27 GB de VRAM.
+- **Na dublagem** (`OpcoesDublagem.Emocao`, `dublar --emocao`): depois de separar os personagens, o `gemma3:12b`
+  etiqueta as falas (volume e tom relativos ao personagem) e a etiqueta vai na instrução da fala; o serviço liga o
+  adaptador só nas falas com etiqueta (`DUBLADOR_LORA_MODO=emocao`), as neutras saem iguais. Sem o adaptador no
+  serviço, as etiquetas saem da instrução.
+- **Medido** (Malcolm, 10 min): tom da fala x original r 0,63 → 0,67, erro de palavras da voz 5,1% → 4,5%, mesma voz
+  entre falas do personagem igual (0,390 → 0,385). Desligado por padrão até a escuta do usuário. Números completos em
+  [modelos.md](modelos.md#dublagem) ("Emoção na voz").
 - Alternativa avaliada e deixada de lado: Chatterbox multilingual (MIT, pt-BR; treino LoRA pede 16 GB segundo a
   comunidade, não medido) e IndexTTS2 (separa emoção da voz, mas não fala português).
+- O que sobra: "surprised" sai demais nas etiquetas (~1 em 4 parece neutra); "scared" tem poucos exemplos (29 pares).
+  Mais títulos DUAL e etiquetas melhores são o próximo passo, se a escuta pedir.
 
 ## Fora do escopo
 

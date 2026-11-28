@@ -199,6 +199,88 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         }
     }
 
+    /// <summary>
+    /// Emoções possíveis, as mesmas do treino do adaptador de emoção do OmniVoice (scripts/treino/emocao/etiquetar.py).
+    /// </summary>
+    internal static readonly string[] Emocoes = ["neutral", "happy", "sad", "angry", "scared", "surprised"];
+
+    /// <summary>Entregas possíveis (como a fala foi dita), as mesmas do treino.</summary>
+    internal static readonly string[] Entregas = ["normal", "shouting", "whisper"];
+
+    /// <summary>
+    /// Instrução da etiqueta de emoção. É a mesma de scripts/treino/emocao/etiquetar.py, com que as falas do treino foram
+    /// etiquetadas: mudar uma exige mudar a outra e treinar de novo.
+    /// </summary>
+    internal const string InstrucaoEmocao =
+        "You label how each line of a film or TV dialogue is acted, for dubbing it into another language. The user sends " +
+        "JSON with numbered lines (\"falas\") and a few lines before and after for context. Each numbered line has its text " +
+        "and measurements of how the actor said it: \"volume_db\" and \"tom_st\" are the loudness (dB) and pitch " +
+        "(semitones) relative to the same actor's usual voice, \"ritmo\" is the speed relative to normal speech (1 = " +
+        "normal); null means not measured. For each numbered line choose \"emocao\": neutral, happy, sad, angry, scared or " +
+        "surprised; and \"entrega\": normal, shouting or whisper. The mix is compressed, so loudness varies little: use " +
+        "shouting only when the words are a yell and the volume is above the actor's usual (+2 dB or more) or the pitch is " +
+        "clearly higher; whisper only when the words fit and it is clearly quieter (-4 dB or less). Most lines of a " +
+        "conversation are neutral and normal: choose another emotion only when the words, " +
+        "the context or the measurements show it. Reply only with JSON: {\"falas\": [{\"n\": 1, \"emocao\": \"...\", " +
+        "\"entrega\": \"...\"}, ...]} with one item per numbered line.";
+
+    private static readonly JsonElement EsquemaEmocao = JsonDocument.Parse("""
+        {"type":"object","properties":{"falas":{"type":"array","items":{"type":"object","properties":{"n":{"type":"integer"},"emocao":{"type":"string","enum":["neutral","happy","sad","angry","scared","surprised"]},"entrega":{"type":"string","enum":["normal","shouting","whisper"]}},"required":["n","emocao","entrega"]}}},"required":["falas"]}
+        """).RootElement.Clone();
+
+    public async Task<IReadOnlyList<EmocaoFala?>?> EmocoesAsync(PedidoEmocao pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (pedido.Falas.Count == 0)
+        {
+            return null;
+        }
+
+        var usuario = JsonSerializer.Serialize(
+            new
+            {
+                antes = pedido.Antes,
+                falas = pedido.Falas.Select((f, i) => new { n = i + 1, texto = f.Texto, volume_db = f.VolumeDb, tom_st = f.TomSemitons, ritmo = f.Ritmo }),
+                depois = pedido.Depois,
+            },
+            Json);
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", InstrucaoEmocao), new MensagemChat("user", usuario)],
+            EsquemaEmocao,
+            maxTokens: 100 + (40 * pedido.Falas.Count),
+            cancellationToken).ConfigureAwait(false);
+        return LerEmocoes(resposta, pedido.Falas.Count);
+    }
+
+    /// <summary>Etiquetas da resposta do modelo, na ordem das falas; item fora do esquema fica nulo.</summary>
+    internal static IReadOnlyList<EmocaoFala?>? LerEmocoes(string resposta, int quantas)
+    {
+        try
+        {
+            var itens = JsonSerializer.Deserialize<RespostaEmocao>(resposta, Json)?.Falas;
+            if (itens is null)
+            {
+                return null;
+            }
+
+            var saida = new EmocaoFala?[quantas];
+            foreach (var item in itens)
+            {
+                if (item.N is >= 1 && item.N <= quantas && Emocoes.Contains(item.Emocao) && Entregas.Contains(item.Entrega))
+                {
+                    saida[item.N - 1] = new EmocaoFala(item.Emocao!, item.Entrega!);
+                }
+            }
+
+            return saida;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public Task DescarregarAsync(CancellationToken cancellationToken) => ollama.DescarregarAsync(_opcoes.ModeloDublagem, cancellationToken);
 
     /// <summary>
@@ -215,4 +297,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
     private sealed record RespostaPartes(IReadOnlyList<string>? Partes);
 
     private sealed record RespostaFalado(IReadOnlyList<string>? Dublagem);
+
+    private sealed record RespostaEmocao(IReadOnlyList<ItemEmocao>? Falas);
+
+    private sealed record ItemEmocao(int N, string? Emocao, string? Entrega);
 }
