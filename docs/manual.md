@@ -131,6 +131,11 @@ Opções do script:
 Os serviços sobem sozinhos com o Docker Desktop (`restart: unless-stopped`). Para parar ou subir à mão:
 `docker compose stop` / `docker compose up -d`.
 
+O serviço `sincronia` (porta 8004, LatentSync 1.5: redesenha a boca para seguir a voz dublada) é um experimento, ainda
+fora da lib e do script: fica no perfil `experimento` do compose, que o `docker compose up -d` não sobe. Para testar:
+`docker compose up -d --build sincronia` (imagem de 12 GB; pesos de ~5,3 GB no 1º pedido) e depois
+`docker compose stop sincronia`. Detalhes e números em `docs/modelos.md`, "Sincronia labial".
+
 ## 4. Usar pelo console (Cli)
 
 Todos os comandos: `dotnet run --project src/Transcritor.Cli -- <comando> [opções]`. Abaixo, `transcritor` abrevia
@@ -981,6 +986,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
   disso é mais lenta (carga do modelo: ~5–9 s o Whisper, ~4 s um modelo de 4 GB do Ollama).
 - Na dublagem (4.10) a voz (`dublador`, OmniVoice) entra depois do Ollama e do separador saírem da GPU, e sai antes de
   o Ollama voltar para encurtar a tradução; a VRAM dela ainda não foi medida (`docs/modelos.md`).
+- O serviço `sincronia` (experimento, seção 3) usa ~6,8 GB e não entra na vez da GPU da lib: suba-o só com os outros
+  modelos fora da placa e pare-o depois (`docker compose stop sincronia`).
 - O WhisperLiveKit (tempo real) segura ~2 GB enquanto está de pé, com ou sem sessão: carrega o modelo ao subir e não
   solta mais (reiniciar não adianta, ele carrega de novo). Por isso ele fica parado e a lib o liga só quando uma
   sessão abre (`GerenciadorTempoReal`, abaixo). Para liberar tudo na hora: `liberar-gpu` (seção 4.9).
@@ -1048,6 +1055,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Muitas palavras erradas no microfone | Ruído, música, várias vozes, microfone baixo | `captura` para ver o nível; `--idioma pt`; `--contexto` com nomes |
 | Nada aparece no `sistema` | Nada está tocando (o Windows não manda áudio no silêncio) | Toque algo; confira o dispositivo de saída padrão |
 | `Não foi possível iniciar a captura` | Microfone ausente ou bloqueado | Windows › Privacidade › Microfone; dispositivo padrão de gravação |
+| `sincronia` lento ou a GPU cheia ao usá-lo | O LatentSync leva ~21 s por segundo de vídeo numa RTX 3060 e usa ~6,8 GB | Normal no experimento; antes, tire os outros modelos da GPU (`liberar-gpu`, `docker stop dublador separador`) e depois pare o `sincronia` |
 | PowerShell não roda o script | Política de execução | `powershell -ExecutionPolicy Bypass -File .\scripts\preparar-ambiente.ps1` |
 
 ## 10. Atualizar
