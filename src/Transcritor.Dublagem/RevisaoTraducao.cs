@@ -66,12 +66,11 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// Texto pronto para a voz: sem marcação de ênfase que o modelo de tradução às vezes põe ("everything *about* me", no
-    /// Malcolm) e que a voz poderia ler, sem a terminação dos dois gêneros ("tê-lo(a)", "bem-vindo/a": a voz lia "tê-lo a"
-    /// e o usuário ouviu como fala estranha), com a primeira de duas formas da mesma palavra ("Ele/Ela", de "It.") e com
-    /// espaços repetidos virando um.
+    /// Malcolm) e que a voz poderia ler, e com espaços repetidos virando um. A forma dos dois gêneros ("tê-lo(a)") fica
+    /// para <see cref="Generos"/>, quando já se sabe com quem a fala é.
     /// </summary>
     internal static string ParaFala(string texto) =>
-        string.Join(' ', DuasFormas().Replace(DoisGeneros().Replace(texto, string.Empty), m => MesmaPalavra(m.Groups[1].Value, m.Groups[2].Value) ? m.Groups[1].Value : m.Value)
+        string.Join(' ', texto
             .Replace("*", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal)
             .Replace("~", string.Empty, StringComparison.Ordinal)
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -167,14 +166,15 @@ internal static partial class RevisaoTraducao
     /// </summary>
     private static readonly HashSet<string> MuletasEstranhas = new(StringComparer.Ordinal)
     {
-        "né", "ne", "viu", "aí", "hein", "realmente", "sabe", "right", "huh", "really",
+        "né", "ne", "viu", "aí", "hein", "realmente", "sabe", "sabia", "right", "huh", "really",
     };
 
     /// <summary>
-    /// Pergunta de confirmação no fim, que soa como o "né": "Isso é para exibir, não é mesmo?" (de "Is this showing
-    /// off?!", no Malcolm).
+    /// Pergunta de confirmação ou reforço no fim, que soa como o "né": "Isso é para exibir, não é mesmo?" (de "Is this
+    /// showing off?!", no Malcolm), "Eu estou feliz, sim.", "Será que eles querem vir, então?".
     /// </summary>
-    private static readonly string[] PerguntasNoFim = ["não é mesmo", "não é", "nao e mesmo", "nao e", "certo", "isn't it", "right"];
+    private static readonly string[] PerguntasNoFim =
+        ["não é mesmo", "não é", "nao e mesmo", "nao e", "certo", "então", "sim", "de verdade", "isn't it", "right", "indeed"];
 
     /// <summary>
     /// Muletas estranhas (<see cref="MuletasEstranhas"/>) que a versão nova tem a mais que a tradução, e a pergunta de
@@ -295,9 +295,52 @@ internal static partial class RevisaoTraducao
         return sb.ToString().Trim('.', '-', '\'');
     }
 
-    /// <summary>Terminação dos dois gêneros colada na palavra: "(a)", "(as)", "(os)", "(s)", "/a", "/as".</summary>
-    [GeneratedRegex(@"(?<=\p{L})(?:\((?:a|as|o|os|s|es)\)|/(?:a|as|o|os)\b)", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Concorda o gênero da fala: a forma dos dois gêneros que o tradutor põe ("tê-lo(a)", "bem-vindo/a", "Ele/Ela") vira a
+    /// de quem ouve (a voz lia "tê-lo a"; no Malcolm, "estamos felizes em tê-lo(a) conosco" é dito a uma mulher), e
+    /// "obrigado" vira o de quem fala ("Thank you." da Kelly saía "Obrigado."). O tradutor não sabe quem fala nem com quem.
+    /// </summary>
+    /// <param name="texto">Tradução.</param>
+    /// <param name="ouvinteFeminino">Quem ouve é mulher (a pessoa da fala vizinha de outro personagem).</param>
+    /// <param name="falanteFeminino">Quem fala é mulher; nulo não mexe no "obrigado".</param>
+    internal static string Generos(string texto, bool ouvinteFeminino, bool? falanteFeminino)
+    {
+        var saida = DoisGeneros().Replace(texto, m =>
+        {
+            var palavra = m.Groups[1].Value;
+            var fim = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
+            return ouvinteFeminino && fim is "a" or "as" ? Feminina(palavra, fim) : palavra;
+        });
+        saida = DuasFormas().Replace(saida, m =>
+        {
+            var (a, b) = (m.Groups[1].Value, m.Groups[2].Value);
+            if (!MesmaPalavra(a, b))
+            {
+                return m.Value;
+            }
+
+            var feminina = Terminacao(b) && !Terminacao(a) ? b : Terminacao(a) && !Terminacao(b) ? a : b;
+            return ouvinteFeminino ? feminina : feminina == a ? b : a;
+        });
+        return falanteFeminino is { } f
+            ? Obrigado().Replace(saida, m => m.Groups[1].Value + "brigad" + (f ? "a" : "o") + m.Groups[2].Value)
+            : saida;
+    }
+
+    private static bool Terminacao(string palavra) => palavra.EndsWith('a') || palavra.EndsWith("as", StringComparison.Ordinal);
+
+    /// <summary>Forma feminina: "tê-lo" + "a" → "tê-la", "obrigados" + "as" → "obrigadas", "senhor" + "a" → "senhora".</summary>
+    private static string Feminina(string palavra, string fim) => fim == "a"
+        ? (palavra.EndsWith('o') ? palavra[..^1] + "a" : palavra + "a")
+        : (palavra.EndsWith("os", StringComparison.Ordinal) ? palavra[..^2] + "as" : palavra + "as");
+
+    /// <summary>Palavra com a terminação dos dois gêneros: "tê-lo(a)", "obrigados(as)", "amigo(s)", "bem-vindo/a".</summary>
+    [GeneratedRegex(@"(\p{L}+(?:-\p{L}+)*)(?:\((a|as|o|os|s|es)\)|/(a|as|o|os)\b)", RegexOptions.CultureInvariant)]
     private static partial Regex DoisGeneros();
+
+    /// <summary>"Obrigado", "obrigada", "obrigados", "obrigadas".</summary>
+    [GeneratedRegex(@"\b([Oo])brigad[oa](s?)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Obrigado();
 
     /// <summary>Duas palavras separadas por barra ("Ele/Ela", "e/ou", "km/h").</summary>
     [GeneratedRegex(@"\b(\p{L}+)/(\p{L}+)\b", RegexOptions.CultureInvariant)]

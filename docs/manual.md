@@ -442,7 +442,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      longas e as vozes dos dois lados também diferem: o modelo erra a mesma pessoa (no Malcolm deu mulher a 7 falas
      dele) e, sozinho, trocava a voz no meio de um monólogo. Com legenda embutida no idioma falado (`UsarLegenda`), a fala
      curta escrita na mesma legenda que uma longa, sem travessão de diálogo, fica com o personagem da longa ("I'm
-     happy," junto de "I'm successful,"). O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
+     happy," junto de "I'm successful,"); sem longa, as curtas da mesma legenda ficam juntas ("Trauma averted. Thank
+     you."). Com os personagens, o gênero da tradução concorda: a forma dos dois gêneros ("tê-lo(a)", "Ele/Ela") vira a
+     de quem ouve (o personagem da fala vizinha de outro personagem) e "obrigado" vira o de quem fala. O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
      personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
      precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
@@ -484,8 +486,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 25% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
-     estranho; mira 95% do tempo da boca, no máximo o dobro do tamanho) e fica a versão que muda menos o ritmo
-     (`Alongar`). A terminação dos dois gêneros que o tradutor às vezes põe ("tê-lo(a)", "bem-vindo/a") sai antes da voz. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
+     estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
+     boca, no máximo o dobro do tamanho) e fica a versão que muda menos o ritmo (`Alongar`). A versão curta também é
+     recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"). Sem personagens, a forma dos dois gêneros
+     ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
      música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
@@ -496,8 +500,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
   6. **Intensidade e timbre**: o volume de cada fala segue 40% da diferença da original para a mediana (grito mais
      alto, fala baixa mais baixa, como na dublagem profissional; `ProporcaoIntensidade`), em até ±9 dB
      (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
-     espectro da voz original, até 3 kHz e ±6 dB por banda (`IgualarTimbre`): a voz gerada tinha grave de mais e
-     presença de menos.
+     espectro da voz original (a mistura menos o fundo separado, sem outra passada do separador), até 3 kHz e ±6 dB por
+     banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos.
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
 - No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, e o atraso médio e máximo.

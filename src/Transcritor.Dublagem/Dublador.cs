@@ -88,9 +88,9 @@ internal sealed class Dublador(
             }
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
-            var partesFundo = ManterFundo(info, faixa)
+            var (partesFundo, espectroVoz) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, pasta, progresso, cancellationToken).ConfigureAwait(false)
-                : [];
+                : ([], null);
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
@@ -99,6 +99,7 @@ internal sealed class Dublador(
             var referencias = falantes is not null
                 ? await ReferenciasPorFalanteAsync(falantes.Value.Lista, falantes.Value.Rotulos, destino, cancellationToken).ConfigureAwait(false)
                 : await ReferenciasAsync(pedido, unidades, faixa, destino, modo, pasta, cancellationToken).ConfigureAwait(false);
+            ConcordarGeneros(unidades, falantes);
             var vozes = new byte[unidades.Count][];
             await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
 
@@ -110,6 +111,7 @@ internal sealed class Dublador(
                 await EncurtarAsync(unidades, encurtar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
                 await AlongarAsync(unidades, alongar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+                ConcordarGeneros(unidades, falantes);
                 var adaptadas = encurtar.Concat(alongar).Order().ToList();
                 var completas = adaptadas.ToDictionary(i => i, i => vozes[i]);
                 await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 1, cancellationToken, adaptadas).ConfigureAwait(false);
@@ -189,7 +191,7 @@ internal sealed class Dublador(
             await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
             var filtroVoz = _opcoes.IgualarTimbre && Central(info, faixa)
-                ? await FiltroTimbreAsync(pcm, trilha, unidades, falas, cancellationToken).ConfigureAwait(false)
+                ? await FiltroTimbreAsync(pcm, espectroVoz, trilha, unidades, falas, cancellationToken).ConfigureAwait(false)
                 : null;
             await ffmpeg.MixarAsync(
                 pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken, _opcoes.AbaixarFundoNaFala,
@@ -212,19 +214,63 @@ internal sealed class Dublador(
     }
 
     /// <summary>
-    /// Equalização que deixa a voz dublada com o timbre da original (<see cref="Timbre"/>): espectro das falas no áudio
-    /// original (canal central, 8 kHz) contra o da trilha dublada. Nulo se faltar fala em uma das duas.
+    /// Equalização que deixa a voz dublada com o timbre da original (<see cref="Timbre"/>): espectro da voz original
+    /// (<paramref name="espectroVoz"/>, a mistura menos o fundo separado; sem ele, as falas no canal central a 8 kHz, que
+    /// têm música e efeitos junto) contra o da trilha dublada. Nulo se faltar fala em uma das duas.
     /// </summary>
     private static async Task<string?> FiltroTimbreAsync(
-        string pcmOriginal, string trilha, IReadOnlyList<Unidade> unidades, IReadOnlyList<FalaDublada> falas, CancellationToken cancellationToken)
+        string pcmOriginal, double[]? espectroVoz, string trilha, IReadOnlyList<Unidade> unidades, IReadOnlyList<FalaDublada> falas,
+        CancellationToken cancellationToken)
     {
-        var bytes = await File.ReadAllBytesAsync(pcmOriginal, cancellationToken).ConfigureAwait(false);
-        var original = new short[bytes.Length / 2];
-        Buffer.BlockCopy(bytes, 0, original, 0, original.Length * 2);
         var (dublada, taxa) = VozGerada.Amostras(await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false));
-        var eOriginal = Timbre.Espectro(original, TaxaOriginal, unidades.Select(u => (u.Inicio, u.Fim)));
+        var eOriginal = espectroVoz;
+        if (eOriginal is null)
+        {
+            var bytes = await File.ReadAllBytesAsync(pcmOriginal, cancellationToken).ConfigureAwait(false);
+            var original = new short[bytes.Length / 2];
+            Buffer.BlockCopy(bytes, 0, original, 0, original.Length * 2);
+            eOriginal = Timbre.Espectro(original, TaxaOriginal, unidades.Select(u => (u.Inicio, u.Fim)));
+        }
+
         var eDublada = Timbre.Espectro(dublada, taxa, falas.Select(f => (f.Inicio, f.Fim)));
         return eOriginal is null || eDublada is null ? null : Timbre.Filtro(Timbre.Correcao(eOriginal, eDublada));
+    }
+
+    /// <summary>Até quantos segundos da fala a fala vizinha de outro personagem conta como de quem ouve.</summary>
+    internal const double JanelaOuvinte = 8;
+
+    /// <summary>
+    /// Gênero de quem fala e de quem ouve em cada fala (<see cref="RevisaoTraducao.Generos"/>). Quem ouve é o personagem da
+    /// fala seguinte de outro personagem (a resposta), ou da anterior, a até <see cref="JanelaOuvinte"/> s. Sem
+    /// personagens, a forma masculina.
+    /// </summary>
+    internal static void ConcordarGeneros(List<Unidade> unidades, (int[] Rotulos, IReadOnlyList<Falante> Lista)? falantes)
+    {
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            var ouvinte = false;
+            bool? falante = null;
+            if (falantes is { } f)
+            {
+                var r = f.Rotulos;
+                falante = f.Lista[r[i]].Feminino;
+                var j = Enumerable.Range(i + 1, unidades.Count - i - 1).TakeWhile(k => unidades[k].Inicio - u.Fim <= JanelaOuvinte)
+                    .FirstOrDefault(k => r[k] != r[i], -1);
+                if (j < 0)
+                {
+                    j = Enumerable.Range(0, i).Reverse().TakeWhile(k => u.Inicio - unidades[k].Fim <= JanelaOuvinte).FirstOrDefault(k => r[k] != r[i], -1);
+                }
+
+                ouvinte = j >= 0 && f.Lista[r[j]].Feminino;
+            }
+
+            var texto = RevisaoTraducao.Generos(u.Texto, ouvinte, falante);
+            if (texto != u.Texto)
+            {
+                unidades[i] = u with { Texto = texto };
+            }
+        }
     }
 
     /// <summary>Modo de voz desta mídia: <see cref="ModoVoz.Automatica"/> vira por personagem só em faixa 5.1/7.1.</summary>
@@ -634,15 +680,20 @@ internal sealed class Dublador(
         return partes;
     }
 
-    private async Task<IReadOnlyList<string>> SepararFundoAsync(
+    /// <summary>
+    /// Fundo sem a voz (Demucs), em partes, e o espectro da voz original (<see cref="Timbre"/>): a mistura menos o fundo,
+    /// nas palavras, sem outra passada do separador.
+    /// </summary>
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
     {
         if (separador is null)
         {
-            return [];
+            return ([], null);
         }
 
+        var espectros = new List<double[]>();
         progresso?.Report(new(EtapaProcessamento.SeparandoFundo, 0));
         var parte = opcoesArquivo.Value.SegundosPorParteSeparacao > 0 ? opcoesArquivo.Value.SegundosPorParteSeparacao : 600;
         var partes = new List<string>();
@@ -652,6 +703,16 @@ internal sealed class Dublador(
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
             var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
+            if (_opcoes.IgualarTimbre)
+            {
+                var (vozOriginal, taxaVoz) = Timbre.Diferenca(wav, fundo);
+                var trechos = palavras.Where(p => p.Fim > inicio && p.Inicio < inicio + tamanho).Select(p => (p.Inicio - inicio, p.Fim - inicio));
+                if (Timbre.Espectro(vozOriginal, taxaVoz, trechos) is { } espectro)
+                {
+                    espectros.Add(espectro);
+                }
+            }
+
             if (_opcoes.ReduzirFundoNasPalavras > 0 || _opcoes.PisoFundo is not null)
             {
                 fundo = LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo);
@@ -663,7 +724,7 @@ internal sealed class Dublador(
         }
 
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
-        return partes;
+        return (partes, Timbre.Media(espectros));
     }
 
     /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>
@@ -943,7 +1004,8 @@ internal sealed class Dublador(
 
     /// <summary>
     /// A versão curta só entra se for mais curta (e não menos que <see cref="CurtaMinima"/> do tamanho pedido), sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
-    /// abreviada que a completa não tinha e com todos os termos técnicos da completa.
+    /// abreviada que a completa não tinha, com todos os termos técnicos da completa e sem muleta nova ("Posso te retornar
+    /// depois, sabia?", de "You know, I can call back later.").
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -952,7 +1014,8 @@ internal sealed class Dublador(
         && !RevisaoTraducao.TemRepeticao(curta)
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
-        && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0;
+        && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
+        && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0;
 
     private async Task<byte[]> FalarAsync(
         string texto, string idioma, Referencia? referencia, double? duracao, CancellationToken cancellationToken, string? instrucao = null,

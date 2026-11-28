@@ -451,6 +451,9 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Tudo em mim é diferente.", "Tudo em mim é bem diferente, viu.", false)]
     [InlineData("Isso é para exibir?", "Isso é para exibir, não é mesmo?", false)] // pergunta de confirmação nova no fim
     [InlineData("Nunca quero me expor.", "Nunca quero me expor assim, sabe?", false)]
+    [InlineData("Estou feliz.", "Eu estou feliz, sim.", false)]
+    [InlineData("Eles querem vir?", "Será que eles querem vir, então?", false)]
+    [InlineData("Eles querem vir?", "Será que eles querem vir?", true)]
     [InlineData("Né, você viu?", "Né, você viu isso aí?", false)] // "aí" novo; "né" e "viu" já estavam
     public void Versao_longa_so_entra_com_o_mesmo_sentido(string completa, string longa, bool aceita) =>
         Assert.Equal(aceita, Dublador.AceitarLonga("So let us go now.", completa, longa, 3));
@@ -463,6 +466,8 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.False(Dublador.AceitarCurta("I have it.", "Eu já tenho isso aqui.", "Já tenho. (9)"));
         Assert.False(Dublador.AceitarCurta("You want to know how I did it?", "Você quer saber como eu fiz isso?", "Como fiz?", 18)); // curta demais
         Assert.True(Dublador.AceitarCurta("You want to know how I did it?", "Você quer saber como eu fiz isso?", "Quer saber como fiz?", 22));
+        Assert.False(Dublador.AceitarCurta( // muleta nova
+            "You know, I can call back later.", "Sabe, eu posso te retornar mais tarde.", "Posso te retornar depois, sabia?"));
     }
 
     [Fact]
@@ -801,6 +806,7 @@ public sealed class DublagemDubladorTests : IDisposable
             new(4, 352.73, 354.27, ["{\\an8}- Stand up straight.", "<i>- I am stood straight.</i>"]),
             new(5, 163.2, 165.3, ["<i>Oh, um, it's not Sonia anymore,</i>"]),
             new(6, 462.09, 464.42, ["It was lovely. Hal, thank you."]),
+            new(7, 155.45, 157.32, ["Trauma averted. Thank you."]),
         };
         var frases = new List<(double, double, string)>
         {
@@ -809,11 +815,12 @@ public sealed class DublagemDubladorTests : IDisposable
             (352.9, 353.7, "Stand up straight."), (353.7, 354.8, "I am stood straight."),
             (162.95, 163.81, "How's Sonia?"), (163.81, 165.33, "Oh, um, it's not Sonia anymore."),
             (462.73, 463.5, "Was lovely."), (464.72, 467.07, "Well, it was just a little weird two weeks before the anniversary."),
+            (155.86, 156.82, "Trauma averted."), (156.83, 157.55, "Thank you."),
         };
 
         var mesma = Falantes.MesmaPessoaPelaLegenda(frases, legenda);
 
-        Assert.Equal([1, -1, 3, -1, -1, -1, -1, -1, -1, -1], mesma);
+        Assert.Equal([1, -1, 3, -1, -1, -1, -1, -1, -1, -1, -1, 10], mesma); // "Thank you." com "Trauma averted."
 
         // No agrupamento, a curta fica com o personagem da longa, mesmo com a voz mais parecida com outro grupo.
         var lois = new float[] { 1, 0, 0 };
@@ -828,6 +835,34 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(rotulos[0], rotulos[8]);
         Assert.Equal("female", lista[rotulos[8]].Atributos);
+
+        // Duas curtas ligadas entre si: a ligada herda o personagem da outra, que foi pela voz.
+        imp.Add(new Impressao([0.98f, 0.1f, 0], 250, Genero: new GeneroVoz(0.9, 0.1, 0)));
+        imp.Add(new Impressao([0.1f, 0.98f, 0], 250, Genero: new GeneroVoz(0.5, 0.5, 0)));
+        var (rotulos2, _) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.7, 0.9, 0.6], [-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, 9]);
+        Assert.Equal(rotulos2[0], rotulos2[9]);
+        Assert.Equal(rotulos2[9], rotulos2[10]);
+    }
+
+    [Fact]
+    public void Genero_da_traducao_segue_quem_ouve_e_quem_fala()
+    {
+        // 0:57 do Malcolm: ele diz "tê-lo(a) conosco" à nova funcionária, que responde em seguida; a Kelly diz "Obrigado.".
+        var unidades = new List<Dublador.Unidade>
+        {
+            new([0], 57.7, 59.8, "No problem. We are glad to have you.", "Sem problemas, estamos felizes em tê-lo(a) conosco.", null),
+            new([1], 59.8, 61.2, "So what do you guys do?", "Então, o que vocês fazem?", null),
+            new([2], 156.8, 157.5, "Thank you.", "Obrigado.", null),
+        };
+        var lista = new List<Falante> { new(0, 140, new GeneroVoz(0.02, 0.97, 0.01)), new(1, 240, new GeneroVoz(0.95, 0.04, 0.01)) };
+
+        Dublador.ConcordarGeneros(unidades, ([0, 1, 1], lista));
+
+        Assert.Equal("Sem problemas, estamos felizes em tê-la conosco.", unidades[0].Texto);
+        Assert.Equal("Obrigada.", unidades[2].Texto);
+
+        Dublador.ConcordarGeneros(unidades, null); // sem personagens: nada a concordar além da forma masculina
+        Assert.Equal("Obrigada.", unidades[2].Texto);
     }
 
     [Fact]

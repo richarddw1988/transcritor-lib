@@ -188,13 +188,10 @@ internal static class Falantes
         // mulher a ele ("You wanna know how I did it?", 0,87; semelhança 0,30 com o grupo dele e 0,12 com o de mulher).
         var centroides = grupos.Select(g => Centroide(impressoes, g)).ToList();
         var femininos = grupos.Select(g => Feminino(impressoes, g, duracoes)).ToList();
+        var ligadas = Enumerable.Range(0, n).Where(i => rotulos[i] < 0 && mesmaPessoa is { } m && m[i] >= 0 && m[i] != i).ToList();
         for (var i = 0; i < n; i++)
         {
-            if (rotulos[i] < 0 && mesmaPessoa is { } mesma && mesma[i] >= 0 && rotulos[mesma[i]] >= 0)
-            {
-                rotulos[i] = rotulos[mesma[i]];
-            }
-            else if (rotulos[i] < 0)
+            if (rotulos[i] < 0 && !ligadas.Contains(i))
             {
                 var v = impressoes[i].Vetor;
                 var todos = Enumerable.Range(0, centroides.Count).ToList();
@@ -205,6 +202,21 @@ internal static class Falantes
                 var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
                 rotulos[i] = Produto(v, centroides[mesmo]) >= Produto(v, centroides[perto]) - MargemGenero ? mesmo : perto;
             }
+        }
+
+        // As ligadas pela legenda herdam o personagem da fala delas (que pode ser curta e só agora ter personagem).
+        for (var volta = 0; volta < ligadas.Count && ligadas.Any(i => rotulos[i] < 0); volta++)
+        {
+            foreach (var i in ligadas.Where(i => rotulos[i] < 0 && rotulos[mesmaPessoa![i]] >= 0))
+            {
+                rotulos[i] = rotulos[mesmaPessoa![i]];
+            }
+        }
+
+        // Ligação em ciclo (não deveria acontecer): a fala fica no grupo mais parecido.
+        foreach (var i in ligadas.Where(i => rotulos[i] < 0))
+        {
+            rotulos[i] = Enumerable.Range(0, centroides.Count).MaxBy(g => Produto(impressoes[i].Vetor, centroides[g]));
         }
 
         // Numera em ordem da primeira fala.
@@ -274,10 +286,10 @@ internal static class Falantes
     internal const double FolgaLegenda = 0.5;
 
     /// <summary>
-    /// Para cada fala curta (menos de <see cref="DuracaoMinima"/>), a fala longa da mesma pessoa pela legenda, ou -1: as
+    /// Para cada fala curta (menos de <see cref="DuracaoMinima"/>), a fala da mesma pessoa pela legenda, ou -1: a longa, quando as
     /// duas estão na mesma legenda (perto no tempo; a curta com todas as palavras escritas nela e a longa com pelo menos
-    /// <see cref="CoberturaLegenda"/> delas) e a legenda não tem travessão de
-    /// diálogo, então é uma pessoa só. Na fala curta a impressão de voz é fraca (semelhança de 0,12 a 0,30 com os grupos) e
+    /// <see cref="CoberturaLegenda"/> delas) e a legenda não tem travessão de diálogo, então é uma pessoa só; sem longa,
+    /// a mais longa das curtas da mesma legenda ("Trauma averted. Thank you."). Na fala curta a impressão de voz é fraca (semelhança de 0,12 a 0,30 com os grupos) e
     /// muda com o recorte: no Malcolm, "I'm happy." (de "I'm happy, I'm successful,"), "It's not that hard." (de "and do
     /// the exact opposite. It's not that hard.") e "We agreed." (de "We agreed. You can do anything you want,") iam para
     /// personagens de outro gênero.
@@ -304,18 +316,16 @@ internal static class Falantes
                 .Where(x => x.Comuns >= 2 && x.Comuns >= CoberturaLegenda * escritas.Count)
                 .OrderByDescending(x => x.Comuns)
                 .FirstOrDefault(x => x.Comuns > 0);
-            if (longa.Comuns == 0)
-            {
-                continue;
-            }
+            var curtas = Enumerable.Range(0, n)
+                .Where(i => frases[i].Fim - frases[i].Inicio < DuracaoMinima && Perto(i) && palavras[i].Count > 0 && palavras[i].All(escritas.Contains))
+                .ToList();
 
-            for (var i = 0; i < n; i++)
+            // Sem fala longa na legenda, as curtas dela ficam juntas, com a mais longa delas ("Trauma averted." e "Thank
+            // you.", da Kelly, iam para dois personagens).
+            var alvo = longa.Comuns > 0 ? longa.J : curtas.Count >= 2 ? curtas.MaxBy(i => frases[i].Fim - frases[i].Inicio) : -1;
+            foreach (var i in curtas.Where(i => i != alvo && resultado[i] < 0 && alvo >= 0))
             {
-                if (resultado[i] < 0 && frases[i].Fim - frases[i].Inicio < DuracaoMinima && Perto(i) && palavras[i].Count > 0
-                    && palavras[i].All(escritas.Contains))
-                {
-                    resultado[i] = longa.J;
-                }
+                resultado[i] = alvo;
             }
         }
 

@@ -74,6 +74,16 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         var portugues = Idiomas.Normalizar(pedido.Destino) == Idiomas.Portugues;
         var idioma = portugues ? "Brazilian Portuguese" : "English";
         var marcas = portugues ? "né, viu, aí, hein, sabe, realmente, não é mesmo?" : "right?, okay, really, huh, isn't it?";
+
+        // Só proibir não bastou: em frase curta o modelo não tinha outro jeito e punha "realmente" ("Eles realmente querem
+        // vir?", "Estou realmente feliz, sim."). Com os exemplos, "Será que eles querem vir?" e "Será que isso é se exibir?".
+        var exemplos = portugues
+            ? "Good ways to make it longer: the subject pronoun ('Estou feliz.' -> 'Eu estou feliz.'), 'será que' in a yes/no " +
+              "question ('Eles querem vir?' -> 'Será que eles querem vir?'), a word the situation already implies ('vir' -> " +
+              "'vir junto', 'ir' -> 'ir com a gente'), the longer form of a word ('logo' -> 'mais tarde'). Never use 'realmente', " +
+              "'muito', 'mesmo', 'de verdade', 'sim' or a question tag at the end. "
+            : "Good ways to make it longer: the full form instead of the contraction ('I'm happy.' -> 'I am happy.'), a word the " +
+              "situation already implies ('come' -> 'come along'). Never use 'really', 'very', 'indeed' or a question tag at the end. ";
         var ator = portugues ? "a Brazilian actor would naturally say it in a dubbed TV show" : "an actor would naturally say it in an English dub";
 
         // Medido no Malcolm (30 falas curtas): pedir caracteres fazia o modelo passar do tamanho e mudar o sentido; pedir
@@ -88,8 +98,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             $"intensifiers ({marcas}). Do not start the line with an interjection unless the original starts with one. " +
             "Keep every important word of the translation and keep the line unfinished if it is unfinished (it is one part of a " +
             "longer sentence). Never add facts, names, places, opinions, feelings or details that are not in the original line, " +
-            "never add a new sentence, never put fillers in the middle of a phrase, never repeat a word, never abbreviate. Answer " +
-            "only the JSON.";
+            "never add a new sentence, never put fillers in the middle of a phrase, never repeat a word, never abbreviate. " +
+            exemplos + "Answer only the JSON.";
         var usuario = JsonSerializer.Serialize(
             new
             {

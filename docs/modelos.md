@@ -565,7 +565,39 @@ espectro médio das falas e o volume de cada fala da legenda.
 O que sobra: "Is this stuck up?!" (Malcolm gritando, 0,8 s, sozinho na legenda) e "Well, it was just a little weird…"
 com o gênero trocado; "Whee!" (o menino) com a voz do Hal; "Under growth." (o Hal, sobre pelos, num vídeo de puberdade)
 traduzido "Em desenvolvimento." e com voz de outro personagem; timbre ainda com grave a mais (usar a voz separada do
-original como referência resolveria, com uma separação a mais por filme). Escuta: pendente.
+original como referência resolveria, com uma separação a mais por filme). Escuta (3 min): "melhorou muito"; "tê-lo
+conosco" dito a uma mulher (0:59), frases sem ligação entre si (2:02 e 2:06, "…sabia?"), "desenvolvimento" de outra voz
+(2:13), três vozes para a Kelly em 2:32–2:39, silêncio antes de "eles querem vir" (2:51) e a voz do Hal "no microfone".
+
+**Concordância de gênero, falas curtas juntas e timbre pela voz separada** (2026-11-27, mesmos 10 min). Régua: além das
+anteriores, a dublagem profissional da própria mídia (faixa em português) transcrita pela lib, para comparar o que se
+diz em cada ponto ouvido, e o espectro das misturas inteiras (voz e fundo) contra a original e a profissional.
+
+| 10 min | Antes | Agora |
+|---|---|---|
+| "tê-lo(a)" dito a uma mulher / "Thank you." de mulher | "tê-lo" / "Obrigado." (3 falas) | "tê-la" / "Obrigada." |
+| Falas adaptadas (encurtadas ou alongadas) com muleta | 2 de 43 ("…sabia?", "…sabe?") | 0 de 37 |
+| Vozes da Kelly em 2:35–2:43 (6 falas) | 4 | 3 |
+| Furos contra a legenda (173 falas) | 6 | 7 |
+| Boca aberta sem voz / voz de boca fechada | 26% / 24% | 29% / 23% (profissional 14% / 24%) |
+| Mistura, 1–3 kHz / 3–6 kHz / 6–8 kHz (original −8,1 / −13,1 / −17,8; profissional −8,2 / −11,9 / −14,9) | −10,0 / −10,5 / −13,9 dB | −8,8 / −11,2 / −13,9 dB |
+
+- **O gênero da tradução segue os personagens:** a forma dos dois gêneros ("tê-lo(a)", "bem-vindo/a", "Ele/Ela") vira a
+  de quem ouve, o personagem da fala vizinha de outro personagem (até 8 s, primeiro a seguinte), e "obrigado" vira o de
+  quem fala. Sem personagens, fica a masculina.
+- **Falas curtas da mesma legenda sem fala longa ficam juntas** ("Trauma averted. Thank you."): antes, duas vozes.
+- **Muleta nova também recusa a versão curta** ("Posso te retornar depois, sabia?"), e o pedido de alongamento traz
+  exemplos de como alongar sem muleta ("Será que eles querem vir?"): só proibir não bastou, o gemma3 punha
+  "realmente" em 7 de 9 tentativas com frase curta. Com menos falas alongadas (13 → 8), sobe a boca aberta sem voz.
+- **Timbre pela voz original separada:** a referência é a mistura menos o fundo que o separador já devolve (sem outra
+  passada na GPU), e as bandas vão até 10 kHz: a voz gerada tinha agudo de mais (de 3 a 8 kHz) além de presença de
+  menos. A de 6 a 10 kHz não mudou na mistura (o fundo pesa ali).
+
+O que sobra, pela comparação com a profissional: a tradução erra o sentido de piadas ("thin out" virou "começando a
+entender", a profissional diz "ficar ralos"; "Under growth", "Desenvolvimento" contra "Virilhão") e soa formal ("Olá,
+Dewey.", "Como está a escola?", "Abaixo de mim." contra "Oi, e aí?", "E a escola?", "Fácil demais."); o Whisper corta
+"It was lovely." em "It." e "Was lovely.", e a dublagem diz "Ele."; a Kelly ainda tem 3 vozes ("Okay, let's tidy up.",
+1,2 s, sozinha na legenda, vai para outro grupo); o encurtamento fez "Crise evitada." virar "Evitada.". Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

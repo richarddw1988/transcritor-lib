@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
+using Transcritor.Arquivo.Midia;
 
 namespace Transcritor.Dublagem;
 
@@ -7,12 +9,16 @@ namespace Transcritor.Dublagem;
 /// Iguala o timbre da voz dublada ao da voz original do filme: compara o espectro médio das falas nas duas, por bandas
 /// até 3 kHz (o áudio original da lib fica em 8 kHz), e monta a equalização do ffmpeg. No Malcolm S01E01 (10 min, voz
 /// separada pelo Demucs nas duas), a voz do OmniVoice tinha 3,9 dB a mais de 60 a 150 Hz e 3,6 dB a menos de 1 a 3 kHz
-/// que a original, e o usuário ouviu como "falando no microfone, não natural".
+/// que a original, e o usuário ouviu como "falando no microfone, não natural". A referência é a voz original separada
+/// (mistura menos o fundo do Demucs): pelo canal central, que tem música e efeitos, a correção saía pela metade.
 /// </summary>
 internal static class Timbre
 {
-    /// <summary>Bandas comparadas (Hz).</summary>
-    internal static readonly (double De, double Ate)[] Bandas = [(60, 150), (150, 300), (300, 1000), (1000, 3000)];
+    /// <summary>
+    /// Bandas comparadas (Hz). As de cima só valem quando o áudio chega até elas: no Malcolm, a mistura dublada tinha 2,6 e
+    /// 4 dB a mais de 3 a 6 kHz e de 6 a 8 kHz que a original (a voz gerada é mais "aberta" que a gravada no set).
+    /// </summary>
+    internal static readonly (double De, double Ate)[] Bandas = [(60, 150), (150, 300), (300, 1000), (1000, 3000), (3000, 6000), (6000, 10000)];
 
     /// <summary>Maior correção por banda (dB).</summary>
     internal const double CorrecaoMaxima = 6;
@@ -21,8 +27,8 @@ internal static class Timbre
     internal const double FaixaFala = 30;
 
     /// <summary>
-    /// Energia relativa de cada banda (dB, em relação à soma das bandas) nos quadros falados dos trechos. Nulo sem
-    /// quadros.
+    /// Energia relativa de cada banda (dB, em relação à soma das bandas) nos quadros falados dos trechos; banda acima do
+    /// que a taxa alcança fica <see cref="double.NaN"/>. Nulo sem quadros.
     /// </summary>
     internal static double[]? Espectro(short[] amostras, int taxa, IEnumerable<(double Inicio, double Fim)> trechos)
     {
@@ -81,25 +87,35 @@ internal static class Timbre
             }
         }
 
-        var geral = soma.Sum();
-        return geral <= 0 ? null : soma.Select(s => 10 * Math.Log10(Math.Max(s / geral, 1e-9))).ToArray();
+        var valida = Bandas.Select(b => b.Ate <= taxa / 2.0).ToArray();
+        var geral = soma.Where((_, b) => valida[b]).Sum();
+        return geral <= 0 ? null : soma.Select((s, b) => valida[b] ? 10 * Math.Log10(Math.Max(s / geral, 1e-9)) : double.NaN).ToArray();
     }
 
     /// <summary>
     /// Ganho de cada banda (dB) para a dublada ficar com o espectro da original, limitado a ±<see cref="CorrecaoMaxima"/>
-    /// e acertado para não mudar a energia total da voz (de novo limitado, então nos extremos a energia muda um pouco).
+    /// e acertado para não mudar a energia total da voz (de novo limitado, então nos extremos a energia muda um pouco). Só
+    /// as bandas medidas nas duas contam (as duas são renormalizadas nelas); as outras ficam com 0.
     /// </summary>
     internal static double[] Correcao(double[] original, double[] dublada)
     {
-        var ganhos = original.Zip(dublada, (o, d) => Math.Clamp(o - d, -CorrecaoMaxima, CorrecaoMaxima)).ToArray();
-        var energia = ganhos.Select((g, b) => Math.Pow(10, (dublada[b] + g) / 10)).Sum();
+        var comuns = Enumerable.Range(0, original.Length).Where(b => !double.IsNaN(original[b]) && !double.IsNaN(dublada[b])).ToList();
+        double[] Relativo(double[] e)
+        {
+            var total = comuns.Sum(b => Math.Pow(10, e[b] / 10));
+            return [.. e.Select((v, b) => comuns.Contains(b) ? v - (10 * Math.Log10(total)) : double.NaN)];
+        }
+
+        var (o, d) = (Relativo(original), Relativo(dublada));
+        var ganhos = o.Select((v, b) => comuns.Contains(b) ? Math.Clamp(v - d[b], -CorrecaoMaxima, CorrecaoMaxima) : 0).ToArray();
+        var energia = comuns.Sum(b => Math.Pow(10, (d[b] + ganhos[b]) / 10));
         var ajuste = -10 * Math.Log10(energia);
-        return [.. ganhos.Select(g => Math.Round(Math.Clamp(g + ajuste, -CorrecaoMaxima, CorrecaoMaxima), 1))];
+        return [.. ganhos.Select((g, b) => comuns.Contains(b) ? Math.Round(Math.Clamp(g + ajuste, -CorrecaoMaxima, CorrecaoMaxima), 1) : 0)];
     }
 
     /// <summary>
     /// Filtro <c>firequalizer</c> do ffmpeg com o ganho de cada banda constante dentro dela (com pontos só nos centros, a
-    /// interpolação dava à banda de 1 a 3 kHz bem menos que o calculado) e voltando a 0 acima de 3 kHz.
+    /// interpolação dava à banda de 1 a 3 kHz bem menos que o calculado) e voltando a 0 acima da última banda.
     /// </summary>
     internal static string Filtro(double[] ganhos)
     {
@@ -111,8 +127,54 @@ internal static class Timbre
             pontos.Add((Bandas[b].Ate - 1, ganhos[b]));
         }
 
-        pontos.Add((5000, 0));
+        pontos.Add((Bandas[^1].Ate + 2000, 0));
         return "firequalizer=gain_entry='" + string.Join(';', pontos.Select(p => $"entry({N(p.F)},{N(p.G)})")) + "'";
+    }
+
+    /// <summary>
+    /// Voz original de uma parte: a mistura menos o fundo que o separador devolveu (os dois WAV 16 bits na mesma taxa e
+    /// com os mesmos canais), em mono.
+    /// </summary>
+    internal static (short[] Amostras, int Taxa) Diferenca(byte[] mistura, byte[] fundo)
+    {
+        var (fm, im, tm) = RecorteWav.LerChunks(mistura);
+        var (ff, iff, tf) = RecorteWav.LerChunks(fundo);
+        var taxa = BinaryPrimitives.ReadInt32LittleEndian(fm.AsSpan(4));
+        var canais = Math.Max(1, (int)BinaryPrimitives.ReadUInt16LittleEndian(fm.AsSpan(2)));
+        var canaisFundo = Math.Max(1, (int)BinaryPrimitives.ReadUInt16LittleEndian(ff.AsSpan(2)));
+        if (canais != canaisFundo || taxa != BinaryPrimitives.ReadInt32LittleEndian(ff.AsSpan(4)))
+        {
+            return ([], taxa);
+        }
+
+        var quadros = (int)Math.Min(Math.Min(tm, mistura.Length - im), Math.Min(tf, fundo.Length - iff)) / (2 * canais);
+        var saida = new short[Math.Max(0, quadros)];
+        for (var q = 0; q < saida.Length; q++)
+        {
+            var soma = 0;
+            for (var c = 0; c < canais; c++)
+            {
+                var k = ((q * canais) + c) * 2;
+                soma += BinaryPrimitives.ReadInt16LittleEndian(mistura.AsSpan(im + k)) - BinaryPrimitives.ReadInt16LittleEndian(fundo.AsSpan(iff + k));
+            }
+
+            saida[q] = (short)Math.Clamp(soma / canais, short.MinValue, short.MaxValue);
+        }
+
+        return (saida, taxa);
+    }
+
+    /// <summary>Média dos espectros (nas proporções de energia, não em dB); nulo sem nenhum.</summary>
+    internal static double[]? Media(IReadOnlyList<double[]> espectros)
+    {
+        if (espectros.Count == 0)
+        {
+            return null;
+        }
+
+        var soma = Enumerable.Range(0, espectros[0].Length).Select(b => espectros.Average(e => Math.Pow(10, e[b] / 10))).ToArray();
+        var total = soma.Where(s => !double.IsNaN(s)).Sum();
+        return [.. soma.Select(s => double.IsNaN(s) ? double.NaN : 10 * Math.Log10(Math.Max(s / total, 1e-9)))];
     }
 
     private static double Energia(short[] amostras, int inicio, int tamanho)

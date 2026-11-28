@@ -54,13 +54,23 @@ public sealed class DublagemRevisaoTests
     [InlineData("But also, everything *about* me is different.", "But also, everything about me is different.")]
     [InlineData("Use o `settings.json` e _não_ o  outro.", "Use o settings.json e não o outro.")]
     [InlineData("Arquivo CLAUDE.md e my_var.", "Arquivo CLAUDE.md e my_var.")]
-    [InlineData("Estamos felizes em tê-lo(a) conosco.", "Estamos felizes em tê-lo conosco.")]
-    [InlineData("Bem-vindo/a, caro(a) amigo(s)!", "Bem-vindo, caro amigo!")]
-    [InlineData("Você e/ou ele (a pé).", "Você e/ou ele (a pé).")]
-    [InlineData("Ele/Ela.", "Ele.")]
-    [InlineData("O carro dele/dela a 80 km/h.", "O carro dele a 80 km/h.")]
     public void Marcacao_de_enfase_sai_antes_da_voz(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
+
+    [Theory]
+    [InlineData("Estamos felizes em tê-lo(a) conosco.", false, null, "Estamos felizes em tê-lo conosco.")]
+    [InlineData("Estamos felizes em tê-lo(a) conosco.", true, null, "Estamos felizes em tê-la conosco.")] // dito a uma mulher
+    [InlineData("Bem-vindo/a, caro(a) amigo(s)!", true, null, "Bem-vinda, cara amigo!")]
+    [InlineData("Bem-vindo/a, caro(a) senhor(a)!", false, null, "Bem-vindo, caro senhor!")]
+    [InlineData("Obrigados(as), senhor(a).", true, null, "Obrigadas, senhora.")]
+    [InlineData("Ele/Ela.", false, null, "Ele.")]
+    [InlineData("Ele/Ela.", true, null, "Ela.")]
+    [InlineData("O carro dele/dela a 80 km/h, e/ou o (a pé).", false, null, "O carro dele a 80 km/h, e/ou o (a pé).")]
+    [InlineData("Obrigado.", false, true, "Obrigada.")] // a Kelly agradecendo
+    [InlineData("Muito obrigada!", false, false, "Muito obrigado!")]
+    [InlineData("Obrigado.", false, null, "Obrigado.")]
+    public void Genero_de_quem_ouve_e_de_quem_fala(string texto, bool ouvinteFeminino, bool? falanteFeminino, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.Generos(texto, ouvinteFeminino, falanteFeminino));
 
     [Fact]
     public void Traducao_normal_passa()
