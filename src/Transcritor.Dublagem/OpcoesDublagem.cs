@@ -206,9 +206,9 @@ public sealed class OpcoesDublagem
     /// Emoção na voz: o modelo de texto (<c>OpcoesTraducao.ModeloDublagem</c>) etiqueta cada fala (raiva, tristeza,
     /// grito, sussurro...) pela tradução e pelo volume e tom da original, e a etiqueta vai na instrução do OmniVoice, que
     /// precisa do adaptador de emoção ligado no serviço (<c>DUBLADOR_LORA</c>, ver docs/dublagem.md). Desligado, toda fala
-    /// sai com a instrução de sempre.
+    /// sai com a instrução de sempre. Ligado por padrão desde 2026-11-28, depois da escuta (tom x original r 0,63 → 0,67).
     /// </summary>
-    public bool Emocao { get; set; }
+    public bool Emocao { get; set; } = true;
 
     /// <summary>
     /// Desloca o tom de cada fala dublada para seguir a entonação da original (<see cref="Entonacao"/>): o tom da fala
