@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Transcritor.Arquivo;
 using Transcritor.Arquivo.Midia;
@@ -20,7 +21,7 @@ namespace Transcritor.Dublagem;
 /// original do fundo (Demucs) e grava a mídia com a faixa dublada. Uma etapa por vez na GPU: cada serviço sai dela
 /// antes do próximo entrar.
 /// </summary>
-internal sealed class Dublador(
+internal sealed partial class Dublador(
     IVozDublagem voz,
     IConversorMidia conversor,
     FfmpegDublagem ffmpeg,
@@ -67,6 +68,7 @@ internal sealed class Dublador(
             var frases = await TraduzirFaltantesAsync(pedido.Transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
+            await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
             var pcm = Path.Combine(pasta, "original.pcm");
             await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
             BocaOriginal boca;
@@ -234,6 +236,119 @@ internal sealed class Dublador(
 
         var eDublada = Timbre.Espectro(dublada, taxa, falas.Select(f => (f.Inicio, f.Fim)));
         return eOriginal is null || eDublada is null ? null : Timbre.Filtro(Timbre.Correcao(eOriginal, eDublada));
+    }
+
+    /// <summary>Pausa (segundos) a partir da qual começa outra cena ao passar a tradução para o jeito falado.</summary>
+    internal const double PausaCena = 4;
+
+    /// <summary>Mais falas que isto numa cena vão num pedido seguinte (o modelo se perde na contagem em listas longas).</summary>
+    internal const int FalasPorCena = 12;
+
+    /// <summary>
+    /// Menor e maior razão de tamanho (caracteres) entre a fala no jeito falado e a tradução: tem de caber na boca. Com
+    /// 0,55, "E alguém realmente pediu para ter mais disso." virou "E alguém pediu mais disso." (0,58), perdeu o
+    /// "actually" e deixou a boca sem voz na metade da fala.
+    /// </summary>
+    internal const double FaladaMinima = 0.65;
+
+    /// <inheritdoc cref="FaladaMinima"/>
+    internal const double FaladaMaxima = 1.35;
+
+    /// <summary>Cenas: falas seguidas, cortadas em pausa de <see cref="PausaCena"/> s ou mais e a cada <see cref="FalasPorCena"/>.</summary>
+    internal static List<List<int>> Cenas(IReadOnlyList<Unidade> unidades)
+    {
+        var cenas = new List<List<int>>();
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            if (cenas.Count == 0 || cenas[^1].Count >= FalasPorCena || unidades[i].Inicio - unidades[cenas[^1][^1]].Fim >= PausaCena)
+            {
+                cenas.Add([]);
+            }
+
+            cenas[^1].Add(i);
+        }
+
+        return cenas;
+    }
+
+    /// <summary>
+    /// Passa a tradução de cada cena para o jeito falado (<see cref="OpcoesDublagem.Coloquial"/>); cada fala só muda se
+    /// passar em <see cref="AceitarFalada"/>.
+    /// </summary>
+    private async Task ColoquialAsync(
+        List<Unidade> unidades, string origem, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.Coloquial || adaptador is null || destino != Idiomas.Portugues)
+        {
+            return;
+        }
+
+        var cenas = Cenas(unidades);
+        for (var c = 0; c < cenas.Count; c++)
+        {
+            var cena = cenas[c];
+            var falas = await adaptador.FalarAsync(
+                new PedidoFalado([.. cena.Select(i => unidades[i].Original)], [.. cena.Select(i => unidades[i].Texto)], origem, destino),
+                cancellationToken).ConfigureAwait(false);
+            for (var k = 0; falas is not null && k < cena.Count; k++)
+            {
+                var u = unidades[cena[k]];
+                var falada = AjustarFalada(u.Texto, RevisaoTraducao.ParaFala(falas[k]));
+                if (AceitarFalada(u.Original, u.Texto, falada))
+                {
+                    unidades[cena[k]] = u with { Texto = falada };
+                }
+            }
+
+            progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
+        }
+    }
+
+    /// <summary>
+    /// Acertos na fala do jeito falado: "pra a"/"pra o" viram "pra"/"pro" (o modelo escreveu "tocar pra a realeza"), e o
+    /// pedaço de frase continua pedaço (sem ponto no fim nem maiúscula no começo se a tradução não tinha: "Apenas" virou
+    /// "Só.").
+    /// </summary>
+    internal static string AjustarFalada(string traducao, string falada)
+    {
+        var t = PraArtigo().Replace(falada, m => m.Groups[1].Value + m.Groups[2].Value.ToLowerInvariant() + m.Groups[3].Value);
+        static bool Fecha(string s) => s.TrimEnd().TrimEnd('"', '\'', '”', '’') is { Length: > 0 } f && ".!?…".Contains(f[^1], StringComparison.Ordinal);
+        if (!Fecha(traducao))
+        {
+            t = t.TrimEnd().TrimEnd('.', '!', '?', '…');
+        }
+
+        if (traducao.TrimStart() is { Length: > 0 } inicio && char.IsLower(inicio[0]) && t.TrimStart() is { Length: > 0 } novo && char.IsUpper(novo[0]))
+        {
+            t = char.ToLowerInvariant(novo[0]) + novo[1..];
+        }
+
+        return t.Trim();
+    }
+
+    /// <summary>"pra a", "pra o", "pra as", "pra os" (grupo 1: "pra"/"Pra" sem o "a" final; 2: o artigo; 3: o espaço depois).</summary>
+    [GeneratedRegex(@"\b([Pp]r)a (a|as|o|os)(\s)", RegexOptions.CultureInvariant)]
+    private static partial Regex PraArtigo();
+
+    /// <summary>
+    /// A fala no jeito falado só entra se mudou, tiver de <see cref="FaladaMinima"/> a <see cref="FaladaMaxima"/> do tamanho
+    /// da tradução, nenhuma muleta nova (o modelo punha "né", "viu" e "é mesmo" mesmo proibido), nenhum número novo, todos
+    /// os termos técnicos, sem loop e sem resposta do modelo no lugar.
+    /// </summary>
+    internal static bool AceitarFalada(string original, string traducao, string falada)
+    {
+        if (string.IsNullOrWhiteSpace(falada) || falada.Trim() == traducao.Trim())
+        {
+            return false;
+        }
+
+        var razao = falada.Trim().Length / (double)Math.Max(1, traducao.Trim().Length);
+        return razao is >= FaladaMinima and <= FaladaMaxima
+            && RevisaoTraducao.MuletasNovas(traducao, falada).Count == 0
+            && !RevisaoTraducao.TemNumeroNovo(traducao, falada)
+            && !RevisaoTraducao.TemRepeticao(falada)
+            && RevisaoTraducao.TermosFaltando(original, traducao, falada).Count == 0
+            && RevisaoTraducao.Problema(original, falada, null) is not RevisaoTraducao.RespostaModelo;
     }
 
     /// <summary>Até quantos segundos da fala a fala vizinha de outro personagem conta como de quem ouve.</summary>

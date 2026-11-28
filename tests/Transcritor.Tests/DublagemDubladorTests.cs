@@ -66,9 +66,17 @@ public sealed class DublagemDubladorTests : IDisposable
 
     private sealed class FakeAdaptador(
         Func<PedidoEncurtar, string> encurtar, Func<PedidoDividir, IReadOnlyList<string>?>? dividir = null,
-        Func<PedidoAlongar, string>? alongar = null)
+        Func<PedidoAlongar, string>? alongar = null, Func<PedidoFalado, IReadOnlyList<string>?>? falar = null)
         : IAdaptadorDublagem
     {
+        public List<PedidoFalado> Falados { get; } = [];
+
+        public Task<IReadOnlyList<string>?> FalarAsync(PedidoFalado pedido, CancellationToken cancellationToken)
+        {
+            Falados.Add(pedido);
+            return Task.FromResult(falar?.Invoke(pedido));
+        }
+
         public List<PedidoEncurtar> Pedidos { get; } = [];
 
         public List<PedidoAlongar> Alongamentos { get; } = [];
@@ -491,6 +499,54 @@ public sealed class DublagemDubladorTests : IDisposable
 
         public Task<IReadOnlyList<string>?> DividirAsync(PedidoDividir pedido, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<string>?>(null);
+    }
+
+    [Fact]
+    public async Task Traducao_passa_para_o_jeito_falado_por_cena()
+    {
+        // Malcolm, 2:39: "Olá, Dewey." / "Olá, Kelly." / "Como está a escola?" (a profissional: "Oi, e aí?", "E aí, Kelly?",
+        // "E a escola?"). A 3ª volta com muleta nova e fica como estava; a fala de 10 s depois é outra cena.
+        var adaptador = new FakeAdaptador(p => p.Traducao, falar: p => p.Traducoes.Count == 3
+            ? ["Oi, Dewey.", "Oi, Kelly.", "E a escola, né?"]
+            : ["Tá pronto."]);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 2, "Hey, Dewey.", "Olá, Dewey."), F(2.2, 3, "Hi, Kelly.", "Olá, Kelly."), F(3.2, 4.2, "How's school?", "Como está a escola?"),
+                F(14, 15, "Done.", "Está pronto.")),
+            null,
+            CancellationToken.None);
+
+        Assert.Equal(["Oi, Dewey.", "Oi, Kelly.", "Como está a escola?", "Tá pronto."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(2, adaptador.Falados.Count);
+        Assert.Equal(["Hey, Dewey.", "Hi, Kelly.", "How's school?"], adaptador.Falados[0].Originais);
+    }
+
+    [Theory]
+    [InlineData("Olá, Dewey.", "Oi, Dewey.", true)]
+    [InlineData("Eu jamais faria isso.", "Eu jamais.", false)] // curta demais para a boca
+    [InlineData("E alguém realmente pediu para ter mais disso.", "E alguém pediu mais disso.", false)]
+    [InlineData("Ah, sim.", "Ah, é mesmo, né.", false)] // muleta nova
+    [InlineData("Ah, sim.", "Ah, sim.", false)] // não mudou
+    [InlineData("São 200 velas.", "São 300 velas.", false)] // número novo
+    public void Fala_no_jeito_falado_so_entra_com_o_mesmo_tamanho_e_sem_muleta(string traducao, string falada, bool aceita) =>
+        Assert.Equal(aceita, Dublador.AceitarFalada("Original line.", traducao, falada));
+
+    [Theory]
+    [InlineData("Mas você não pode recusar tocar para a realeza.", "Mas você não pode recusar tocar pra a realeza.", "Mas você não pode recusar tocar pra realeza.")]
+    [InlineData("Vou para o mercado e para os amigos.", "Vou pra o mercado e pra os amigos.", "Vou pro mercado e pros amigos.")]
+    [InlineData("Apenas", "Só.", "Só")] // pedaço de frase continua pedaço
+    [InlineData("nunca tive muita fé.", "Nunca tive muita fé.", "nunca tive muita fé.")]
+    public void Fala_no_jeito_falado_e_acertada(string traducao, string falada, string esperado) =>
+        Assert.Equal(esperado, Dublador.AjustarFalada(traducao, falada));
+
+    [Fact]
+    public void Cenas_cortam_na_pausa_longa_e_a_cada_12_falas()
+    {
+        var unidades = Enumerable.Range(0, 14).Select(i => new Dublador.Unidade([i], i, i + 0.8, "a", "a", null)).ToList();
+        unidades.Add(new Dublador.Unidade([14], 30, 31, "b", "b", null));
+
+        Assert.Equal([12, 2, 1], Dublador.Cenas(unidades).Select(c => c.Count));
     }
 
     [Theory]

@@ -157,7 +157,17 @@ public sealed record PedidoAlongar(
 /// <param name="Destino">Idioma da tradução.</param>
 public sealed record PedidoDividir(IReadOnlyList<string> PartesOriginal, string Traducao, string Origem, string Destino);
 
-/// <summary>Adapta a tradução para a dublagem: mais curta ou mais longa com o mesmo sentido, ou cortada em partes.</summary>
+/// <summary>Pedido para passar as falas de uma cena para o jeito falado da dublagem, mexendo o mínimo.</summary>
+/// <param name="Originais">Falas originais da cena, em ordem.</param>
+/// <param name="Traducoes">Tradução de cada fala, na mesma ordem.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+public sealed record PedidoFalado(IReadOnlyList<string> Originais, IReadOnlyList<string> Traducoes, string Origem, string Destino);
+
+/// <summary>
+/// Adapta a tradução para a dublagem: no jeito falado, mais curta ou mais longa com o mesmo sentido, ou cortada em
+/// partes.
+/// </summary>
 public interface IAdaptadorDublagem
 {
     /// <summary>Identifica modelo e versão do prompt; entra na chave do cache.</summary>
@@ -173,6 +183,16 @@ public interface IAdaptadorDublagem
     {
         ArgumentNullException.ThrowIfNull(pedido);
         return Task.FromResult(pedido.Traducao);
+    }
+
+    /// <summary>
+    /// As traduções de uma cena no jeito falado da dublagem ("Olá" → "Oi", "está" → "tá", "nós vamos" → "a gente vai"),
+    /// uma por fala, na mesma ordem. Nulo se não conseguiu ou se o adaptador não faz isso (o padrão).
+    /// </summary>
+    Task<IReadOnlyList<string>?> FalarAsync(PedidoFalado pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<IReadOnlyList<string>?>(null);
     }
 
     /// <summary>

@@ -431,7 +431,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      palavras + 4: o "I" de uma música virou 13 palavras), resposta do modelo no lugar da tradução ("Please provide the
      text you would like me to translate"; se traduzir de novo não resolver, a fala fica sem dublagem), ou que
      copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
-     sem as vizinhas.
+     sem as vizinhas. Depois, para português, o `gemma3:12b` passa cada cena (falas seguidas, até 12, cortadas em pausa
+     de 4 s) para o jeito falado da dublagem, mexendo o mínimo ("Olá, Dewey." → "Oi, Dewey.", "Como está a escola?" →
+     "E a escola?", "nós vamos" → "a gente vai"); a fala que ficar fora de 0,65× a 1,35× do tamanho, ganhar muleta,
+     número novo ou perder termo técnico fica como estava (`Coloquial`).
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
      criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
@@ -767,7 +770,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Voz` é o gênero da voz do personagem
   ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca.
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução; `AlongarAsync` tem implementação padrão que não alonga),
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 
@@ -914,6 +917,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
+| `Coloquial` | `true` | Para português, passa a tradução de cada cena para o jeito falado da dublagem pelo `ModeloDublagem` ("Olá" → "Oi", "está" → "tá", "nós vamos" → "a gente vai"), mexendo o mínimo; a fala que mudar demais fica como estava |
 | `Alongar` | `true` | Reescreve mais longa, com o mesmo sentido (pelo `ModeloDublagem`), a tradução que termina antes de a boca fechar mesmo com `DesaceleracaoMaxima`; entre a original e a longa fica a que muda menos o ritmo |
 | `Fundo` | `Filmes` | Quando manter o fundo (música e efeitos) tirando a voz original pelo separador: `Filmes` só em faixa com canal central (5.1/7.1); `Sempre`; `Nunca` (só a dublagem) |
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |

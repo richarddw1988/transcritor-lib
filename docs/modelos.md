@@ -22,7 +22,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
-| Encurtar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | não medido |
+| Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
 com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
@@ -598,6 +598,37 @@ entender", a profissional diz "ficar ralos"; "Under growth", "Desenvolvimento" c
 Dewey.", "Como está a escola?", "Abaixo de mim." contra "Oi, e aí?", "E a escola?", "Fácil demais."); o Whisper corta
 "It was lovely." em "It." e "Was lovely.", e a dublagem diz "Ele."; a Kelly ainda tem 3 vozes ("Okay, let's tidy up.",
 1,2 s, sozinha na legenda, vai para outro grupo); o encurtamento fez "Crise evitada." virar "Evitada.". Escuta: pendente.
+
+**Tradução no jeito falado da dublagem** (2026-11-27, mesmos 10 min, `gemma3:12b`, já em uso). Régua: a dublagem
+profissional da mídia transcrita pela lib; chrF (n-gramas de caracteres 1–6, β 2) entre o texto dublado e a
+profissional, por janelas de 10 s; marcas de escrita ("olá", "está", "estou", "para", "nós", "conosco", "apenas",
+"poderei"…) e de fala ("tá", "tô", "pra", "a gente", "oi", "e aí", "valeu", "só") no texto inteiro; as falas mudadas
+lidas uma a uma; furos e boca contra a voz.
+
+| 10 min | Marcas de escrita / de fala | chrF contra a profissional | Furos | Boca aberta sem voz / voz de boca fechada |
+|---|---|---|---|---|
+| Profissional | 13 / 43 | — | — | 14% / 24% |
+| Tradução sem adaptar | 42 / 2 | 44,5 | 7 | 29% / 23% |
+| Reescrita livre "como um estúdio de dublagem" (só protótipo) | 2 / 112 | 36,7 | não medido | não medido |
+| **Mexendo o mínimo (padrão, `Coloquial`)**, tamanho de 0,65× a 1,35× | **13 / 45** | **45,5** | **7** | **29% / 22%** |
+| O mesmo com tamanho a partir de 0,55× | 11 / 45 | 45,7 | 8 | 29% / 22% |
+
+- **Por cena e mexendo o mínimo:** o modelo recebe as falas seguidas (até 12, cortadas em pausa de 4 s), com o original,
+  e troca as formas escritas pelas faladas ("Olá, Dewey." → "Oi, Dewey.", "Como está a turnê de shows?" → "E a turnê de
+  shows?", "Estamos nos conectando" → "A gente tá se conectando", "não o ridicularizem" → "não zoa ele"). A reescrita
+  livre soava mais solta, mas punha muleta ("…entender, né?"), encurtava e trocava sentido ("Beneath me." → "Lá
+  embaixo.", "Is Jamie gonna make it?" → "Será que o Jamie dá um jeito?").
+- **Cada fala é conferida:** fica a tradução se a falada sair de 0,65× a 1,35× do tamanho, ganhar muleta, número novo ou
+  perder termo técnico; "pra a"/"pra o" viram "pra"/"pro", e pedaço de frase continua sem ponto nem maiúscula. Com
+  0,55×, "E alguém realmente pediu para ter mais disso." virava "E alguém pediu mais disso." e a boca ficava sem voz na
+  metade (o furo a mais da tabela).
+- **Custo:** uma chamada do `gemma3:12b` por cena (22 nos 10 min, ~2 min) e a voz das falas mudadas; o tempo total foi de
+  8,4 para 9,3 min. Não precisa de modelo novo nem de mais VRAM: roda antes da divisão das falas, que já usa o mesmo
+  modelo.
+
+O que sobra: piadas com o sentido errado continuam ("thin out", "Under growth": o modelo não vê a cena), e o
+encurtamento, que vem depois, ainda corta demais em 2 falas ("Será que o Jamie vai conseguir?" → "Jamie vai dar?",
+"Crise evitada." → "Evitada."). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

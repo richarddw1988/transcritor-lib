@@ -15,7 +15,7 @@ namespace Transcritor.Traducao;
 internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<OpcoesTraducao> opcoes) : IAdaptadorDublagem, IDescarregavel
 {
     /// <summary>Mudar o prompt exige subir a versão (entra na chave do cache).</summary>
-    public const int Versao = 2;
+    public const int Versao = 3;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -124,6 +124,55 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         }
     }
 
+    public async Task<IReadOnlyList<string>?> FalarAsync(PedidoFalado pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (Idiomas.Normalizar(pedido.Destino) != Idiomas.Portugues || pedido.Traducoes.Count == 0
+            || pedido.Traducoes.Count != pedido.Originais.Count)
+        {
+            return null;
+        }
+
+        // Medido no Malcolm (10 min) contra a dublagem profissional da mídia: pedir para reescrever "como um estúdio de
+        // dublagem" deixava tudo coloquial demais (112 marcas faladas contra 43 da profissional), encurtava e trocava
+        // sentido ("Beneath me." → "Lá embaixo."); "mexendo o mínimo", 57 marcas faladas e 7 formais (profissional 13,
+        // tradução 42), com o chrF contra a profissional igual (45,7 contra 46,0).
+        const string sistema =
+            "You adapt the Brazilian Portuguese translation of a TV scene for DUBBING. You get the lines of one scene in " +
+            "order, each with the English original and its current translation. Make each translation sound like everyday " +
+            "spoken Brazilian Portuguese, as a Brazilian dubbing studio writes it, CHANGING AS LITTLE AS POSSIBLE: replace " +
+            "written or formal forms with the spoken ones (\"Olá\" -> \"Oi\", \"está\" -> \"tá\", \"estou\" -> \"tô\", " +
+            "\"para\" -> \"pra\", \"nós vamos\" -> \"a gente vai\", \"Como está a escola?\" -> \"E a escola?\", " +
+            "\"Não poderei ir\" -> \"Não vou poder ir\", \"conosco\" -> \"com a gente\", \"De qualquer forma\" -> " +
+            "\"Enfim\"), and drop stiff words that nobody says (\"apenas\" -> \"só\", \"solicitou\" -> \"pediu\"). Keep " +
+            "the meaning, the words that carry it and about the same length as the current translation (it must fit the " +
+            "actor's mouth). Keep names. Keep every line separate and in the same order. Never add words that are not " +
+            "needed: no \"né\", \"viu\", \"sabe\", \"tá?\", \"cara\", \"não\" at the end, no \"realmente\" or " +
+            "\"mesmo\". If a line already sounds spoken, return it unchanged. When a word depends on the gender of the " +
+            "person spoken to and the scene does not tell it, keep the form with \"(a)\". Answer only the JSON.";
+        var linhas = pedido.Originais.Select((o, i) => new { n = i + 1, original = o.Trim(), traducao = pedido.Traducoes[i].Trim() }).ToList();
+        var usuario = JsonSerializer.Serialize(
+            new { lines = linhas, answer_with = $"{linhas.Count} lines in 'dublagem', one per line, in order" }, Json);
+        var esquema = JsonDocument.Parse($$$"""
+            {"type":"object","properties":{"dublagem":{"type":"array","items":{"type":"string"},"minItems":{{{linhas.Count}}},"maxItems":{{{linhas.Count}}}}},"required":["dublagem"]}
+            """).RootElement.Clone();
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
+            esquema,
+            maxTokens: 200 + (120 * linhas.Count),
+            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var falas = JsonSerializer.Deserialize<RespostaFalado>(resposta, Json)?.Dublagem;
+            return falas is { Count: > 0 } && falas.Count == pedido.Traducoes.Count ? falas : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public async Task<IReadOnlyList<string>?> DividirAsync(PedidoDividir pedido, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pedido);
@@ -164,4 +213,6 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
     private sealed record RespostaLonga(string? Longa);
 
     private sealed record RespostaPartes(IReadOnlyList<string>? Partes);
+
+    private sealed record RespostaFalado(IReadOnlyList<string>? Dublagem);
 }

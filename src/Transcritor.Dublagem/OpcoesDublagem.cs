@@ -154,6 +154,13 @@ public sealed class OpcoesDublagem
     /// </summary>
     public bool Alongar { get; set; } = true;
 
+    /// <summary>
+    /// Passa a tradução para o jeito falado da dublagem antes de gerar a voz ("Olá" → "Oi", "está" → "tá", "nós vamos" →
+    /// "a gente vai"), por cena e mexendo o mínimo, pelo modelo do adaptador; a fala que mudar demais fica como estava. Só
+    /// para português. No Malcolm a tradução tinha 42 marcas de escrita e 2 de fala; a dublagem profissional, 13 e 43.
+    /// </summary>
+    public bool Coloquial { get; set; } = true;
+
     /// <summary>Quando manter o fundo, tirando a voz original pelo separador (Demucs).</summary>
     public ModoFundo Fundo { get; set; } = ModoFundo.Filmes;
 
