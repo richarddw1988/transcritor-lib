@@ -56,3 +56,7 @@
 - A comparação de tempo total entre rodadas engana: a lib reaproveita do cache as vozes já geradas (mesmo texto e
   instrução). O custo da etapa de emoção sai do log do serviço (`docker logs -t`: intervalo entre a última `/impressao`
   e a primeira `/falar`, ~3,7 min nos 10 min).
+- Escuta da v1 (2026-11-28): "as vozes ficaram estranhas", com r do tom, erro de palavras e mesma voz iguais ou
+  melhores. As réguas não pegam estranheza de timbre/prosódia: não ligue por padrão só porque não pioraram. Antes da
+  próxima rodada, ouça as falas com etiqueta uma a uma contra as neutras e compare com a dublagem mais nova (sem emoção)
+  da outra sessão, não com uma versão antiga.

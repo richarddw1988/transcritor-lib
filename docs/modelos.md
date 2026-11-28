@@ -22,7 +22,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
-| Emoção da voz da dublagem, **ligada por padrão desde 2026-11-28** (`--sem-emocao` desliga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino: pico de 3,27 GB, 17,5 min | Malcolm (10 min): tom x original r 0,63 → 0,67, erro de palavras da voz 5,1% → 4,5%, mesma voz 0,390 → 0,385 nas falas com etiqueta; 97 de 220 falas etiquetadas; ~3,7 min a mais; ligada por padrão depois da escuta (ver "Emoção na voz") |
+| Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino: pico de 3,27 GB, 17,5 min | Malcolm (10 min): tom x original r 0,63 → 0,67, erro de palavras da voz 5,1% → 4,5%, mesma voz 0,390 → 0,385 nas falas com etiqueta; 97 de 220 falas etiquetadas; ~3,7 min a mais; na escuta as vozes soaram estranhas (ver "Emoção na voz") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
@@ -662,7 +662,7 @@ com o grupo dela, e a impressão de voz (ECAPA) não acha a mesma pessoa. Silên
 uma hesitação longa que a transcrição perdeu ("Do them"), e "Eles querem vir?" cobre só 0,9 s dos 2,3 s da boca.
 Emoção (grito, choro) além do tom: adaptador treinado (abaixo). Escuta: pendente.
 
-**Emoção na voz** (2026-11-28, mesmos 10 min; ligada por padrão, `--sem-emocao` desliga). O OmniVoice não tem etiqueta de emoção: a
+**Emoção na voz** (2026-11-28, mesmos 10 min; experimental, `--emocao`). O OmniVoice não tem etiqueta de emoção: a
 emoção só vinha da amostra clonada, e a de cada personagem é neutra. Treinado aqui, sem baixar modelo: um adaptador LoRA
 sobre o `edwixx/omnivoice-brpt-v15` com o código de treino do pacote (`omnivoice.training`), para seguir a etiqueta no
 fim da instrução (`portuguese accent, angry, shouting`). Passo a passo e scripts em
@@ -701,8 +701,8 @@ personagem; com outros personagens, 0,21 nas duas. Boca aberta sem voz / voz de 
 vozes do cache). VRAM na geração com o adaptador: não medida (o OmniVoice usa ~2,2 GB; o adaptador tem 40 MB).
 
 **Decisão:** as réguas não pioraram (tom e erro de palavras melhoraram um pouco); o adaptador vai para o serviço
-(`DUBLADOR_LORA`). Escuta (trechos de 3 min com e sem emoção, 2026-11-28): o usuário pediu para ligar por padrão;
-a emoção fica **ligada por padrão** (`Emocao = true`; `--sem-emocao` desliga).
+(`DUBLADOR_LORA`). Escuta (trechos de 3 min com e sem emoção, 2026-11-28): "as vozes ficaram estranhas"; a dublagem sem emoção da rodada seguinte (v15: música mantida, Kelly numa voz só, voz menos lenta) soou melhor. As réguas não
+pegaram o que o ouvido pegou; a emoção fica **experimental, desligada por padrão** (`Emocao = false`, `--emocao`).
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
@@ -1139,7 +1139,7 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Modelo | Por que | Decisão |
 |---|---|---|
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
-| OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **em uso, ligado por padrão** (2026-11-28, depois da escuta; `--sem-emocao` desliga); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
+| OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **experimental, desligado por padrão** (escuta 2026-11-28: "as vozes ficaram estranhas"; `--emocao` liga); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |

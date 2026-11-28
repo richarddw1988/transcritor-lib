@@ -194,7 +194,7 @@ var optComFundo = new Option<bool>("--com-fundo")
 };
 var optEmocao = new Option<bool>("--emocao")
 {
-    Description = "Etiqueta a emoção de cada fala (raiva, tristeza, grito, sussurro...) e pede à voz (precisa do adaptador de emoção no dublador). Ligada por padrão.",
+    Description = "Etiqueta a emoção de cada fala (raiva, tristeza, grito, sussurro...) e pede à voz (precisa do adaptador de emoção no dublador). Experimental.",
 };
 var optSemEmocao = new Option<bool>("--sem-emocao") { Description = "Toda fala com a instrução de voz de sempre, sem etiqueta de emoção." };
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };

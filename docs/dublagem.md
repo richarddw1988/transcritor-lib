@@ -94,7 +94,7 @@ opções: manual 4.10; configuração `Transcritor:Dublagem`: manual 6.
 Mesmo fluxo com `--para en`. Medição com os episódios DUAL (`dados/videos`, faixas PT-BR e EN): a faixa em inglês é
 a referência profissional de tempo e texto.
 
-## Emoção na voz (adaptador LoRA, ligado por padrão)
+## Emoção na voz (adaptador LoRA, experimental)
 
 O OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vinha só da amostra clonada, e a
 amostra de cada personagem é neutra. Escuta do usuário (2026-11-26): "as vozes não têm expressão, parece que só estão
@@ -116,13 +116,14 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
   adaptador só nas falas com etiqueta (`DUBLADOR_LORA_MODO=emocao`), as neutras saem iguais. Sem o adaptador no
   serviço, as etiquetas saem da instrução.
 - **Medido** (Malcolm, 10 min): tom da fala x original r 0,63 → 0,67, erro de palavras da voz 5,1% → 4,5%, mesma voz
-  entre falas do personagem igual (0,390 → 0,385). Depois da escuta dos trechos com e sem emoção (2026-11-28), o
-  usuário pediu para ligar por padrão (`--sem-emocao` desliga). Números completos em
+  entre falas do personagem igual (0,390 → 0,385). Escuta dos trechos com e sem emoção (2026-11-28):
+  "as vozes ficaram estranhas"; a dublagem sem emoção da rodada seguinte (v15: música mantida, Kelly numa voz só, voz menos lenta) soou melhor. Fica desligado por padrão (`--emocao` liga). Números completos em
   [modelos.md](modelos.md#dublagem) ("Emoção na voz").
 - Alternativa avaliada e deixada de lado: Chatterbox multilingual (MIT, pt-BR; treino LoRA pede 16 GB segundo a
   comunidade, não medido) e IndexTTS2 (separa emoção da voz, mas não fala português).
 - O que sobra: "surprised" sai demais nas etiquetas (~1 em 4 parece neutra); "scared" tem poucos exemplos (29 pares).
-  Mais títulos DUAL e etiquetas melhores são o próximo passo, se a escuta pedir.
+  Antes de tentar de novo, descobrir o que soa estranho
+  (ouvir as falas com etiqueta uma a uma contra as neutras) em cima da dublagem atual.
 
 ## Fora do escopo
 
