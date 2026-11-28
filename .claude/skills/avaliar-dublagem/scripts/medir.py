@@ -8,6 +8,7 @@ Usa o que a pasta tiver (ver preparar.py e separar_voz.py):
   texto:         profissional.json (transcrição da profissional)  chrF e marcas de escrita/fala
   timbre:        mix_original.pcm, mix_profissional.pcm           espectro da mistura nas falas da legenda
   volume:        voz_original.pcm, voz_<rótulo>.pcm               inclinação contra a original e salto entre falas
+  expressão:     voz_original.pcm, voz_<rótulo>.pcm               tom de cada fala contra o original (a profissional: r 0,72)
 """
 import argparse
 import json
@@ -78,6 +79,39 @@ def niveis(x, leg):
     return np.array(out)
 
 
+def f0(s, sr=16000):
+    fr, hop, out = 640, 160, []
+    for i in range(0, len(s) - fr, hop):
+        q = s[i:i + fr] - s[i:i + fr].mean()
+        if (q**2).mean() < 1e-5:
+            continue
+        ac = np.correlate(q, q, "full")[fr - 1:]
+        lo, hi = sr // 450, sr // 70
+        k = lo + np.argmax(ac[lo:hi])
+        if ac[k] / ac[0] > 0.5:
+            out.append(12 * np.log2(sr / k))
+    return np.median(out) if len(out) > 10 else np.nan
+
+
+def expressao(nome, rel):
+    """Tom de cada fala (≥ 0,6 s) em relação ao normal do personagem: correlação com o original e variação entre falas."""
+    if not (os.path.exists(P("voz_original.pcm")) and os.path.exists(P(f"voz_{nome}.pcm"))):
+        return {}
+    o, v = pcm(P("voz_original.pcm")), pcm(P(f"voz_{nome}.pcm"))
+    lin = []
+    for f in rel:
+        a0, b0 = f["inicio"] - f.get("atraso", 0), f["fim"] - f.get("atraso", 0)
+        if b0 - a0 >= 0.6:
+            lin.append((f.get("falante") or 0, f0(o[int(a0 * 16000):int(b0 * 16000)]), f0(v[int(f["inicio"] * 16000):int(f["fim"] * 16000)])))
+    m = np.array(lin, float)
+    for c in (1, 2):
+        for g in set(m[:, 0]):
+            sel = m[:, 0] == g
+            m[sel, c] -= np.nanmedian(m[sel, c])
+    ok = ~np.isnan(m).any(1)
+    return {"tom (r com a original)": float(np.corrcoef(m[ok, 1], m[ok, 2])[0, 1]), "tom entre falas st": float(np.std(m[ok, 2]))}
+
+
 def rodar(script, *args):
     r = subprocess.run([sys.executable, os.path.join(AQUI, script), *args], capture_output=True, text=True, encoding="utf-8")
     return r.stdout
@@ -140,7 +174,7 @@ for v in a.versoes:
         "furos": furos.group(1) if furos else "?",
         "boca aberta sem voz / voz de boca fechada": f"{boca.group(1)}% / {boca.group(2)}%" if boca else "?",
         "adaptadas com muleta": f"{sum(bool(re.search(MULETAS, t, re.I)) for t in adaptadas)}/{len(adaptadas)}",
-        **texto(rot, [(f["inicio"], f["texto"]) for f in rel]), **volume(rot), **timbre(dub)}))
+        **texto(rot, [(f["inicio"], f["texto"]) for f in rel]), **volume(rot), **expressao(rot, rel), **timbre(dub)}))
 
 for rot, m in linhas:
     print(f"{rot:14s} " + "  ".join(f"{k}: {v:.2f}" if isinstance(v, float) else f"{k}: {v}" for k, v in m.items() if v is not None))

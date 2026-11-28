@@ -500,7 +500,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB durante
      cada palavra do original (`ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS vira silêncio (`PisoFundo`) e
      ele abaixa enquanto a dublagem fala (`AbaixarFundoNaFala`).
-  6. **Intensidade e timbre**: o volume de cada fala segue 40% da diferença da original para a mediana (grito mais
+  6. **Entonação, intensidade e timbre**: o tom de cada fala dublada é deslocado (sem mudar a duração nem o timbre,
+     pelo filtro `rubberband` do ffmpeg) para ter 60% do tom da fala original em relação ao normal do personagem, até
+     ±4 semitons (`SeguirTom`): o ator que sobe a voz faz a dublada subir; sem o filtro no ffmpeg, a lib segue sem mexer
+     no tom. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
      alto, fala baixa mais baixa, como na dublagem profissional; `ProporcaoIntensidade`), em até ±9 dB
      (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
      espectro da voz original (a mistura menos o fundo separado, sem outra passada do separador), até 3 kHz e ±6 dB por
@@ -768,7 +771,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `TextoReferencia` (o que se diz nele). Frases sem tradução são traduzidas antes.
 - `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
   `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
-  `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Voz` é o gênero da voz do personagem
+  `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
   ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca.
 - As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
@@ -925,6 +928,9 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
+| `SeguirTom` | `true` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). A voz gerada saía sempre no mesmo tom ("vozes sem expressão") |
+| `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
+| `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
 | `AbaixarFundoNaFala` | `true` | Abaixa o fundo enquanto a dublagem fala (compressor disparado pela voz), para esconder o resto da voz original que o separador deixa junto da música |

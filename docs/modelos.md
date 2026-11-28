@@ -628,7 +628,39 @@ lidas uma a uma; furos e boca contra a voz.
 
 O que sobra: piadas com o sentido errado continuam ("thin out", "Under growth": o modelo não vê a cena), e o
 encurtamento, que vem depois, ainda corta demais em 2 falas ("Será que o Jamie vai conseguir?" → "Jamie vai dar?",
-"Crise evitada." → "Evitada."). Escuta: pendente.
+"Crise evitada." → "Evitada."). Escuta (3 min): "melhorou muito"; ainda "vozes sem expressão", a Kelly com vozes
+diferentes em 2:32–2:43, silêncio antes de "eles querem vir" (2:51) e a voz do Hal "no microfone".
+
+**Entonação seguindo a original** (2026-11-27, mesmos 10 min). Régua (skill `avaliar-dublagem`, `medir.py`): na voz
+separada das três faixas, o tom mediano de cada fala de 0,6 s ou mais em relação ao normal do personagem, comparado com
+o da fala original (correlação) e a variação dele entre falas; erro de palavras da voz dublada nos 3 primeiros minutos
+pelo Whisper (368 palavras); furos e boca.
+
+| 10 min | Tom da fala x original (r) | Variação de tom entre falas | Erro de palavras da voz | Furos | Boca aberta sem voz / voz de boca fechada |
+|---|---|---|---|---|---|
+| Original | — | 4,9 st | — | — | — |
+| Profissional | 0,72 | 4,2 st | não medido | — | 14% / 24% |
+| Antes | −0,05 | 2,0 st | 4,3% | 7 | 29% / 22% |
+| **Tom seguindo a original (padrão, `SeguirTom`)** | **0,63** | 2,2 st | 4,6% | 8 ("Uh, yeah, yeah.", no limite, já oscilou antes) | 30% / 21% |
+
+- **Diagnóstico:** a variação de tom dentro de cada fala é a mesma nas três (3,5 a 4,2 st); o que faltava era a fala
+  seguir o ator: quando ele sobe a voz, o dublador sobe (inclinação 0,62 na profissional), e a voz gerada saía sempre no
+  mesmo tom.
+- **Como:** o tom de cada fala (autocorrelação a 8 kHz; no canal central da original, correlação 0,89 com o da voz
+  separada) em relação à mediana do personagem; a dublada é deslocada para ter 0,6 do tom relativo da original, até
+  ±4 semitons, pelo `rubberband` do ffmpeg (mesma duração, formantes preservados). 174 de 220 falas deslocadas, 2,5 st
+  em média. Sem o filtro no ffmpeg, a lib segue sem mexer.
+- **Testado e não adotado:** cauda de sala ("microfone"): o decaimento da voz dublada (−146 dB/s) é igual ao da
+  profissional (−139), então reverberação não aproximaria; impressão de voz na voz separada em vez do canal central
+  (juntava a Kelly em parte, mas levava "Okay, let's tidy up." para a Lois e "It." para um grupo de homens); fala de
+  personagem avulso entre duas falas do mesmo personagem (1 de 4 erradas: "Oh, there's gold." é do Hal entre falas da
+  Lois); personagem da cena por semelhança (levava "I'm happy." do Malcolm para a estagiária).
+
+O que sobra: a Kelly continua em 3 personagens; "Okay, let's tidy up." (quase sussurrada) tem semelhança abaixo de 0,11
+com o grupo dela, e a impressão de voz (ECAPA) não acha a mesma pessoa. Silêncio em 2:51: "Do... them want to come?" tem
+uma hesitação longa que a transcrição perdeu ("Do them"), e "Eles querem vir?" cobre só 0,9 s dos 2,3 s da boca.
+Emoção (grito, choro) além do tom: treino do OmniVoice com etiquetas, plano em [dublagem.md](dublagem.md). Escuta:
+pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

@@ -12,6 +12,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **chrF sozinho engana:** a reescrita livre ficou mais natural e caiu de 46 para 37. Leia as falas mudadas uma a uma.
 - **Timbre se mede na voz separada ou na mistura inteira, nunca no canal central contra a mistura estéreo** (o central
   tem pouca música; a mistura dublada tem o fundo inteiro).
+- **"Sem expressão" não é falta de variação dentro da fala** (igual nas três faixas): é a fala não seguir o tom do ator
+  de uma fala para outra. Régua: `tom (r com a original)` no `medir.py` (profissional 0,72).
+- **"Voz de microfone" não era sala:** o decaimento da voz dublada é igual ao da profissional; timbre e tom monótono
+  pesaram mais. Meça antes de pôr reverberação.
+- **Erro de palavras da voz:** transcreva 3 min da faixa dublada com `transcritor arquivo` e compare com os textos do
+  relatório; mudança de áudio (tom, ritmo, filtro) não pode piorar a clareza.
 - **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
   fora do canal central) não é furo.
 
@@ -32,7 +38,18 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - O tradutor não sabe quem fala nem com quem: "tê-lo(a)", "Obrigado" — a concordância vem dos personagens
   (`RevisaoTraducao.Generos`).
 
+## Tentado e não adotado (não repita sem fato novo)
+
+- Impressão de voz na voz separada em vez do canal central: não junta melhor a Kelly e espalha outras falas.
+- "Fala de personagem avulso entre duas falas do mesmo personagem é dele": 1 de 4 erradas (diálogo A-B-A é comum).
+- "Personagem da cena" por semelhança com margem 0,1: levou "I'm happy." do Malcolm para a estagiária.
+- Reescrita livre da tradução "como um estúdio de dublagem": muda sentido, encurta e põe muleta.
+
 ## Ainda em aberto (atualize quando resolver)
+
+- Kelly em 3 personagens: fala curta ou sussurrada fica longe do grupo dela na impressão ECAPA (< 0,11).
+- 2:51: hesitação "Do... them" perdida na transcrição; a legenda tem o "..." e poderia passá-lo para a frase.
+- Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
 
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".

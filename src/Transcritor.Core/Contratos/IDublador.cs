@@ -61,6 +61,12 @@ public sealed record FalaDublada(
     public bool Alongada { get; init; }
 
     /// <summary>
+    /// Quanto o tom da voz foi deslocado (semitons; 0 = nada) para seguir a entonação da fala original: o ator que sobe a
+    /// voz numa fala faz a dublada subir também.
+    /// </summary>
+    public double Tom { get; init; }
+
+    /// <summary>
     /// Voz do personagem quando a voz é por personagem: "female" ou "male" (o gênero que a lib deu a ele pelo tom das
     /// falas); nulo com uma voz só.
     /// </summary>

@@ -151,6 +151,10 @@ internal sealed partial class Dublador(
 
             var medianaOriginal = niveis is null ? 0 : VozGerada.Mediana(niveis);
             var medianaDublada = VozGerada.Mediana(vozes.Select(VozGerada.Nivel));
+            var deslocamentos = _opcoes.SeguirTom
+                ? await DeslocamentosTomAsync(pcm, unidades, vozes, falantes?.Rotulos, cancellationToken).ConfigureAwait(false)
+                : new double?[unidades.Count];
+            var mudarTom = _opcoes.SeguirTom;
             var trilha = Path.Combine(pasta, "voz.wav");
             var falas = new List<FalaDublada>(unidades.Count);
             using (var t = new TrilhaVoz(trilha, TaxaVoz))
@@ -163,6 +167,21 @@ internal sealed partial class Dublador(
                     if (e.Aceleracao > EncaixeTempo.Tolerancia || e.Aceleracao < 1 / EncaixeTempo.Tolerancia || e.Cortada)
                     {
                         wav = await ffmpeg.MudarRitmoAsync(wav, e.Aceleracao, pasta, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var tom = 0.0;
+                    if (mudarTom && deslocamentos[i] is { } d && d != 0)
+                    {
+                        try
+                        {
+                            wav = await ffmpeg.MudarTomAsync(wav, d, pasta, cancellationToken).ConfigureAwait(false);
+                            tom = d;
+                        }
+                        catch (TranscritorException)
+                        {
+                            // ffmpeg sem o filtro rubberband: segue sem mexer no tom.
+                            mudarTom = false;
+                        }
                     }
 
                     var ganho = niveis is null
@@ -182,6 +201,7 @@ internal sealed partial class Dublador(
                         Falante = falantes?.Rotulos[i],
                         Ganho = Math.Round(ganho, 1),
                         Alongada = u.Alongada,
+                        Tom = tom,
                         Voz = falantes is { } fl ? fl.Lista[fl.Rotulos[i]].Atributos : null,
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
@@ -236,6 +256,43 @@ internal sealed partial class Dublador(
 
         var eDublada = Timbre.Espectro(dublada, taxa, falas.Select(f => (f.Inicio, f.Fim)));
         return eOriginal is null || eDublada is null ? null : Timbre.Filtro(Timbre.Correcao(eOriginal, eDublada));
+    }
+
+    /// <summary>
+    /// Deslocamento de tom de cada fala (<see cref="Entonacao.Deslocamentos"/>): tom da original no áudio da boca (canal
+    /// central a 8 kHz; no Malcolm, correlação 0,89 com o da voz separada) e da voz gerada, por personagem.
+    /// </summary>
+    private async Task<double?[]> DeslocamentosTomAsync(
+        string pcmOriginal, List<Unidade> unidades, byte[][] vozes, int[]? rotulos, CancellationToken cancellationToken)
+    {
+        var originais = new double?[unidades.Count];
+        await using (var arquivo = File.OpenRead(pcmOriginal))
+        {
+            for (var i = 0; i < unidades.Count; i++)
+            {
+                var de = (long)(Math.Max(0, unidades[i].Inicio) * TaxaOriginal) * 2;
+                var tamanho = (int)(Math.Max(0, unidades[i].Fim - unidades[i].Inicio) * TaxaOriginal) * 2;
+                if (tamanho <= 0 || de >= arquivo.Length)
+                {
+                    continue;
+                }
+
+                var bytes = new byte[Math.Min(tamanho, arquivo.Length - de)];
+                arquivo.Position = de;
+                await arquivo.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+                var amostras = new short[bytes.Length / 2];
+                Buffer.BlockCopy(bytes, 0, amostras, 0, amostras.Length * 2);
+                originais[i] = Entonacao.Tom(amostras, TaxaOriginal);
+            }
+        }
+
+        var dubladas = vozes.Select(v =>
+        {
+            var (amostras, taxa) = VozGerada.Amostras(v);
+            return Entonacao.Tom(amostras, taxa);
+        }).ToList();
+        return Entonacao.Deslocamentos(
+            originais, dubladas, rotulos ?? new int[unidades.Count], _opcoes.ProporcaoTom, _opcoes.DeslocamentoTomMaximo);
     }
 
     /// <summary>Pausa (segundos) a partir da qual começa outra cena ao passar a tradução para o jeito falado.</summary>

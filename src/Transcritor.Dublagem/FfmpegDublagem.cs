@@ -76,6 +76,34 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     }
 
     /// <summary>
+    /// Desloca o tom do WAV em <paramref name="semitons"/>, sem mudar a duração e preservando o timbre (filtro
+    /// <c>rubberband</c>, formantes preservados).
+    /// </summary>
+    internal async Task<byte[]> MudarTomAsync(byte[] wav, double semitons, string pasta, CancellationToken cancellationToken)
+    {
+        var entrada = Path.Combine(pasta, "tom-entrada.wav");
+        var saida = Path.Combine(pasta, "tom-saida.wav");
+        await File.WriteAllBytesAsync(entrada, wav, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var razao = Math.Pow(2, semitons / 12).ToString("0.######", CultureInfo.InvariantCulture);
+            await RodarAsync(
+                [
+                    "-hide_banner", "-nostdin", "-y", "-i", entrada, "-af", $"rubberband=pitch={razao}:formant=preserved:pitchq=quality",
+                    "-c:a", "pcm_s16le", "-f", "wav", saida,
+                ],
+                "mudar o tom da voz",
+                cancellationToken).ConfigureAwait(false);
+            return await File.ReadAllBytesAsync(saida, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            File.Delete(entrada);
+            File.Delete(saida);
+        }
+    }
+
+    /// <summary>
     /// Grava a faixa inteira em PCM 16 bits mono cru (sem cabeçalho: a amostra do segundo t fica em t × taxa × 2), para
     /// ler trechos sem carregar tudo na memória (6 h a 8 kHz dão ~350 MB).
     /// </summary>
