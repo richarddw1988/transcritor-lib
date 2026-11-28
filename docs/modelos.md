@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-27. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-11-28. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina.
@@ -676,7 +676,37 @@ começava em 171,34 s, a 0,23 s da pausa), mas continua não valendo para dividi
 | Falas que mudaram de lugar | — | 2 (a outra, um verso da música em 6:16, foi para 376,93 s; a legenda dele começa em 376,92 s) |
 | Furos / boca aberta sem voz / voz de boca fechada | 7 / 29% / 22% | 7 / 29% / 21% |
 
-Escuta: pendente.
+Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
+
+**Kelly numa voz só e voz de cada personagem no tom do ator** (2026-11-28, mesmos 10 min).
+
+- **Kelly:** a impressão de voz (ECAPA) de cada fala era tirada do trecho da fala depois de aparado ao tamanho da voz
+  gerada, e falas curtas da Kelly viravam recortes de 0,2–0,3 s. Agora vai do começo da primeira palavra ao fim da
+  última (`TrechoDaImpressao`). E personagens pequenos (sobras que não se juntaram a um grande) do mesmo gênero e da
+  mesma cena viram um quando a semelhança é de 0,15 ou mais (`JuntarPequenos`): a Kelly tem só 4 falas longas (grande
+  é a partir de 6) e o grito "All right, all right, all right." (0,21 com ela, 0,06 com a Lois) ficava com voz própria.
+  No episódio foi a única junção (conferida rodando o agrupamento sobre as impressões gravadas).
+- **Tom do ator (`TomDoOriginal`):** a amostra de voz de cada personagem, que o OmniVoice cria pela descrição, sai com o
+  nível de tom ("very low pitch" a "very high pitch") mais próximo do tom mediano do ator, conferido na própria amostra
+  (até 5 amostras, sobe ou desce um nível por vez, para a menos de 1 semitom). Só escolhe a voz: o áudio não é
+  processado (o deslocamento fala a fala, `SeguirTom`, soou artificial). Régua nova no `medir.py`: distância entre o
+  tom mediano de cada personagem dublado e o do ator, média ponderada pelas falas.
+
+| 10 min | Antes (v12) | Agora (v14) |
+|---|---|---|
+| Falas da Kelly de 2:32 a 3:03 fora da voz principal dela (sem "Towel!") | 4 de 11, em 3 outras vozes ("Trauma averted. Thank you." na voz da estagiária) | 1 de 11 ("Okay, let's tidy up.") |
+| Tom do personagem x ator | 5,1 st | 2,3 st |
+| Tom da fala x original (r) / variação entre falas | −0,05 / 2,0 st | 0,07 / 2,4 st |
+| Erro de palavras da voz (Whisper, 3 min) | 4,9% (368 palavras) | 6,1% (363) |
+| Furos / boca aberta sem voz / voz de boca fechada | 7 / 29% / 21% | 6 / 26% / 22% |
+| Tempo (com transcrição e tradução em cache) | não medido | 7,6 min |
+
+- **Erro de palavras:** a diferença é quase toda da régua: "Eu não tenho medo de você." atravessa os 180 s e entra só na
+  transcrição (3 palavras), e "Elizabeth" saiu "Elisabeth". Erro de escuta a mais, só "mais tarde" → "mas". Na mesma
+  faixa v12, a medida deu 4,3% numa rodada anterior e 4,9% nesta (variação do próprio Whisper).
+- **O que sobra:** "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com a Kelly): o ECAPA não
+  acha a pessoa. "Towel!" fica com outra voz: a legenda tem travessão ("- Towel! Towel! Towel! / - All right…", duas
+  pessoas) e a semelhança com a Kelly é 0,07; quem fala precisa ser confirmado ouvindo. Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

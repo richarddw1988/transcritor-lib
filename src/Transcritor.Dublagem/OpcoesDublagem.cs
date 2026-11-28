@@ -203,6 +203,13 @@ public sealed class OpcoesDublagem
     public double ProporcaoIntensidade { get; set; } = 0.4;
 
     /// <summary>
+    /// Com voz por personagem, cria a voz de cada um no tom da voz original dele: a amostra é gerada com o nível de tom do
+    /// OmniVoice ("very low pitch" a "very high pitch") que mais se aproxima do tom mediano do ator, conferido na própria
+    /// amostra. Sem processar o áudio depois (o deslocamento fala a fala, <see cref="SeguirTom"/>, soou artificial).
+    /// </summary>
+    public bool TomDoOriginal { get; set; } = true;
+
+    /// <summary>
     /// Desloca o tom de cada fala dublada para seguir a entonação da original (<see cref="Entonacao"/>): o tom da fala
     /// em relação ao normal do personagem vira <see cref="ProporcaoTom"/> do tom da original em relação ao normal dele.
     /// Precisa do filtro <c>rubberband</c> do ffmpeg (as builds completas têm); sem ele, a lib segue sem mexer no tom.

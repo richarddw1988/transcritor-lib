@@ -27,7 +27,14 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   compile antes de dublar, senão a rodada usa o valor antigo (a v12 saiu com o tom ligado por isso).
 - Voz curta numa fala com hesitação cai na pausa se começar junto com a boca: `Dublador.InicioNaBoca` escolhe o
   trecho de boca que ela cobre; `BocaOriginal.Pausas` exige margem nas pontas só para dividir.
-
+- **A impressão de voz se mede nas palavras, não no trecho da fala:** `AjustarPelaVoz` apara a fala ao tamanho da voz
+  gerada, e falas curtas da Kelly viravam recortes de 0,2–0,3 s (ruído para o ECAPA). `Dublador.TrechoDaImpressao`
+  usa do começo da 1ª palavra ao fim da última. Antes de mexer em regra de agrupamento, confira o recorte.
+- Para testar regra de agrupamento sem dublar 16 min: grave as impressões (vetor, F0, gênero, ligação pela legenda)
+  num JSON com um trecho temporário em `FalantesAsync` e rode `Falantes.Agrupar` num teste temporário sobre ele
+  (reproduz a dublagem exatamente). Apague os dois antes do commit.
+- Personagem de poucas falas longas (menos de 5% das longas) não vira grupo grande, e a regra das sobras só junta a
+  grande: `Falantes.JuntarPequenos` junta pequenos do mesmo gênero e da mesma cena com semelhança ≥ 0,15.
 - `dublar` reaproveita `<mídia>.transcricao.json`; para retranscrever apague-o e passe `--idioma en` (sem ele escolheu a
   faixa já dublada em pt).
 - Fala curta (< 1 s) tem impressão de voz fraca (semelhança 0,12–0,30): personagem dela vem da legenda (mesma legenda
@@ -56,7 +63,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 
 ## Ainda em aberto (atualize quando resolver)
 
-- Kelly em 3 personagens: fala curta ou sussurrada fica longe do grupo dela na impressão ECAPA (< 0,11).
+- Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
+  "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".

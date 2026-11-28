@@ -439,7 +439,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
      criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
      pelo modelo com o gênero dele (homem, mulher ou criança, pela média das falas de 1 s ou mais; sem o modelo de
-     idade e gênero, pelo quartil de baixo do tom, que não detecta criança), a mesma em todas as falas dele (fala de
+     idade e gênero, pelo quartil de baixo do tom, que não detecta criança), a mesma em todas as falas dele, no tom do ator (`TomDoOriginal`: o nível de tom da
+     instrução sobe ou desce até a amostra ficar a 1 semitom do tom mediano das falas originais dele) (fala de
      menos de 1 s vai para o personagem de voz mais parecida; para o do gênero que o modelo der, se ele estiver claro e
      a voz estiver em dúvida entre os dois). Um grupo só vira dois (homem e mulher) quando o modelo separa as falas
      longas e as vozes dos dois lados também diferem: o modelo erra a mesma pessoa (no Malcolm deu mulher a 7 falas
@@ -929,6 +930,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio; `null` desliga |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
+| `TomDoOriginal` | `true` | Com voz por personagem, cria a voz de cada um no tom do ator original: a amostra sai com o nível de tom do OmniVoice ("very low pitch" a "very high pitch") que fica mais perto do tom mediano das falas originais dele, conferido na própria amostra (até 5 tentativas, aceita a 1 semitom) |
 | `SeguirTom` | `false` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). Desligado: segue o ator na medida (correlação 0,63), mas o usuário ouviu a voz "mudando para agudo, grave e desacelerando" |
 | `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |

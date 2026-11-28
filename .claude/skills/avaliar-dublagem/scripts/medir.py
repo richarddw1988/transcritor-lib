@@ -8,7 +8,8 @@ Usa o que a pasta tiver (ver preparar.py e separar_voz.py):
   texto:         profissional.json (transcrição da profissional)  chrF e marcas de escrita/fala
   timbre:        mix_original.pcm, mix_profissional.pcm           espectro da mistura nas falas da legenda
   volume:        voz_original.pcm, voz_<rótulo>.pcm               inclinação contra a original e salto entre falas
-  expressão:     voz_original.pcm, voz_<rótulo>.pcm               tom de cada fala contra o original (a profissional: r 0,72)
+  expressão:     voz_original.pcm, voz_<rótulo>.pcm               tom de cada fala contra o original (a profissional: r 0,72) e
+                 tom de cada personagem contra o do ator (semitons)
 """
 import argparse
 import json
@@ -104,12 +105,21 @@ def expressao(nome, rel):
         if b0 - a0 >= 0.6:
             lin.append((f.get("falante") or 0, f0(o[int(a0 * 16000):int(b0 * 16000)]), f0(v[int(f["inicio"] * 16000):int(f["fim"] * 16000)])))
     m = np.array(lin, float)
+    bruto = np.array(lin, float)
     for c in (1, 2):
         for g in set(m[:, 0]):
             sel = m[:, 0] == g
             m[sel, c] -= np.nanmedian(m[sel, c])
     ok = ~np.isnan(m).any(1)
-    return {"tom (r com a original)": float(np.corrcoef(m[ok, 1], m[ok, 2])[0, 1]), "tom entre falas st": float(np.std(m[ok, 2]))}
+    # Tom de cada personagem (mediana das falas) contra o do ator, em semitons, ponderado pelo número de falas.
+    difs, pesos = [], []
+    for g in set(bruto[:, 0]):
+        sel = (bruto[:, 0] == g) & ~np.isnan(bruto[:, 1:]).any(1)
+        if sel.sum() >= 2:
+            difs.append(abs(np.median(bruto[sel, 2]) - np.median(bruto[sel, 1])))
+            pesos.append(sel.sum())
+    return {"tom (r com a original)": float(np.corrcoef(m[ok, 1], m[ok, 2])[0, 1]), "tom entre falas st": float(np.std(m[ok, 2])),
+            "tom do personagem x ator st": float(np.average(difs, weights=pesos)) if difs else None}
 
 
 def rodar(script, *args):

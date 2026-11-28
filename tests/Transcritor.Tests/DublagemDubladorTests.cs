@@ -654,6 +654,9 @@ public sealed class DublagemDubladorTests : IDisposable
 
         public Queue<bool> Mulher { get; } = new();
 
+        /// <summary>Tom de cada amostra de voz conferida, em ordem (sem nada na fila: tom desconhecido).</summary>
+        public Queue<double> Amostras { get; } = new();
+
         public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
         {
             Pedidos++;
@@ -661,7 +664,7 @@ public sealed class DublagemDubladorTests : IDisposable
             // Sem resposta na fila (a conferência da amostra de voz do personagem): tom desconhecido, a amostra fica.
             if (!Mulher.TryDequeue(out var mulher))
             {
-                return Task.FromResult(new ImpressaoVoz([0, 0, 1], null));
+                return Task.FromResult(new ImpressaoVoz([0, 0, 1], Amostras.TryDequeue(out var tom) ? tom : null));
             }
 
             float[] v = mulher ? [1, 0, 0] : [0, 1, 0];
@@ -701,10 +704,48 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal([0, 1, 0, 1], r.Falas.Select(f => f.Falante));
         Assert.Equal(["male", "female", "male", "female"], r.Falas.Select(f => f.Voz));
         var amostras = voz.Pedidos.Where(p => p.Referencia is null).ToList();
-        Assert.Equal(["male, american accent", "female, american accent"], amostras.Select(p => p.Instrucao));
+        Assert.Equal(["male, moderate pitch, american accent", "female, moderate pitch, american accent"], amostras.Select(p => p.Instrucao));
         Assert.Equal([0, 1], amostras.Select(p => p.Semente));
         // A impressão sai do canal central (diálogo do 5.1), da faixa em português (0:a:0).
         Assert.Contains(executor.Chamadas, c => c.Argumentos.Contains("pan=mono|c0=FC") && c.Argumentos.Contains("0:a:0"));
+    }
+
+    [Fact]
+    public async Task Voz_do_personagem_e_criada_no_tom_do_ator()
+    {
+        // O ator fala a 110 Hz; a amostra "moderate pitch" sai a 140 Hz (4,2 semitons acima), "low pitch" a 125 Hz e
+        // "very low pitch" a 112 Hz (0,3 semitom): fica esta.
+        var voz = new FakeVoz();
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        var impressao = new FakeImpressao();
+        foreach (var m in new[] { false, false })
+        {
+            impressao.Mulher.Enqueue(m);
+        }
+
+        foreach (var t in new[] { 140.0, 125, 112 })
+        {
+            impressao.Amostras.Enqueue(t);
+        }
+
+        var dublador = new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
+            new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+        var pedido = new PedidoDublagem(
+            Path.Combine(_pasta.Caminho, "filme.mkv"),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 3, "Oi, mãe.", "Hi, mom."), F(4, 6, "Tudo bem?", "All good?")]),
+            "en");
+
+        await dublador.DublarAsync(pedido, null, CancellationToken.None);
+
+        var amostras = voz.Pedidos.Where(p => p.Referencia is null).Select(p => p.Instrucao).ToList();
+        Assert.Equal(["male, moderate pitch, american accent", "male, low pitch, american accent", "male, very low pitch, american accent"], amostras);
     }
 
     [Fact]
@@ -743,6 +784,25 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(personagens, lista.Count);
         Assert.Equal(personagens == 2, rotulos[^1] == rotulos[40]);
+    }
+
+    [Theory]
+    [InlineData(152, 3)] // o grito "All right, all right, all right." da Kelly, na cena dela: mesma voz
+    [InlineData(50, 4)] // longe da cena: outro personagem pequeno
+    public void Personagens_pequenos_parecidos_da_mesma_cena_viram_um(double inicioGrito, int personagens)
+    {
+        // Homem (60 falas) e Lois (60 falas) são grandes; a Kelly tem só 4 falas longas (grande a partir de 6) e o grito,
+        // semelhança 0,21 com ela (abaixo do limite do agrupamento) e 0,05 com a Lois: nenhum dos dois chega a grupo grande.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 60).Select(i => new Impressao([1, 0, 0, 0], 110, 100 + i)));
+        imp.AddRange(Enumerable.Range(0, 60).Select(i => new Impressao([0, 1, 0, 0], 210, 300 + i)));
+        imp.AddRange(Enumerable.Range(0, 4).Select(i => new Impressao([0, 0, 1, 0], 250, 174 + i)));
+        imp.Add(new Impressao([0, 0.05f, 0.21f, 0.976f], 290, inicioGrito));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal(personagens, lista.Count);
+        Assert.Equal(personagens == 3, rotulos[^1] == rotulos[120]);
     }
 
     [Fact]
@@ -919,6 +979,23 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Dublador.ConcordarGeneros(unidades, null); // sem personagens: nada a concordar além da forma masculina
         Assert.Equal("Obrigada.", unidades[2].Texto);
+    }
+
+    [Fact]
+    public void Impressao_de_voz_e_medida_nas_palavras_da_frase_e_nao_no_trecho_aparado()
+    {
+        // "Trauma averted." (2:35): o ajuste pela voz deixou 155,9–156,1 s; as palavras vão de 155,72 a 156,6.
+        var unidades = new List<Dublador.Unidade>
+        {
+            new([40], 155.9, 156.1, "Trauma averted.", "Crise evitada.", null)
+            {
+                Palavras = [new("Trauma", 155.72, 156.05, 0.9), new("averted.", 156.05, 156.6, 0.9)],
+            },
+            new([41], 156.83, 157.1, "Thank you.", "Obrigada.", null),
+        };
+
+        Assert.Equal((155.72, 156.6), Dublador.TrechoDaImpressao(unidades, [0]));
+        Assert.Equal((156.83, 157.1), Dublador.TrechoDaImpressao(unidades, [1])); // sem palavras: o da fala
     }
 
     [Fact]

@@ -531,10 +531,10 @@ internal sealed partial class Dublador(
             .Select(g => g.Select(x => x.I).ToList()).ToList();
         var impressoes = new List<Impressao>(frases.Count);
         var duracoes = new List<double>(frases.Count);
+        var trechos = frases.Select(f => TrechoDaImpressao(unidades, f)).ToList();
         for (var k = 0; k < frases.Count; k++)
         {
-            var inicio = frases[k].Min(i => unidades[i].Inicio);
-            var fim = frases[k].Max(i => unidades[i].Fim);
+            var (inicio, fim) = trechos[k];
             var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
@@ -543,8 +543,7 @@ internal sealed partial class Dublador(
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
 
-        var textos = frases.Select(f => (f.Min(i => unidades[i].Inicio), f.Max(i => unidades[i].Fim), string.Join(' ', f.Select(i => unidades[i].Original))))
-            .ToList();
+        var textos = frases.Select((f, k) => (trechos[k].Inicio, trechos[k].Fim, string.Join(' ', f.Select(i => unidades[i].Original)))).ToList();
         var mesmaPessoa = await MesmaPessoaAsync(midia, info, falado, textos, pasta, cancellationToken).ConfigureAwait(false);
         var (porFrase, lista) = Falantes.Agrupar(impressoes, duracoes, mesmaPessoa);
         var rotulos = new int[unidades.Count];
@@ -557,6 +556,20 @@ internal sealed partial class Dublador(
         }
 
         return (rotulos, lista);
+    }
+
+    /// <summary>
+    /// Trecho em que a impressão de voz de uma frase é medida: o das palavras dela no reconhecimento, somado ao das falas
+    /// dubladas. O começo e o fim ajustados pela voz deixavam fala curta com 0,2 s ("Trauma averted.", da Kelly, em 2:35 do
+    /// Malcolm), e a semelhança com os personagens virava ruído (0,17 com a Kelly; medida nas palavras inteiras, 0,8 s, 0,29),
+    /// e a fala ia para a estagiária.
+    /// </summary>
+    internal static (double Inicio, double Fim) TrechoDaImpressao(IReadOnlyList<Unidade> unidades, IReadOnlyList<int> frase)
+    {
+        var palavras = frase.SelectMany(i => unidades[i].Palavras).ToList();
+        var inicio = frase.Min(i => unidades[i].Inicio);
+        var fim = frase.Max(i => unidades[i].Fim);
+        return palavras.Count == 0 ? (inicio, fim) : (Math.Min(inicio, palavras.Min(p => p.Inicio)), Math.Max(fim, palavras.Max(p => p.Fim)));
     }
 
     /// <summary>
@@ -590,23 +603,44 @@ internal sealed partial class Dublador(
         var porFalante = new Referencia[lista.Count];
         foreach (var f in lista)
         {
-            // O OmniVoice às vezes cria voz do outro gênero (com "female", 1 de 17 sementes saiu a 126 Hz): o tom da
-            // amostra é conferido e, se não bater, outra semente.
-            var instrucao = $"{f.Atributos}, {sotaque}";
-            var semente = f.Numero;
-            var amostra = Array.Empty<byte>();
-            for (var tentativa = 0; tentativa < TentativasAmostra; tentativa++)
+            // O OmniVoice às vezes cria voz do outro gênero (com "female", 1 de 17 sementes saiu a 126 Hz): o gênero da
+            // amostra é conferido e, se não bater, outra semente. Com o tom do ator (TomDoOriginal), o nível de tom da
+            // instrução sobe ou desce até a amostra ficar a menos de ToleranciaTom semitom dele; fica a mais próxima.
+            var alvo = _opcoes.TomDoOriginal && impressao is not null ? f.TomMediano : null;
+            var nivel = NivelTomInicial;
+            var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), $"{f.Atributos}, {sotaque}", f.Numero, double.MaxValue);
+            for (var tentativa = 0; tentativa < (alvo is null ? TentativasAmostra : TentativasTom); tentativa++)
             {
-                semente = f.Numero + (tentativa * 1000);
-                amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
+                var instrucao = alvo is null ? $"{f.Atributos}, {sotaque}" : $"{f.Atributos}, {NiveisTom[nivel]}, {sotaque}";
+                var semente = f.Numero + (tentativa * 1000);
+                var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
                 var conferida = impressao is null ? null : await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
-                if (AmostraCerta(conferida, f.Feminino))
+                var certa = AmostraCerta(conferida, f.Feminino);
+                var d = alvo is { } t && conferida?.F0 is { } tom && tom > 0 ? 12 * Math.Log2(t / tom) : 0;
+                var nota = (certa ? 0 : 100) + Math.Abs(d);
+                if (melhor.Length == 0 || nota < distancia)
+                {
+                    (melhor, instrucaoMelhor, sementeMelhor, distancia) = (amostra, instrucao, semente, nota);
+                }
+
+                if (certa && (alvo is null || Math.Abs(d) <= ToleranciaTom))
                 {
                     break;
                 }
+
+                if (certa && alvo is not null)
+                {
+                    var proximo = Math.Clamp(nivel + Math.Sign(d), 0, NiveisTom.Length - 1);
+                    if (proximo == nivel)
+                    {
+                        break;
+                    }
+
+                    nivel = proximo;
+                }
             }
 
-            porFalante[f.Numero] = new Referencia(amostra, texto, sotaque) { InstrucaoReserva = instrucao, SementeReserva = semente };
+            porFalante[f.Numero] = new Referencia(melhor, texto, sotaque) { InstrucaoReserva = instrucaoMelhor, SementeReserva = sementeMelhor };
         }
 
         return i => porFalante[rotulos[i]];
@@ -1331,6 +1365,18 @@ internal sealed partial class Dublador(
 
     /// <summary>Quantas sementes tentar para a amostra de voz de um personagem sair no gênero dele.</summary>
     internal const int TentativasAmostra = 4;
+
+    /// <summary>Níveis de tom que o OmniVoice aceita na instrução, do mais grave ao mais agudo.</summary>
+    internal static readonly string[] NiveisTom = ["very low pitch", "low pitch", "moderate pitch", "high pitch", "very high pitch"];
+
+    /// <summary>Nível de tom da primeira amostra ("moderate pitch").</summary>
+    internal const int NivelTomInicial = 2;
+
+    /// <summary>Quantas amostras tentar para chegar ao tom do ator (cada uma sobe ou desce um nível).</summary>
+    internal const int TentativasTom = 5;
+
+    /// <summary>Distância (semitons) entre o tom da amostra e o do ator a partir da qual a amostra já serve.</summary>
+    internal const double ToleranciaTom = 1;
 
     /// <summary>
     /// Tom mínimo (Hz) da amostra de voz feminina. Nas 17 primeiras sementes do OmniVoice com "female", 16 de 177 a
