@@ -144,4 +144,27 @@ public sealed class DublagemVozGeradaTests
     [InlineData(-30.0, -20.0, -7.6)] // dublada já alta: desce até 1,6 dB abaixo da mediana
     public void Ganho_segue_so_parte_da_variacao_como_a_dublagem_profissional(double original, double dublada, double esperado) =>
         Assert.Equal(esperado, VozGerada.GanhoIntensidade(original, -26, dublada, -26, 9, 0.4), 3);
+    [Theory]
+    // Malcolm, v15: voz dublada (mono) a −27 dB e voz original a −37,6 dB por canal (medidas do mesmo jeito): a trilha
+    // desce 7,6 dB (a voz mono perde 3 dB em cada canal ao entrar na mistura estéreo).
+    [InlineData(-37.6, -27.0, -7.6)]
+    [InlineData(-20.0, -40.0, 6.0)] // voz original bem mais alta: sobe só até 6 dB
+    public void A_voz_dublada_vai_para_o_volume_da_voz_original(double original, double dublada, double esperado) =>
+        Assert.Equal(esperado, VozGerada.GanhoVolumeVoz(original, dublada));
+
+    [Fact]
+    public void Sem_um_dos_niveis_o_volume_da_voz_fica() =>
+        Assert.Null(VozGerada.GanhoVolumeVoz(null, -27));
+
+    [Fact]
+    public void O_nivel_nos_trechos_conta_so_os_quadros_dentro_deles()
+    {
+        // 1 s de silêncio e 1 s de tom a 0,3 (−13,5 dBFS de média): a parte começa em 10 s da mídia e o trecho cobre o tom.
+        var (amostras, taxa) = VozGerada.Amostras(Wav(1, 1, 0));
+        var quadros = new List<double>();
+        VozGerada.QuadrosNosTrechos(amostras, taxa, 10, [(11.0, 12.0)], quadros);
+
+        Assert.Equal(50, quadros.Count);
+        Assert.InRange(VozGerada.NivelDosQuadros(quadros)!.Value, -14, -13);
+    }
 }

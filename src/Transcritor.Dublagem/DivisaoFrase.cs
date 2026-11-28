@@ -302,6 +302,59 @@ internal static class DivisaoFrase
         return true;
     }
 
+    /// <summary>Palavras que ligam à seguinte (preposição, artigo, conjunção): parte de fala não termina nelas.</summary>
+    private static readonly HashSet<string> Ligacoes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "da", "do", "das", "dos", "em", "na", "no", "nas", "nos",
+        "num", "numa", "pra", "pro", "pras", "pros", "para", "por", "pela", "pelo", "pelas", "pelos", "com", "sem", "ao",
+        "aos", "à", "às", "e", "ou", "mas", "nem", "que", "se", "porque", "como", "quando", "meu", "minha", "seu", "sua",
+        "seus", "suas", "nosso", "nossa", "the", "an", "to", "of", "in", "on", "at", "for", "with", "and", "or", "but",
+        "that", "if", "from", "by", "my", "your", "his", "her", "their", "our", "its",
+    };
+
+    /// <summary>
+    /// Passa para o começo da parte seguinte a palavra de ligação que ficou no fim de uma parte ("…empresas de alimentos
+    /// pra | integrar os softwares…" vira "…empresas de alimentos | pra integrar os softwares…"). Cada parte é gerada
+    /// sozinha e termina com entonação de fim de frase: no Malcolm o "pra" solto no fim soou "como se não tivesse conexão
+    /// com a frase". A parte fica com pelo menos uma palavra.
+    /// </summary>
+    internal static IReadOnlyList<string> SemLigacaoNoFim(IReadOnlyList<string> partes)
+    {
+        var palavras = partes.Select(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList()).ToList();
+        for (var k = 0; k < palavras.Count - 1; k++)
+        {
+            while (palavras[k].Count > 1 && Ligacoes.Contains(palavras[k][^1]))
+            {
+                palavras[k + 1].Insert(0, palavras[k][^1]);
+                palavras[k].RemoveAt(palavras[k].Count - 1);
+            }
+        }
+
+        return palavras.Select(p => string.Join(' ', p)).ToList();
+    }
+
+    /// <summary>
+    /// Devolve à versão curta a palavra de ligação com que a completa começa (a parte que continua a anterior: "pra
+    /// integrar os softwares…"): no Malcolm o encurtamento tirou o "pra" e ficou "…empresas de alimentos | integrar
+    /// softwares…".
+    /// </summary>
+    internal static string ComLigacaoDoComeco(string completa, string curta)
+    {
+        var primeira = completa.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        var t = curta.Trim();
+        if (primeira is null || t.Length == 0 || !Ligacoes.Contains(primeira) || !char.IsLower(primeira[0])
+            || t.Split(' ', 2)[0].Equals(primeira, StringComparison.OrdinalIgnoreCase))
+        {
+            return curta;
+        }
+
+        // Maiúscula que o modelo pôs no começo sai, se a palavra vem em minúscula na completa (não é nome).
+        var inicio = t.Split(' ', 2)[0];
+        var minuscula = char.ToLowerInvariant(inicio[0]) + inicio[1..];
+        var naCompleta = completa.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(minuscula, StringComparer.Ordinal);
+        return $"{primeira} {(naCompleta ? minuscula + t[inicio.Length..] : t)}";
+    }
+
     private static bool Corte(Palavra palavra, Palavra seguinte) =>
         palavra.Texto.TrimEnd().EndsWith(',') || palavra.Texto.TrimEnd().EndsWith(';') || palavra.Texto.TrimEnd().EndsWith(':')
         || palavra.Texto.TrimEnd().EndsWith('.') || palavra.Texto.TrimEnd().EndsWith('?') || palavra.Texto.TrimEnd().EndsWith('!')

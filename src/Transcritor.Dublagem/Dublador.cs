@@ -91,9 +91,9 @@ internal sealed partial class Dublador(
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var falasFundo = frases.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
-            var (partesFundo, espectroVoz) = ManterFundo(info, faixa)
+            var (partesFundo, espectroVoz, nivelVozOriginal) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken).ConfigureAwait(false)
-                : ([], null);
+                : ([], null, null);
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
@@ -217,9 +217,19 @@ internal sealed partial class Dublador(
             var filtroVoz = _opcoes.IgualarTimbre && Central(info, faixa)
                 ? await FiltroTimbreAsync(pcm, espectroVoz, trilha, unidades, falas, cancellationToken).ConfigureAwait(false)
                 : null;
+            double? volumeVoz = null;
+            if (nivelVozOriginal is not null && partesFundo.Count > 0)
+            {
+                // O filtro de timbre conserva a energia: o nível medido na trilha vale depois dele.
+                var (amostrasTrilha, taxaTrilha) = VozGerada.Amostras(await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false));
+                var quadros = new List<double>();
+                VozGerada.QuadrosNosTrechos(amostrasTrilha, taxaTrilha, 0, falas.Select(f => (f.Inicio, f.Fim)), quadros);
+                volumeVoz = VozGerada.GanhoVolumeVoz(nivelVozOriginal, VozGerada.NivelDosQuadros(quadros));
+            }
+
             await ffmpeg.MixarAsync(
                 pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken, _opcoes.AbaixarFundoNaFala,
-                filtroVoz).ConfigureAwait(false);
+                filtroVoz, volumeVoz).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.Concluido, 100));
@@ -881,6 +891,8 @@ internal sealed partial class Dublador(
                 continue;
             }
 
+            traduzidas = DivisaoFrase.SemLigacaoNoFim(traduzidas);
+
             for (var k = 0; k < partes.Count; k++)
             {
                 var (de, ate, inicioPausa, fimPausa) = partes[k];
@@ -952,17 +964,18 @@ internal sealed partial class Dublador(
     /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
     /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
-    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz)> SepararFundoAsync(
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
     {
         if (separador is null)
         {
-            return ([], null);
+            return ([], null, null);
         }
 
         var espectros = new List<double[]>();
+        var quadrosVoz = new List<double>();
         progresso?.Report(new(EtapaProcessamento.SeparandoFundo, 0));
         var parte = opcoesArquivo.Value.SegundosPorParteSeparacao > 0 ? opcoesArquivo.Value.SegundosPorParteSeparacao : 600;
         var partes = new List<string>();
@@ -972,13 +985,18 @@ internal sealed partial class Dublador(
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
             var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
-            if (_opcoes.IgualarTimbre)
+            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal)
             {
                 var (vozOriginal, taxaVoz) = Timbre.Diferenca(wav, fundo);
-                var trechos = palavras.Where(p => p.Fim > inicio && p.Inicio < inicio + tamanho).Select(p => (p.Inicio - inicio, p.Fim - inicio));
-                if (Timbre.Espectro(vozOriginal, taxaVoz, trechos) is { } espectro)
+                var naParte = palavras.Where(p => p.Fim > inicio && p.Inicio < inicio + tamanho).ToList();
+                if (_opcoes.IgualarTimbre && Timbre.Espectro(vozOriginal, taxaVoz, naParte.Select(p => (p.Inicio - inicio, p.Fim - inicio))) is { } espectro)
                 {
                     espectros.Add(espectro);
+                }
+
+                if (_opcoes.VolumeDaVozOriginal)
+                {
+                    VozGerada.QuadrosNosTrechos(vozOriginal, taxaVoz, inicio, naParte, quadrosVoz);
                 }
             }
 
@@ -995,7 +1013,7 @@ internal sealed partial class Dublador(
         }
 
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
-        return (partes, Timbre.Media(espectros));
+        return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz));
     }
 
     /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>
@@ -1254,6 +1272,7 @@ internal sealed partial class Dublador(
             var maximo = Math.Max(10, (int)(u.Texto.Length / u.Excesso));
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
+            curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
             if (AceitarCurta(u.Original, u.Texto, curta, maximo))
             {
                 unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };

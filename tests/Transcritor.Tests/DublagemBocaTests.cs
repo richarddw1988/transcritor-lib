@@ -196,4 +196,36 @@ public sealed class DublagemBocaTests
         Assert.Empty(Envelope((1.0, 2.5), (2.7, 4.5)).Pausas(1.0, 4.5, 0.3)); // 0,2 s
         Assert.Empty(Envelope((1.0, 1.4), (1.8, 4.5)).Pausas(1.0, 4.5, 0.3)); // sobraria 0,4 s antes da pausa
     }
+    [Fact]
+    public void Parte_de_fala_nao_termina_em_palavra_de_ligacao()
+    {
+        // Malcolm, 1:07: "…empresas de alimentos pra" | "integrar os softwares…": o "pra" solto no fim, gerado sozinho com
+        // entonação de fim de frase, soou "como se não tivesse conexão com a frase".
+        var partes = DivisaoFrase.SemLigacaoNoFim(
+        [
+            "A gente instala sistemas de computadores em redes de supermercados e empresas de alimentos pra",
+            "integrar os softwares de gestão de estoque com bancos de alimentos e abrigos em todo o país.",
+        ]);
+
+        Assert.Equal("A gente instala sistemas de computadores em redes de supermercados e empresas de alimentos", partes[0]);
+        Assert.StartsWith("pra integrar os softwares", partes[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parte_com_so_a_palavra_de_ligacao_fica_como_esta()
+    {
+        var partes = DivisaoFrase.SemLigacaoNoFim(["E", "depois foi embora."]);
+
+        Assert.Equal("E", partes[0]);
+        Assert.Equal("depois foi embora.", partes[1]);
+    }
+    [Theory]
+    // Malcolm, v16: a 2ª parte "pra integrar os softwares de gestão de estoque…" foi encurtada sem o "pra".
+    [InlineData("pra integrar os softwares de gestão de estoque com bancos de alimentos.", "integrar softwares de estoque com bancos de alimentos.", "pra integrar softwares de estoque com bancos de alimentos.")]
+    [InlineData("pra integrar os softwares de gestão.", "Integrar os softwares.", "pra integrar os softwares.")]
+    [InlineData("pra Dewey ver isso agora.", "Dewey ver isso.", "pra Dewey ver isso.")]
+    [InlineData("pra integrar os softwares.", "pra integrar softwares.", "pra integrar softwares.")]
+    [InlineData("Você sabe que posso retornar a ligação mais tarde.", "Posso te ligar depois.", "Posso te ligar depois.")]
+    public void A_versao_curta_mantem_a_ligacao_do_comeco(string completa, string curta, string esperado) =>
+        Assert.Equal(esperado, DivisaoFrase.ComLigacaoDoComeco(completa, curta));
 }

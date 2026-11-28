@@ -243,8 +243,23 @@ internal static class VozGerada
             energia[q] = s / h;
         }
 
+        return NivelDosQuadros(energia);
+    }
+
+    /// <summary>
+    /// Nível (dBFS) a partir da energia (média dos quadrados, amostras de 16 bits) de quadros de 20 ms: média da metade mais
+    /// forte, para não contar pausas. Nulo sem quadros ou sem energia.
+    /// </summary>
+    internal static double? NivelDosQuadros(IEnumerable<double> energias)
+    {
+        var energia = energias.ToArray();
+        if (energia.Length == 0)
+        {
+            return null;
+        }
+
         Array.Sort(energia);
-        var fortes = energia.AsSpan(quadros / 2);
+        var fortes = energia.AsSpan(energia.Length / 2);
         double media = 0;
         foreach (var e in fortes)
         {
@@ -253,6 +268,62 @@ internal static class VozGerada
 
         return media <= 0 ? null : 10 * Math.Log10(media / (32768.0 * 32768.0));
     }
+
+    /// <summary>
+    /// Energia dos quadros de 20 ms de <paramref name="amostras"/> (que começam em <paramref name="inicio"/> segundos da
+    /// mídia) cujo meio cai num dos <paramref name="trechos"/> (segundos da mídia), para <see cref="NivelDosQuadros"/>.
+    /// </summary>
+    internal static void QuadrosNosTrechos(
+        ReadOnlySpan<short> amostras, int taxa, double inicio, IEnumerable<(double Inicio, double Fim)> trechos, List<double> energias)
+    {
+        var h = Math.Max(1, (int)(0.02 * taxa));
+        var quadros = amostras.Length / h;
+        var dentro = new bool[quadros];
+        foreach (var (de, ate) in trechos)
+        {
+            var a = Math.Max(0, (int)Math.Ceiling((((de - inicio) * taxa) - (h / 2.0)) / h));
+            var b = Math.Min(quadros - 1, (int)Math.Floor((((ate - inicio) * taxa) - (h / 2.0)) / h));
+            for (var q = a; q <= b; q++)
+            {
+                dentro[q] = true;
+            }
+        }
+
+        for (var q = 0; q < quadros; q++)
+        {
+            if (!dentro[q])
+            {
+                continue;
+            }
+
+            double s = 0;
+            for (var i = q * h; i < (q + 1) * h; i++)
+            {
+                s += (double)amostras[i] * amostras[i];
+            }
+
+            energias.Add(s / h);
+        }
+    }
+
+    /// <summary>
+    /// Quanto a voz mono perde ao ser posta nos dois canais de uma mistura estéreo pelo ffmpeg (<c>aformat</c>): cada
+    /// canal leva a voz a −3 dB (medido com um seno de 440 Hz: −27,1 dB no mono, −30,1 dB em cada canal).
+    /// </summary>
+    internal const double PerdaMonoEstereo = 3.0;
+
+    /// <summary>Maior ganho aplicado à trilha inteira para chegar ao volume da voz original (dB).</summary>
+    internal const double VolumeVozMaximo = 6;
+
+    /// <summary>
+    /// Ganho da trilha dublada (dB) para ela ter, na mistura estéreo, o volume da voz original (a mistura menos o fundo,
+    /// nas palavras): no Malcolm a voz dublada saía 10 dB acima da original, 30 dB acima do fundo (original 15, dublagem
+    /// profissional 17), e o usuário ouviu "como se estivesse sendo gravado no microfone". Nulo sem os dois níveis.
+    /// </summary>
+    internal static double? GanhoVolumeVoz(double? nivelOriginal, double? nivelDubladaMono) =>
+        nivelOriginal is { } o && nivelDubladaMono is { } d
+            ? Math.Round(Math.Clamp(o - (d - PerdaMonoEstereo), -30, VolumeVozMaximo), 1)
+            : null;
 
     /// <summary>Nível de um WAV 16 bits mono (ver <see cref="Nivel(ReadOnlySpan{short}, int)"/>).</summary>
     internal static double? Nivel(byte[] wav)

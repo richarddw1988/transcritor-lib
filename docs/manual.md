@@ -472,12 +472,13 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      legenda entra um pouco antes da fala); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
      dividida ali e cada parte entra no seu tempo (pausa de menos de 1 s no meio da oração, sem pontuação antes, só
      divide se a fala inteira passar de 6 s, e aí sem silêncio entre as partes: cada parte gerada sozinha termina com
-     entonação de fim de frase e soava como palavra comida) (o `gemma3:12b` corta a tradução nas mesmas palavras); a frase de
+     entonação de fim de frase e soava como palavra comida) (o `gemma3:12b` corta a tradução nas mesmas palavras, e a
+     palavra de ligação que ficar no fim de uma parte, como "pra" ou "de", passa para o começo da seguinte); a frase de
      mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a pausa que ela faz no meio da fala (depois de ponto ou vírgula) fica com no máximo 0,15 s (`PausaMaxima`),
      porque dentro de uma parte a boca não para; áudio vazio ou quase mudo do gerador (acontece em texto curto com voz clonada) é pedido de
      novo, até 6 vezes, depois até 3 vezes com a voz do personagem criada direto pela instrução dele (sem clonar), e não
-     vai para o cache; a fala tenta terminar junto com a boca também (a última palavra), ficando até 25% mais lenta ou 1,15×
+     vai para o cache; a fala tenta terminar junto com a boca também (a última palavra), ficando até 10% mais lenta ou 1,15×
      mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
      OmniVoice errava mais palavras. O que se encaixa é a parte da voz que se ouve: o começo e o fim quase mudos da voz
      gerada (ataque e cauda) ficam para fora, e a fala pode passar 0,1 s do fim da original (`FolgaFim`). Os parâmetros
@@ -488,23 +489,26 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      é recusada) (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Se a voz não preencher
-     a fala nem 25% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), ela começa no trecho
+     a fala nem 10% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), ela começa no trecho
      de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
-     se a fala terminaria antes de a boca fechar mesmo 25% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
+     se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
      boca, no máximo o dobro do tamanho) e fica a versão que muda menos o ritmo (`Alongar`). A versão curta também é
-     recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"). Sem personagens, a forma dos dois gêneros
+     recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"); o pedido de encurtar proíbe acrescentar
+     palavra ou etiqueta no fim. Sem personagens, a forma dos dois gêneros
      ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
      música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
      separado é quase só resto da voz original: mesmo limpo, o usuário ouviu "o inglês no fundo", que sumiu sem o
      fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB nas
-     palavras do original onde é quase só resto da voz (mais de 20 dB abaixo dela; onde há música, ela fica;
-     `ReduzirFundoNasPalavras`), o que fica abaixo de −50 dBFS dentro das falas vira silêncio (`PisoFundo`), ele abaixa
+     palavras do original onde é quase só resto da voz (mais de 30 dB abaixo dela; onde há música, ela fica;
+     `ReduzirFundoNasPalavras`), o resto da voz abaixo de −50 dBFS dentro das falas vira silêncio (`PisoFundo`; o ambiente da cena fica), ele abaixa
      ~2 dB enquanto a dublagem fala, como na dublagem profissional (`AbaixarFundoNaFala`), e fora das falas volta o som
-     original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`).
+     original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`). A voz dublada vai para o volume da
+     voz original (a mistura menos o fundo, nas palavras), para ficar acima do fundo como no original
+     (`VolumeDaVozOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15 no original).
   6. **Entonação, intensidade e timbre**: com `SeguirTom` (desligado por padrão: o usuário ouviu a voz "mudando para
      agudo e grave"), o tom de cada fala dublada é deslocado pelo filtro `rubberband` do ffmpeg para ter 60% do tom da
      fala original em relação ao normal do personagem, até ±4 semitons. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
@@ -928,9 +932,10 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `Alongar` | `true` | Reescreve mais longa, com o mesmo sentido (pelo `ModeloDublagem`), a tradução que termina antes de a boca fechar mesmo com `DesaceleracaoMaxima`; entre a original e a longa fica a que muda menos o ritmo |
 | `Fundo` | `Filmes` | Quando manter o fundo (música e efeitos) tirando a voz original pelo separador: `Filmes` só em faixa com canal central (5.1/7.1); `Sempre`; `Nunca` (só a dublagem) |
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
-| `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 20 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
-| `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas); `null` desliga |
+| `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
+| `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
 | `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
+| `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), para a voz ficar acima do fundo como no original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
 | `TomDoOriginal` | `true` | Com voz por personagem, cria a voz de cada um no tom do ator original: a amostra sai com o nível de tom do OmniVoice ("very low pitch" a "very high pitch") que fica mais perto do tom mediano das falas originais dele, conferido na própria amostra (até 5 tentativas, aceita a 1 semitom) |

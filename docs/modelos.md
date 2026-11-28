@@ -746,7 +746,52 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
   o que sobe é o Whisper escrever palavras nos sons que voltaram ("O" aos 9 s, "Sim" aos 82 s, "Aqui vamos nós" aos
   106 s com confiança 0,05). Os 5,2% da v14 são desta medida (na seção anterior, 6,1% com outra contagem).
 - **O que sobra:** o resto da voz em inglês sob a música pode voltar a ser audível onde o fundo é forte (o usuário já
-  o ouviu num curso); a boca aberta sem voz ainda em 24% (profissional ~14%). Escuta: pendente.
+  o ouviu num curso); a boca aberta sem voz ainda em 24% (profissional ~14%). Escuta: "estamos melhorando"; não
+  apontou inglês sob a música. Novos pontos: "oportunidade" soa "oportunidae" (0:52), "em desenvolvimento" sem ligação
+  com a frase anterior (2:11), "pra" solto (1:07), fala cortada em "…retornar a ligação mais" (2:06), voz "como se
+  estivesse sendo gravado no microfone" e a música desalinhada com a voz (seção seguinte).
+
+**Voz no volume da original, ambiente nas falas e partes ligadas** (2026-11-28, mesmos 10 min).
+
+- **Voz de microfone:** régua nova no `medir.py`, "voz acima do fundo" (voz separada menos fundo, nas janelas de 0,5 s
+  com palavra). A voz da v15 ficava 10 dB acima da voz original (−27,3 contra −37,6 dB na mistura mono a 16 kHz) e
+  30,5 dB acima do fundo (original 15,1, profissional 17,2). Nada levava a voz ao volume da original (o ganho de cada
+  fala só segue a variação). Agora a trilha vai para o volume da voz original, medido na mistura menos o fundo nas
+  palavras (`VolumeDaVozOriginal`); a voz mono perde 3 dB em cada canal ao entrar na mistura estéreo (medido no ffmpeg).
+  Com isso a voz passou para −36,5 dB, mas o fundo nas palavras ficava 12 dB abaixo do original: o portão de −50 dBFS
+  (`PisoFundo`) silenciava o ambiente da cena dentro das falas (64% do fundo dos 3 primeiros minutos fica abaixo de
+  −50 dBFS). Com a mistura original, o portão agora só age onde o fundo é resto da voz.
+- **Música desalinhada:** de 0:33 a 0:35 a música, 21 dB abaixo de uma voz alta, caía 14 dB a cada palavra em inglês e
+  voltava entre elas, seguindo o ritmo da fala original e não o da dublada. O limite entre música e resto da voz
+  (`LimpezaFundo.MusicaSobreResto`) passou de 20 para 30 dB (o resto fica 32 a 41 dB abaixo da voz no Malcolm).
+- **"Pra" solto (1:07):** a frase de 8,5 s é dividida na pausa do original ("…food manufacturers to | align…") e a 1ª
+  parte terminava em "pra", gerada sozinha com entonação de fim de frase. A palavra de ligação no fim de uma parte
+  passa para o começo da seguinte (`DivisaoFrase.SemLigacaoNoFim`), e o encurtamento não a tira de novo
+  (`DivisaoFrase.ComLigacaoDoComeco`; na 1ª tentativa ficou "…empresas de alimentos | integrar softwares…").
+- **Fala cortada (2:06):** "You know, I can call back later." virou "Posso te retornar depois, sabia?", a lib recusou
+  a muleta nova e a completa, a 1,3×, foi cortada no fim. O pedido de encurtar agora proíbe palavra nova e etiqueta no
+  fim: saiu "Posso te ligar depois." (1,22×, sem corte), e a fala seguinte, que entrava 0,5 s atrasada, entra no tempo.
+
+| 10 min | Antes (v15) | Agora (v17) | Original | Profissional |
+|---|---|---|---|---|
+| Voz acima do fundo (palavras) | 30,5 dB | 20,7 dB | 15,1 dB | 17,2 dB |
+| Voz separada (palavras, mono 16 kHz) | −27,3 dB | −36,5 dB | −37,6 dB | −38,4 dB |
+| Fundo nas falas (queda mediana contra a original) | −3,7 dB | −0,7 dB | — | −1,9 dB |
+| Furos / boca aberta sem voz / voz de boca fechada | 8 / 24% / 22% | 8 / 17% / 26% | — | ~14% / 24% |
+| Encurtadas / cortadas / alongadas (220 falas) | 27 / 2 / 15 | 29 / 2 / 15 | — | — |
+| Erro de palavras da voz (Whisper, 3 min, normalização nova) | 7,1% (367 palavras) | 7,0% (357) | — | — |
+| Volume (inclinação) / tom (r com a original) | 0,29 / 0,07 | 0,35 / 0,06 | — | 0,40 / 0,72 |
+| Tempo (com transcrição e tradução em cache) | 8,4 min | 8,1 min | — | — |
+
+- **"Oportunidade" (0:52):** sem causa medida. A fala sai a 1,14× e o Whisper transcreve "oportunidade" com
+  confiança 1,0 na v15; o fim da voz não é cortado (cauda inteira na trilha). Precisa de escuta.
+- **"Em desenvolvimento" (2:11):** a pausa antes dela é a do original (0,6 s no original, 0,7 s na dublada); o que não
+  liga é a piada ("Under growth.", na profissional "Virilhão."), traduzida ao pé da letra (ver "Ainda em aberto" na
+  skill).
+- **O que sobra:** a voz ainda fica 3,5 dB mais acima do fundo que na profissional (o fundo abaixa 20 dB onde é resto
+  da voz e o compressor abaixa ~2 dB). A boca aberta sem voz caiu para 17% e a voz de boca fechada subiu para 26%
+  sem a voz mudar de lugar: a causa não foi investigada (o volume e o ambiente nas falas mudaram juntos), então essa
+  régua não vale como melhora nesta rodada. Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

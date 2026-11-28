@@ -197,6 +197,13 @@ public sealed class OpcoesDublagem
     public bool ManterSomSemFala { get; set; } = true;
 
     /// <summary>
+    /// Com o fundo separado, põe a voz dublada no volume da voz original (a mistura menos o fundo, nas palavras), para a
+    /// voz ficar acima do fundo como no original. No Malcolm a voz dublada saía 10 dB acima da original e 30 dB acima do
+    /// fundo (original 15, dublagem profissional 17): "como se estivesse sendo gravado no microfone".
+    /// </summary>
+    public bool VolumeDaVozOriginal { get; set; } = true;
+
+    /// <summary>
     /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
     /// em até ±<see cref="VariacaoIntensidade"/> dB da mediana.
     /// </summary>

@@ -23,6 +23,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Som de voz sem palavra (grito, risada, canto) sai com a voz no separador:** procure janelas com voz original e sem
   palavra e compare a voz separada da dublada; antes de devolver o som original, confira que nenhuma linha da legenda
   fica fora das falas (seria fala em inglês que faltou dublar).
+- **"Voz de microfone" pode ser volume:** compare o nível absoluto da voz separada da dublada com o da original (e a
+  régua "voz acima do fundo"). A v15 tinha a voz 10 dB acima da original e 30 dB acima do fundo; o timbre e a sala
+  estavam certos.
+- **Portão de ruído come o ambiente:** no filme, o fundo de uma cena sem música fica quase todo entre −50 e −60 dBFS
+  (64% dos quadros nos 3 min). Um portão de −50 tirava esse ambiente só dentro das falas e a voz ficava seca.
 - **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
   fora do canal central) não é furo.
 
@@ -47,7 +52,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Regra que junta pela legenda precisa exigir que a fala longa tenha metade das palavras da legenda: palavras soltas
   ("it", "was", "the") levavam falas da Lois para o Hal.
 - Cada parte de fala dividida é gerada sozinha e termina com entonação de fim de frase; pausa curta sem pontuação no meio
-  da oração soa como palavra comida.
+  da oração soa como palavra comida. Parte que termina em palavra de ligação ("pra", "de") soa solta: ela vai para a
+  parte seguinte, e o encurtamento não pode tirá-la de lá (`DivisaoFrase`).
+- O encurtamento recusado (muleta nova, curta demais) deixa a fala completa cortada no fim: confira no relatório as
+  falas `cortada` e o que o modelo devolveu. O pedido agora proíbe palavra nova e etiqueta no fim ("sabia?").
+- `separar_voz.py` precisa do serviço `separador` ligado (`docker start separador`): a lib o desliga no fim.
 - O gemma3 ignora proibição de muleta em frase curta ("Eles realmente querem vir?"): proibir + exemplos de como fazer +
   recusar na lib (`RevisaoTraducao.MuletasNovas`), no alongamento, no encurtamento e no jeito falado.
 - Toda reescrita do modelo precisa de trava de tamanho (a fala tem de caber na boca): 0,65–1,35× no jeito falado; com
@@ -75,9 +84,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
   "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
-- Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
+- Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional): o usuário
+  ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".
 - Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
-- Boca aberta sem voz em 24% (profissional 14%); com o limite de 0,9×, "…and take out this baby." e "Already got it."
-  terminam antes da boca (o alongamento não os reescreveu).
-- Resto da voz em inglês sob a música: com a limpeza só onde o fundo é fraco, confira de ouvido se voltou.
+- Boca aberta sem voz: 24% na v15, 17% na v17 sem a voz mudar de lugar (a régua mudou junto com o volume e o
+  ambiente; investigue antes de usá-la); "…and take out this baby." e "Already got it." terminam antes da boca.
+- Voz ainda 3,5 dB mais acima do fundo que na profissional (20,7 contra 17,2): confira de ouvido antes de mexer mais.
+- "Oportunidade" ouvida como "oportunidae" (0:52, 1,14×): o Whisper ouve inteiro; sem causa medida.
+- Resto da voz em inglês sob a música: com a limpeza só onde o fundo é resto (limiar 30 dB), confira de ouvido.

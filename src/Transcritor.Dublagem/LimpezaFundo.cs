@@ -11,7 +11,7 @@ namespace Transcritor.Dublagem;
 /// que sobra abaixo de um piso (portão de ruído), deixando só som de verdade (música, efeitos).
 /// <para>
 /// Com a mistura original (filmes), a limpeza fica só onde ela serve: nas palavras, o fundo só abaixa onde é fraco perto
-/// da voz (quase só resto dela); o portão só age dentro das falas; e fora delas volta o som original inteiro, com o que
+/// da voz (quase só resto dela); o portão só age dentro das falas e onde o fundo é resto; e fora delas volta o som original inteiro, com o que
 /// o separador tira junto da voz sem ter o que dublar (grito, risada, canto). No Malcolm (S01E01, 10 min) o fundo da v14
 /// ficava 21 dB abaixo do original nas falas (a dublagem profissional, 2 dB), e gritos da abertura e o canto do tema
 /// sumiam: o usuário ouviu "sem a música os personagens simplesmente estão conversando" e "sem eles parece mudo".
@@ -46,9 +46,12 @@ internal static class LimpezaFundo
     /// <summary>
     /// Fundo a até isto abaixo da voz original (dB), numa palavra, é música ou efeito e fica. Nas palavras do Malcolm
     /// (janelas de 0,1 s) o fundo se divide em dois grupos: metade fica a até 20 dB da voz (música, efeitos) e um quarto
-    /// fica 32 a 41 dB abaixo, no nível do resto que o separador deixa (cena sem música).
+    /// fica 32 a 41 dB abaixo, no nível do resto que o separador deixa (cena sem música). Com 20 dB, a música de 0:33 a
+    /// 0:35 (fundo 21 dB abaixo de uma voz alta) caía 14 dB a cada palavra em inglês e voltava entre elas: o usuário
+    /// ouviu "a música não está alinhada com a voz". Com 30, o resto (32 a 41 dB abaixo no Malcolm, 36 a 63 no curso)
+    /// ainda abaixa.
     /// </summary>
-    internal const double MusicaSobreResto = 20;
+    internal const double MusicaSobreResto = 30;
 
     /// <summary>
     /// Aplica a limpeza num WAV 16 bits (qualquer número de canais) que começa em <paramref name="inicio"/> segundos da
@@ -61,7 +64,7 @@ internal static class LimpezaFundo
     /// <param name="pisoDbfs">Abaixo disto (dBFS, RMS em janelas de 20 ms) vira silêncio; nulo desliga o portão.</param>
     /// <param name="mistura">
     /// A mesma parte da faixa original (mesma taxa e canais), ou nulo. Com ela, nas palavras só abaixa o fundo que fica
-    /// mais de <see cref="MusicaSobreResto"/> dB abaixo da voz (a mistura menos o fundo).
+    /// mais de <see cref="MusicaSobreResto"/> dB abaixo da voz (a mistura menos o fundo), e o portão só age nesse fundo.
     /// </param>
     /// <param name="falas">
     /// Intervalos das falas dubladas (segundos da mídia), ou nulo. Com eles o portão só age dentro das falas e, com a
@@ -145,7 +148,10 @@ internal static class LimpezaFundo
             for (var j = 0; j < quadros; j += janela)
             {
                 var fim = Math.Min(quadros, j + janela);
-                if (!dentro[j])
+                // Com a mistura, o portão só age onde o fundo é resto da voz: o ambiente de uma cena (−50 a −60 dBFS,
+                // 64% do fundo dos 3 primeiros minutos do Malcolm) sumia dentro das falas e voltava fora delas, e a voz
+                // dublada ficava seca, "como se estivesse sendo gravado no microfone".
+                if (!dentro[j] || (inicioMistura >= 0 && musica[j / decisao]))
                 {
                     continue;
                 }
