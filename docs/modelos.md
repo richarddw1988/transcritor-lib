@@ -829,7 +829,15 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
 - **Escuta da v19:** "melhorou muito"; em 0:33–0:37 a voz não acompanha a boca. Era a regra da pausa: uma respiração
   da mãe (35,8 s, sem parar de falar) virou 0,8 s de silêncio no meio de "…dentro da mamãe e tirar esse bebê.". Na
   v20 a pausa só entra com pontuação no meio da tradução e o silêncio não passa da pausa da boca: só 1:29 fica com a
-  pausa; réguas iguais às da v19 (furos 8, cauda −16,5/−23,3/−30,9/−35,8 dB). Escuta da v20: pendente.
+  pausa; réguas iguais às da v19 (furos 8, cauda −16,5/−23,3/−30,9/−35,8 dB). Escuta da v20: "melhorou muito, estamos
+  quase lá"; na introdução a mãe ainda fica muda e falta emoção em algumas palavras.
+- **Mãe muda em 0:36–0:38 (v21):** "Você vai colocar a mão dentro da mamãe e tirar esse bebê." acabava 1,3 s antes da
+  boca mesmo a 0,9×. O alongamento pedia 4 a 6 palavras e o `gemma3:12b` devolvia "…tirar esse bebê, então." (muleta,
+  recusada) nas 3 rodadas testadas. Agora a recusada é pedida de novo com uma palavra nova a menos (até 2 vezes;
+  `Dublador.TentativasAlongar`): em 3 rodadas, 1 ou 2 tentativas deram "…tirar esse bebê daqui." (a profissional diz
+  "…tirar esse bebê daqui!"). Citar a resposta recusada no pedido fazia o modelo repeti-la (3 de 3). Na v21 a voz vai
+  até 37,4 s (boca até 37,7 s); 19 falas alongadas (eram 15: também "Será que eles querem vir?" e "A sua intimidade…");
+  furos 7; demais réguas iguais. Escuta da v21: pendente.
 - **Emoção (pesquisa do usuário, 2026-11-28):** régua com o emotion2vec+ (0,78 GB de VRAM, rodado à parte): falas
   neutras nos 10 min, original 44, profissional 28, v19 67 (de 194); a emoção principal da profissional bate com a da
   original em só 31%, então a régua é a contagem de neutras, não o acerto fala a fala. Banco de referências com emoção

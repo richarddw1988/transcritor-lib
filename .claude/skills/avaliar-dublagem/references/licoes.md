@@ -87,6 +87,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   emotion2vec+ deu 12 de 16 falas alegres com a referência alegre contra 4 com a neutra, mas o usuário "não sentiu
   muita diferença". Raiva não sai da voz neutra (0 de 54). Em voz sintética o emotion2vec não confere com o ouvido:
   serve para contar falas neutras da original/profissional, não para julgar a dublada.
+- Pedir de novo ao modelo citando a resposta recusada faz o `gemma3:12b` repeti-la (3 de 3 no alongamento); pedir de
+  novo com uma palavra a menos, sem citar, resolve. Teste o pedido direto no Ollama (um teste xUnit temporário com o
+  `AdaptadorDublagemOllama` real) antes de dublar 10 min para ver o efeito.
 - Pausa da boca aberta na voz sem pontuação na tradução: em 0:35 uma respiração do ator virou 0,8 s de silêncio no
   meio da frase. A regra (`VozGerada.ComPausa`) agora exige pontuação no meio da tradução e limita o silêncio à pausa.
 - Impressão de voz na voz separada em vez do canal central: não junta melhor a Kelly e espalha outras falas.

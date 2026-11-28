@@ -463,6 +463,31 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.False(r.Falas[1].Alongada); // o modelo devolveu "Pronto." igual: não é mais longa, fica a original
     }
 
+    [Fact]
+    public async Task Versao_longa_recusada_e_pedida_de_novo_com_uma_palavra_nova_a_menos()
+    {
+        // Malcolm, 0:36: pedindo 4 a 6 palavras, "…e tirar esse bebê, então." (muleta) era recusada e a voz acabava 1,3 s
+        // antes da boca da mãe; com 3 a 5 o modelo deu "…e tirar esse bebê daqui.".
+        const string texto = "Você vai colocar a mão dentro da mamãe e tirar esse bebê.";
+        var adaptador = new FakeAdaptador(
+            p => p.Traducao,
+            alongar: p => p.Traducao != texto ? p.Traducao
+                : p.MinimoPalavrasNovas >= 4 ? "Você vai mesmo colocar a sua mão dentro da mamãe e tirar esse bebê, então."
+                : "Você vai mesmo colocar a mão dentro da mamãe e tirar esse bebê daqui.");
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 6.6, "You're going to put your hands inside of mommy and take out this baby.", texto), F(7.5, 9, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        var pedidos = adaptador.Alongamentos.Where(p => p.Traducao == texto).ToList();
+        Assert.Equal(2, pedidos.Count);
+        Assert.Equal(4, pedidos[0].MinimoPalavrasNovas);
+        Assert.Equal(3, pedidos[1].MinimoPalavrasNovas);
+        Assert.True(r.Falas[0].Alongada);
+        Assert.Equal("Você vai mesmo colocar a mão dentro da mamãe e tirar esse bebê daqui.", r.Falas[0].Texto);
+    }
+
     [Theory]
     [InlineData("Vamos embora.", "Então vamos embora agora.", true)]
     [InlineData("É isso.", "É isso mesmo.", true)]

@@ -496,7 +496,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
-     boca, no máximo o dobro do tamanho) e fica a versão que muda menos o ritmo (`Alongar`). A versão curta também é
+     boca, no máximo o dobro do tamanho; a versão recusada é pedida de novo com uma palavra nova a menos, até 2 vezes) e
+     fica a versão que muda menos o ritmo (`Alongar`). A versão curta também é
      recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"); aí o modelo tenta de novo, sabendo o que foi
      recusado e sem etiqueta no fim ("sabia?", "né?"). Sem personagens, a forma dos dois gêneros
      ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso

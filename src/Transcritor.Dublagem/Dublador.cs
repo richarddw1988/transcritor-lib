@@ -1181,6 +1181,9 @@ internal sealed partial class Dublador(
         Math.Max(0.3, Math.Min(unidades[i].Fim + _opcoes.FolgaFim, i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim))
             - unidades[i].Inicio);
 
+    /// <summary>Novas tentativas de alongar depois de uma versão recusada, cada uma com uma palavra nova a menos.</summary>
+    internal const int TentativasAlongar = 2;
+
     /// <summary>Maior fator de aumento pedido ao alongar uma tradução (2 = o dobro do tamanho).</summary>
     internal const double AlongamentoMaximo = 2;
 
@@ -1229,6 +1232,18 @@ internal sealed partial class Dublador(
             var longa = await adaptador!.AlongarAsync(new PedidoAlongar(u.Original, u.Texto, origem, destino, minimo, maximo), cancellationToken)
                 .ConfigureAwait(false);
             longa = RevisaoTraducao.ParaFala(longa ?? string.Empty);
+            // Recusada (em 0:36 do Malcolm, pedindo 4 a 6 palavras: "…e tirar esse bebê, então."), pede de novo com uma
+            // palavra a menos: em 3 rodadas, 1 ou 2 tentativas deram "…e tirar esse bebê daqui.". Sem nova tentativa a voz
+            // acabava 1,3 s antes da boca da mãe; citando a resposta recusada no pedido, o modelo a repetia nas 3 rodadas.
+            for (var tentativa = 1; tentativa <= TentativasAlongar && !AceitarLonga(u.Original, u.Texto, longa, maximo)
+                && !string.IsNullOrWhiteSpace(longa) && longa.Trim() != u.Texto.Trim() && minimo > 1; tentativa++)
+            {
+                (minimo, maximo) = (minimo - 1, Math.Max(2, maximo - 1));
+                longa = await adaptador.AlongarAsync(new PedidoAlongar(u.Original, u.Texto, origem, destino, minimo, maximo), cancellationToken)
+                    .ConfigureAwait(false);
+                longa = RevisaoTraducao.ParaFala(longa ?? string.Empty);
+            }
+
             if (AceitarLonga(u.Original, u.Texto, longa, maximo))
             {
                 unidades[i] = u with { Texto = longa, Alongada = true, Completa = u.Texto };
