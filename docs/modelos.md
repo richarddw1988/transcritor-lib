@@ -938,7 +938,14 @@ Dublagem dos 10 min sobre a v21 com a v3 (contêiner à parte, modo `emocao`: o 
 padrão**, até a escuta fala a fala (página com o original e as versões sem adaptador, v2 e v3 em ordem sorteada) e do
 trecho de 3 min da v21 com e sem emoção. O adaptador v3 fica no volume (`emocao/v3`); o `docker-compose.yml` continua
 apontando para o v1 até a escuta decidir. Usa de novo a voz dos dubladores profissionais, sem consentimento deles: o
-usuário foi avisado. Escuta: pendente.
+usuário foi avisado. Escuta (página fala a fala e 3 min da v21 com e sem emoção, 2026-11-28): "nenhum convence"; no trecho com emoção, "uns cortes no final das frases" em 0:51–0:53,
+0:58–0:59, 1:36–1:37 e 1:45–1:46 (falas etiquetadas happy e sad). Nenhuma foi cortada pela lib (mesmo texto e
+aceleração da v21): a voz gerada com o adaptador termina mais seca, caindo 12 a 16 dB em 20 ms (em 53,37, 99,32 e
+105,43 s), contra 60 a 80 ms na v21. Causa provável, não confirmada:
+os recortes do treino terminam a ~0,15 s do fim da fala, e o adaptador aprendeu fins abruptos.
+**Não adotados:** os adaptadores v2 e v3 foram apagados (treinados aqui, nada a baixar: os comandos estão em
+[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino-emocao`). A emoção
+continua experimental e desligada, com o adaptador v1 no serviço.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
@@ -1376,7 +1383,7 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 |---|---|---|
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
 | OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **experimental, desligado por padrão** (escuta 2026-11-28: "as vozes ficaram estranhas"; `--emocao` liga); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
-| Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **em escuta**; sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
+| Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |

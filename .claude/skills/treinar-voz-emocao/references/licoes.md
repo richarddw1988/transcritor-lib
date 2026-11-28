@@ -74,3 +74,10 @@
 - Usar de novo as faixas dos dubladores profissionais (sem consentimento deles) precisa ser dito ao usuário.
 - Escuta fala a fala: página HTML com MP3 embutido (original em inglês + versões em ordem sorteada por fala, "qual é
   qual" escondido); `trecho.*.mkv` e `escuta-emocao-*.html` ficam fora do Git.
+- Escuta da 2ª rodada (2026-11-28): "nenhum convence" (página fala a fala com v2 e v3, e 3 min da v21 com e sem
+  emoção). Ganhos de régua de 0,04 no r do tom e 0,06 na inclinação do volume não se ouvem. Antes de outra rodada,
+  mude algo que dê diferença grande na bancada (tom das falas com emoção vários semitons acima ou abaixo das neutras,
+  na direção certa também na tristeza) e mande a página fala a fala antes de dublar o episódio.
+- Na mesma escuta: cortes no fim das frases com etiqueta (0:51–0:53, 0:58–0:59, 1:36–1:37, 1:45–1:46), sem a lib cortar nada; a voz do
+  adaptador termina mais seca. Os recortes do treino terminam ~0,15 s depois do fim da fala: na próxima rodada, recorte
+  com mais cauda (ou confira o fim) e meça na bancada a queda do volume nos últimos 100 ms contra a versão sem adaptador.

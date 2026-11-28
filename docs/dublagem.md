@@ -124,7 +124,7 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
 - **2ª rodada (rótulo pelo áudio, 2026-11-28):** etiquetas do treino pelo emotion2vec+ na voz da dublagem profissional
   (não pelo texto), até 500 pares por classe, 1.000 passos e, na v3, 10% de amostras sem condição para o ramo sem
   condição do CFG do OmniVoice (o adaptador ficava ligado nele sem treino). Sobre a v21: tom x original r 0,06 → 0,10,
-  volume 0,31 → 0,37, timbre igual. Experimental até a escuta fala a fala; números em [modelos.md](modelos.md#dublagem)
+  volume 0,31 → 0,37, timbre igual. Escuta fala a fala e 3 min: "nenhum convence"; v2 e v3 apagados. Números em [modelos.md](modelos.md#dublagem)
   ("Emoção na voz, 2ª rodada").
 - O que sobra (1ª rodada): "surprised" sai demais nas etiquetas (~1 em 4 parece neutra); "scared" tem poucos exemplos (29 pares).
   Antes de tentar de novo, descobrir o que soa estranho
