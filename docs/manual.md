@@ -490,7 +490,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Se a voz não preencher
      a fala nem 10% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), a pausa da boca entra
-     na pausa que a própria voz faz no mesmo ponto da fala ("Mas, ei, | tudo em mim mudou."); sem ela, a voz começa no
+     na pausa que a própria voz faz no mesmo ponto da fala, se a tradução tem pontuação no meio ("Mas, ei, | tudo em
+     mim mudou."; sem ela, uma respiração do ator virava silêncio no meio da frase), com no máximo o tamanho da pausa; sem ela, a voz começa no
      trecho de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava

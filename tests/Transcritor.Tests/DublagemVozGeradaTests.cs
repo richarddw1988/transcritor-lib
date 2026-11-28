@@ -202,6 +202,28 @@ public sealed class DublagemVozGeradaTests
     }
 
     [Fact]
+    public void O_silencio_inserido_nao_passa_da_pausa_da_boca()
+    {
+        // Malcolm, 0:35: a voz chega à pausa bem antes da boca (2,46 s de boca antes da respiração de 0,3 s); a voz parava
+        // de 1,2 a 1,28 s. Antes entrava 1,48 s de silêncio; agora no máximo os 0,3 s da pausa.
+        var voz = Juntar(Wav(0, 1.2, 0.08), Wav(0, 2.0, 0));
+
+        var comPausa = VozGerada.ComPausa(voz, 4.0, 2.46, 0.3);
+
+        Assert.NotNull(comPausa);
+        var (amostras, taxa) = VozGerada.Amostras(comPausa);
+        Assert.Equal(3.58, amostras.Length / (double)taxa, 2);
+    }
+
+    [Theory]
+    [InlineData("Mas, ei, tudo em mim mudou.", true)]
+    [InlineData("Você vai colocar a mão dentro da mamãe e tirar esse bebê.", false)]
+    [InlineData("Sério?!", false)]
+    [InlineData("Não. Eu fico.", true)]
+    public void A_pausa_so_entra_com_pontuacao_no_meio_da_traducao(string texto, bool esperado) =>
+        Assert.Equal(esperado, Dublador.TemPontuacaoNoMeio(texto));
+
+    [Fact]
     public void Sem_pausa_perto_do_ponto_da_boca_a_voz_fica_como_esta()
     {
         // Pausa da voz no fim (75% da fala) e a da boca no começo (17%).

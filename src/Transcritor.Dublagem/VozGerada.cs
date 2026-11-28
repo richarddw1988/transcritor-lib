@@ -249,8 +249,10 @@ internal static class VozGerada
         // O silêncio que entra é o que falta para a voz voltar junto com a boca: o português gasta mais tempo antes da
         // pausa ("Mas, ei," 0,46 s para 0,22 s de "But hey") e a pausa da própria voz já conta. Inteira, a pausa da boca
         // deixava a voz voltar 0,5 s depois do ator.
+        // Nunca mais que a pausa da boca: em 0:35 do Malcolm a voz curta pedia 0,8 s de silêncio numa respiração de 0,3 s
+        // e a mãe ficava muda no meio de "…inside of mommy and take out this baby!".
         var falta = antesDaPausa + pausa - ((fimMelhor - primeiro) * Quadro);
-        var extra = (int)(Math.Max(0, falta) * taxa);
+        var extra = (int)(Math.Clamp(falta, 0, pausa) * taxa);
         var saida = new short[amostras.Length + extra];
         amostras.AsSpan(0, melhor).CopyTo(saida);
         amostras.AsSpan(melhor).CopyTo(saida.AsSpan(melhor + extra));

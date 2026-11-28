@@ -336,7 +336,9 @@ internal sealed partial class Dublador(
             // Primeiro, a pausa da boca na própria voz, se ela tem uma pausa no mesmo ponto da fala (1:29 do Malcolm:
             // "Mas, ei, | tudo em mim mudou."); a voz com a pausa tem de caber na boca sem passar de AceleracaoMaxima
             // (em 1:29, 1,41 s de voz e 0,48 s de pausa para 2,02 s de boca).
-            if (pausas.Count > 0)
+            // Só com pontuação no meio da tradução ("Mas, ei, tudo…"): sem ela a pausa da voz é só entre palavras, e a
+            // da boca pode ser uma respiração (0:35 do Malcolm, "…dentro da mamãe e tirar esse bebê.").
+            if (pausas.Count > 0 && TemPontuacaoNoMeio(u.Texto))
             {
                 var maior = pausas.MaxBy(p => p.Fim - p.Inicio);
                 var duracaoPausa = maior.Fim - maior.Inicio;
@@ -355,6 +357,13 @@ internal sealed partial class Dublador(
                 unidades[i] = u with { Inicio = inicio };
             }
         }
+    }
+
+    /// <summary>Vírgula, ponto e vírgula, dois-pontos, reticências ou fim de frase antes do fim do texto.</summary>
+    internal static bool TemPontuacaoNoMeio(string texto)
+    {
+        var t = texto.TrimEnd().TrimEnd('.', '!', '?', '…', '"', '\'', '”');
+        return t.IndexOfAny([',', ';', ':', '…', '.', '!', '?']) >= 0;
     }
 
     /// <summary>Pausa mínima da boca (segundos) que conta como hesitação ao encaixar uma voz curta.</summary>

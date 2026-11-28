@@ -826,7 +826,15 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
 
 - **1:29 na v19:** a voz diz "Mas, ei" de 89,8 a 90,2 s, para, e volta em 90,5 s (o ator volta em 90,4 s); termina
   em 91,4 s e o ator em 91,9 s.
-- **Escuta:** pendente.
+- **Escuta da v19:** "melhorou muito"; em 0:33–0:37 a voz não acompanha a boca. Era a regra da pausa: uma respiração
+  da mãe (35,8 s, sem parar de falar) virou 0,8 s de silêncio no meio de "…dentro da mamãe e tirar esse bebê.". Na
+  v20 a pausa só entra com pontuação no meio da tradução e o silêncio não passa da pausa da boca: só 1:29 fica com a
+  pausa; réguas iguais às da v19 (furos 8, cauda −16,5/−23,3/−30,9/−35,8 dB). Escuta da v20: pendente.
+- **Emoção (pesquisa do usuário, 2026-11-28):** régua com o emotion2vec+ (0,78 GB de VRAM, rodado à parte): falas
+  neutras nos 10 min, original 44, profissional 28, v19 67 (de 194); a emoção principal da profissional bate com a da
+  original em só 31%, então a régua é a contagem de neutras, não o acerto fala a fala. Banco de referências com emoção
+  tirado da própria voz (sem treino): o emotion2vec deu 12 de 16 falas alegres contra 4, mas o usuário "não sentiu
+  muita diferença"; raiva não sai da voz neutra. Não adotado.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

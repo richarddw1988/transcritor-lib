@@ -83,6 +83,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   filme. A limpeza agora só age onde o fundo é quase só resto da voz (`LimpezaFundo`).
 - Desacelerar até 0,75× para a fala preencher a boca: a clareza não caía, mas o usuário ouviu "a voz mais lenta" a 0,75×
   e a 0,85×. Limite agora 0,9×.
+- Banco de referências com emoção tirado da própria voz do personagem (caminho A da pesquisa de 2026-11-28): o
+  emotion2vec+ deu 12 de 16 falas alegres com a referência alegre contra 4 com a neutra, mas o usuário "não sentiu
+  muita diferença". Raiva não sai da voz neutra (0 de 54). Em voz sintética o emotion2vec não confere com o ouvido:
+  serve para contar falas neutras da original/profissional, não para julgar a dublada.
+- Pausa da boca aberta na voz sem pontuação na tradução: em 0:35 uma respiração do ator virou 0,8 s de silêncio no
+  meio da frase. A regra (`VozGerada.ComPausa`) agora exige pontuação no meio da tradução e limita o silêncio à pausa.
 - Impressão de voz na voz separada em vez do canal central: não junta melhor a Kelly e espalha outras falas.
 - "Fala de personagem avulso entre duas falas do mesmo personagem é dele": 1 de 4 erradas (diálogo A-B-A é comum).
 - "Personagem da cena" por semelhança com margem 0,1: levou "I'm happy." do Malcolm para a estagiária.
