@@ -706,7 +706,47 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
   faixa v12, a medida deu 4,3% numa rodada anterior e 4,9% nesta (variação do próprio Whisper).
 - **O que sobra:** "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com a Kelly): o ECAPA não
   acha a pessoa. "Towel!" fica com outra voz: a legenda tem travessão ("- Towel! Towel! Towel! / - All right…", duas
-  pessoas) e a semelhança com a Kelly é 0,07; quem fala precisa ser confirmado ouvindo. Escuta: pendente.
+  pessoas) e a semelhança com a Kelly é 0,07; quem fala precisa ser confirmado ouvindo. Escuta: "grandes melhoras em
+  expressões"; a Kelly de 2:32 em diante não voltou a ser apontada. Novos pontos: a música some em partes ("os
+  personagens simplesmente estão conversando"), os gritos da abertura ficam mudos e a voz parece lenta em 1:27–1:32 e
+  2:10–2:13 (seção seguinte).
+
+**Fundo nas falas, sons sem tradução e voz menos lenta** (2026-11-28, mesmos 10 min).
+
+- **Música sumindo nas falas:** o fundo separado caía 20 dB em toda palavra do original (`ReduzirFundoNasPalavras`,
+  feito para o resto da voz que o Demucs deixa) e o compressor disparado pela voz dublada (ratio 8) tirava mais 10 a
+  24 dB. Régua nova no `medir.py`, "fundo nas falas": queda mediana do fundo (mistura menos voz separada) contra o da
+  original, nas janelas de 0,5 s com palavra. Nas palavras, o fundo do Malcolm (janelas de 0,1 s) se divide em dois
+  grupos: metade fica a até 20 dB da voz (música, efeitos) e um quarto fica 32 a 41 dB abaixo, no nível do resto da voz.
+  Agora o fundo só abaixa onde fica mais de 20 dB abaixo da voz (`LimpezaFundo.MusicaSobreResto`), o portão de −50 dBFS
+  só age dentro das falas e o compressor ficou leve (limiar 0,05, ratio 2: 1,6 dB de queda mediana no fundo do Malcolm
+  sob a voz da v14, simulado com o ffmpeg).
+- **Sons sem tradução:** o separador tira junto da voz gritos, risadas e canto, e sem palavra para dublar ficavam
+  mudos: nos 3 min, 45 janelas de 0,5 s com voz original e sem palavra (9–33 s da abertura, o canto de "Life is unfair"
+  em 44–48 s, 106–108 s, 116 s), a −89 dB na v14 (−35 na original, −37 na profissional). Agora fora das falas
+  (originais e dubladas, 0,15 s antes e 0,3 s depois) sai a mistura original inteira (`ManterSomSemFala`). Nenhuma
+  linha da legenda (fora canto) fica fora das falas nos 10 min, então o que volta não é fala em inglês que faltou dublar.
+- **Voz lenta:** "Mas, ei, tudo em mim mudou." saía a 0,75× e "É apenas um corpo humano normal…" a 0,85×; 49 de 220
+  falas ficavam abaixo de 0,9×. `DesaceleracaoMaxima` 0,75 → 0,9: o que ainda não preenche a boca vai para o
+  alongamento do texto.
+
+| 10 min | Antes (v14) | Agora (v15) | Profissional |
+|---|---|---|---|
+| Fundo nas falas (queda mediana contra a original) | −20,9 dB | −3,7 dB | −1,9 dB |
+| Janelas de voz sem palavra que voltaram (3 min) | 0 de 45 | 44 de 45 | — |
+| Falas abaixo de 0,9× / alongadas pelo texto | 49 / 8 | 0 / 15 | — |
+| Furos / boca aberta sem voz / voz de boca fechada | 6 / 26% / 22% | 8 / 24% / 22% | — |
+| Erro de palavras da voz (Whisper, 3 min) | 5,2% (363 palavras) | 6,5% (367) | — |
+| Tom do personagem x ator / volume (inclinação) | 2,30 st / 0,35 | 2,27 st / 0,29 | — / 0,40 |
+| Tempo (com transcrição e tradução em cache) | 7,6 min | 8,4 min | — |
+
+- **Furos novos:** "…and take out this baby." (0:36) e "Already got it." (5:35) estavam a 0,75× e agora terminam antes
+  da boca; o alongamento não os reescreveu.
+- **Erro de palavras:** os erros na voz dublada são os mesmos da v14 ("mais tarde" → "mas", "Elisabeth", "Annette");
+  o que sobe é o Whisper escrever palavras nos sons que voltaram ("O" aos 9 s, "Sim" aos 82 s, "Aqui vamos nós" aos
+  106 s com confiança 0,05). Os 5,2% da v14 são desta medida (na seção anterior, 6,1% com outra contagem).
+- **O que sobra:** o resto da voz em inglês sob a música pode voltar a ser audível onde o fundo é forte (o usuário já
+  o ouviu num curso); a boca aberta sem voz ainda em 24% (profissional ~14%). Escuta: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

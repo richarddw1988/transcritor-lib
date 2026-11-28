@@ -647,6 +647,31 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(1000, A(2.9));   // depois da margem de 0,15 s
     }
 
+    [Fact]
+    public void Com_a_mistura_a_musica_fica_nas_palavras_e_fora_das_falas_volta_o_som_original()
+    {
+        // Malcolm, v14: o fundo caía 21 dB nas falas (a profissional, 2 dB) e os gritos da abertura sumiam. 3 s a 24 kHz,
+        // a parte começa em 10 s. Voz 3000 o tempo todo; fundo 1000 até 1,5 s (música: 9,5 dB abaixo da voz) e 10 depois
+        // (resto da voz: 49,5 dB abaixo). Palavras em 10,5-10,8 e 12,0-12,3 s; fala dublada de 10,3 a 12,5 s.
+        var fundo = Wav(3);
+        var mistura = Wav(3);
+        for (var i = 0; i < 72000; i++)
+        {
+            var f = i < 36000 ? (short)1000 : (short)10;
+            BinaryPrimitives.WriteInt16LittleEndian(fundo.AsSpan(44 + (i * 2)), f);
+            BinaryPrimitives.WriteInt16LittleEndian(mistura.AsSpan(44 + (i * 2)), (short)(f + 3000));
+        }
+
+        var limpo = LimpezaFundo.Limpar(fundo, 10, [(10.5, 10.8), (12.0, 12.3)], 20, null, mistura, [(10.3, 12.5)]);
+
+        short A(double s) => BinaryPrimitives.ReadInt16LittleEndian(limpo.AsSpan(44 + ((int)(s * 24000) * 2)));
+        Assert.Equal(4000, A(0.05));  // antes da fala (e da margem de 0,15 s): a mistura original inteira
+        Assert.Equal(1000, A(0.65));  // música numa palavra: fica
+        Assert.Equal(1000, A(1.0));   // dentro da fala, fora das palavras
+        Assert.Equal(1, A(2.15));     // resto da voz numa palavra: −20 dB
+        Assert.Equal(3010, A(2.95));  // depois da fala (e da margem de 0,3 s): a mistura original inteira
+    }
+
     /// <summary>Impressão falsa: falas com "Ela" na tradução são de uma mulher (210 Hz), as outras de um homem (110 Hz).</summary>
     private sealed class FakeImpressao : IImpressaoVoz
     {

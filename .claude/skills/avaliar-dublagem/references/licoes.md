@@ -18,6 +18,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   pesaram mais. Meça antes de pôr reverberação.
 - **Erro de palavras da voz:** transcreva 3 min da faixa dublada com `transcritor arquivo` e compare com os textos do
   relatório; mudança de áudio (tom, ritmo, filtro) não pode piorar a clareza.
+- **"Tirou a música" se mede no fundo, não na voz:** fundo = mistura menos voz separada, nas janelas com palavra,
+  contra o da original (`medir.py`, "fundo nas falas"). A v14 ficava em −21 dB e a profissional em −1,9.
+- **Som de voz sem palavra (grito, risada, canto) sai com a voz no separador:** procure janelas com voz original e sem
+  palavra e compare a voz separada da dublada; antes de devolver o som original, confira que nenhuma linha da legenda
+  fica fora das falas (seria fala em inglês que faltou dublar).
 - **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
   fora do canal central) não é furo.
 
@@ -56,6 +61,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   mas o usuário ouviu "mudando para agudo, grave e desacelerando". Medida boa não basta: mande ouvir antes de dar por
   resolvido. Ficou como opção desligada.
 
+- Abaixar o fundo 20 dB em toda palavra e compressor ratio 8 (calibrados num curso): tiravam a música das falas do
+  filme. A limpeza agora só age onde o fundo é quase só resto da voz (`LimpezaFundo`).
+- Desacelerar até 0,75× para a fala preencher a boca: a clareza não caía, mas o usuário ouviu "a voz mais lenta" a 0,75×
+  e a 0,85×. Limite agora 0,9×.
 - Impressão de voz na voz separada em vez do canal central: não junta melhor a Kelly e espalha outras falas.
 - "Fala de personagem avulso entre duas falas do mesmo personagem é dele": 1 de 4 erradas (diálogo A-B-A é comum).
 - "Personagem da cena" por semelhança com margem 0,1: levou "I'm happy." do Malcolm para a estagiária.
@@ -69,4 +78,6 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".
 - Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
-- Boca aberta sem voz em 29% (profissional 14%).
+- Boca aberta sem voz em 24% (profissional 14%); com o limite de 0,9×, "…and take out this baby." e "Already got it."
+  terminam antes da boca (o alongamento não os reescreveu).
+- Resto da voz em inglês sob a música: com a limpeza só onde o fundo é fraco, confira de ouvido se voltou.

@@ -90,8 +90,9 @@ internal sealed partial class Dublador(
             }
 
             var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
+            var falasFundo = frases.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
             var (partesFundo, espectroVoz) = ManterFundo(info, faixa)
-                ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, pasta, progresso, cancellationToken).ConfigureAwait(false)
+                ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken).ConfigureAwait(false)
                 : ([], null);
 
             var modo = ModoEfetivo(info, faixa);
@@ -948,10 +949,12 @@ internal sealed partial class Dublador(
 
     /// <summary>
     /// Fundo sem a voz (Demucs), em partes, e o espectro da voz original (<see cref="Timbre"/>): a mistura menos o fundo,
-    /// nas palavras, sem outra passada do separador.
+    /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
+    /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
     private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz)> SepararFundoAsync(
-        string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras, string pasta,
+        string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
+        IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
     {
         if (separador is null)
@@ -979,9 +982,11 @@ internal sealed partial class Dublador(
                 }
             }
 
-            if (_opcoes.ReduzirFundoNasPalavras > 0 || _opcoes.PisoFundo is not null)
+            if (_opcoes.ReduzirFundoNasPalavras > 0 || _opcoes.PisoFundo is not null || _opcoes.ManterSomSemFala)
             {
-                fundo = LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo);
+                fundo = _opcoes.ManterSomSemFala
+                    ? LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo, wav, falas)
+                    : LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo);
             }
 
             await File.WriteAllBytesAsync(arquivo, fundo, cancellationToken).ConfigureAwait(false);

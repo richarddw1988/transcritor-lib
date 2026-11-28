@@ -153,8 +153,8 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
         var filtro = $"{fundo}aresample=48000,aformat=channel_layouts=stereo[f];" +
             $"[{entradaVoz}:a]{(filtroVoz is null ? string.Empty : filtroVoz + ",")}aresample=48000,aformat=channel_layouts=stereo[v];" +
             (abaixarFundoNaFala
-                // Ratio 8 calibrado no 1º minuto do curso: o fundo cai ~10 dB durante a fala e quase nada nas pausas.
-                ? "[v]asplit=2[v1][v2];[f][v1]sidechaincompress=threshold=0.01:ratio=8:attack=15:release=350:level_sc=4[fd];" +
+                // Leve, como a dublagem profissional (o fundo cai ~2 dB na fala): o ratio 8 tirava a música das falas.
+                ? "[v]asplit=2[v1][v2];[f][v1]sidechaincompress=threshold=0.05:ratio=2:attack=15:release=350:level_sc=1[fd];" +
                   "[fd][v2]amix=inputs=2:normalize=0:duration=longest[d]"
                 : "[f][v]amix=inputs=2:normalize=0:duration=longest[d]");
         var idioma = destino == "pt" ? "por" : "eng";
