@@ -8,7 +8,13 @@ Usa o que a pasta tiver (ver preparar.py e separar_voz.py):
   texto:         profissional.json (transcrição da profissional)  chrF e marcas de escrita/fala
   timbre:        mix_original.pcm, mix_profissional.pcm           espectro da mistura nas falas da legenda
   volume:        voz_original.pcm, voz_<rótulo>.pcm               inclinação contra a original e salto entre falas
-  expressão:     voz_original.pcm, voz_<rótulo>.pcm               tom de cada fala contra o original (a profissional: r 0,72)
+  expressão:     voz_original.pcm, voz_<rótulo>.pcm               tom de cada fala contra o original (a profissional: r 0,72) e
+                 tom de cada personagem contra o do ator (semitons)
+  fundo:         mix_*.pcm, voz_*.pcm                             quanto o fundo (mistura menos voz) cai nas palavras do original
+                 contra o da original (a profissional: ~2 dB; o fundo da v14 caía 21 dB e a música sumia nas falas)
+                 e quanto a voz fica acima do fundo nas palavras (original 15, profissional 17; a v15, 30: "voz de microfone")
+  sala:          voz_*.pcm                                        cauda da voz 20/50/100/150 ms depois do fim de cada fala
+                 (original −16/−23/−29/−29; a voz seca da v18 caía 5 dB mais rápido: "microfone")
 """
 import argparse
 import json
@@ -104,12 +110,21 @@ def expressao(nome, rel):
         if b0 - a0 >= 0.6:
             lin.append((f.get("falante") or 0, f0(o[int(a0 * 16000):int(b0 * 16000)]), f0(v[int(f["inicio"] * 16000):int(f["fim"] * 16000)])))
     m = np.array(lin, float)
+    bruto = np.array(lin, float)
     for c in (1, 2):
         for g in set(m[:, 0]):
             sel = m[:, 0] == g
             m[sel, c] -= np.nanmedian(m[sel, c])
     ok = ~np.isnan(m).any(1)
-    return {"tom (r com a original)": float(np.corrcoef(m[ok, 1], m[ok, 2])[0, 1]), "tom entre falas st": float(np.std(m[ok, 2]))}
+    # Tom de cada personagem (mediana das falas) contra o do ator, em semitons, ponderado pelo número de falas.
+    difs, pesos = [], []
+    for g in set(bruto[:, 0]):
+        sel = (bruto[:, 0] == g) & ~np.isnan(bruto[:, 1:]).any(1)
+        if sel.sum() >= 2:
+            difs.append(abs(np.median(bruto[sel, 2]) - np.median(bruto[sel, 1])))
+            pesos.append(sel.sum())
+    return {"tom (r com a original)": float(np.corrcoef(m[ok, 1], m[ok, 2])[0, 1]), "tom entre falas st": float(np.std(m[ok, 2])),
+            "tom do personagem x ator st": float(np.average(difs, weights=pesos)) if difs else None}
 
 
 def rodar(script, *args):
@@ -151,14 +166,55 @@ def volume(nome):
     return {"volume (inclinação)": float((x @ y) / (x @ x)), "salto mediano dB": float(np.median(d))}
 
 
+def fundo(mix, voz):
+    """Queda mediana (dB) do fundo (mistura menos voz separada) contra o da original e voz acima do fundo, em janelas de
+    0,5 s com palavra."""
+    base = (P("mix_original.pcm"), P("voz_original.pcm"))
+    if not all(os.path.exists(x) for x in (mix, voz, *base)):
+        return {}
+    j = 8000
+    def db(x):
+        return 20 * np.log10(np.sqrt((x ** 2).mean(1)) + 1e-9)
+
+    def nivel(m, v):
+        m, v = pcm(m), pcm(v)
+        n = min(len(m), len(v), int(a.ate * 16000)) // j * j
+        return db((m[:n].astype(float) - v[:n]).reshape(-1, j)), db(v[:n].astype(float).reshape(-1, j))
+    (o, vo), (d, vd) = nivel(*base), nivel(mix, voz)
+    n = min(len(o), len(d))
+    fala = np.zeros(n, bool)
+    for f in json.load(open(a.transcricao, encoding="utf-8"))["frases"]:
+        for w in f["palavras"]:
+            fala[int(w["inicio"] * 2):min(n, int(w["fim"] * 2) + 1)] = True
+    ok = fala & (o[:n] > -55)
+    acima = fala & (vd[:n] > -60)
+    return {"fundo nas falas dB": float(np.median(d[:n][ok] - o[:n][ok])),
+            "voz acima do fundo dB": float(np.median(vd[:n][acima] - d[:n][acima]))} if ok.any() else {}
+
+
+def cauda(voz):
+    """Nível mediano da voz 20/50/100/150 ms depois do fim de cada fala, contra os 60 ms antes (quadros de 10 ms)."""
+    if not os.path.exists(voz):
+        return {}
+    v = pcm(voz)[:int(a.ate * 16000)].astype(float)
+    q = v[:len(v) // 160 * 160].reshape(-1, 160)
+    db = 10 * np.log10((q ** 2).mean(1) + 1e-12)
+    res = [[db[i + k] - db[i - 6:i].mean() for k in (2, 5, 10, 15)]
+           for i in range(10, len(db) - 40)
+           if db[i - 6:i].min() > -50 and db[i + 3:i + 25].max() < db[i - 6:i].mean() - 12 and db[i] < db[i - 1] - 3]
+    return {"cauda 20/50/100/150 ms": "/".join(f"{x:.1f}" for x in np.median(res, 0))} if res else {}
+
+
 def timbre(arquivo):
     return {"timbre 1-3k/3-6k/6-8k": "/".join(f"{v:.1f}" for v in espectro(pcm(arquivo), leg)[3:])} if os.path.exists(arquivo) else {}
 
 
 if pro is not None:
     linhas.append(("profissional", {**texto("profissional", [(f["inicio"], f["texto"]) for f in pro]), **volume("profissional"),
-                                    **timbre(P("mix_profissional.pcm"))}))
-linhas.append(("original", timbre(P("mix_original.pcm"))))
+                                    **timbre(P("mix_profissional.pcm")), **fundo(P("mix_profissional.pcm"), P("voz_profissional.pcm")),
+                                    **cauda(P("voz_profissional.pcm"))}))
+linhas.append(("original", {**timbre(P("mix_original.pcm")), **fundo(P("mix_original.pcm"), P("voz_original.pcm")),
+                            **cauda(P("voz_original.pcm"))}))
 for v in a.versoes:
     rot, _, mkv = v.partition("=")
     rel = json.load(open(mkv + ".dublagem.json", encoding="utf-8"))
@@ -174,7 +230,8 @@ for v in a.versoes:
         "furos": furos.group(1) if furos else "?",
         "boca aberta sem voz / voz de boca fechada": f"{boca.group(1)}% / {boca.group(2)}%" if boca else "?",
         "adaptadas com muleta": f"{sum(bool(re.search(MULETAS, t, re.I)) for t in adaptadas)}/{len(adaptadas)}",
-        **texto(rot, [(f["inicio"], f["texto"]) for f in rel]), **volume(rot), **expressao(rot, rel), **timbre(dub)}))
+        **texto(rot, [(f["inicio"], f["texto"]) for f in rel]), **volume(rot), **expressao(rot, rel), **timbre(dub),
+        **fundo(dub, P(f"voz_{rot}.pcm")), **cauda(P(f"voz_{rot}.pcm"))}))
 
 for rot, m in linhas:
     print(f"{rot:14s} " + "  ".join(f"{k}: {v:.2f}" if isinstance(v, float) else f"{k}: {v}" for k, v in m.items() if v is not None))

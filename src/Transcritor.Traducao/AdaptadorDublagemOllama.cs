@@ -43,12 +43,21 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
     {
         ArgumentNullException.ThrowIfNull(pedido);
         var idioma = Idiomas.Normalizar(pedido.Destino) == Idiomas.Portugues ? "Brazilian Portuguese" : "English";
+
+        // "You know, I can call back later." virou "Posso te retornar depois, sabia?": a lib recusa muleta nova e a fala
+        // completa saiu cortada no fim ("…retornar a ligação mais", no Malcolm). A proibição vai só na nova tentativa,
+        // depois da recusa: posta no pedido de todas as falas, ela mudou 11 de 30 encurtamentos que estavam bons e alguns
+        // pioraram ("vamos às compras logo" → "vamos às compras tarde", "Ah, tem ouro aqui." → "Ah, ouro! (Tem)").
+        var recusa = pedido.Recusada is null
+            ? string.Empty
+            : $" A previous answer was rejected: \"{pedido.Recusada}\". Never add a tag or question at the end (né?, sabia?, " +
+              "viu?, certo?, right?, you know?) and keep every idea of the translation.";
         var sistema =
             $"You adapt a {idioma} translation for DUBBING: the new line must be spoken in less time, so it must have at most " +
             $"{pedido.MaximoCaracteres} characters. Keep the full meaning of the original. Remove only filler words (so, okay, " +
             "alright, you know, I mean, basically, actually, então, né, tipo), repetitions and redundant words; prefer shorter " +
-            "synonyms. Never drop or change names, numbers, commands, file names or technical terms (keep them exactly as in the " +
-            $"translation). Natural spoken {idioma}. Answer only the JSON.";
+            "synonyms. Never drop or change names, numbers, commands, file names or technical terms (keep " +
+            $"them exactly as in the translation). Natural spoken {idioma}.{recusa} Answer only the JSON.";
         var usuario = JsonSerializer.Serialize(
             new { original = pedido.Original, translation = pedido.Traducao, max_characters = pedido.MaximoCaracteres }, Json);
         var resposta = await ollama.ConversarAsync(

@@ -160,6 +160,105 @@ internal static class VozGerada
         return Escrever(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(saida), taxa);
     }
 
+    /// <summary>Menor pausa da voz gerada (segundos) que serve para abrir a pausa da boca nela.</summary>
+    internal const double PausaInternaMinima = 0.03;
+
+    /// <summary>
+    /// Quanto a posição da pausa na voz pode se afastar da posição da pausa na boca (fração da fala). Em 1:29 do Malcolm
+    /// a pausa depois de "Mas, ei," fica a 37% da voz e a de "But hey" a 14% da boca (0,22 s): o português gasta mais da
+    /// fala no começo. A voz volta 0,25 s depois da boca, mas "Mas, ei" cai no "But hey" em vez de a boca abrir sem voz.
+    /// </summary>
+    internal const double DesvioPausa = 0.25;
+
+    /// <summary>
+    /// A voz com a pausa da boca aberta nela: quando a boca original para no meio da fala (hesitação) e a voz gerada é
+    /// mais curta que a boca, a pausa interna da voz (quadros abaixo do percentil 90 menos <see cref="LimiarPausa"/>, de
+    /// pelo menos <see cref="PausaInternaMinima"/>) que cai na mesma fração da fala (até <see cref="DesvioPausa"/> de
+    /// diferença) ganha o silêncio que falta para a voz voltar junto com a boca. No Malcolm, em 1:29, "But hey… everything about me is different."
+    /// tem 0,4 s de boca parada depois de "But hey"; "Mas, ei, tudo em mim mudou." começava depois da pausa e o "But hey"
+    /// ficava de boca aberta sem voz. Nulo se a voz não tem pausa perto da posição certa.
+    /// </summary>
+    /// <param name="wav">Voz gerada (WAV 16 bits mono).</param>
+    /// <param name="falaBoca">Tempo de boca falando, sem a pausa (segundos).</param>
+    /// <param name="antesDaPausa">Tempo de boca falando antes da pausa (segundos).</param>
+    /// <param name="pausa">Duração da pausa da boca (segundos).</param>
+    internal static byte[]? ComPausa(byte[] wav, double falaBoca, double antesDaPausa, double pausa)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var h = Math.Max(1, (int)(Quadro * taxa));
+        var quadros = amostras.Length / h;
+        if (quadros < 20 || falaBoca <= 0 || pausa <= 0)
+        {
+            return null;
+        }
+
+        var db = new double[quadros];
+        for (var q = 0; q < quadros; q++)
+        {
+            double soma = 0;
+            for (var k = q * h; k < (q + 1) * h; k++)
+            {
+                soma += (double)amostras[k] * amostras[k];
+            }
+
+            db[q] = 10 * Math.Log10((soma / h) + 1e-3);
+        }
+
+        var ordenados = (double[])db.Clone();
+        Array.Sort(ordenados);
+        var limiar = ordenados[(int)(0.9 * (quadros - 1))] - LimiarPausa;
+        var primeiro = Array.FindIndex(db, d => d >= limiar);
+        var ultimo = Array.FindLastIndex(db, d => d >= limiar);
+        if (primeiro < 0 || ultimo <= primeiro)
+        {
+            return null;
+        }
+
+        var alvo = antesDaPausa / falaBoca;
+        var melhor = -1;
+        var fimMelhor = -1;
+        var desvio = DesvioPausa;
+        for (var q = primeiro + 1; q < ultimo; q++)
+        {
+            if (db[q] >= limiar)
+            {
+                continue;
+            }
+
+            var fim = q;
+            while (fim < ultimo && db[fim] < limiar)
+            {
+                fim++;
+            }
+
+            var meio = (q + fim) / 2;
+            var d = Math.Abs(((meio - primeiro) / (double)(ultimo - primeiro)) - alvo);
+            if ((fim - q) * Quadro >= PausaInternaMinima - 1e-9 && d <= desvio)
+            {
+                (melhor, fimMelhor, desvio) = (meio * h, fim, d);
+            }
+
+            q = fim;
+        }
+
+        if (melhor < 0)
+        {
+            return null;
+        }
+
+        // O silêncio que entra é o que falta para a voz voltar junto com a boca: o português gasta mais tempo antes da
+        // pausa ("Mas, ei," 0,46 s para 0,22 s de "But hey") e a pausa da própria voz já conta. Inteira, a pausa da boca
+        // deixava a voz voltar 0,5 s depois do ator.
+        // Nunca mais que a pausa da boca: em 0:35 do Malcolm a voz curta pedia 0,8 s de silêncio numa respiração de 0,3 s
+        // e a mãe ficava muda no meio de "…inside of mommy and take out this baby!".
+        var falta = antesDaPausa + pausa - ((fimMelhor - primeiro) * Quadro);
+        var extra = (int)(Math.Clamp(falta, 0, pausa) * taxa);
+        var saida = new short[amostras.Length + extra];
+        amostras.AsSpan(0, melhor).CopyTo(saida);
+        amostras.AsSpan(melhor).CopyTo(saida.AsSpan(melhor + extra));
+        return Escrever(saida, taxa);
+    }
+
     /// <summary>Abaixo do percentil 90 dos quadros menos isto (dB), a voz ainda não é ouvida (ver <see cref="Ataque"/>).</summary>
     internal const double LimiarAudivel = 15;
 
@@ -243,8 +342,23 @@ internal static class VozGerada
             energia[q] = s / h;
         }
 
+        return NivelDosQuadros(energia);
+    }
+
+    /// <summary>
+    /// Nível (dBFS) a partir da energia (média dos quadrados, amostras de 16 bits) de quadros de 20 ms: média da metade mais
+    /// forte, para não contar pausas. Nulo sem quadros ou sem energia.
+    /// </summary>
+    internal static double? NivelDosQuadros(IEnumerable<double> energias)
+    {
+        var energia = energias.ToArray();
+        if (energia.Length == 0)
+        {
+            return null;
+        }
+
         Array.Sort(energia);
-        var fortes = energia.AsSpan(quadros / 2);
+        var fortes = energia.AsSpan(energia.Length / 2);
         double media = 0;
         foreach (var e in fortes)
         {
@@ -253,6 +367,65 @@ internal static class VozGerada
 
         return media <= 0 ? null : 10 * Math.Log10(media / (32768.0 * 32768.0));
     }
+
+    /// <summary>
+    /// Energia dos quadros de 20 ms de <paramref name="amostras"/> (que começam em <paramref name="inicio"/> segundos da
+    /// mídia) cujo meio cai num dos <paramref name="trechos"/> (segundos da mídia), para <see cref="NivelDosQuadros"/>.
+    /// </summary>
+    internal static void QuadrosNosTrechos(
+        ReadOnlySpan<short> amostras, int taxa, double inicio, IEnumerable<(double Inicio, double Fim)> trechos, List<double> energias)
+    {
+        var h = Math.Max(1, (int)(0.02 * taxa));
+        var quadros = amostras.Length / h;
+        var dentro = new bool[quadros];
+        foreach (var (de, ate) in trechos)
+        {
+            var a = Math.Max(0, (int)Math.Ceiling((((de - inicio) * taxa) - (h / 2.0)) / h));
+            var b = Math.Min(quadros - 1, (int)Math.Floor((((ate - inicio) * taxa) - (h / 2.0)) / h));
+            for (var q = a; q <= b; q++)
+            {
+                dentro[q] = true;
+            }
+        }
+
+        for (var q = 0; q < quadros; q++)
+        {
+            if (!dentro[q])
+            {
+                continue;
+            }
+
+            double s = 0;
+            for (var i = q * h; i < (q + 1) * h; i++)
+            {
+                s += (double)amostras[i] * amostras[i];
+            }
+
+            energias.Add(s / h);
+        }
+    }
+
+    /// <summary>
+    /// Quanto a voz mono perde ao ser posta nos dois canais de uma mistura estéreo pelo ffmpeg (<c>aformat</c>): cada
+    /// canal leva a voz a −3 dB (medido com um seno de 440 Hz: −27,1 dB no mono, −30,1 dB em cada canal).
+    /// </summary>
+    internal const double PerdaMonoEstereo = 3.0;
+
+    /// <summary>Maior ganho aplicado à trilha inteira para chegar ao volume da voz original (dB).</summary>
+    internal const double VolumeVozMaximo = 6;
+
+    /// <summary>
+    /// Ganho da trilha dublada (dB) para ela ter, na mistura estéreo, o volume da voz original (a mistura menos o fundo,
+    /// nas palavras): no Malcolm a voz dublada saía 10 dB acima da original, 30 dB acima do fundo (original 15, dublagem
+    /// profissional 17), e o usuário ouviu "como se estivesse sendo gravado no microfone". Nulo sem os dois níveis.
+    /// </summary>
+    /// <param name="nivelOriginal">Nível da voz original, por canal da mistura (dBFS).</param>
+    /// <param name="nivelDubladaMono">Nível da trilha dublada, mono (dBFS).</param>
+    /// <param name="acima">Quanto a voz dublada fica acima da original (dB).</param>
+    internal static double? GanhoVolumeVoz(double? nivelOriginal, double? nivelDubladaMono, double acima = 0) =>
+        nivelOriginal is { } o && nivelDubladaMono is { } d
+            ? Math.Round(Math.Clamp(o + acima - (d - PerdaMonoEstereo), -30, VolumeVozMaximo), 1)
+            : null;
 
     /// <summary>Nível de um WAV 16 bits mono (ver <see cref="Nivel(ReadOnlySpan{short}, int)"/>).</summary>
     internal static double? Nivel(byte[] wav)

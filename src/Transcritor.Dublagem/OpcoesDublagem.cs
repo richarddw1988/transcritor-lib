@@ -82,12 +82,13 @@ public sealed class OpcoesDublagem
     public double AceleracaoMaxima { get; set; } = 1.15;
 
     /// <summary>
-    /// Quanto a fala pode ficar mais lenta para terminar junto com a boca (0,75 = 25% mais lenta; 1 não desacelera).
-    /// Com 0,85, 84 de 217 falas do Malcolm (en → pt) ainda terminavam antes de a boca fechar. Erro de palavras da voz
-    /// em português (40 falas, 330 palavras, pelo Whisper): 2,1% no ritmo natural, 2,4% a 0,85×, 3,6% a 0,8×, 3,0% a
-    /// 0,75× e a 0,7×.
+    /// Quanto a fala pode ficar mais lenta para terminar junto com a boca (0,9 = 10% mais lenta; 1 não desacelera).
+    /// Erro de palavras da voz em português (40 falas, 330 palavras, pelo Whisper): 2,1% no ritmo natural, 2,4% a
+    /// 0,85×, 3,6% a 0,8×, 3,0% a 0,75× e a 0,7×. Com 0,75 a clareza não caía, mas o usuário ouviu "a voz mais lenta" em
+    /// falas a 0,75× e a 0,85× (Malcolm, 1:27 e 2:10); a fala que não preenche a boca a 0,9× é alongada pelo texto
+    /// (<see cref="Alongar"/>).
     /// </summary>
-    public double DesaceleracaoMaxima { get; set; } = 0.75;
+    public double DesaceleracaoMaxima { get; set; } = 0.9;
 
     /// <summary>
     /// Quanto a fala dublada pode passar do fim da fala original (segundos), se a seguinte ainda não começou. Na dublagem
@@ -171,9 +172,10 @@ public sealed class OpcoesDublagem
     public double VolumeOriginal { get; set; }
 
     /// <summary>
-    /// Abaixa o fundo enquanto a dublagem fala (compressor disparado pela voz dublada): esconde o resto da voz original
-    /// que o separador deixa junto da música. No 1º minuto do curso, trecho com música: −10,6 dB no fundo durante a fala,
-    /// −1,3 dB nas pausas.
+    /// Abaixa um pouco o fundo enquanto a dublagem fala (compressor disparado pela voz dublada), como a mixagem da
+    /// dublagem profissional, que abaixa o fundo 1,9 dB (mediana) nas falas do Malcolm. O compressor antigo (ratio 8)
+    /// abaixava 10 a 24 dB e tirava a música das falas; o de agora (limiar 0,05, ratio 2) abaixa 1,6 dB (mediana) no
+    /// fundo do Malcolm sob a voz da v14.
     /// </summary>
     public bool AbaixarFundoNaFala { get; set; } = true;
 
@@ -185,6 +187,35 @@ public sealed class OpcoesDublagem
 
     /// <summary>Fundo separado abaixo disto (dBFS) vira silêncio: sobra só música e efeitos. Nulo desliga.</summary>
     public double? PisoFundo { get; set; } = -50;
+
+    /// <summary>
+    /// Com o fundo separado, fora das falas mantém o som original inteiro: grito, risada, canto e outros sons de voz que
+    /// não têm tradução (o separador os tira junto da voz). Nas palavras, o fundo só abaixa
+    /// (<see cref="ReduzirFundoNasPalavras"/>) onde é fraco perto da voz, quase só resto dela; onde há música, fica
+    /// (<see cref="LimpezaFundo"/>). No Malcolm, a abertura (gritos, imitação de macaco) e o canto do tema ficavam mudos.
+    /// </summary>
+    public bool ManterSomSemFala { get; set; } = true;
+
+    /// <summary>
+    /// Com o fundo separado, põe a voz dublada no volume da voz original (a mistura menos o fundo, nas palavras), para a
+    /// voz ficar acima do fundo como no original. No Malcolm a voz dublada saía 10 dB acima da original e 30 dB acima do
+    /// fundo (original 15, dublagem profissional 17): "como se estivesse sendo gravado no microfone".
+    /// </summary>
+    public bool VolumeDaVozOriginal { get; set; } = true;
+
+    /// <summary>
+    /// Com <see cref="VolumeDaVozOriginal"/>, quanto a voz dublada fica acima do volume da voz original (dB). No volume da
+    /// original (0), a voz do Malcolm ficou 9,4 dB mais baixa que antes e o usuário ouviu que ela "perdeu a emoção" que
+    /// tinha; 4 é o meio-termo entre isso e a voz 10 dB acima que soava gravada no microfone.
+    /// </summary>
+    public double VolumeVozAcimaDaOriginal { get; set; } = 4;
+
+    /// <summary>
+    /// Com o fundo separado, põe a voz dublada numa sala curta (<see cref="Sala"/>): a voz gerada é seca e, no Malcolm,
+    /// caía 5 a 6 dB mais rápido que a original depois do fim de cada fala ("como se estivesse sendo gravado no
+    /// microfone").
+    /// </summary>
+    public bool SalaNaVoz { get; set; } = true;
 
     /// <summary>
     /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
@@ -211,11 +242,20 @@ public sealed class OpcoesDublagem
     public bool Emocao { get; set; }
 
     /// <summary>
+    /// Com voz por personagem, cria a voz de cada um no tom da voz original dele: a amostra é gerada com o nível de tom do
+    /// OmniVoice ("very low pitch" a "very high pitch") que mais se aproxima do tom mediano do ator, conferido na própria
+    /// amostra. Sem processar o áudio depois (o deslocamento fala a fala, <see cref="SeguirTom"/>, soou artificial).
+    /// </summary>
+    public bool TomDoOriginal { get; set; } = true;
+
+    /// <summary>
     /// Desloca o tom de cada fala dublada para seguir a entonação da original (<see cref="Entonacao"/>): o tom da fala
     /// em relação ao normal do personagem vira <see cref="ProporcaoTom"/> do tom da original em relação ao normal dele.
     /// Precisa do filtro <c>rubberband</c> do ffmpeg (as builds completas têm); sem ele, a lib segue sem mexer no tom.
+    /// Desligado por padrão: no Malcolm a correlação do tom com o original foi de −0,05 a 0,63, mas o usuário ouviu a voz
+    /// "mudando para agudo, grave e desacelerando um pouco" de uma fala para outra.
     /// </summary>
-    public bool SeguirTom { get; set; } = true;
+    public bool SeguirTom { get; set; }
 
     /// <summary>
     /// Fração do tom relativo da fala original que a dublada segue. A dublagem profissional do Malcolm segue a original

@@ -27,6 +27,9 @@ internal sealed record Falante(int Numero, double? F0, Core.Contratos.GeneroVoz?
 
     /// <summary>A voz do personagem é feminina (pelo modelo ou pelo tom).</summary>
     internal bool Feminino => Atributos.StartsWith("female", StringComparison.Ordinal);
+
+    /// <summary>Tom mediano das falas dele na voz original (Hz; as de 1 s ou mais, se houver); nulo sem tom medido.</summary>
+    internal double? TomMediano { get; init; }
 }
 
 /// <summary>
@@ -168,6 +171,8 @@ internal static class Falantes
             grupos.Remove(pequeno);
         }
 
+        JuntarPequenos(impressoes, grupos, proprios, duracoes);
+
         double? TomDe(IReadOnlyList<int> membros) => Tom(impressoes, membros, duracoes);
         Core.Contratos.GeneroVoz? GeneroDe(IReadOnlyList<int> membros) => Genero(impressoes, membros, duracoes);
 
@@ -231,7 +236,7 @@ internal static class Falantes
             .Select(o =>
             {
                 var membros = Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList();
-                return new Falante(o.Value, TomDe(membros), GeneroDe(membros));
+                return new Falante(o.Value, TomDe(membros), GeneroDe(membros)) { TomMediano = Mediano(impressoes, membros, duracoes) };
             })
             .ToList();
         return (finais, lista);
@@ -249,6 +254,36 @@ internal static class Falantes
     /// semelhança 0,38 com o grupo do Hal) fica com a voz dele. As falas que não estão claras vão para o lado de voz mais
     /// parecida.
     /// </summary>
+    /// <summary>
+    /// Personagens pequenos (sobras que não se juntaram a nenhum grande) do mesmo gênero e da mesma cena
+    /// (<see cref="JanelaCena"/>) viram um só quando as vozes se parecem (<see cref="JuncaoPerto"/>), os mais parecidos
+    /// primeiro. Personagem de poucas falas longas não chega a grupo grande, e a regra das sobras só junta a um grande:
+    /// no Malcolm S01E01 (10 min), a Kelly tem 4 falas longas e o grito "All right, all right, all right." (semelhança
+    /// 0,21 com elas; 0,06 com a Lois) ficava com voz própria entre "Toalha!" e "Crise evitada.". No episódio, foi a
+    /// única junção.
+    /// </summary>
+    private static void JuntarPequenos(IReadOnlyList<Impressao> impressoes, List<List<int>> grupos, HashSet<List<int>> pequenos, IReadOnlyList<double> duracoes)
+    {
+        while (true)
+        {
+            var lista = grupos.Where(pequenos.Contains).ToList();
+            var pares = from a in lista
+                        from b in lista
+                        where grupos.IndexOf(a) < grupos.IndexOf(b)
+                            && Feminino(impressoes, a, duracoes) == Feminino(impressoes, b, duracoes)
+                            && a.Any(i => b.Any(j => Math.Abs(impressoes[i].Inicio - impressoes[j].Inicio) <= JanelaCena))
+                        select (A: a, B: b, S: Media(impressoes, a, b));
+            var melhor = pares.Where(p => p.S >= JuncaoPerto).OrderByDescending(p => p.S).FirstOrDefault();
+            if (melhor.A is null)
+            {
+                return;
+            }
+
+            melhor.A.AddRange(melhor.B);
+            grupos.Remove(melhor.B);
+        }
+    }
+
     private static void SepararGeneros(IReadOnlyList<Impressao> impressoes, List<List<int>> grupos, IReadOnlyList<double> duracoes)
     {
         foreach (var grupo in grupos.ToList())
@@ -410,6 +445,15 @@ internal static class Falantes
         var baixo = (int)Math.Floor(pos);
         var alto = Math.Min(tons.Count - 1, baixo + 1);
         return tons[baixo] + ((tons[alto] - tons[baixo]) * (pos - baixo));
+    }
+
+    /// <summary>Tom mediano das falas de <see cref="DuracaoMinima"/> ou mais (as curtas só sem nenhuma longa), sem os abaixo de <see cref="TomMinimo"/>.</summary>
+    private static double? Mediano(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros, IReadOnlyList<double> duracoes)
+    {
+        var validos = membros.Where(i => impressoes[i].F0 >= TomMinimo).ToList();
+        var longos = validos.Where(i => duracoes[i] >= DuracaoMinima).ToList();
+        var tons = (longos.Count > 0 ? longos : validos).Select(i => impressoes[i].F0!.Value).Order().ToList();
+        return tons.Count == 0 ? null : tons.Count % 2 == 1 ? tons[tons.Count / 2] : (tons[(tons.Count / 2) - 1] + tons[tons.Count / 2]) / 2;
     }
 
     private static float[] Centroide(IReadOnlyList<Impressao> impressoes, List<int> membros)

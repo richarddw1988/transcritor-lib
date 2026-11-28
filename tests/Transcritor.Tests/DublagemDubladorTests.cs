@@ -424,6 +424,26 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public async Task Versao_curta_recusada_e_pedida_de_novo_dizendo_o_que_foi_recusado()
+    {
+        // Malcolm, 2:06: "Posso te retornar depois, sabia?" (muleta nova) era recusada e a completa saía cortada no fim.
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        var adaptador = new FakeAdaptador(p => p.Recusada is null
+            ? "Abra o settings.json e use o Claude Sonnet no MCP, sabia?"
+            : "Abra o settings.json e use o Claude Sonnet no MCP.");
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
+                F(4, 6, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(2, adaptador.Pedidos.Count);
+        Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP, sabia?", adaptador.Pedidos[1].Recusada);
+        Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
+    }
+
+    [Fact]
     public async Task Fala_curta_para_a_boca_e_reescrita_mais_longa_com_o_mesmo_sentido()
     {
         // 13 caracteres = 0,87 s naturais para ~4 s de boca: mesmo 25% mais lenta, a fala acabaria 2,8 s antes da boca.
@@ -441,6 +461,31 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.True(r.Falas[0].Alongada);
         Assert.Equal("Então vamos embora agora.", r.Falas[0].Texto);
         Assert.False(r.Falas[1].Alongada); // o modelo devolveu "Pronto." igual: não é mais longa, fica a original
+    }
+
+    [Fact]
+    public async Task Versao_longa_recusada_e_pedida_de_novo_com_uma_palavra_nova_a_menos()
+    {
+        // Malcolm, 0:36: pedindo 4 a 6 palavras, "…e tirar esse bebê, então." (muleta) era recusada e a voz acabava 1,3 s
+        // antes da boca da mãe; com 3 a 5 o modelo deu "…e tirar esse bebê daqui.".
+        const string texto = "Você vai colocar a mão dentro da mamãe e tirar esse bebê.";
+        var adaptador = new FakeAdaptador(
+            p => p.Traducao,
+            alongar: p => p.Traducao != texto ? p.Traducao
+                : p.MinimoPalavrasNovas >= 4 ? "Você vai mesmo colocar a sua mão dentro da mamãe e tirar esse bebê, então."
+                : "Você vai mesmo colocar a mão dentro da mamãe e tirar esse bebê daqui.");
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 6.6, "You're going to put your hands inside of mommy and take out this baby.", texto), F(7.5, 9, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        var pedidos = adaptador.Alongamentos.Where(p => p.Traducao == texto).ToList();
+        Assert.Equal(2, pedidos.Count);
+        Assert.Equal(4, pedidos[0].MinimoPalavrasNovas);
+        Assert.Equal(3, pedidos[1].MinimoPalavrasNovas);
+        Assert.True(r.Falas[0].Alongada);
+        Assert.Equal("Você vai mesmo colocar a mão dentro da mamãe e tirar esse bebê daqui.", r.Falas[0].Texto);
     }
 
     [Theory]
@@ -647,12 +692,79 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(1000, A(2.9));   // depois da margem de 0,15 s
     }
 
+    [Fact]
+    public void Com_a_mistura_a_musica_fica_nas_palavras_e_fora_das_falas_volta_o_som_original()
+    {
+        // Malcolm, v14: o fundo caía 21 dB nas falas (a profissional, 2 dB) e os gritos da abertura sumiam. 3 s a 24 kHz,
+        // a parte começa em 10 s. Voz 3000 o tempo todo; fundo 1000 até 1,5 s (música: 9,5 dB abaixo da voz) e 10 depois
+        // (resto da voz: 49,5 dB abaixo). Palavras em 10,5-10,8 e 12,0-12,3 s; fala dublada de 10,3 a 12,5 s.
+        var fundo = Wav(3);
+        var mistura = Wav(3);
+        for (var i = 0; i < 72000; i++)
+        {
+            var f = i < 36000 ? (short)1000 : (short)10;
+            BinaryPrimitives.WriteInt16LittleEndian(fundo.AsSpan(44 + (i * 2)), f);
+            BinaryPrimitives.WriteInt16LittleEndian(mistura.AsSpan(44 + (i * 2)), (short)(f + 3000));
+        }
+
+        var limpo = LimpezaFundo.Limpar(fundo, 10, [(10.5, 10.8), (12.0, 12.3)], 20, null, mistura, [(10.3, 12.5)]);
+
+        short A(double s) => BinaryPrimitives.ReadInt16LittleEndian(limpo.AsSpan(44 + ((int)(s * 24000) * 2)));
+        Assert.Equal(4000, A(0.05));  // antes da fala (e da margem de 0,15 s): a mistura original inteira
+        Assert.Equal(1000, A(0.65));  // música numa palavra: fica
+        Assert.Equal(1000, A(1.0));   // dentro da fala, fora das palavras
+        Assert.Equal(1, A(2.15));     // resto da voz numa palavra: −20 dB
+        Assert.Equal(3010, A(2.95));  // depois da fala (e da margem de 0,3 s): a mistura original inteira
+    }
+
+    [Fact]
+    public void Musica_ate_30_dB_abaixo_da_voz_fica_nas_palavras()
+    {
+        // Malcolm, v15: de 0:33 a 0:35 a música ficava 21 dB abaixo de uma voz alta, caía a cada palavra em inglês e voltava
+        // entre elas ("a música não está alinhada com a voz"). Voz 3000 e fundo 160 (25,5 dB abaixo); palavra em 10,5-10,8 s.
+        var fundo = Wav(1);
+        var mistura = Wav(1);
+        for (var i = 0; i < 24000; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(fundo.AsSpan(44 + (i * 2)), 160);
+            BinaryPrimitives.WriteInt16LittleEndian(mistura.AsSpan(44 + (i * 2)), 3160);
+        }
+
+        var limpo = LimpezaFundo.Limpar(fundo, 10, [(10.5, 10.8)], 20, null, mistura, [(10.0, 11.0)]);
+
+        Assert.Equal(160, BinaryPrimitives.ReadInt16LittleEndian(limpo.AsSpan(44 + (int)(0.65 * 24000 * 2))));
+    }
+
+    [Fact]
+    public void Com_a_mistura_o_portao_nao_tira_o_ambiente_da_cena()
+    {
+        // Malcolm, v16: 64% do fundo dos 3 primeiros minutos fica abaixo de −50 dBFS (ambiente da cena) e sumia dentro das
+        // falas: a voz dublada ficava seca. Voz 3000 e fundo 60 (−55 dBFS, 34 dB abaixo da voz: resto) até 0,5 s; depois
+        // só o fundo 60 (pausa, ambiente). Fala dublada em toda a parte, sem palavras; portão em −50 dBFS.
+        var fundo = Wav(1);
+        var mistura = Wav(1);
+        for (var i = 0; i < 24000; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(fundo.AsSpan(44 + (i * 2)), 60);
+            BinaryPrimitives.WriteInt16LittleEndian(mistura.AsSpan(44 + (i * 2)), (short)(i < 12000 ? 3060 : 60));
+        }
+
+        var limpo = LimpezaFundo.Limpar(fundo, 10, [], 20, -50, mistura, [(9.0, 11.0)]);
+
+        short A(double s) => BinaryPrimitives.ReadInt16LittleEndian(limpo.AsSpan(44 + ((int)(s * 24000) * 2)));
+        Assert.Equal(0, A(0.25));   // resto da voz abaixo do piso: silêncio
+        Assert.Equal(60, A(0.85));  // ambiente na pausa: fica
+    }
+
     /// <summary>Impressão falsa: falas com "Ela" na tradução são de uma mulher (210 Hz), as outras de um homem (110 Hz).</summary>
     private sealed class FakeImpressao : IImpressaoVoz
     {
         public int Pedidos { get; private set; }
 
         public Queue<bool> Mulher { get; } = new();
+
+        /// <summary>Tom de cada amostra de voz conferida, em ordem (sem nada na fila: tom desconhecido).</summary>
+        public Queue<double> Amostras { get; } = new();
 
         public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
         {
@@ -661,7 +773,7 @@ public sealed class DublagemDubladorTests : IDisposable
             // Sem resposta na fila (a conferência da amostra de voz do personagem): tom desconhecido, a amostra fica.
             if (!Mulher.TryDequeue(out var mulher))
             {
-                return Task.FromResult(new ImpressaoVoz([0, 0, 1], null));
+                return Task.FromResult(new ImpressaoVoz([0, 0, 1], Amostras.TryDequeue(out var tom) ? tom : null));
             }
 
             float[] v = mulher ? [1, 0, 0] : [0, 1, 0];
@@ -701,10 +813,48 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal([0, 1, 0, 1], r.Falas.Select(f => f.Falante));
         Assert.Equal(["male", "female", "male", "female"], r.Falas.Select(f => f.Voz));
         var amostras = voz.Pedidos.Where(p => p.Referencia is null).ToList();
-        Assert.Equal(["male, american accent", "female, american accent"], amostras.Select(p => p.Instrucao));
+        Assert.Equal(["male, moderate pitch, american accent", "female, moderate pitch, american accent"], amostras.Select(p => p.Instrucao));
         Assert.Equal([0, 1], amostras.Select(p => p.Semente));
         // A impressão sai do canal central (diálogo do 5.1), da faixa em português (0:a:0).
         Assert.Contains(executor.Chamadas, c => c.Argumentos.Contains("pan=mono|c0=FC") && c.Argumentos.Contains("0:a:0"));
+    }
+
+    [Fact]
+    public async Task Voz_do_personagem_e_criada_no_tom_do_ator()
+    {
+        // O ator fala a 110 Hz; a amostra "moderate pitch" sai a 140 Hz (4,2 semitons acima), "low pitch" a 125 Hz e
+        // "very low pitch" a 112 Hz (0,3 semitom): fica esta.
+        var voz = new FakeVoz();
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        var impressao = new FakeImpressao();
+        foreach (var m in new[] { false, false })
+        {
+            impressao.Mulher.Enqueue(m);
+        }
+
+        foreach (var t in new[] { 140.0, 125, 112 })
+        {
+            impressao.Amostras.Enqueue(t);
+        }
+
+        var dublador = new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
+            new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+        var pedido = new PedidoDublagem(
+            Path.Combine(_pasta.Caminho, "filme.mkv"),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 3, "Oi, mãe.", "Hi, mom."), F(4, 6, "Tudo bem?", "All good?")]),
+            "en");
+
+        await dublador.DublarAsync(pedido, null, CancellationToken.None);
+
+        var amostras = voz.Pedidos.Where(p => p.Referencia is null).Select(p => p.Instrucao).ToList();
+        Assert.Equal(["male, moderate pitch, american accent", "male, low pitch, american accent", "male, very low pitch, american accent"], amostras);
     }
 
     [Fact]
@@ -743,6 +893,25 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(personagens, lista.Count);
         Assert.Equal(personagens == 2, rotulos[^1] == rotulos[40]);
+    }
+
+    [Theory]
+    [InlineData(152, 3)] // o grito "All right, all right, all right." da Kelly, na cena dela: mesma voz
+    [InlineData(50, 4)] // longe da cena: outro personagem pequeno
+    public void Personagens_pequenos_parecidos_da_mesma_cena_viram_um(double inicioGrito, int personagens)
+    {
+        // Homem (60 falas) e Lois (60 falas) são grandes; a Kelly tem só 4 falas longas (grande a partir de 6) e o grito,
+        // semelhança 0,21 com ela (abaixo do limite do agrupamento) e 0,05 com a Lois: nenhum dos dois chega a grupo grande.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 60).Select(i => new Impressao([1, 0, 0, 0], 110, 100 + i)));
+        imp.AddRange(Enumerable.Range(0, 60).Select(i => new Impressao([0, 1, 0, 0], 210, 300 + i)));
+        imp.AddRange(Enumerable.Range(0, 4).Select(i => new Impressao([0, 0, 1, 0], 250, 174 + i)));
+        imp.Add(new Impressao([0, 0.05f, 0.21f, 0.976f], 290, inicioGrito));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, imp.Select(_ => 2.0).ToList());
+
+        Assert.Equal(personagens, lista.Count);
+        Assert.Equal(personagens == 3, rotulos[^1] == rotulos[120]);
     }
 
     [Fact]
@@ -919,6 +1088,23 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Dublador.ConcordarGeneros(unidades, null); // sem personagens: nada a concordar além da forma masculina
         Assert.Equal("Obrigada.", unidades[2].Texto);
+    }
+
+    [Fact]
+    public void Impressao_de_voz_e_medida_nas_palavras_da_frase_e_nao_no_trecho_aparado()
+    {
+        // "Trauma averted." (2:35): o ajuste pela voz deixou 155,9–156,1 s; as palavras vão de 155,72 a 156,6.
+        var unidades = new List<Dublador.Unidade>
+        {
+            new([40], 155.9, 156.1, "Trauma averted.", "Crise evitada.", null)
+            {
+                Palavras = [new("Trauma", 155.72, 156.05, 0.9), new("averted.", 156.05, 156.6, 0.9)],
+            },
+            new([41], 156.83, 157.1, "Thank you.", "Obrigada.", null),
+        };
+
+        Assert.Equal((155.72, 156.6), Dublador.TrechoDaImpressao(unidades, [0]));
+        Assert.Equal((156.83, 157.1), Dublador.TrechoDaImpressao(unidades, [1])); // sem palavras: o da fala
     }
 
     [Fact]

@@ -136,8 +136,12 @@ internal sealed class BocaOriginal
         return novoFim - novoInicio >= 0.2 ? (novoInicio, novoFim) : (inicio, fim);
     }
 
-    /// <summary>Pausas da boca dentro da fala (início e fim, segundos), com pelo menos <paramref name="minima"/> segundos.</summary>
-    internal IReadOnlyList<(double Inicio, double Fim)> Pausas(double inicio, double fim, double minima)
+    /// <summary>
+    /// Pausas da boca dentro da fala (início e fim, segundos), com pelo menos <paramref name="minima"/> segundos e, de cada
+    /// lado, ao menos <see cref="ParteMinima"/> (<see cref="ParteMinimaPausaLonga"/> na pausa longa) ou
+    /// <paramref name="ladoMinimo"/>, quando dado.
+    /// </summary>
+    internal IReadOnlyList<(double Inicio, double Fim)> Pausas(double inicio, double fim, double minima, double? ladoMinimo = null)
     {
         var pausas = new List<(double, double)>();
         var limiar = Limiar(inicio, fim);
@@ -158,7 +162,7 @@ internal sealed class BocaOriginal
             else if (!fechada && comeco >= 0)
             {
                 // Pausa longa divide mesmo com um pedaço curto de um lado ("Você... quer vir conosco?").
-                var lado = q - comeco >= (int)(PausaLonga * Quadros) ? ParteMinimaPausaLonga : ParteMinima;
+                var lado = ladoMinimo ?? (q - comeco >= (int)(PausaLonga * Quadros) ? ParteMinimaPausaLonga : ParteMinima);
                 if (q - comeco >= precisa && comeco >= Q(inicio + lado) && q <= Q(fim - lado))
                 {
                     pausas.Add((comeco / (double)Quadros, q / (double)Quadros));

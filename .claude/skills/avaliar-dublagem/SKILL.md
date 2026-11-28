@@ -63,6 +63,7 @@ outra sessão estiver usando (skill `gpu-compartilhada`: quem está usando, como
 ## 5. Medir
 
 ```
+docker start separador   (a lib desliga o separador no fim da dublagem; docker stop separador depois)
 python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia M.mkv --faixa 1 --nome original   (uma vez)
 python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia M.mkv --faixa 0 --nome profissional (uma vez)
 python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia AVAL/M.vN.pt.mkv --nome vN
@@ -79,6 +80,11 @@ O que cada régua diz (e o que não diz):
 | adaptadas com muleta | "né", "viu", "realmente"… nas falas encurtadas/alongadas | o usuário ouve como fala estranha |
 | volume (inclinação, salto) | quanto a voz segue o volume da original | profissional ~0,40; 1 = copia tudo |
 | timbre 1-3k/3-6k/6-8k | espectro da mistura nas falas, contra original e profissional | a mistura inclui o fundo |
+| tom (r com a original) | se o tom de cada fala sobe e desce com o do ator | profissional 0,72; deslocar o tom fala a fala foi rejeitado de ouvido |
+| tom do personagem x ator (st) | distância entre o tom mediano de cada personagem dublado e o do ator | média ponderada pelas falas; a profissional tem outro elenco |
+| fundo nas falas (dB) | quanto o fundo (mistura menos voz) cai nas palavras contra o da original | profissional −1,9; muito abaixo = "a música some e os personagens só conversam" |
+| voz acima do fundo (dB) | voz separada menos fundo, nas palavras | original 15, profissional 17; 30 = "como se estivesse sendo gravado no microfone" |
+| cauda da voz (dB) | nível 20/50/100/150 ms depois do fim de cada fala na voz separada  | original −16/−23/−29/−29; voz seca cai 5 dB mais rápido = "microfone" |
 
 Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
 de idade e gênero **não** é régua (erra adultos de voz clara e gritos).

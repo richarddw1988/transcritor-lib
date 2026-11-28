@@ -132,9 +132,12 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     /// <param name="cancellationToken">Cancelamento.</param>
     /// <param name="abaixarFundoNaFala">Abaixa o fundo enquanto a voz dublada fala (ver <see cref="OpcoesDublagem.AbaixarFundoNaFala"/>).</param>
     /// <param name="filtroVoz">Filtro do ffmpeg aplicado à voz antes de mixar (equalização do <see cref="Timbre"/>); nulo = nenhum.</param>
+    /// <param name="volumeVoz">Ganho da voz (dB) para ela ficar no volume da voz original (<see cref="VozGerada.GanhoVolumeVoz"/>); nulo = nenhum.</param>
+    /// <param name="salaVoz">Resposta da sala (<see cref="Sala.Resposta"/>, WAV na taxa da trilha da voz) convolvida com a voz; nulo = voz seca.</param>
     internal async Task MixarAsync(
         string midia, int faixa, IReadOnlyList<string> partesFundo, double volumeOriginal, string voz, string destino, string saida,
-        CancellationToken cancellationToken, bool abaixarFundoNaFala = true, string? filtroVoz = null)
+        CancellationToken cancellationToken, bool abaixarFundoNaFala = true, string? filtroVoz = null, double? volumeVoz = null,
+        string? salaVoz = null)
     {
         var lista = saida + ".fundo.txt";
         var argumentos = new List<string> { "-hide_banner", "-nostdin", "-y", "-i", midia };
@@ -150,11 +153,20 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
 
         var entradaVoz = partesFundo.Count > 0 ? 2 : 1;
         argumentos.AddRange(["-i", voz]);
+        var ganhoVoz = volumeVoz is { } g && Math.Abs(g) >= 0.1 ? $"volume={N(g)}dB," : string.Empty;
+        var vozTratada = $"[{entradaVoz}:a]{(filtroVoz is null ? string.Empty : filtroVoz + ",")}{ganhoVoz}";
+        if (salaVoz is not null)
+        {
+            // Convolução sem normalizar a resposta: o impulso direto mantém o volume da voz e a cauda vem por cima.
+            argumentos.AddRange(["-i", salaVoz]);
+            vozTratada += $"anull[vs];[vs][{(entradaVoz + 1).ToString(CultureInfo.InvariantCulture)}:a]afir=gtype=none:irnorm=-1,";
+        }
+
         var filtro = $"{fundo}aresample=48000,aformat=channel_layouts=stereo[f];" +
-            $"[{entradaVoz}:a]{(filtroVoz is null ? string.Empty : filtroVoz + ",")}aresample=48000,aformat=channel_layouts=stereo[v];" +
+            $"{vozTratada}aresample=48000,aformat=channel_layouts=stereo[v];" +
             (abaixarFundoNaFala
-                // Ratio 8 calibrado no 1º minuto do curso: o fundo cai ~10 dB durante a fala e quase nada nas pausas.
-                ? "[v]asplit=2[v1][v2];[f][v1]sidechaincompress=threshold=0.01:ratio=8:attack=15:release=350:level_sc=4[fd];" +
+                // Leve, como a dublagem profissional (o fundo cai ~2 dB na fala): o ratio 8 tirava a música das falas.
+                ? "[v]asplit=2[v1][v2];[f][v1]sidechaincompress=threshold=0.05:ratio=2:attack=15:release=350:level_sc=1[fd];" +
                   "[fd][v2]amix=inputs=2:normalize=0:duration=longest[d]"
                 : "[f][v]amix=inputs=2:normalize=0:duration=longest[d]");
         var idioma = destino == "pt" ? "por" : "eng";

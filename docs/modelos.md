@@ -642,7 +642,7 @@ pelo Whisper (368 palavras); furos e boca.
 | Original | — | 4,9 st | — | — | — |
 | Profissional | 0,72 | 4,2 st | não medido | — | 14% / 24% |
 | Antes | −0,05 | 2,0 st | 4,3% | 7 | 29% / 22% |
-| **Tom seguindo a original (padrão, `SeguirTom`)** | **0,63** | 2,2 st | 4,6% | 8 ("Uh, yeah, yeah.", no limite, já oscilou antes) | 30% / 21% |
+| Tom seguindo a original (`SeguirTom`, **desligado** depois da escuta) | 0,63 | 2,2 st | 4,6% | 8 ("Uh, yeah, yeah.", no limite, já oscilou antes) | 30% / 21% |
 
 - **Diagnóstico:** a variação de tom dentro de cada fala é a mesma nas três (3,5 a 4,2 st); o que faltava era a fala
   seguir o ator: quando ele sobe a voz, o dublador sobe (inclinação 0,62 na profissional), e a voz gerada saía sempre no
@@ -660,7 +660,190 @@ pelo Whisper (368 palavras); furos e boca.
 O que sobra: a Kelly continua em 3 personagens; "Okay, let's tidy up." (quase sussurrada) tem semelhança abaixo de 0,11
 com o grupo dela, e a impressão de voz (ECAPA) não acha a mesma pessoa. Silêncio em 2:51: "Do... them want to come?" tem
 uma hesitação longa que a transcrição perdeu ("Do them"), e "Eles querem vir?" cobre só 0,9 s dos 2,3 s da boca.
-Emoção (grito, choro) além do tom: adaptador treinado (abaixo). Escuta: pendente.
+Emoção (grito, choro) além do tom: adaptador treinado ("Emoção na voz", abaixo). Escuta
+(3 min): o deslocamento de tom soou artificial ("ficou mudando o áudio para agudo, grave e desacelerando a voz um
+pouco"); `SeguirTom` ficou desligado por padrão. O silêncio de 2:51 continuava.
+
+**Voz curta encaixada no trecho de boca que ela cobre** (2026-11-28, mesmos 10 min). Em 2:51, "Do... them want to come?"
+tem "Do" (171,14–171,6 s), 0,7 s de hesitação e "them want to come?" (172,3–173,33 s); "Eles querem vir?" (0,88 s, 1,17 s
+no mais lento) começava no "Do" e caía inteira na pausa, e a boca seguia falando sem voz. Agora, quando a voz não
+preenche a fala nem 25% mais lenta e a boca tem pausa de 0,3 s ou mais no meio, ela começa no começo do trecho de boca
+que deixa mais boca coberta (se cobrir 0,2 s a mais). A pausa colada na ponta vale aqui (a fala, ajustada pela voz,
+começava em 171,34 s, a 0,23 s da pausa), mas continua não valendo para dividir a fala.
+
+| 10 min | Antes | Agora |
+|---|---|---|
+| "Eles querem vir?" (2:51) | 171,34–172,22 s (na hesitação) | 172,49–173,37 s (com "them want to come?") |
+| Falas que mudaram de lugar | — | 2 (a outra, um verso da música em 6:16, foi para 376,93 s; a legenda dele começa em 376,92 s) |
+| Furos / boca aberta sem voz / voz de boca fechada | 7 / 29% / 22% | 7 / 29% / 21% |
+
+Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
+
+**Kelly numa voz só e voz de cada personagem no tom do ator** (2026-11-28, mesmos 10 min).
+
+- **Kelly:** a impressão de voz (ECAPA) de cada fala era tirada do trecho da fala depois de aparado ao tamanho da voz
+  gerada, e falas curtas da Kelly viravam recortes de 0,2–0,3 s. Agora vai do começo da primeira palavra ao fim da
+  última (`TrechoDaImpressao`). E personagens pequenos (sobras que não se juntaram a um grande) do mesmo gênero e da
+  mesma cena viram um quando a semelhança é de 0,15 ou mais (`JuntarPequenos`): a Kelly tem só 4 falas longas (grande
+  é a partir de 6) e o grito "All right, all right, all right." (0,21 com ela, 0,06 com a Lois) ficava com voz própria.
+  No episódio foi a única junção (conferida rodando o agrupamento sobre as impressões gravadas).
+- **Tom do ator (`TomDoOriginal`):** a amostra de voz de cada personagem, que o OmniVoice cria pela descrição, sai com o
+  nível de tom ("very low pitch" a "very high pitch") mais próximo do tom mediano do ator, conferido na própria amostra
+  (até 5 amostras, sobe ou desce um nível por vez, para a menos de 1 semitom). Só escolhe a voz: o áudio não é
+  processado (o deslocamento fala a fala, `SeguirTom`, soou artificial). Régua nova no `medir.py`: distância entre o
+  tom mediano de cada personagem dublado e o do ator, média ponderada pelas falas.
+
+| 10 min | Antes (v12) | Agora (v14) |
+|---|---|---|
+| Falas da Kelly de 2:32 a 3:03 fora da voz principal dela (sem "Towel!") | 4 de 11, em 3 outras vozes ("Trauma averted. Thank you." na voz da estagiária) | 1 de 11 ("Okay, let's tidy up.") |
+| Tom do personagem x ator | 5,1 st | 2,3 st |
+| Tom da fala x original (r) / variação entre falas | −0,05 / 2,0 st | 0,07 / 2,4 st |
+| Erro de palavras da voz (Whisper, 3 min) | 4,9% (368 palavras) | 6,1% (363) |
+| Furos / boca aberta sem voz / voz de boca fechada | 7 / 29% / 21% | 6 / 26% / 22% |
+| Tempo (com transcrição e tradução em cache) | não medido | 7,6 min |
+
+- **Erro de palavras:** a diferença é quase toda da régua: "Eu não tenho medo de você." atravessa os 180 s e entra só na
+  transcrição (3 palavras), e "Elizabeth" saiu "Elisabeth". Erro de escuta a mais, só "mais tarde" → "mas". Na mesma
+  faixa v12, a medida deu 4,3% numa rodada anterior e 4,9% nesta (variação do próprio Whisper).
+- **O que sobra:** "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com a Kelly): o ECAPA não
+  acha a pessoa. "Towel!" fica com outra voz: a legenda tem travessão ("- Towel! Towel! Towel! / - All right…", duas
+  pessoas) e a semelhança com a Kelly é 0,07; quem fala precisa ser confirmado ouvindo. Escuta: "grandes melhoras em
+  expressões"; a Kelly de 2:32 em diante não voltou a ser apontada. Novos pontos: a música some em partes ("os
+  personagens simplesmente estão conversando"), os gritos da abertura ficam mudos e a voz parece lenta em 1:27–1:32 e
+  2:10–2:13 (seção seguinte).
+
+**Fundo nas falas, sons sem tradução e voz menos lenta** (2026-11-28, mesmos 10 min).
+
+- **Música sumindo nas falas:** o fundo separado caía 20 dB em toda palavra do original (`ReduzirFundoNasPalavras`,
+  feito para o resto da voz que o Demucs deixa) e o compressor disparado pela voz dublada (ratio 8) tirava mais 10 a
+  24 dB. Régua nova no `medir.py`, "fundo nas falas": queda mediana do fundo (mistura menos voz separada) contra o da
+  original, nas janelas de 0,5 s com palavra. Nas palavras, o fundo do Malcolm (janelas de 0,1 s) se divide em dois
+  grupos: metade fica a até 20 dB da voz (música, efeitos) e um quarto fica 32 a 41 dB abaixo, no nível do resto da voz.
+  Agora o fundo só abaixa onde fica mais de 20 dB abaixo da voz (`LimpezaFundo.MusicaSobreResto`), o portão de −50 dBFS
+  só age dentro das falas e o compressor ficou leve (limiar 0,05, ratio 2: 1,6 dB de queda mediana no fundo do Malcolm
+  sob a voz da v14, simulado com o ffmpeg).
+- **Sons sem tradução:** o separador tira junto da voz gritos, risadas e canto, e sem palavra para dublar ficavam
+  mudos: nos 3 min, 45 janelas de 0,5 s com voz original e sem palavra (9–33 s da abertura, o canto de "Life is unfair"
+  em 44–48 s, 106–108 s, 116 s), a −89 dB na v14 (−35 na original, −37 na profissional). Agora fora das falas
+  (originais e dubladas, 0,15 s antes e 0,3 s depois) sai a mistura original inteira (`ManterSomSemFala`). Nenhuma
+  linha da legenda (fora canto) fica fora das falas nos 10 min, então o que volta não é fala em inglês que faltou dublar.
+- **Voz lenta:** "Mas, ei, tudo em mim mudou." saía a 0,75× e "É apenas um corpo humano normal…" a 0,85×; 49 de 220
+  falas ficavam abaixo de 0,9×. `DesaceleracaoMaxima` 0,75 → 0,9: o que ainda não preenche a boca vai para o
+  alongamento do texto.
+
+| 10 min | Antes (v14) | Agora (v15) | Profissional |
+|---|---|---|---|
+| Fundo nas falas (queda mediana contra a original) | −20,9 dB | −3,7 dB | −1,9 dB |
+| Janelas de voz sem palavra que voltaram (3 min) | 0 de 45 | 44 de 45 | — |
+| Falas abaixo de 0,9× / alongadas pelo texto | 49 / 8 | 0 / 15 | — |
+| Furos / boca aberta sem voz / voz de boca fechada | 6 / 26% / 22% | 8 / 24% / 22% | — |
+| Erro de palavras da voz (Whisper, 3 min) | 5,2% (363 palavras) | 6,5% (367) | — |
+| Tom do personagem x ator / volume (inclinação) | 2,30 st / 0,35 | 2,27 st / 0,29 | — / 0,40 |
+| Tempo (com transcrição e tradução em cache) | 7,6 min | 8,4 min | — |
+
+- **Furos novos:** "…and take out this baby." (0:36) e "Already got it." (5:35) estavam a 0,75× e agora terminam antes
+  da boca; o alongamento não os reescreveu.
+- **Erro de palavras:** os erros na voz dublada são os mesmos da v14 ("mais tarde" → "mas", "Elisabeth", "Annette");
+  o que sobe é o Whisper escrever palavras nos sons que voltaram ("O" aos 9 s, "Sim" aos 82 s, "Aqui vamos nós" aos
+  106 s com confiança 0,05). Os 5,2% da v14 são desta medida (na seção anterior, 6,1% com outra contagem).
+- **O que sobra:** o resto da voz em inglês sob a música pode voltar a ser audível onde o fundo é forte (o usuário já
+  o ouviu num curso); a boca aberta sem voz ainda em 24% (profissional ~14%). Escuta: "estamos melhorando"; não
+  apontou inglês sob a música. Novos pontos: "oportunidade" soa "oportunidae" (0:52), "em desenvolvimento" sem ligação
+  com a frase anterior (2:11), "pra" solto (1:07), fala cortada em "…retornar a ligação mais" (2:06), voz "como se
+  estivesse sendo gravado no microfone" e a música desalinhada com a voz (seção seguinte).
+
+**Voz no volume da original, ambiente nas falas e partes ligadas** (2026-11-28, mesmos 10 min).
+
+- **Voz de microfone:** régua nova no `medir.py`, "voz acima do fundo" (voz separada menos fundo, nas janelas de 0,5 s
+  com palavra). A voz da v15 ficava 10 dB acima da voz original (−27,3 contra −37,6 dB na mistura mono a 16 kHz) e
+  30,5 dB acima do fundo (original 15,1, profissional 17,2). Nada levava a voz ao volume da original (o ganho de cada
+  fala só segue a variação). Agora a trilha vai para o volume da voz original, medido na mistura menos o fundo nas
+  palavras (`VolumeDaVozOriginal`); a voz mono perde 3 dB em cada canal ao entrar na mistura estéreo (medido no ffmpeg).
+  Com isso a voz passou para −36,5 dB, mas o fundo nas palavras ficava 12 dB abaixo do original: o portão de −50 dBFS
+  (`PisoFundo`) silenciava o ambiente da cena dentro das falas (64% do fundo dos 3 primeiros minutos fica abaixo de
+  −50 dBFS). Com a mistura original, o portão agora só age onde o fundo é resto da voz.
+- **Música desalinhada:** de 0:33 a 0:35 a música, 21 dB abaixo de uma voz alta, caía 14 dB a cada palavra em inglês e
+  voltava entre elas, seguindo o ritmo da fala original e não o da dublada. O limite entre música e resto da voz
+  (`LimpezaFundo.MusicaSobreResto`) passou de 20 para 30 dB (o resto fica 32 a 41 dB abaixo da voz no Malcolm).
+- **"Pra" solto (1:07):** a frase de 8,5 s é dividida na pausa do original ("…food manufacturers to | align…") e a 1ª
+  parte terminava em "pra", gerada sozinha com entonação de fim de frase. A palavra de ligação no fim de uma parte
+  passa para o começo da seguinte (`DivisaoFrase.SemLigacaoNoFim`), e o encurtamento não a tira de novo
+  (`DivisaoFrase.ComLigacaoDoComeco`; na 1ª tentativa ficou "…empresas de alimentos | integrar softwares…").
+- **Fala cortada (2:06):** "You know, I can call back later." virou "Posso te retornar depois, sabia?", a lib recusou
+  a muleta nova e a completa, a 1,3×, foi cortada no fim. O pedido de encurtar agora proíbe palavra nova e etiqueta no
+  fim: saiu "Posso te ligar depois." (1,22×, sem corte), e a fala seguinte, que entrava 0,5 s atrasada, entra no tempo.
+  Posta no pedido de todas as falas, a proibição (de palavra nova e de etiqueta) mudou 11 de 30 encurtamentos que
+  estavam bons, alguns para pior ("vamos às compras logo" → "vamos às compras tarde", "Ah, tem ouro aqui." → "Ah, ouro!
+  (Tem)"): o pedido voltou a ser o de antes e, quando a lib recusa a versão curta, pede de novo dizendo o que recusou
+  (`PedidoEncurtar.Recusada`), sem etiqueta no fim.
+
+| 10 min | Antes (v15) | v17 (voz no volume da original) | Agora (v18, +4 dB) | Original | Profissional |
+|---|---|---|---|---|---|
+| Voz acima do fundo (palavras) | 30,5 dB | 20,7 dB | 25,0 dB | 15,1 dB | 17,2 dB |
+| Voz separada (palavras, mono 16 kHz) | −27,3 dB | −36,5 dB | −32,7 dB | −37,6 dB | −38,4 dB |
+| Fundo nas falas (queda mediana contra a original) | −3,7 dB | −0,7 dB | −1,4 dB | — | −1,9 dB |
+| Furos / boca aberta sem voz / voz de boca fechada | 8 / 24% / 22% | 8 / 17% / 26% | 8 / 20% / 24% | — | ~14% / 24% |
+| Encurtadas / cortadas / alongadas (220 falas) | 27 / 2 / 15 | 29 / 2 / 15 | 30 / 1 / 15 | — | — |
+| Erro de palavras da voz (Whisper, 3 min, normalização nova) | 7,1% (367 palavras) | 7,0% (357) | 5,3% (357) | — | — |
+| Volume (inclinação) / tom (r com a original) | 0,29 / 0,07 | 0,35 / 0,06 | 0,31 / 0,07 | — | 0,40 / 0,72 |
+| Tempo (com transcrição e tradução em cache) | 8,4 min | 8,1 min | não medido | — | — |
+
+- **"Perdeu a emoção" (escuta da v17):** em 205 das 220 falas a voz da v17 é o mesmo áudio gerado da v15 (envelope com
+  correlação 0,995); ela só ficou 9,4 dB mais baixa, com o ambiente de volta por baixo. A v18 põe a voz 4 dB acima do
+  volume da voz original (`VolumeVozAcimaDaOriginal`), meio-termo entre a v17 e a v15. Da v15 para a v18 mudaram de
+  texto só 1:07, 2:06 e três falas recusadas antes (7:05, 7:12 e 9:59; "sua intimidade" → "o seu prazer" em 7:12).
+
+- **"Oportunidade" (0:52):** sem causa medida. A fala sai a 1,14× e o Whisper transcreve "oportunidade" com
+  confiança 1,0 na v15; o fim da voz não é cortado (cauda inteira na trilha). Precisa de escuta.
+- **"Em desenvolvimento" (2:11):** a pausa antes dela é a do original (0,6 s no original, 0,7 s na dublada); o que não
+  liga é a piada ("Under growth.", na profissional "Virilhão."), traduzida ao pé da letra (ver "Ainda em aberto" na
+  skill).
+- **O que sobra:** a voz fica 8 dB mais acima do fundo que na profissional, por escolha (+4 dB) e porque o fundo abaixa
+  20 dB onde é resto da voz. A boca aberta sem voz mudou (24% → 17% → 20%) sem a voz mudar de lugar: a causa não foi
+  investigada (o volume e o ambiente nas falas mudaram juntos), então essa régua não vale como melhora nesta rodada.
+  Escuta da v17: "perdeu a emoção" (acima). Escuta da v18: pediu para aproximar "o microfone" do original e da
+  profissional; em 1:29–1:30 a boca abre e não sai nada (seção seguinte).
+
+**Sala na voz e pausa da boca na voz** (2026-11-28, mesmos 10 min).
+
+- **Microfone:** régua nova, a cauda da voz depois do fim de cada fala (voz separada, ~200 fins de fala nos 10 min,
+  nível 20/50/100/150 ms depois contra os 60 ms antes). A da lib caía 5 a 6 dB mais rápido: voz seca, sem a sala. O
+  espectro (bandas de 60 Hz a 8 kHz) e a dinâmica dentro da frase (p90 − p10, 18,3 contra 18,4 dB) já batiam com a
+  original. A voz agora passa por uma sala curta (`Sala`, `SalaNaVoz`: ruído com reverberação de 0,35 s, 16 dB abaixo
+  da voz, filtro `afir` do ffmpeg), escolhida simulando 12 salas na voz da v18 (0,25–0,5 s, −20 a −9 dB).
+- **1:29, boca aberta sem voz:** "But hey" (0,22 s de boca), 0,48 s parada e "everything about me is different."; o
+  Whisper esticou "everything" por cima da pausa, a frase não foi dividida, e "Mas, ei, tudo em mim mudou." (1,41 s)
+  começava depois da pausa (`InicioNaBoca`). Agora, quando a voz é mais curta que a boca e a boca para no meio, a pausa
+  que a própria voz faz no mesmo ponto da fala (até 25 pontos de diferença: o português gasta 37% da voz antes da
+  pausa, o inglês 14% da boca) ganha o silêncio que falta para ela voltar junto com a boca (`VozGerada.ComPausa`). Nos
+  10 min, só 1:29 e 0:39 mudaram.
+
+| 10 min | v18 | Agora (v19) | Original | Profissional |
+|---|---|---|---|---|
+| Cauda da voz 20/50/100/150 ms (dB) | −18,9 / −28,2 / −34,6 / −37,0 | −16,5 / −23,5 / −31,1 / −35,9 | −16,3 / −23,1 / −28,5 / −29,2 | −17,5 / −24,2 / −29,2 / −34,3 |
+| Voz acima do fundo / fundo nas falas | 25,0 / −1,4 dB | 24,9 / −1,4 dB | 15,1 / — | 17,2 / −1,9 dB |
+| Furos / boca aberta sem voz / voz de boca fechada | 8 / 20% / 24% | 7 / 19% / 24% | — | ~14% / 24% |
+| Erro de palavras da voz (Whisper, 3 min) | 5,3% (357) | 5,9% (357) | — | — |
+
+- **1:29 na v19:** a voz diz "Mas, ei" de 89,8 a 90,2 s, para, e volta em 90,5 s (o ator volta em 90,4 s); termina
+  em 91,4 s e o ator em 91,9 s.
+- **Escuta da v19:** "melhorou muito"; em 0:33–0:37 a voz não acompanha a boca. Era a regra da pausa: uma respiração
+  da mãe (35,8 s, sem parar de falar) virou 0,8 s de silêncio no meio de "…dentro da mamãe e tirar esse bebê.". Na
+  v20 a pausa só entra com pontuação no meio da tradução e o silêncio não passa da pausa da boca: só 1:29 fica com a
+  pausa; réguas iguais às da v19 (furos 8, cauda −16,5/−23,3/−30,9/−35,8 dB). Escuta da v20: "melhorou muito, estamos
+  quase lá"; na introdução a mãe ainda fica muda e falta emoção em algumas palavras.
+- **Mãe muda em 0:36–0:38 (v21):** "Você vai colocar a mão dentro da mamãe e tirar esse bebê." acabava 1,3 s antes da
+  boca mesmo a 0,9×. O alongamento pedia 4 a 6 palavras e o `gemma3:12b` devolvia "…tirar esse bebê, então." (muleta,
+  recusada) nas 3 rodadas testadas. Agora a recusada é pedida de novo com uma palavra nova a menos (até 2 vezes;
+  `Dublador.TentativasAlongar`): em 3 rodadas, 1 ou 2 tentativas deram "…tirar esse bebê daqui." (a profissional diz
+  "…tirar esse bebê daqui!"). Citar a resposta recusada no pedido fazia o modelo repeti-la (3 de 3). Na v21 a voz vai
+  até 37,4 s (boca até 37,7 s); 19 falas alongadas (eram 15: também "Será que eles querem vir?" e "A sua intimidade…");
+  furos 7; demais réguas iguais. Escuta da v21: pendente.
+- **Emoção (pesquisa do usuário, 2026-11-28):** régua com o emotion2vec+ (0,78 GB de VRAM, rodado à parte): falas
+  neutras nos 10 min, original 44, profissional 28, v19 67 (de 194); a emoção principal da profissional bate com a da
+  original em só 31%, então a régua é a contagem de neutras, não o acerto fala a fala. Banco de referências com emoção
+  tirado da própria voz (sem treino): o emotion2vec deu 12 de 16 falas alegres contra 4, mas o usuário "não sentiu
+  muita diferença"; raiva não sai da voz neutra. Não adotado.
 
 **Emoção na voz** (2026-11-28, mesmos 10 min; experimental, `--emocao`). O OmniVoice não tem etiqueta de emoção: a
 emoção só vinha da amostra clonada, e a de cada personagem é neutra. Treinado aqui, sem baixar modelo: um adaptador LoRA

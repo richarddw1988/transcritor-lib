@@ -144,4 +144,105 @@ public sealed class DublagemVozGeradaTests
     [InlineData(-30.0, -20.0, -7.6)] // dublada já alta: desce até 1,6 dB abaixo da mediana
     public void Ganho_segue_so_parte_da_variacao_como_a_dublagem_profissional(double original, double dublada, double esperado) =>
         Assert.Equal(esperado, VozGerada.GanhoIntensidade(original, -26, dublada, -26, 9, 0.4), 3);
+    [Theory]
+    // Malcolm, v15: voz dublada (mono) a −27 dB e voz original a −37,6 dB por canal (medidas do mesmo jeito): a trilha
+    // desce 7,6 dB (a voz mono perde 3 dB em cada canal ao entrar na mistura estéreo).
+    [InlineData(-37.6, -27.0, -7.6)]
+    [InlineData(-20.0, -40.0, 6.0)] // voz original bem mais alta: sobe só até 6 dB
+    public void A_voz_dublada_vai_para_o_volume_da_voz_original(double original, double dublada, double esperado) =>
+        Assert.Equal(esperado, VozGerada.GanhoVolumeVoz(original, dublada));
+
+    [Fact]
+    public void A_voz_pode_ficar_acima_da_original() =>
+        Assert.Equal(-3.6, VozGerada.GanhoVolumeVoz(-37.6, -27.0, 4));
+
+    [Fact]
+    public void Sem_um_dos_niveis_o_volume_da_voz_fica() =>
+        Assert.Null(VozGerada.GanhoVolumeVoz(null, -27));
+
+    [Fact]
+    public void O_nivel_nos_trechos_conta_so_os_quadros_dentro_deles()
+    {
+        // 1 s de silêncio e 1 s de tom a 0,3 (−13,5 dBFS de média): a parte começa em 10 s da mídia e o trecho cobre o tom.
+        var (amostras, taxa) = VozGerada.Amostras(Wav(1, 1, 0));
+        var quadros = new List<double>();
+        VozGerada.QuadrosNosTrechos(amostras, taxa, 10, [(11.0, 12.0)], quadros);
+
+        Assert.Equal(50, quadros.Count);
+        Assert.InRange(VozGerada.NivelDosQuadros(quadros)!.Value, -14, -13);
+    }
+    [Fact]
+    public void A_pausa_da_boca_abre_na_pausa_da_voz_no_mesmo_ponto_da_fala()
+    {
+        // Malcolm, 1:29: "But hey" (0,3 s), 0,4 s de boca parada e "everything about me is different." (1,5 s). Voz
+        // "Mas, ei," (0,3 s), pausa de 0,08 s e "tudo em mim mudou." (1 s): a pausa da voz fica a 23% da fala e a da boca
+        // a 17%.
+        var voz = Juntar(Wav(0, 0.3, 0.08), Wav(0, 1.0, 0));
+
+        var comPausa = VozGerada.ComPausa(voz, 1.8, 0.3, 0.4);
+
+        Assert.NotNull(comPausa);
+        var (amostras, taxa) = VozGerada.Amostras(comPausa);
+
+        // Voltam a falar juntas: a boca em 0,3 + 0,4 = 0,7 s; a voz parava de 0,3 a 0,38 s e ganha 0,32 s de silêncio.
+        Assert.Equal(1.70, amostras.Length / (double)taxa, 2);
+        var meio = amostras.AsSpan((int)(0.31 * taxa), (int)(0.38 * taxa)).ToArray();
+        Assert.All(meio, a => Assert.Equal(0, a));
+        Assert.NotEqual(0, amostras[(int)(0.71 * taxa)]);
+    }
+
+    [Fact]
+    public void A_pausa_de_mas_ei_entra_mesmo_com_o_portugues_mais_longo_no_comeco()
+    {
+        // Medido na voz gerada da v19 do Malcolm: a pausa depois de "Mas, ei," fica a 37% da voz (0,56–0,71 s de 1,61 s)
+        // e a de "But hey" a 14% da boca (0,22 s de 1,54 s de boca falando; pausa de 0,48 s).
+        var voz = Juntar(Wav(0, 0.46, 0.15), Wav(0, 0.84, 0));
+
+        Assert.NotNull(VozGerada.ComPausa(voz, 1.54, 0.22, 0.48));
+    }
+
+    [Fact]
+    public void O_silencio_inserido_nao_passa_da_pausa_da_boca()
+    {
+        // Malcolm, 0:35: a voz chega à pausa bem antes da boca (2,46 s de boca antes da respiração de 0,3 s); a voz parava
+        // de 1,2 a 1,28 s. Antes entrava 1,48 s de silêncio; agora no máximo os 0,3 s da pausa.
+        var voz = Juntar(Wav(0, 1.2, 0.08), Wav(0, 2.0, 0));
+
+        var comPausa = VozGerada.ComPausa(voz, 4.0, 2.46, 0.3);
+
+        Assert.NotNull(comPausa);
+        var (amostras, taxa) = VozGerada.Amostras(comPausa);
+        Assert.Equal(3.58, amostras.Length / (double)taxa, 2);
+    }
+
+    [Theory]
+    [InlineData("Mas, ei, tudo em mim mudou.", true)]
+    [InlineData("Você vai colocar a mão dentro da mamãe e tirar esse bebê.", false)]
+    [InlineData("Sério?!", false)]
+    [InlineData("Não. Eu fico.", true)]
+    public void A_pausa_so_entra_com_pontuacao_no_meio_da_traducao(string texto, bool esperado) =>
+        Assert.Equal(esperado, Dublador.TemPontuacaoNoMeio(texto));
+
+    [Fact]
+    public void Sem_pausa_perto_do_ponto_da_boca_a_voz_fica_como_esta()
+    {
+        // Pausa da voz no fim (75% da fala) e a da boca no começo (17%).
+        var voz = Juntar(Wav(0, 1.0, 0.08), Wav(0, 0.3, 0));
+
+        Assert.Null(VozGerada.ComPausa(voz, 1.8, 0.3, 0.4));
+    }
+
+    [Fact]
+    public void A_sala_tem_o_impulso_direto_e_a_cauda_16_dB_abaixo()
+    {
+        var (amostras, taxa) = VozGerada.Amostras(Sala.Resposta(Taxa));
+
+        Assert.Equal(0.6, amostras.Length / (double)taxa, 2);
+        Assert.Equal(32767, amostras[0]);
+        Assert.All(amostras.AsSpan(1, (int)(Sala.Atraso * taxa) - 1).ToArray(), a => Assert.Equal(0, a));
+        var cauda = amostras.Skip(1).Sum(a => (double)a * a) / (32767.0 * 32767.0);
+        Assert.Equal(-16, 10 * Math.Log10(cauda), 0);
+        var fim = amostras.Skip((int)(0.5 * taxa)).Max(a => Math.Abs((int)a));
+        Assert.True(fim < 30, $"a cauda ainda soa no fim: {fim}");
+    }
 }
