@@ -1284,7 +1284,7 @@ LatentSync 1.5 (256 px, ~8 GB declarados), MuseTalk 1.5 (mais rápido, relatos d
 
 | Modelo | Uso testado | Resultado | Decisão | Detalhes |
 |---|---|---|---|---|
-| LatentSync 1.5 (`ByteDance/LatentSync-1.5`, pesos OpenRAIL++; código Apache-2.0 no commit `a229c39`) + VAE `stabilityai/sd-vae-ft-mse` (MIT) + detector de rosto InsightFace `buffalo_l` (**só uso não comercial**) | 3 primeiros min do Malcolm S01E01 dublado en→pt (v21), só nas falas em que o rosto de quem fala está na tela | 2026-11-28: 39 de 67 pedaços de fala (76,8 s de 107 s). SyncNet (LSE-C, maior é melhor / LSE-D, menor é melhor; média ponderada pelos quadros, com a voz dublada separada): **antes 2,02 / 12,49, depois 5,94 / 8,44**; o inglês original com o vídeo original, 6,39 / 7,75. Melhorou a LSE-C em 34 dos 39. Quadros conferidos: muda só a boca de quem fala, sem emenda visível; a boca fica um pouco mais macia que o resto do rosto (gerada a 256 px). RTX 3060: 21,5 s por segundo de vídeo sincronizado (difusão ~75%, 20 passos), ou ~9 min por minuto deste episódio; com DeepCache a difusão cai pela metade (48 s contra 80 s num pedaço de 3,6 s; qualidade não medida). VRAM: pico de 6,8 GiB do serviço (nvidia-smi; 4,7–4,9 GB alocados pelo PyTorch) | experimento; escuta/olhada do usuário pendente; fora da lib | [docker/sincronia](../docker/sincronia/servidor.py), [scripts/sincronia/experimento.py](../scripts/sincronia/experimento.py); abaixo |
+| LatentSync 1.5 (`ByteDance/LatentSync-1.5`, pesos OpenRAIL++; código Apache-2.0 no commit `a229c39`) + VAE `stabilityai/sd-vae-ft-mse` (MIT) + detector de rosto InsightFace `buffalo_l` (**só uso não comercial**) | 3 primeiros min do Malcolm S01E01 dublado en→pt (v21), só nas falas em que o rosto de quem fala está na tela | 2026-11-28: 39 de 67 pedaços de fala (76,8 s de 107 s). SyncNet (LSE-C, maior é melhor / LSE-D, menor é melhor; média ponderada pelos quadros, com a voz dublada separada): **antes 2,02 / 12,49, depois 5,94 / 8,44**; o inglês original com o vídeo original, 6,39 / 7,75. Melhorou a LSE-C em 34 dos 39. Quadros conferidos: muda só a boca de quem fala, sem emenda visível; a boca fica um pouco mais macia que o resto do rosto (gerada a 256 px). RTX 3060: 21,5 s por segundo de vídeo sincronizado (difusão ~75%, 20 passos), ou ~9 min por minuto deste episódio; com DeepCache a difusão cai pela metade (48 s contra 80 s num pedaço de 3,6 s; qualidade não medida). VRAM: pico de 6,8 GiB do serviço (nvidia-smi; 4,7–4,9 GB alocados pelo PyTorch) | **não adotado**: o usuário viu o trecho de 3 min e achou estranho (2026-11-28); imagem e volume apagados | [docker/sincronia](../docker/sincronia/servidor.py), [scripts/sincronia/experimento.py](../scripts/sincronia/experimento.py); abaixo |
 
 Como o experimento escolhe onde mexer: cada fala do relatório `.dublagem.json` (do começo ao fim da voz dublada, 0,25 s
 de margem) é cortada nos cortes de cena; pedaços de menos de 0,5 s ficam de fora. Em cada pedaço o SyncNet mede os
@@ -1295,12 +1295,15 @@ padrão do LatentSync é o maior rosto do quadro); 3 quadros de transição em c
 dublada separada pelo Demucs (sem a música). O vídeo fica no fps original (23,976): o áudio é fatiado nesse fps, sem
 reamostrar os quadros para os 25 fps do treino.
 
-Para usar na lib falta: a aprovação do usuário; trocar o detector de rosto `buffalo_l` (não comercial) se a lib for
-usada comercialmente; e a lib descarregar os outros modelos antes (6,8 GiB não cabem junto com um modelo 12b do Ollama).
+Não adotado: o usuário achou a boca redesenhada estranha, apesar da melhora no SyncNet. Se for retomado, além da
+aprovação falta trocar o detector de rosto `buffalo_l` (não comercial) se a lib for usada comercialmente e a lib
+descarregar os outros modelos antes (6,8 GiB não cabem junto com um modelo 12b do Ollama). A receita ficou no
+repositório (`docker/sincronia`, serviço `sincronia` no perfil `experimento` do compose, `scripts/sincronia`).
 Pesos no volume `transcritor-sincronia-pesos` (5,3 GiB: rede 4,8 GiB, Whisper tiny 73 MiB, VAE 320 MiB, `buffalo_l`
 326 MiB, SyncNet e s3fd da medida 140 MiB); imagem `transcritor/sincronia:latentsync-1.5` (12,2 GB, sobre a do
-separador). Para apagar: `docker rmi transcritor/sincronia:latentsync-1.5` e `docker volume rm transcritor-sincronia-pesos`;
-para baixar de novo: `docker compose up -d --build sincronia` (os pesos vêm no 1º pedido).
+separador). **Apagados em 2026-11-28** (`docker rmi transcritor/sincronia:latentsync-1.5` e
+`docker volume rm transcritor-sincronia-pesos`); para baixar de novo: `docker compose up -d --build sincronia` (os pesos
+vêm no 1º pedido).
 
 ## Glossário do usuário (tradução fixa de termos)
 
@@ -1871,7 +1874,7 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26); o modelo de
   idade e gênero (wav2vec2 large, fp32), carregado no mesmo serviço na separação dos personagens: pico de 1,65 GB
   (2026-11-27); a lib descarrega o serviço antes de outras etapas;
-- sincronia labial (LatentSync 1.5, experimento, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
+- sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
   (2026-11-28; ~11 GiB com o avaliador SyncNet carregado junto); precisa da GPU sem os modelos 12b;
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
