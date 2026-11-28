@@ -13,6 +13,8 @@ Usa o que a pasta tiver (ver preparar.py e separar_voz.py):
   fundo:         mix_*.pcm, voz_*.pcm                             quanto o fundo (mistura menos voz) cai nas palavras do original
                  contra o da original (a profissional: ~2 dB; o fundo da v14 caía 21 dB e a música sumia nas falas)
                  e quanto a voz fica acima do fundo nas palavras (original 15, profissional 17; a v15, 30: "voz de microfone")
+  sala:          voz_*.pcm                                        cauda da voz 20/50/100/150 ms depois do fim de cada fala
+                 (original −16/−23/−29/−29; a voz seca da v18 caía 5 dB mais rápido: "microfone")
 """
 import argparse
 import json
@@ -190,14 +192,29 @@ def fundo(mix, voz):
             "voz acima do fundo dB": float(np.median(vd[:n][acima] - d[:n][acima]))} if ok.any() else {}
 
 
+def cauda(voz):
+    """Nível mediano da voz 20/50/100/150 ms depois do fim de cada fala, contra os 60 ms antes (quadros de 10 ms)."""
+    if not os.path.exists(voz):
+        return {}
+    v = pcm(voz)[:int(a.ate * 16000)].astype(float)
+    q = v[:len(v) // 160 * 160].reshape(-1, 160)
+    db = 10 * np.log10((q ** 2).mean(1) + 1e-12)
+    res = [[db[i + k] - db[i - 6:i].mean() for k in (2, 5, 10, 15)]
+           for i in range(10, len(db) - 40)
+           if db[i - 6:i].min() > -50 and db[i + 3:i + 25].max() < db[i - 6:i].mean() - 12 and db[i] < db[i - 1] - 3]
+    return {"cauda 20/50/100/150 ms": "/".join(f"{x:.1f}" for x in np.median(res, 0))} if res else {}
+
+
 def timbre(arquivo):
     return {"timbre 1-3k/3-6k/6-8k": "/".join(f"{v:.1f}" for v in espectro(pcm(arquivo), leg)[3:])} if os.path.exists(arquivo) else {}
 
 
 if pro is not None:
     linhas.append(("profissional", {**texto("profissional", [(f["inicio"], f["texto"]) for f in pro]), **volume("profissional"),
-                                    **timbre(P("mix_profissional.pcm")), **fundo(P("mix_profissional.pcm"), P("voz_profissional.pcm"))}))
-linhas.append(("original", {**timbre(P("mix_original.pcm")), **fundo(P("mix_original.pcm"), P("voz_original.pcm"))}))
+                                    **timbre(P("mix_profissional.pcm")), **fundo(P("mix_profissional.pcm"), P("voz_profissional.pcm")),
+                                    **cauda(P("voz_profissional.pcm"))}))
+linhas.append(("original", {**timbre(P("mix_original.pcm")), **fundo(P("mix_original.pcm"), P("voz_original.pcm")),
+                            **cauda(P("voz_original.pcm"))}))
 for v in a.versoes:
     rot, _, mkv = v.partition("=")
     rel = json.load(open(mkv + ".dublagem.json", encoding="utf-8"))
@@ -214,7 +231,7 @@ for v in a.versoes:
         "boca aberta sem voz / voz de boca fechada": f"{boca.group(1)}% / {boca.group(2)}%" if boca else "?",
         "adaptadas com muleta": f"{sum(bool(re.search(MULETAS, t, re.I)) for t in adaptadas)}/{len(adaptadas)}",
         **texto(rot, [(f["inicio"], f["texto"]) for f in rel]), **volume(rot), **expressao(rot, rel), **timbre(dub),
-        **fundo(dub, P(f"voz_{rot}.pcm"))}))
+        **fundo(dub, P(f"voz_{rot}.pcm")), **cauda(P(f"voz_{rot}.pcm"))}))
 
 for rot, m in linhas:
     print(f"{rot:14s} " + "  ".join(f"{k}: {v:.2f}" if isinstance(v, float) else f"{k}: {v}" for k, v in m.items() if v is not None))
