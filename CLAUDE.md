@@ -36,3 +36,5 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 - Commits com mensagem descritiva em português; push para `origin/main` quando o usuário pedir ou já tiver
   combinado.
 - Mídias de teste e `*.transcricao.json` não vão para o Git (`.gitignore`).
+- Dublagem (ouvir, medir, corrigir, dublar de novo): siga a skill do projeto `.claude/skills/avaliar-dublagem`
+  (roteiro, réguas e scripts de medida) e atualize as lições dela ao fim de cada rodada.

@@ -1,0 +1,40 @@
+# Lições das rodadas de dublagem (Malcolm S01E01, 10 min, en → pt)
+
+Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita repetir erro.
+
+## Réguas
+
+- **Gênero e personagem se conferem no vídeo.** O modelo de idade e gênero (audeering) deu "mulher" 0,85–0,99 a 7 falas
+  do Malcolm (adulto de voz clara, 120–184 Hz, e gritos a 400+ Hz) e "homem" à Lois gritando. Contar "voz concorda com o
+  modelo" mede o modelo contra ele mesmo. Use `quadros.py` e conte certo/errado por personagem.
+- **A dublagem profissional da própria mídia é a melhor régua de texto e de mistura.** Transcrita pela lib, mostrou que
+  "não soou natural" era registro formal ("Olá, Dewey." contra "Oi, e aí?") e piada traduzida ao pé da letra.
+- **chrF sozinho engana:** a reescrita livre ficou mais natural e caiu de 46 para 37. Leia as falas mudadas uma a uma.
+- **Timbre se mede na voz separada ou na mistura inteira, nunca no canal central contra a mistura estéreo** (o central
+  tem pouca música; a mistura dublada tem o fundo inteiro).
+- **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
+  fora do canal central) não é furo.
+
+## Armadilhas da lib
+
+- `dublar` reaproveita `<mídia>.transcricao.json`; para retranscrever apague-o e passe `--idioma en` (sem ele escolheu a
+  faixa já dublada em pt).
+- Fala curta (< 1 s) tem impressão de voz fraca (semelhança 0,12–0,30): personagem dela vem da legenda (mesma legenda
+  sem travessão = mesma pessoa) ou do modelo só quando a voz está em dúvida.
+- Regra que junta pela legenda precisa exigir que a fala longa tenha metade das palavras da legenda: palavras soltas
+  ("it", "was", "the") levavam falas da Lois para o Hal.
+- Cada parte de fala dividida é gerada sozinha e termina com entonação de fim de frase; pausa curta sem pontuação no meio
+  da oração soa como palavra comida.
+- O gemma3 ignora proibição de muleta em frase curta ("Eles realmente querem vir?"): proibir + exemplos de como fazer +
+  recusar na lib (`RevisaoTraducao.MuletasNovas`), no alongamento, no encurtamento e no jeito falado.
+- Toda reescrita do modelo precisa de trava de tamanho (a fala tem de caber na boca): 0,65–1,35× no jeito falado; com
+  0,55× apareceu furo.
+- O tradutor não sabe quem fala nem com quem: "tê-lo(a)", "Obrigado" — a concordância vem dos personagens
+  (`RevisaoTraducao.Generos`).
+
+## Ainda em aberto (atualize quando resolver)
+
+- Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
+- O Whisper corta "It was lovely." em "It." + "Was lovely.".
+- Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
+- Boca aberta sem voz em 29% (profissional 14%).

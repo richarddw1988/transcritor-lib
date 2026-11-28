@@ -1,0 +1,146 @@
+"""Mede uma ou mais versões dubladas pela lib contra a legenda, a boca original e a dublagem profissional.
+
+uso: python medir.py --pasta PASTA --transcricao MIDIA.transcricao.json [--ate 600] ROTULO=SAIDA.mkv [ROTULO=SAIDA.mkv ...]
+     (o relatório é SAIDA.mkv.dublagem.json, ao lado da saída)
+
+Usa o que a pasta tiver (ver preparar.py e separar_voz.py):
+  furos e boca:  legenda.srt, original.pcm                       (sempre)
+  texto:         profissional.json (transcrição da profissional)  chrF e marcas de escrita/fala
+  timbre:        mix_original.pcm, mix_profissional.pcm           espectro da mistura nas falas da legenda
+  volume:        voz_original.pcm, voz_<rótulo>.pcm               inclinação contra a original e salto entre falas
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(__file__))
+from comum import legenda, pcm  # noqa: E402
+
+AQUI = os.path.dirname(__file__)
+BANDAS = [(60, 150), (150, 300), (300, 1000), (1000, 3000), (3000, 6000), (6000, 8000)]
+ESCRITA = r"\b(olá|está|estão|estou|estava|estavam|para|nós|conosco|apenas|poderei|irei|farei|de qualquer forma|solicitou)\b"
+FALA = r"\b(tá|tão|tô|tava|pra|pro|a gente|oi|e aí|valeu|só)\b"
+MULETAS = r"\b(né|viu|aí|hein|realmente|não é mesmo|sabe|sabia)\b"
+
+
+def norm(t):
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", "", t.lower())).strip()
+
+
+def chrf(h, r, n=6, beta=2):
+    h, r = norm(h).replace(" ", ""), norm(r).replace(" ", "")
+    ps, rs = [], []
+    for k in range(1, n + 1):
+        hh = Counter(h[i:i + k] for i in range(len(h) - k + 1))
+        rr = Counter(r[i:i + k] for i in range(len(r) - k + 1))
+        c = sum((hh & rr).values())
+        if hh:
+            ps.append(c / sum(hh.values()))
+        if rr:
+            rs.append(c / sum(rr.values()))
+    p, q = (sum(ps) / len(ps) if ps else 0), (sum(rs) / len(rs) if rs else 0)
+    return 0 if p + q == 0 else (1 + beta**2) * p * q / (beta**2 * p + q)
+
+
+def janelas(itens, ate, w=10):
+    return {k: " ".join(t for i, t in itens if k * w <= i < (k + 1) * w) for k in range(int(ate // w))}
+
+
+def espectro(x, leg):
+    acc, n = np.zeros(513), 0
+    for a, c, _ in leg:
+        s = x[int(a * 16000):int(c * 16000)]
+        for i in range(0, len(s) - 1024, 512):
+            q = s[i:i + 1024]
+            e = (q**2).mean()
+            if e < 1e-5:
+                continue
+            acc += np.abs(np.fft.rfft(q * np.hanning(1024)))**2 / e
+            n += 1
+    f = np.fft.rfftfreq(1024, 1 / 16000)
+    acc /= max(n, 1)
+    return [10 * np.log10(acc[(f >= a) & (f < b)].sum() / acc.sum()) for a, b in BANDAS]
+
+
+def niveis(x, leg):
+    out = []
+    for a, c, _ in leg:
+        s = x[int(a * 16000):int(c * 16000)]
+        q = s[:len(s) // 320 * 320].reshape(-1, 320)
+        db = 10 * np.log10((q**2).mean(1) + 1e-10)
+        out.append(np.percentile(db, 90) if len(db) else np.nan)
+    return np.array(out)
+
+
+def rodar(script, *args):
+    r = subprocess.run([sys.executable, os.path.join(AQUI, script), *args], capture_output=True, text=True, encoding="utf-8")
+    return r.stdout
+
+
+p = argparse.ArgumentParser()
+p.add_argument("--pasta", required=True)
+p.add_argument("--transcricao", required=True)
+p.add_argument("--ate", type=float, default=600)
+p.add_argument("versoes", nargs="+")
+a = p.parse_args()
+P = lambda nome: os.path.join(a.pasta, nome)  # noqa: E731
+leg = legenda(P("legenda.srt"), a.ate)
+pares = [i for i in range(len(leg) - 1) if leg[i + 1][0] - leg[i][1] < 1.0]
+pro = json.load(open(P("profissional.json"), encoding="utf-8"))["frases"] if os.path.exists(P("profissional.json")) else None
+linhas = []
+
+
+def texto(nome, itens):
+    if pro is None:
+        return {}
+    jp, jh = janelas([(f["inicio"], f["texto"]) for f in pro], a.ate), janelas(itens, a.ate)
+    ks = [k for k in jp if jp[k] and jh[k]]
+    t = " ".join(x for _, x in itens).lower()
+    return {"chrF": None if nome == "profissional" else 100 * sum(chrf(jh[k], jp[k]) for k in ks) / len(ks),
+            "escrita/fala": f"{len(re.findall(ESCRITA, t))}/{len(re.findall(FALA, t))}"}
+
+
+def volume(nome):
+    if not (os.path.exists(P("voz_original.pcm")) and os.path.exists(P(f"voz_{nome}.pcm"))):
+        return {}
+    o, v = niveis(pcm(P("voz_original.pcm")), leg), niveis(pcm(P(f"voz_{nome}.pcm")), leg)
+    ok = (o > -45) & (v > -45)
+    x, y = o[ok] - np.median(o[ok]), v[ok] - np.median(v[ok])
+    d = np.abs(np.diff(v))[pares]
+    d = d[~np.isnan(d)]
+    return {"volume (inclinação)": float((x @ y) / (x @ x)), "salto mediano dB": float(np.median(d))}
+
+
+def timbre(arquivo):
+    return {"timbre 1-3k/3-6k/6-8k": "/".join(f"{v:.1f}" for v in espectro(pcm(arquivo), leg)[3:])} if os.path.exists(arquivo) else {}
+
+
+if pro is not None:
+    linhas.append(("profissional", {**texto("profissional", [(f["inicio"], f["texto"]) for f in pro]), **volume("profissional"),
+                                    **timbre(P("mix_profissional.pcm"))}))
+linhas.append(("original", timbre(P("mix_original.pcm"))))
+for v in a.versoes:
+    rot, _, mkv = v.partition("=")
+    rel = json.load(open(mkv + ".dublagem.json", encoding="utf-8"))
+    dub = P(f"dub_{rot}.pcm")
+    if not os.path.exists(dub):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mkv, "-map", "0:a:0", "-t", str(a.ate), "-ac", "1", "-ar", "16000",
+                        "-f", "s16le", dub], check=True)
+    furos = re.search(r"furos: (\d+)", rodar("furos.py", P("legenda.srt"), mkv + ".dublagem.json", dub, P("original.pcm"), "--ate", str(a.ate)))
+    boca = re.search(r"boca aberta sem dublagem [\d.]+ s \((\d+)%\), dublagem de boca fechada [\d.]+ s \((\d+)%\)",
+                     rodar("descompasso.py", P("original.pcm"), a.transcricao, dub, "--ate", str(a.ate)))
+    adaptadas = [f["texto"] for f in rel if f.get("alongada") or f.get("encurtada")]
+    linhas.append((rot, {
+        "furos": furos.group(1) if furos else "?",
+        "boca aberta sem voz / voz de boca fechada": f"{boca.group(1)}% / {boca.group(2)}%" if boca else "?",
+        "adaptadas com muleta": f"{sum(bool(re.search(MULETAS, t, re.I)) for t in adaptadas)}/{len(adaptadas)}",
+        **texto(rot, [(f["inicio"], f["texto"]) for f in rel]), **volume(rot), **timbre(dub)}))
+
+for rot, m in linhas:
+    print(f"{rot:14s} " + "  ".join(f"{k}: {v:.2f}" if isinstance(v, float) else f"{k}: {v}" for k, v in m.items() if v is not None))

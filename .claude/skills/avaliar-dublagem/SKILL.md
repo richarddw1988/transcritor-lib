@@ -1,0 +1,100 @@
+---
+name: avaliar-dublagem
+description: Rodada de melhoria da dublagem da transcritor-lib (comando `dublar`, projeto Transcritor.Dublagem) com régua medida. Use sempre que o usuário ouvir um trecho dublado e listar problemas por tempo ("0:19 trocou a voz", "1:06 fica mudo", "voz de microfone", "não soou natural", "melhorou muito, mas…"), pedir para dublar ou redublar a mídia de teste, comparar com a dublagem profissional ou com a legenda, medir furos, sincronia, gênero das vozes, volume, timbre ou naturalidade da tradução, ou mexer em qualquer coisa de Transcritor.Dublagem que mude o que se ouve — mesmo que ele não fale em "avaliar".
+---
+
+# Rodada de avaliação da dublagem
+
+O ciclo que funciona: o usuário ouve 3 min e aponta problemas por tempo → para cada ponto, descobrir a causa **medindo**
+(não chutando) → corrigir na lib com teste do caso real → dublar de novo os 10 min de teste → medir com as réguas abaixo
+→ mandar o trecho de 3 min para ele ouvir → registrar números em `docs/modelos.md`. O ouvido do usuário é a régua final;
+as medidas servem para achar a causa, não piorar o resto e não depender só da escuta.
+
+Fale em português do Brasil. Leia `references/licoes.md` antes de diagnosticar: ali estão as armadilhas já pagas.
+
+## 1. Preparar a mídia de teste (uma vez por mídia)
+
+A mídia ideal tem faixa original 5.1 (canal central = diálogo), **dublagem profissional** (faixa dupla) e legenda no
+idioma original. Confira as faixas com `ffprobe` e rode:
+
+```
+python .claude/skills/avaliar-dublagem/scripts/preparar.py --midia M.mkv --pasta AVAL --faixa-original 1 --faixa-profissional 0 --legenda 0
+transcritor arquivo AVAL/profissional.wav --idioma pt --saida Portugues --json AVAL/profissional.json
+```
+
+Use a pasta de rascunho da sessão (scratchpad) para AVAL e para as saídas: mídia de teste não vai para o Git. A
+transcrição da profissional é régua de texto (o que o dublador disse em cada ponto), não verdade absoluta: ele muda o
+sentido para caber na boca.
+
+## 2. Entender cada ponto que o usuário ouviu
+
+```
+python .claude/skills/avaliar-dublagem/scripts/pontos.py --pasta AVAL --dublada AVAL/M.vN.pt.mkv 0:59 2:13 171.3
+python .claude/skills/avaliar-dublagem/scripts/quadros.py --midia M.mkv --saida AVAL/tira.jpg 152.3 156.2
+```
+
+`pontos.py` mostra lado a lado a legenda, a profissional e as falas da lib (personagem, voz, aceleração, ganho, se foi
+alongada/encurtada/cortada, original → texto). `quadros.py` monta os quadros do vídeo para ver **quem fala** — é a régua
+de personagem e gênero (ver lições). O trecho que o usuário ouve começa no 0 da mídia; se for recorte, some o início.
+
+Para cada ponto, escreva a causa em uma frase antes de mexer no código. Se a causa for uma regra que pode errar em
+outros lugares, simule a regra nova nos 10 min (os JSONs e PCMs da pasta bastam, sem GPU) e liste o que mudaria: só
+adote se as mudanças forem as certas.
+
+## 3. Corrigir na lib
+
+- Teste xUnit com os números do caso real (tempos, textos, semelhanças), comentário dizendo de onde vieram.
+- Constante nova com `<summary>` que diz o que foi medido e por que esse valor.
+- Documentação no mesmo commit (tabela do `CLAUDE.md`): `docs/manual.md` (seções 4 e 6), `appsettings.json` do Cli
+  para opção nova, `docs/modelos.md`, README se mudar o uso de um modelo.
+- `dotnet build` sem avisos e `dotnet test` passando.
+
+## 4. Dublar os 10 min de teste
+
+```
+src/Transcritor.Cli/bin/Debug/net10.0-windows/transcritor.exe dublar M.mkv --para pt --idioma en --saida AVAL/M.vN.pt.mkv
+```
+
+Rode em segundo plano (8–15 min). A lib reaproveita `M.mkv.transcricao.json` ao lado da mídia; para transcrever de
+novo, apague-o e passe `--idioma` (sem ele a lib pode escolher a faixa já dublada). A lib liga e desliga os serviços;
+para medidas fora dela (separador, Ollama, dublador) deixe só um serviço de GPU ligado por vez (12 GB) e não use a GPU se
+outra sessão estiver usando.
+
+## 5. Medir
+
+```
+python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia M.mkv --faixa 1 --nome original   (uma vez)
+python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia M.mkv --faixa 0 --nome profissional (uma vez)
+python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia AVAL/M.vN.pt.mkv --nome vN
+python .claude/skills/avaliar-dublagem/scripts/medir.py --pasta AVAL --transcricao M.mkv.transcricao.json vANTES=AVAL/M.vA.pt.mkv vN=AVAL/M.vN.pt.mkv
+```
+
+O que cada régua diz (e o que não diz):
+
+| Régua | Mede | Cuidado |
+|---|---|---|
+| furos | fala da legenda com voz original e sem voz dublada (sem fala, cobertura < 50% ou sem som) | legenda sem fala no canal central não conta |
+| boca aberta sem voz / voz de boca fechada | quadro a quadro contra a voz original | a profissional fica em ~14% / 24%: não persiga 0% |
+| chrF e marcas escrita/fala | texto contra a transcrição da profissional, por janelas de 10 s | chrF penaliza reescrita boa; use junto com a leitura das falas |
+| adaptadas com muleta | "né", "viu", "realmente"… nas falas encurtadas/alongadas | o usuário ouve como fala estranha |
+| volume (inclinação, salto) | quanto a voz segue o volume da original | profissional ~0,40; 1 = copia tudo |
+| timbre 1-3k/3-6k/6-8k | espectro da mistura nas falas, contra original e profissional | a mistura inclui o fundo |
+
+Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
+de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
+
+## 6. Entregar
+
+- Trecho para ouvir (3 min, 720p):
+  `ffmpeg -v error -y -i AVAL/M.vN.pt.mkv -t 180 -map 0:v:0 -map 0:a:0 -vf scale=-2:720 -c:v libx264 -preset medium -crf 27 -c:a aac -b:a 128k AVAL/trecho.vN.720p.mkv`
+  e mande com a ferramenta de envio de arquivo. Apague as versões e PCMs de rodadas anteriores que não forem mais
+  comparadas.
+- `docs/modelos.md`: seção nova com data, régua, tabela antes/agora (só números medidos; o resto "não medido"), o que
+  mudou e "O que sobra"; atualize "Escuta" da seção anterior com o que o usuário relatou.
+- Commit em português, com os números no corpo. Push só se o usuário pedir.
+- Responda ponto a ponto do que o usuário apontou (o que mudou, o que não deu e por quê), com os números da tabela.
+
+## 7. Atualizar esta skill
+
+Ao fim de cada rodada, se aprendeu algo que pouparia tempo na próxima (armadilha, régua nova, script que teve de
+escrever à mão), acrescente em `references/licoes.md` ou nos scripts e faça o commit junto.
