@@ -49,7 +49,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 
 - Kelly em 3 personagens: fala curta ou sussurrada fica longe do grupo dela na impressão ECAPA (< 0,11).
 - 2:51: hesitação "Do... them" perdida na transcrição; a legenda tem o "..." e poderia passá-lo para a frase.
-- Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
+- Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (skill `treinar-voz-emocao`).
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional).
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".
 - Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
