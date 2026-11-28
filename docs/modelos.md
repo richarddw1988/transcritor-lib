@@ -1299,6 +1299,27 @@ Não adotado: o usuário achou a boca redesenhada estranha, apesar da melhora no
 aprovação falta trocar o detector de rosto `buffalo_l` (não comercial) se a lib for usada comercialmente e a lib
 descarregar os outros modelos antes (6,8 GiB não cabem junto com um modelo 12b do Ollama). A receita ficou no
 repositório (`docker/sincronia`, serviço `sincronia` no perfil `experimento` do compose, `scripts/sincronia`).
+
+**Escolher a versão da fala pelo SyncNet, sem redesenhar a boca** (2026-11-28, também não adotado). A ideia era gerar
+várias versões de cada fala com o rosto na tela e ficar com a de maior LSE-C. Antes de gastar GPU, foram medidas as 6
+versões dubladas que já existiam dos 3 primeiros min (v15, v17–v21: mudam voz, encurtamento, pausas e algumas
+traduções), nos mesmos 39 pedaços, com a voz separada pelo Demucs. O SyncNet rodou no processador, com o rosto
+recortado uma vez por pedaço; ele reproduz a medida da GPU com diferença de até 0,2 por pedaço.
+
+| Áudio sobre o vídeo original | LSE-C ↑ | LSE-D ↓ |
+|---|---|---|
+| Inglês original (teto) | 6,39 | 7,76 |
+| Cada versão dublada (v15, v17, v18, v19, v20, v21) | 2,02–2,05 | 12,44–12,50 |
+| Melhor das 6 versões em cada pedaço | 2,24 | não medido |
+
+Só 17 dos 39 pedaços mudam mais de 0,3 entre as versões. Em quem fala no inglês, o deslocamento é de −2 a +1 quadros.
+Nas dublagens ele fica espalhado ao acaso, até ±15 quadros, e só 1 pedaço chega a deslocamento de até 2 quadros com
+LSE-C 3 ou mais (o 7, com 3,08). O ganho de escolher a melhor (+0,2) é do tamanho do ruído da medida. O SyncNet mede se
+o som de cada fonema bate com o formato da boca, e o português não bate com a boca do inglês em nenhuma versão. Por
+isso ele também não serve de régua para comparar dublagens: todas dão ~2. O que a dublagem consegue acertar é o ritmo
+(falar quando a boca mexe e calar quando ela fecha), que a lib já mede pela voz original. A imagem do avaliador (a do
+separador mais opencv, python_speech_features, scenedetect e torchvision; pesos `auxiliary/syncnet_v2.model` e
+`auxiliary/sfd_face.pth` do `ByteDance/LatentSync-1.5`, 138 MiB) foi apagada.
 Pesos no volume `transcritor-sincronia-pesos` (5,3 GiB: rede 4,8 GiB, Whisper tiny 73 MiB, VAE 320 MiB, `buffalo_l`
 326 MiB, SyncNet e s3fd da medida 140 MiB); imagem `transcritor/sincronia:latentsync-1.5` (12,2 GB, sobre a do
 separador). **Apagados em 2026-11-28** (`docker rmi transcritor/sincronia:latentsync-1.5` e
