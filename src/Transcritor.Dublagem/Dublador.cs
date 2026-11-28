@@ -227,9 +227,16 @@ internal sealed partial class Dublador(
                 volumeVoz = VozGerada.GanhoVolumeVoz(nivelVozOriginal, VozGerada.NivelDosQuadros(quadros), _opcoes.VolumeVozAcimaDaOriginal);
             }
 
+            string? sala = null;
+            if (_opcoes.SalaNaVoz && partesFundo.Count > 0)
+            {
+                sala = Path.Combine(pasta, "sala.wav");
+                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz), cancellationToken).ConfigureAwait(false);
+            }
+
             await ffmpeg.MixarAsync(
                 pedido.Midia, faixa, partesFundo, _opcoes.VolumeOriginal, trilha, destino, saida, cancellationToken, _opcoes.AbaixarFundoNaFala,
-                filtroVoz, volumeVoz).ConfigureAwait(false);
+                filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.Concluido, 100));
@@ -324,7 +331,25 @@ internal sealed partial class Dublador(
 
             // Aqui não se corta a fala, só se escolhe onde a voz começa: vale pausa colada na ponta (em 2:51 a fala começa
             // em 171,34 s, ajustada pela voz, e sobram só 0,23 s de "Do" antes da hesitação).
-            var inicio = InicioNaBoca(u.Inicio, u.Fim, boca.Pausas(u.Inicio, u.Fim, PausaHesitacao, ladoMinimo: 0.1), lenta);
+            var pausas = boca.Pausas(u.Inicio, u.Fim, PausaHesitacao, ladoMinimo: 0.1);
+
+            // Primeiro, a pausa da boca na própria voz, se ela tem uma pausa no mesmo ponto da fala (1:29 do Malcolm:
+            // "Mas, ei, | tudo em mim mudou."); a voz com a pausa tem de caber na boca sem passar de AceleracaoMaxima
+            // (em 1:29, 1,41 s de voz e 0,48 s de pausa para 2,02 s de boca).
+            if (pausas.Count > 0)
+            {
+                var maior = pausas.MaxBy(p => p.Fim - p.Inicio);
+                var duracaoPausa = maior.Fim - maior.Inicio;
+                var falaBoca = u.Fim - u.Inicio - duracaoPausa;
+                if (VozGerada.DuracaoAudivel(vozes[i]) + duracaoPausa <= ((u.Fim - u.Inicio) * _opcoes.AceleracaoMaxima) + 1e-9
+                    && VozGerada.ComPausa(vozes[i], falaBoca, maior.Inicio - u.Inicio, duracaoPausa) is { } comPausa)
+                {
+                    vozes[i] = comPausa;
+                    continue;
+                }
+            }
+
+            var inicio = InicioNaBoca(u.Inicio, u.Fim, pausas, lenta);
             if (inicio > u.Inicio)
             {
                 unidades[i] = u with { Inicio = inicio };

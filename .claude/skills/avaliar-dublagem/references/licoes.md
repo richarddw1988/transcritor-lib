@@ -14,8 +14,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   tem pouca música; a mistura dublada tem o fundo inteiro).
 - **"Sem expressão" não é falta de variação dentro da fala** (igual nas três faixas): é a fala não seguir o tom do ator
   de uma fala para outra. Régua: `tom (r com a original)` no `medir.py` (profissional 0,72).
-- **"Voz de microfone" não era sala:** o decaimento da voz dublada é igual ao da profissional; timbre e tom monótono
-  pesaram mais. Meça antes de pôr reverberação.
+- **"Voz de microfone" tem três causas medidas:** timbre (v8, equalização), volume (v15, voz 30 dB acima do fundo) e
+  sala (v18: a cauda da voz depois do fim de cada fala caía 5 a 6 dB mais rápido que a original, medida em ~200 fins
+  de fala na voz separada). Uma medida antiga, em poucas falas, dizia que a sala estava certa: meça com muitas falas.
 - **Erro de palavras da voz:** transcreva 3 min da faixa dublada com `transcritor arquivo` e compare com os textos do
   relatório; mudança de áudio (tom, ritmo, filtro) não pode piorar a clareza.
 - **"Tirou a música" se mede no fundo, não na voz:** fundo = mistura menos voz separada, nas janelas com palavra,
@@ -57,6 +58,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Cada parte de fala dividida é gerada sozinha e termina com entonação de fim de frase; pausa curta sem pontuação no meio
   da oração soa como palavra comida. Parte que termina em palavra de ligação ("pra", "de") soa solta: ela vai para a
   parte seguinte, e o encurtamento não pode tirá-la de lá (`DivisaoFrase`).
+- Boca que para no meio da fala e voz curta: o Whisper estica a palavra por cima da pausa e a frase não se divide.
+  A pausa entra na pausa da própria voz (`VozGerada.ComPausa`), só com o silêncio que falta para voltar com a boca;
+  a pausa inteira deixava a voz 0,5 s atrás do ator.
 - O encurtamento recusado (muleta nova, curta demais) deixa a fala completa cortada no fim: confira no relatório as
   falas `cortada` e o que o modelo devolveu. Recusada, a lib pede de novo dizendo o que recusou. Mudar o pedido
   de todas as falas para isso mudou 11 de 30 encurtamentos bons, alguns para pior ("compras logo" → "compras tarde"):

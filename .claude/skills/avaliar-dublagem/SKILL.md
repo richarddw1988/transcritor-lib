@@ -84,6 +84,7 @@ O que cada régua diz (e o que não diz):
 | tom do personagem x ator (st) | distância entre o tom mediano de cada personagem dublado e o do ator | média ponderada pelas falas; a profissional tem outro elenco |
 | fundo nas falas (dB) | quanto o fundo (mistura menos voz) cai nas palavras contra o da original | profissional −1,9; muito abaixo = "a música some e os personagens só conversam" |
 | voz acima do fundo (dB) | voz separada menos fundo, nas palavras | original 15, profissional 17; 30 = "como se estivesse sendo gravado no microfone" |
+| cauda da voz (dB) | nível 20/50/100/150 ms depois do fim de cada fala na voz separada (script `cauda` da rodada da v19: ainda à mão) | original −16/−23/−29/−29; voz seca cai 5 dB mais rápido = "microfone" |
 
 Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
 de idade e gênero **não** é régua (erra adultos de voz clara e gritos).

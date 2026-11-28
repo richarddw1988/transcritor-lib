@@ -211,6 +211,13 @@ public sealed class OpcoesDublagem
     public double VolumeVozAcimaDaOriginal { get; set; } = 4;
 
     /// <summary>
+    /// Com o fundo separado, põe a voz dublada numa sala curta (<see cref="Sala"/>): a voz gerada é seca e, no Malcolm,
+    /// caía 5 a 6 dB mais rápido que a original depois do fim de cada fala ("como se estivesse sendo gravado no
+    /// microfone").
+    /// </summary>
+    public bool SalaNaVoz { get; set; } = true;
+
+    /// <summary>
     /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
     /// em até ±<see cref="VariacaoIntensidade"/> dB da mediana.
     /// </summary>

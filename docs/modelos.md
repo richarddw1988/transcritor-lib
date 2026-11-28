@@ -800,7 +800,33 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
 - **O que sobra:** a voz fica 8 dB mais acima do fundo que na profissional, por escolha (+4 dB) e porque o fundo abaixa
   20 dB onde é resto da voz. A boca aberta sem voz mudou (24% → 17% → 20%) sem a voz mudar de lugar: a causa não foi
   investigada (o volume e o ambiente nas falas mudaram juntos), então essa régua não vale como melhora nesta rodada.
-  Escuta da v17: "perdeu a emoção" (acima). Escuta da v18: pendente.
+  Escuta da v17: "perdeu a emoção" (acima). Escuta da v18: pediu para aproximar "o microfone" do original e da
+  profissional; em 1:29–1:30 a boca abre e não sai nada (seção seguinte).
+
+**Sala na voz e pausa da boca na voz** (2026-11-28, mesmos 10 min).
+
+- **Microfone:** régua nova, a cauda da voz depois do fim de cada fala (voz separada, ~200 fins de fala nos 10 min,
+  nível 20/50/100/150 ms depois contra os 60 ms antes). A da lib caía 5 a 6 dB mais rápido: voz seca, sem a sala. O
+  espectro (bandas de 60 Hz a 8 kHz) e a dinâmica dentro da frase (p90 − p10, 18,3 contra 18,4 dB) já batiam com a
+  original. A voz agora passa por uma sala curta (`Sala`, `SalaNaVoz`: ruído com reverberação de 0,35 s, 16 dB abaixo
+  da voz, filtro `afir` do ffmpeg), escolhida simulando 12 salas na voz da v18 (0,25–0,5 s, −20 a −9 dB).
+- **1:29, boca aberta sem voz:** "But hey" (0,22 s de boca), 0,48 s parada e "everything about me is different."; o
+  Whisper esticou "everything" por cima da pausa, a frase não foi dividida, e "Mas, ei, tudo em mim mudou." (1,41 s)
+  começava depois da pausa (`InicioNaBoca`). Agora, quando a voz é mais curta que a boca e a boca para no meio, a pausa
+  que a própria voz faz no mesmo ponto da fala (até 25 pontos de diferença: o português gasta 37% da voz antes da
+  pausa, o inglês 14% da boca) ganha o silêncio que falta para ela voltar junto com a boca (`VozGerada.ComPausa`). Nos
+  10 min, só 1:29 e 0:39 mudaram.
+
+| 10 min | v18 | Agora (v19) | Original | Profissional |
+|---|---|---|---|---|
+| Cauda da voz 20/50/100/150 ms (dB) | −18,9 / −28,2 / −34,6 / −37,0 | −16,5 / −23,5 / −31,1 / −35,9 | −16,3 / −23,1 / −28,5 / −29,2 | −17,5 / −24,2 / −29,2 / −34,3 |
+| Voz acima do fundo / fundo nas falas | 25,0 / −1,4 dB | 24,9 / −1,4 dB | 15,1 / — | 17,2 / −1,9 dB |
+| Furos / boca aberta sem voz / voz de boca fechada | 8 / 20% / 24% | 7 / 19% / 24% | — | ~14% / 24% |
+| Erro de palavras da voz (Whisper, 3 min) | 5,3% (357) | 5,9% (357) | — | — |
+
+- **1:29 na v19:** a voz diz "Mas, ei" de 89,8 a 90,2 s, para, e volta em 90,5 s (o ator volta em 90,4 s); termina
+  em 91,4 s e o ator em 91,9 s.
+- **Escuta:** pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

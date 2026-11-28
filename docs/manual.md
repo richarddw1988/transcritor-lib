@@ -489,8 +489,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      é recusada) (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
      ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Se a voz não preencher
-     a fala nem 10% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), ela começa no trecho
-     de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
+     a fala nem 10% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), a pausa da boca entra
+     na pausa que a própria voz faz no mesmo ponto da fala ("Mas, ei, | tudo em mim mudou."); sem ela, a voz começa no
+     trecho de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
@@ -509,7 +510,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`). A voz dublada vai para o volume da
      voz original (a mistura menos o fundo, nas palavras) mais 4 dB, para ficar acima do fundo perto do original
      (`VolumeDaVozOriginal`, `VolumeVozAcimaDaOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15
-     no original; no volume exato da original o usuário ouviu que ela perdeu a emoção).
+     no original; no volume exato da original o usuário ouviu que ela perdeu a emoção), e numa sala curta (reverberação
+     de 0,35 s, 16 dB abaixo da voz; `SalaNaVoz`): a voz gerada é seca e caía 5 a 6 dB mais rápido que a original depois
+     de cada fala.
   6. **Entonação, intensidade e timbre**: com `SeguirTom` (desligado por padrão: o usuário ouviu a voz "mudando para
      agudo e grave"), o tom de cada fala dublada é deslocado pelo filtro `rubberband` do ffmpeg para ter 60% do tom da
      fala original em relação ao normal do personagem, até ±4 semitons. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
@@ -937,6 +940,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
 | `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
+| `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de 0,35 s, 16 dB abaixo da voz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
 | `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |

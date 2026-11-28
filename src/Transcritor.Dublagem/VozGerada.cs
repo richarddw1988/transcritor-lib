@@ -160,6 +160,103 @@ internal static class VozGerada
         return Escrever(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(saida), taxa);
     }
 
+    /// <summary>Menor pausa da voz gerada (segundos) que serve para abrir a pausa da boca nela.</summary>
+    internal const double PausaInternaMinima = 0.03;
+
+    /// <summary>
+    /// Quanto a posição da pausa na voz pode se afastar da posição da pausa na boca (fração da fala). Em 1:29 do Malcolm
+    /// a pausa depois de "Mas, ei," fica a 37% da voz e a de "But hey" a 14% da boca (0,22 s): o português gasta mais da
+    /// fala no começo. A voz volta 0,25 s depois da boca, mas "Mas, ei" cai no "But hey" em vez de a boca abrir sem voz.
+    /// </summary>
+    internal const double DesvioPausa = 0.25;
+
+    /// <summary>
+    /// A voz com a pausa da boca aberta nela: quando a boca original para no meio da fala (hesitação) e a voz gerada é
+    /// mais curta que a boca, a pausa interna da voz (quadros abaixo do percentil 90 menos <see cref="LimiarPausa"/>, de
+    /// pelo menos <see cref="PausaInternaMinima"/>) que cai na mesma fração da fala (até <see cref="DesvioPausa"/> de
+    /// diferença) ganha o silêncio que falta para a voz voltar junto com a boca. No Malcolm, em 1:29, "But hey… everything about me is different."
+    /// tem 0,4 s de boca parada depois de "But hey"; "Mas, ei, tudo em mim mudou." começava depois da pausa e o "But hey"
+    /// ficava de boca aberta sem voz. Nulo se a voz não tem pausa perto da posição certa.
+    /// </summary>
+    /// <param name="wav">Voz gerada (WAV 16 bits mono).</param>
+    /// <param name="falaBoca">Tempo de boca falando, sem a pausa (segundos).</param>
+    /// <param name="antesDaPausa">Tempo de boca falando antes da pausa (segundos).</param>
+    /// <param name="pausa">Duração da pausa da boca (segundos).</param>
+    internal static byte[]? ComPausa(byte[] wav, double falaBoca, double antesDaPausa, double pausa)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var h = Math.Max(1, (int)(Quadro * taxa));
+        var quadros = amostras.Length / h;
+        if (quadros < 20 || falaBoca <= 0 || pausa <= 0)
+        {
+            return null;
+        }
+
+        var db = new double[quadros];
+        for (var q = 0; q < quadros; q++)
+        {
+            double soma = 0;
+            for (var k = q * h; k < (q + 1) * h; k++)
+            {
+                soma += (double)amostras[k] * amostras[k];
+            }
+
+            db[q] = 10 * Math.Log10((soma / h) + 1e-3);
+        }
+
+        var ordenados = (double[])db.Clone();
+        Array.Sort(ordenados);
+        var limiar = ordenados[(int)(0.9 * (quadros - 1))] - LimiarPausa;
+        var primeiro = Array.FindIndex(db, d => d >= limiar);
+        var ultimo = Array.FindLastIndex(db, d => d >= limiar);
+        if (primeiro < 0 || ultimo <= primeiro)
+        {
+            return null;
+        }
+
+        var alvo = antesDaPausa / falaBoca;
+        var melhor = -1;
+        var fimMelhor = -1;
+        var desvio = DesvioPausa;
+        for (var q = primeiro + 1; q < ultimo; q++)
+        {
+            if (db[q] >= limiar)
+            {
+                continue;
+            }
+
+            var fim = q;
+            while (fim < ultimo && db[fim] < limiar)
+            {
+                fim++;
+            }
+
+            var meio = (q + fim) / 2;
+            var d = Math.Abs(((meio - primeiro) / (double)(ultimo - primeiro)) - alvo);
+            if ((fim - q) * Quadro >= PausaInternaMinima - 1e-9 && d <= desvio)
+            {
+                (melhor, fimMelhor, desvio) = (meio * h, fim, d);
+            }
+
+            q = fim;
+        }
+
+        if (melhor < 0)
+        {
+            return null;
+        }
+
+        // O silêncio que entra é o que falta para a voz voltar junto com a boca: o português gasta mais tempo antes da
+        // pausa ("Mas, ei," 0,46 s para 0,22 s de "But hey") e a pausa da própria voz já conta. Inteira, a pausa da boca
+        // deixava a voz voltar 0,5 s depois do ator.
+        var falta = antesDaPausa + pausa - ((fimMelhor - primeiro) * Quadro);
+        var extra = (int)(Math.Max(0, falta) * taxa);
+        var saida = new short[amostras.Length + extra];
+        amostras.AsSpan(0, melhor).CopyTo(saida);
+        amostras.AsSpan(melhor).CopyTo(saida.AsSpan(melhor + extra));
+        return Escrever(saida, taxa);
+    }
+
     /// <summary>Abaixo do percentil 90 dos quadros menos isto (dB), a voz ainda não é ouvida (ver <see cref="Ataque"/>).</summary>
     internal const double LimiarAudivel = 15;
 
