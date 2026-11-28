@@ -495,8 +495,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
      boca, no máximo o dobro do tamanho) e fica a versão que muda menos o ritmo (`Alongar`). A versão curta também é
-     recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"); o pedido de encurtar proíbe acrescentar
-     palavra ou etiqueta no fim. Sem personagens, a forma dos dois gêneros
+     recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"); aí o modelo tenta de novo, sabendo o que foi
+     recusado e sem etiqueta no fim ("sabia?", "né?"). Sem personagens, a forma dos dois gêneros
      ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
@@ -507,8 +507,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      `ReduzirFundoNasPalavras`), o resto da voz abaixo de −50 dBFS dentro das falas vira silêncio (`PisoFundo`; o ambiente da cena fica), ele abaixa
      ~2 dB enquanto a dublagem fala, como na dublagem profissional (`AbaixarFundoNaFala`), e fora das falas volta o som
      original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`). A voz dublada vai para o volume da
-     voz original (a mistura menos o fundo, nas palavras), para ficar acima do fundo como no original
-     (`VolumeDaVozOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15 no original).
+     voz original (a mistura menos o fundo, nas palavras) mais 4 dB, para ficar acima do fundo perto do original
+     (`VolumeDaVozOriginal`, `VolumeVozAcimaDaOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15
+     no original; no volume exato da original o usuário ouviu que ela perdeu a emoção).
   6. **Entonação, intensidade e timbre**: com `SeguirTom` (desligado por padrão: o usuário ouviu a voz "mudando para
      agudo e grave"), o tom de cada fala dublada é deslocado pelo filtro `rubberband` do ffmpeg para ter 60% do tom da
      fala original em relação ao normal do personagem, até ±4 semitons. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
@@ -781,7 +782,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
   ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca.
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe),
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 
@@ -935,7 +936,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
 | `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
-| `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), para a voz ficar acima do fundo como no original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
+| `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
+| `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
 | `TomDoOriginal` | `true` | Com voz por personagem, cria a voz de cada um no tom do ator original: a amostra sai com o nível de tom do OmniVoice ("very low pitch" a "very high pitch") que fica mais perto do tom mediano das falas originais dele, conferido na própria amostra (até 5 tentativas, aceita a 1 semitom) |

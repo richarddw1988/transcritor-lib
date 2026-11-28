@@ -224,7 +224,7 @@ internal sealed partial class Dublador(
                 var (amostrasTrilha, taxaTrilha) = VozGerada.Amostras(await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false));
                 var quadros = new List<double>();
                 VozGerada.QuadrosNosTrechos(amostrasTrilha, taxaTrilha, 0, falas.Select(f => (f.Inicio, f.Fim)), quadros);
-                volumeVoz = VozGerada.GanhoVolumeVoz(nivelVozOriginal, VozGerada.NivelDosQuadros(quadros));
+                volumeVoz = VozGerada.GanhoVolumeVoz(nivelVozOriginal, VozGerada.NivelDosQuadros(quadros), _opcoes.VolumeVozAcimaDaOriginal);
             }
 
             await ffmpeg.MixarAsync(
@@ -1273,6 +1273,14 @@ internal sealed partial class Dublador(
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
             curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
+            if (!AceitarCurta(u.Original, u.Texto, curta, maximo) && !string.IsNullOrWhiteSpace(curta) && curta.Trim() != u.Texto.Trim())
+            {
+                // Recusada (no Malcolm, "Posso te retornar depois, sabia?"): sem nova tentativa, a completa sai cortada no fim.
+                curta = await adaptador.EncurtarAsync(
+                    new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = curta }, cancellationToken).ConfigureAwait(false);
+                curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
+            }
+
             if (AceitarCurta(u.Original, u.Texto, curta, maximo))
             {
                 unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };

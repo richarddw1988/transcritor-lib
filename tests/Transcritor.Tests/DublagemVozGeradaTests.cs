@@ -153,6 +153,10 @@ public sealed class DublagemVozGeradaTests
         Assert.Equal(esperado, VozGerada.GanhoVolumeVoz(original, dublada));
 
     [Fact]
+    public void A_voz_pode_ficar_acima_da_original() =>
+        Assert.Equal(-3.6, VozGerada.GanhoVolumeVoz(-37.6, -27.0, 4));
+
+    [Fact]
     public void Sem_um_dos_niveis_o_volume_da_voz_fica() =>
         Assert.Null(VozGerada.GanhoVolumeVoz(null, -27));
 

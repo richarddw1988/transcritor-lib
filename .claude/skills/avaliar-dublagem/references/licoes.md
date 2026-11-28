@@ -26,6 +26,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **"Voz de microfone" pode ser volume:** compare o nível absoluto da voz separada da dublada com o da original (e a
   régua "voz acima do fundo"). A v15 tinha a voz 10 dB acima da original e 30 dB acima do fundo; o timbre e a sala
   estavam certos.
+- **Volume da voz também é expressão:** no volume exato da voz original (9,4 dB abaixo da v15, mesmo áudio gerado),
+  o usuário ouviu que a voz "perdeu a emoção". Ficou +4 dB (`VolumeVozAcimaDaOriginal`). Antes de concluir que a
+  expressão mudou, compare o envelope das mesmas falas entre as versões.
 - **Portão de ruído come o ambiente:** no filme, o fundo de uma cena sem música fica quase todo entre −50 e −60 dBFS
   (64% dos quadros nos 3 min). Um portão de −50 tirava esse ambiente só dentro das falas e a voz ficava seca.
 - **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
@@ -55,7 +58,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   da oração soa como palavra comida. Parte que termina em palavra de ligação ("pra", "de") soa solta: ela vai para a
   parte seguinte, e o encurtamento não pode tirá-la de lá (`DivisaoFrase`).
 - O encurtamento recusado (muleta nova, curta demais) deixa a fala completa cortada no fim: confira no relatório as
-  falas `cortada` e o que o modelo devolveu. O pedido agora proíbe palavra nova e etiqueta no fim ("sabia?").
+  falas `cortada` e o que o modelo devolveu. Recusada, a lib pede de novo dizendo o que recusou. Mudar o pedido
+  de todas as falas para isso mudou 11 de 30 encurtamentos bons, alguns para pior ("compras logo" → "compras tarde"):
+  mudança no prompt muda tudo o que ele já fazia; confira as falas que mudaram de texto entre as versões.
 - `separar_voz.py` precisa do serviço `separador` ligado (`docker start separador`): a lib o desliga no fim.
 - O gemma3 ignora proibição de muleta em frase curta ("Eles realmente querem vir?"): proibir + exemplos de como fazer +
   recusar na lib (`RevisaoTraducao.MuletasNovas`), no alongamento, no encurtamento e no jeito falado.
@@ -88,8 +93,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".
 - Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
-- Boca aberta sem voz: 24% na v15, 17% na v17 sem a voz mudar de lugar (a régua mudou junto com o volume e o
+- Boca aberta sem voz: 24% na v15, 17% na v17 e 20% na v18 sem a voz mudar de lugar (a régua mudou junto com o volume e o
   ambiente; investigue antes de usá-la); "…and take out this baby." e "Already got it." terminam antes da boca.
-- Voz ainda 3,5 dB mais acima do fundo que na profissional (20,7 contra 17,2): confira de ouvido antes de mexer mais.
+- Volume da voz: v15 30,5 dB acima do fundo ("microfone"), v17 20,7 ("perdeu a emoção"), v18 25,0 (escuta pendente).
 - "Oportunidade" ouvida como "oportunidae" (0:52, 1,14×): o Whisper ouve inteiro; sem causa medida.
 - Resto da voz em inglês sob a música: com a limpeza só onde o fundo é resto (limiar 30 dB), confira de ouvido.

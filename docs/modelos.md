@@ -771,27 +771,36 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
 - **Fala cortada (2:06):** "You know, I can call back later." virou "Posso te retornar depois, sabia?", a lib recusou
   a muleta nova e a completa, a 1,3×, foi cortada no fim. O pedido de encurtar agora proíbe palavra nova e etiqueta no
   fim: saiu "Posso te ligar depois." (1,22×, sem corte), e a fala seguinte, que entrava 0,5 s atrasada, entra no tempo.
+  Posta no pedido de todas as falas, a proibição (de palavra nova e de etiqueta) mudou 11 de 30 encurtamentos que
+  estavam bons, alguns para pior ("vamos às compras logo" → "vamos às compras tarde", "Ah, tem ouro aqui." → "Ah, ouro!
+  (Tem)"): o pedido voltou a ser o de antes e, quando a lib recusa a versão curta, pede de novo dizendo o que recusou
+  (`PedidoEncurtar.Recusada`), sem etiqueta no fim.
 
-| 10 min | Antes (v15) | Agora (v17) | Original | Profissional |
-|---|---|---|---|---|
-| Voz acima do fundo (palavras) | 30,5 dB | 20,7 dB | 15,1 dB | 17,2 dB |
-| Voz separada (palavras, mono 16 kHz) | −27,3 dB | −36,5 dB | −37,6 dB | −38,4 dB |
-| Fundo nas falas (queda mediana contra a original) | −3,7 dB | −0,7 dB | — | −1,9 dB |
-| Furos / boca aberta sem voz / voz de boca fechada | 8 / 24% / 22% | 8 / 17% / 26% | — | ~14% / 24% |
-| Encurtadas / cortadas / alongadas (220 falas) | 27 / 2 / 15 | 29 / 2 / 15 | — | — |
-| Erro de palavras da voz (Whisper, 3 min, normalização nova) | 7,1% (367 palavras) | 7,0% (357) | — | — |
-| Volume (inclinação) / tom (r com a original) | 0,29 / 0,07 | 0,35 / 0,06 | — | 0,40 / 0,72 |
-| Tempo (com transcrição e tradução em cache) | 8,4 min | 8,1 min | — | — |
+| 10 min | Antes (v15) | v17 (voz no volume da original) | Agora (v18, +4 dB) | Original | Profissional |
+|---|---|---|---|---|---|
+| Voz acima do fundo (palavras) | 30,5 dB | 20,7 dB | 25,0 dB | 15,1 dB | 17,2 dB |
+| Voz separada (palavras, mono 16 kHz) | −27,3 dB | −36,5 dB | −32,7 dB | −37,6 dB | −38,4 dB |
+| Fundo nas falas (queda mediana contra a original) | −3,7 dB | −0,7 dB | −1,4 dB | — | −1,9 dB |
+| Furos / boca aberta sem voz / voz de boca fechada | 8 / 24% / 22% | 8 / 17% / 26% | 8 / 20% / 24% | — | ~14% / 24% |
+| Encurtadas / cortadas / alongadas (220 falas) | 27 / 2 / 15 | 29 / 2 / 15 | 30 / 1 / 15 | — | — |
+| Erro de palavras da voz (Whisper, 3 min, normalização nova) | 7,1% (367 palavras) | 7,0% (357) | 5,3% (357) | — | — |
+| Volume (inclinação) / tom (r com a original) | 0,29 / 0,07 | 0,35 / 0,06 | 0,31 / 0,07 | — | 0,40 / 0,72 |
+| Tempo (com transcrição e tradução em cache) | 8,4 min | 8,1 min | não medido | — | — |
+
+- **"Perdeu a emoção" (escuta da v17):** em 205 das 220 falas a voz da v17 é o mesmo áudio gerado da v15 (envelope com
+  correlação 0,995); ela só ficou 9,4 dB mais baixa, com o ambiente de volta por baixo. A v18 põe a voz 4 dB acima do
+  volume da voz original (`VolumeVozAcimaDaOriginal`), meio-termo entre a v17 e a v15. Da v15 para a v18 mudaram de
+  texto só 1:07, 2:06 e três falas recusadas antes (7:05, 7:12 e 9:59; "sua intimidade" → "o seu prazer" em 7:12).
 
 - **"Oportunidade" (0:52):** sem causa medida. A fala sai a 1,14× e o Whisper transcreve "oportunidade" com
   confiança 1,0 na v15; o fim da voz não é cortado (cauda inteira na trilha). Precisa de escuta.
 - **"Em desenvolvimento" (2:11):** a pausa antes dela é a do original (0,6 s no original, 0,7 s na dublada); o que não
   liga é a piada ("Under growth.", na profissional "Virilhão."), traduzida ao pé da letra (ver "Ainda em aberto" na
   skill).
-- **O que sobra:** a voz ainda fica 3,5 dB mais acima do fundo que na profissional (o fundo abaixa 20 dB onde é resto
-  da voz e o compressor abaixa ~2 dB). A boca aberta sem voz caiu para 17% e a voz de boca fechada subiu para 26%
-  sem a voz mudar de lugar: a causa não foi investigada (o volume e o ambiente nas falas mudaram juntos), então essa
-  régua não vale como melhora nesta rodada. Escuta: pendente.
+- **O que sobra:** a voz fica 8 dB mais acima do fundo que na profissional, por escolha (+4 dB) e porque o fundo abaixa
+  20 dB onde é resto da voz. A boca aberta sem voz mudou (24% → 17% → 20%) sem a voz mudar de lugar: a causa não foi
+  investigada (o volume e o ambiente nas falas mudaram juntos), então essa régua não vale como melhora nesta rodada.
+  Escuta da v17: "perdeu a emoção" (acima). Escuta da v18: pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 

@@ -142,7 +142,14 @@ public interface IVozDublagem
 /// <param name="Origem">Idioma do original.</param>
 /// <param name="Destino">Idioma da tradução.</param>
 /// <param name="MaximoCaracteres">Tamanho máximo da nova tradução.</param>
-public sealed record PedidoEncurtar(string Original, string Traducao, string Origem, string Destino, int MaximoCaracteres);
+public sealed record PedidoEncurtar(string Original, string Traducao, string Origem, string Destino, int MaximoCaracteres)
+{
+    /// <summary>
+    /// Versão curta devolvida antes e recusada pela lib (muleta ou etiqueta nova, curta demais...), ou nulo: o adaptador
+    /// tenta de novo sem repetir o problema.
+    /// </summary>
+    public string? Recusada { get; init; }
+}
 
 /// <summary>
 /// Pedido para reescrever uma tradução mais longa, com o mesmo sentido, para a dublagem durar o tempo em que a boca fala.

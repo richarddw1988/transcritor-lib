@@ -320,9 +320,12 @@ internal static class VozGerada
     /// nas palavras): no Malcolm a voz dublada saía 10 dB acima da original, 30 dB acima do fundo (original 15, dublagem
     /// profissional 17), e o usuário ouviu "como se estivesse sendo gravado no microfone". Nulo sem os dois níveis.
     /// </summary>
-    internal static double? GanhoVolumeVoz(double? nivelOriginal, double? nivelDubladaMono) =>
+    /// <param name="nivelOriginal">Nível da voz original, por canal da mistura (dBFS).</param>
+    /// <param name="nivelDubladaMono">Nível da trilha dublada, mono (dBFS).</param>
+    /// <param name="acima">Quanto a voz dublada fica acima da original (dB).</param>
+    internal static double? GanhoVolumeVoz(double? nivelOriginal, double? nivelDubladaMono, double acima = 0) =>
         nivelOriginal is { } o && nivelDubladaMono is { } d
-            ? Math.Round(Math.Clamp(o - (d - PerdaMonoEstereo), -30, VolumeVozMaximo), 1)
+            ? Math.Round(Math.Clamp(o + acima - (d - PerdaMonoEstereo), -30, VolumeVozMaximo), 1)
             : null;
 
     /// <summary>Nível de um WAV 16 bits mono (ver <see cref="Nivel(ReadOnlySpan{short}, int)"/>).</summary>

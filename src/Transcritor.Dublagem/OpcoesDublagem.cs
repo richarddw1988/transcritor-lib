@@ -204,6 +204,13 @@ public sealed class OpcoesDublagem
     public bool VolumeDaVozOriginal { get; set; } = true;
 
     /// <summary>
+    /// Com <see cref="VolumeDaVozOriginal"/>, quanto a voz dublada fica acima do volume da voz original (dB). No volume da
+    /// original (0), a voz do Malcolm ficou 9,4 dB mais baixa que antes e o usuário ouviu que ela "perdeu a emoção" que
+    /// tinha; 4 é o meio-termo entre isso e a voz 10 dB acima que soava gravada no microfone.
+    /// </summary>
+    public double VolumeVozAcimaDaOriginal { get; set; } = 4;
+
+    /// <summary>
     /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
     /// em até ±<see cref="VariacaoIntensidade"/> dB da mediana.
     /// </summary>

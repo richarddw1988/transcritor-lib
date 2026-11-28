@@ -424,6 +424,26 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public async Task Versao_curta_recusada_e_pedida_de_novo_dizendo_o_que_foi_recusado()
+    {
+        // Malcolm, 2:06: "Posso te retornar depois, sabia?" (muleta nova) era recusada e a completa saía cortada no fim.
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        var adaptador = new FakeAdaptador(p => p.Recusada is null
+            ? "Abra o settings.json e use o Claude Sonnet no MCP, sabia?"
+            : "Abra o settings.json e use o Claude Sonnet no MCP.");
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
+                F(4, 6, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(2, adaptador.Pedidos.Count);
+        Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP, sabia?", adaptador.Pedidos[1].Recusada);
+        Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
+    }
+
+    [Fact]
     public async Task Fala_curta_para_a_boca_e_reescrita_mais_longa_com_o_mesmo_sentido()
     {
         // 13 caracteres = 0,87 s naturais para ~4 s de boca: mesmo 25% mais lenta, a fala acabaria 2,8 s antes da boca.
