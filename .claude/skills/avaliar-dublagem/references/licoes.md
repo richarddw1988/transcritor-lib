@@ -124,8 +124,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 
 ## Ainda em aberto (atualize quando resolver)
 
-- Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando, Malcolm em pessoa x videochamada, Kelly em
-  3. O ECAPA da voz original entre esses grupos é 0,09 a 0,32: precisa de outra pista (legenda, rosto, cena).
+- Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando e Kelly em 3. O ECAPA da voz original
+  entre esses grupos é 0,06 a 0,32: precisa de outra pista (legenda, rosto, cena). Quem fala na videochamada com a
+  família não é o Malcolm (o usuário corrigiu um diagnóstico pelos quadros): confirme quem é com ele antes de juntar.
 - Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
   "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (skill `treinar-voz-emocao`).
