@@ -504,7 +504,7 @@ internal static class VozGerada
         return (amostras, taxa);
     }
 
-    private static byte[] Escrever(ReadOnlySpan<short> amostras, int taxa)
+    internal static byte[] Escrever(ReadOnlySpan<short> amostras, int taxa)
     {
         var dados = amostras.Length * 2;
         var c = new byte[44 + dados];

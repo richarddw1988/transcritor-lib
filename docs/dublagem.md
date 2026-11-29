@@ -42,6 +42,8 @@ mídia ─► JSON da lib (transcrição reparada + tradução)          (já ex
       ─► voz de cada frase no tempo da original (OmniVoice)         (novo)
       ─► fundo sem a voz original (Demucs: música + efeitos)        (separador: novo endpoint)
       ─► trilha dublada + mixagem + MP4 com a faixa nova            (novo, ffmpeg)
+      ─► avaliação por medidas locais do áudio (UTMOS, tom, ritmo, timbre, transcrição); reprovada, corrige e dubla
+         de novo (até 3×), e só a liberada fica no nome pedido      (DubladorAvaliado, serviço avaliador)
 ```
 
 ### 1. Roteiro com orçamento de tempo (em vez de resumir às cegas)
@@ -140,6 +142,46 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
 - O que sobra (1ª rodada): "surprised" sai demais nas etiquetas (~1 em 4 parece neutra); "scared" tem poucos exemplos (29 pares).
   Antes de tentar de novo, descobrir o que soa estranho
   (ouvir as falas com etiqueta uma a uma contra as neutras) em cima da dublagem atual.
+
+## Avaliação automática (medidas locais do áudio)
+
+Pedido do usuário (2026-11-29): nenhuma dublagem é liberada sem passar por uma avaliação que **analisa o áudio**, não só
+o texto. O primeiro juiz, um modelo que ouve (Qwen2.5-Omni 7B), foi reprovado na calibração (docs/modelos.md): dava a
+mesma nota a tudo. No lugar dele, a escolha do usuário foi medir localmente, sem API paga e sem mandar áudio para fora,
+e separar a aprovação acústica da emocional. O `IDublador` registrado é o `DubladorAvaliado`, que envolve o `Dublador`:
+
+1. Dubla numa pasta de tentativas ao lado da saída (nunca no nome pedido), guardando também a trilha só com a voz
+   (`PedidoDublagem.GuardarVoz`).
+2. `AvaliacaoDublagem` separa a voz do ator da música (separador, em cache) e recorta cada fala nas duas vozes. Depois
+   mede, uma etapa por vez para os modelos não disputarem a GPU:
+   - naturalidade (UTMOS22 strong) e, no sinal, faixa de tom, faixa de intensidade e pausas da dublada e do ator
+     (`IMedidorVoz`, serviço `avaliador`);
+   - gênero e timbre da voz (`IImpressaoVoz`, o ECAPA e o modelo de gênero do `dublador`);
+   - o que a voz diz (`IMotorTranscricao`, o Whisper do Speaches) contra o texto que ela devia dizer (chrF);
+   - se o texto dublado tem o sentido do original (`IAdaptadorDublagem.ConferirSentidoAsync`, o gemma3:12b, só texto);
+   - a emoção, só com um `IAvaliadorEmocao` validado. A lib não traz nenhum.
+   Cada medida fica em cache pelo áudio e pelo texto.
+3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10 (só informativas) e nos problemas graves: naturalidade, entonação e intensidade (comparadas com
+   o ator, com folga para a diferença entre os idiomas: só perde nota a dublada que varia bem menos que ele), ritmo
+   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade e geral. Ênfase fica sem
+   nota (não há medida validada). Variação de tom e de volume **não** vira nota de emoção.
+4. Liberada pelos defeitos medidos (escolha do usuário depois da calibração: o UTMOS não acompanhou o ouvido dele):
+   nenhuma fala com problema grave, a fidelidade conferida em todas e nenhuma sem medida. A mídia vai para o nome
+   pedido, com `.dublagem.json` e `.avaliacao.json` ao lado; as notas ficam só como informação. Sem a emoção avaliada,
+   a situação é `AprovadaAcustica`, nunca `Aprovada`. A aprovação completa exige também a emoção avaliada em todas as
+   falas, com média ≥ 8.
+5. Reprovada: `AvaliacaoDublagem.Correcoes` dá a cada fala reprovada outra semente da voz e, se o sentido não bate numa
+   fala encurtada ou alongada, a tradução completa (`CorrecaoFala`, em `PedidoDublagem.Correcoes`). O `Dublador` aplica
+   (`AplicarCorrecoes`) e dubla de novo, e as falas iguais vêm do cache. As correções que já deram certo ficam. A
+   emoção pedida não muda: sem modelo validado, a avaliação não sabe qual emoção pôr.
+6. Depois de 3 tentativas sem liberação (ou sem o medidor), a de menos falas graves vai para `<nome>.revisar.<ext>`
+   com o motivo.
+
+Problema grave: sentido trocado, voz que não diz o texto (chrF < 0,5), voz de mulher em fala de homem (ou o contrário),
+timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4× ou mais.
+
+Liberada quer dizer "nenhum defeito medido", não "soa natural" (calibração em docs/modelos.md, "Avaliação automática
+da dublagem").
 
 ## Fora do escopo
 

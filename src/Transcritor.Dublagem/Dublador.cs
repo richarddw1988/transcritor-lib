@@ -110,6 +110,7 @@ internal sealed partial class Dublador(
                 ? await ReferenciasPorFalanteAsync(falantes.Value.Lista, falantes.Value.Rotulos, destino, cancellationToken).ConfigureAwait(false)
                 : await ReferenciasAsync(pedido, unidades, faixa, destino, modo, pasta, cancellationToken).ConfigureAwait(false);
             ConcordarGeneros(unidades, falantes);
+            AplicarCorrecoes(unidades, pedido.Correcoes);
             var vozes = new byte[unidades.Count][];
             await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
 
@@ -247,8 +248,16 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
+            string? soVoz = null;
+            if (pedido.GuardarVoz)
+            {
+                // A trilha antes do filtro de timbre e da sala: a avaliação mede a voz como o modelo gerou e o encaixe deixou.
+                soVoz = saida + ".voz.wav";
+                File.Copy(trilha, soVoz, overwrite: true);
+            }
+
             progresso?.Report(new(EtapaProcessamento.Concluido, 100));
-            return new ResultadoDublagem(saida, relatorio, falas);
+            return new ResultadoDublagem(saida, relatorio, falas) { Voz = soVoz };
         }
         finally
         {
@@ -259,6 +268,35 @@ internal sealed partial class Dublador(
             catch (IOException)
             {
             }
+        }
+    }
+
+    /// <summary>
+    /// Aplica as correções do avaliador (<see cref="DubladorAvaliado"/>) às falas com a mesma 1ª frase e parte: emoção
+    /// ("neutral" tira a etiqueta), semente nova e sem adaptar o tamanho. Correção de fala que não existe mais é ignorada.
+    /// </summary>
+    internal static void AplicarCorrecoes(List<Unidade> unidades, IReadOnlyList<CorrecaoFala>? correcoes)
+    {
+        if (correcoes is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var porFala = correcoes.GroupBy(c => (c.Frase, c.Parte)).ToDictionary(g => g.Key, g => g.Last());
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            if (u.Frases.Count == 0 || !porFala.TryGetValue((u.Frases[0], u.Parte), out var c))
+            {
+                continue;
+            }
+
+            unidades[i] = u with
+            {
+                Emocao = c.Emocao is null ? u.Emocao : c.Emocao == "neutral" ? null : c.Emocao,
+                Semente = c.Semente ?? u.Semente,
+                SemAdaptar = u.SemAdaptar || c.SemAdaptar,
+            };
         }
     }
 
@@ -1165,7 +1203,8 @@ internal sealed partial class Dublador(
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
                 ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
                 : null;
-            vozes[i] = await FalarMelhorTimbreAsync(unidades[i].Texto, destino, referencia, instrucao, cancellationToken).ConfigureAwait(false);
+            vozes[i] = await FalarMelhorTimbreAsync(unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente)
+                .ConfigureAwait(false);
             if (passada == 0)
             {
                 progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
@@ -1189,6 +1228,11 @@ internal sealed partial class Dublador(
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
+            if (unidades[i].SemAdaptar)
+            {
+                continue;
+            }
+
             var excesso = VozGerada.DuracaoAudivel(vozes[i]) / (TempoSemEncurtar(unidades, i, duracaoTotal) * _opcoes.AceleracaoLimite);
             if (excesso > 1)
             {
@@ -1244,7 +1288,7 @@ internal sealed partial class Dublador(
         for (var i = 0; i < unidades.Count; i++)
         {
             var razao = VozGerada.DuracaoAudivel(vozes[i]) / Boca(unidades, i, duracaoTotal);
-            if (razao < _opcoes.DesaceleracaoMaxima && RevisaoTraducao.Palavras(unidades[i].Texto).Count >= 2
+            if (!unidades[i].SemAdaptar && razao < _opcoes.DesaceleracaoMaxima && RevisaoTraducao.Palavras(unidades[i].Texto).Count >= 2
                 && !VozGerada.SemFala(vozes[i], unidades[i].Texto))
             {
                 unidades[i] = unidades[i] with { Excesso = razao };
@@ -1420,12 +1464,13 @@ internal sealed partial class Dublador(
 
     /// <summary>
     /// A fala clonada gerada com <see cref="OpcoesDublagem.SementesPorFala"/> sementes, ficando com a de timbre mais perto
-    /// da amostra do personagem. A 1ª tentativa usa a semente padrão do serviço (a mesma chave de cache de antes).
+    /// da amostra do personagem. A 1ª tentativa usa <paramref name="semente"/> (nula: a padrão do serviço, a mesma chave
+    /// de cache de antes; uma correção do avaliador pede outra) e as seguintes, as próximas.
     /// </summary>
     internal async Task<byte[]> FalarMelhorTimbreAsync(
-        string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken)
+        string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken, int? semente = null)
     {
-        var primeira = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao).ConfigureAwait(false);
+        var primeira = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
         if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 } || primeira.Length == 0)
         {
             return primeira;
@@ -1439,9 +1484,9 @@ internal sealed partial class Dublador(
         }
 
         var (melhor, nota) = (primeira, Semelhanca((await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)).Vetor, alvo));
-        for (var semente = 1; semente < _opcoes.SementesPorFala; semente++)
+        for (var k = 1; k < _opcoes.SementesPorFala; k++)
         {
-            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
+            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, (semente ?? 0) + k).ConfigureAwait(false);
             if (wav.Length == 0)
             {
                 continue;
@@ -1784,5 +1829,11 @@ internal sealed partial class Dublador(
 
         /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
         public string? Emocao { get; init; }
+
+        /// <summary>Semente da voz pedida por uma correção do avaliador (<see cref="CorrecaoFala.Semente"/>); nula = a de sempre.</summary>
+        public int? Semente { get; init; }
+
+        /// <summary>Fala que não é encurtada nem alongada pelo modelo (<see cref="CorrecaoFala.SemAdaptar"/>).</summary>
+        public bool SemAdaptar { get; init; }
     }
 }

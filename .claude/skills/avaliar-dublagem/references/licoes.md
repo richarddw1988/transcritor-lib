@@ -35,6 +35,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
   fora do canal central) não é furo.
 
+- **Nota de IA não é ouvido do usuário** (2026-11-29): o Qwen2.5-Omni 7B, calibrado no PC, não ouvia: acertou a voz
+  preferida em 2 de 13 falas (o acaso), deu a mesma nota às v15–v21 e 10 à fala de sentido trocado, e "ouviu" a emoção
+  que tinha sido pedida à voz. Foi trocado por medidas locais (UTMOS e sinal), que não dão nota de emoção. Antes de usar
+  o `.avaliacao.json` para decidir algo, confira se ele reprova o que o usuário reprovou (v21: 0:16, emoção; fala 8 da
+  comparação de vozes: todas ruins).
+
 ## Armadilhas da lib
 
 - O `transcritor.exe` lê o `appsettings.json` da pasta de saída (`bin/.../`): mudou um padrão no appsettings do Cli,

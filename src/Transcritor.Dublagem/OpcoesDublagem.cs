@@ -299,4 +299,48 @@ public sealed class OpcoesDublagem
 
     /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
     public string? PastaCache { get; set; }
+
+    /// <summary>Avaliação automática da dublagem por medidas locais do áudio (<see cref="OpcoesAvaliacaoDublagem"/>).</summary>
+    public OpcoesAvaliacaoDublagem Avaliacao { get; set; } = new();
+}
+
+/// <summary>
+/// Avaliação automática da qualidade da dublagem (docs/dublagem.md, "Avaliação automática"): depois de cada geração, a lib
+/// mede cada fala dublada no próprio áudio, localmente (naturalidade pelo UTMOS, entonação, intensidade, ritmo e pausas
+/// comparados com o ator, timbre e gênero da voz, e se a voz diz o texto com o sentido do original), dá notas de 0 a 10
+/// e aponta os problemas graves (<see cref="CriterioAvaliacao"/>). Libera pelos defeitos medidos (escolha do usuário
+/// depois da calibração, 2026-11-29): com problema grave, dubla de novo as falas reprovadas e reavalia, até
+/// <see cref="Tentativas"/>. As notas, inclusive a naturalidade do UTMOS, ficam só como informação. A emoção só tem nota
+/// com um modelo validado (<see cref="Core.Contratos.IAvaliadorEmocao"/>, nenhum por padrão): sem ele, a dublagem que
+/// passa é "liberada pelos defeitos medidos", nunca aprovada por completo.
+/// Dublagem que não passa (ou não é avaliada) fica com ".revisar" no nome e nunca no nome pedido.
+/// </summary>
+public sealed class OpcoesAvaliacaoDublagem
+{
+    /// <summary>
+    /// Liga a avaliação. Desligada, a dublagem é gravada sem notas e também vai para o nome com ".revisar" (nada é liberado
+    /// sem avaliação).
+    /// </summary>
+    public bool Ligada { get; set; } = true;
+
+    /// <summary>Tentativas automáticas, contando a primeira dublagem (o pedido do usuário: no máximo 3).</summary>
+    public int Tentativas { get; set; } = 3;
+
+    /// <summary>
+    /// Nota mínima (0 a 10) de emoção para a aprovação completa, quando um modelo de emoção validado está registrado (na
+    /// média e em cada fala). As outras notas não reprovam.
+    /// </summary>
+    public double NotaMinima { get; set; } = 8;
+
+    /// <summary>Endereço do medidor (contêiner <c>avaliador</c>, docker/avaliador: UTMOS e medidas do sinal).</summary>
+    public Uri AvaliadorUrl { get; set; } = new("http://localhost:8005");
+
+    /// <summary>Contêiner que a lib liga ao avaliar e desliga depois de ocioso.</summary>
+    public string ConteinerAvaliador { get; set; } = "avaliador";
+
+    /// <summary>Tempo limite de um pedido ao medidor (o 1º inclui carregar o UTMOS).</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>Segundos de áudio antes e depois de cada fala no trecho medido (o ataque e a cauda da voz).</summary>
+    public double Margem { get; set; } = 0.15;
 }

@@ -12,7 +12,8 @@
          liga cada um quando for usá-lo e o desliga depois de 5 min sem uso.
       4. Baixa os modelos que faltam: Whisper no Speaches, os modelos de tradução no Ollama (e o da correção, com
          -ComCorrecao), o do separador de voz (~320 MB) e os da dublagem (OmniVoice + fine-tune pt-BR, ~5,7 GB, e o
-         gemma3:12b que encurta a tradução; -SemDublagem pula).
+         gemma3:12b que encurta a tradução; -SemDublagem pula) e o UTMOS do medidor da dublagem (~400 MB, github.com;
+         -SemAvaliador ou -SemDublagem pula).
       5. Compila a solução e roda "transcritor servicos" para confirmar tudo.
       6. Baixa o Wiktionary (kaikki.org, ~600 MB) e as listas de frequência (~1,3 MB) e gera o dicionário local em
          dados/ (-SemDicionario pula).
@@ -36,7 +37,11 @@
 
 .PARAMETER SemDublagem
     Não constrói a imagem da voz da dublagem (OmniVoice) nem baixa os pesos (~5,7 GB) e o gemma3:12b que encurta a
-    tradução. Só o comando "dublar" precisa deles.
+    tradução. Só o comando "dublar" precisa deles. Implica -SemAvaliador.
+
+.PARAMETER SemAvaliador
+    Não constrói a imagem do medidor da dublagem nem baixa o UTMOS (~400 MB). Sem ele, toda dublagem sai com
+    ".revisar" no nome (não avaliada; nada é liberado sem avaliação).
 
 .PARAMETER ModeloTranscricao
     Modelo Whisper do Speaches (mesmo valor de Transcritor:Arquivo:ModeloTranscricao no appsettings.json).
@@ -100,6 +105,7 @@ param(
     [switch] $SemHomofonos,
     [switch] $SemSeparadorVoz,
     [switch] $SemDublagem,
+    [switch] $SemAvaliador,
     [string] $SeparadorUrl = 'http://localhost:8002',
     [string] $SpeachesUrl = 'http://localhost:8000',
     [string] $OllamaUrl = 'http://localhost:11434',
@@ -274,6 +280,20 @@ if (-not $SoConferir -and $dockerOk) {
         Rodar-Programa { docker compose create dublador }
     }
 
+    if (-not $SemDublagem -and -not $SemAvaliador) {
+        # O medidor também parte da imagem do separador (já construída acima, para a dublagem).
+        $imagem = & docker images -q 'transcritor/avaliador:utmos22'
+        if ($imagem) { Escrever-Ok 'Imagem do medidor da dublagem já existe' }
+        else {
+            Write-Host '  Construindo a imagem do medidor da dublagem (UTMOS sobre a do separador)...'
+            Rodar-Programa { docker compose build avaliador }
+            if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do medidor da dublagem (veja o log acima).'; exit 1 }
+            Escrever-Ok 'Imagem do medidor da dublagem construída'
+        }
+        # Cria o contêiner (fica parado: a lib liga ao avaliar).
+        Rodar-Programa { docker compose create avaliador }
+    }
+
     Rodar-Programa { docker compose up -d @servicos }
     if ($LASTEXITCODE -ne 0) { Escrever-Falha 'docker compose up falhou (veja o log acima).'; exit 1 }
     Escrever-Ok "Contêineres no ar: $($servicos -join ', ')"
@@ -389,6 +409,22 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
         Rodar-Programa { docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 python -c $baixar }
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
+    }
+}
+
+# Medidor da dublagem: os pesos do UTMOS (411 MB, github.com, conferidos pelo SHA-256; o código vem na imagem) vão para o volume transcritor-avaliador-cache,
+# baixados por um contêiner descartável (sem GPU).
+if (-not $SemDublagem -and -not $SemAvaliador -and $dockerOk -and (& docker images -q 'transcritor/avaliador:utmos22')) {
+    $baixar = "import servidor; servidor.pesos_utmos()"
+    $conferir = "import os, sys, servidor; c = os.path.join(servidor.PASTA, os.path.basename(servidor.URL_PESOS)); sys.exit(0 if os.path.isfile(c) and servidor.pesos_utmos() else 1)"
+    $null = & docker run --rm -v transcritor-avaliador-cache:/root/.cache/medidor transcritor/avaliador:utmos22 python -c $conferir 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Medidor da dublagem: UTMOS' }
+    elseif ($SoConferir) { Escrever-Falha 'Medidor da dublagem sem o UTMOS (rode o script sem -SoConferir).' }
+    else {
+        Write-Host '  Medidor da dublagem: baixando o UTMOS (~400 MB, github.com)...'
+        Rodar-Programa { docker run --rm -v transcritor-avaliador-cache:/root/.cache/medidor transcritor/avaliador:utmos22 python -c $baixar }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Medidor da dublagem: UTMOS baixado' }
+        else { Escrever-Falha 'Não consegui baixar o UTMOS.' }
     }
 }
 

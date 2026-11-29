@@ -40,7 +40,7 @@ cd transcritor-lib
 .\scripts\preparar-ambiente.ps1
 ```
 O script confere tudo, constrói a imagem do WhisperLiveKit, sobe os serviços, baixa os modelos e termina com
-**Ambiente pronto** (1ª vez: ~50 GB e 20–60 min). Depois:
+**Ambiente pronto** (1ª vez: ~50 GB e 20–60 min; `-SemAvaliador` pula o medidor da dublagem). Depois:
 
 ```powershell
 dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida Ambos
@@ -57,6 +57,7 @@ dotnet run --project src/Transcritor.Cli -- microfone --saida Ambos --idioma pt
 | WhisperLiveKit | 8001 | Transcrição em tempo real (WebSocket) | `large-v3-turbo` |
 | Separador | 8002 | Separa a voz da música e dos efeitos nos filmes (5.1/7.1) antes da transcrição; o fundo sem a voz para a dublagem | Demucs `htdemucs_ft` |
 | Dublador | 8003 | Voz da dublagem pt ↔ en (comando `dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`; personagens por ECAPA e `audeering/wav2vec2-large-robust-24-ft-age-gender` (gênero e idade); adaptador de emoção experimental, desligado por padrão (LoRA treinado aqui com `scripts/treino/emocao`, `dublar --emocao`) |
+| Avaliador | 8005 | Mede cada dublagem no próprio áudio (naturalidade, tom, intensidade, pausas), junto com o timbre, o gênero e a transcrição da voz; só a liberada (sem defeito grave medido; o UTMOS só informa) fica no nome pedido, e sem modelo de emoção validado ela é "aprovada na parte acústica" (comandos `dublar` e `avaliar-dublagem`) | UTMOS22 strong (`tarepan/SpeechMOS`) e medidas do sinal (librosa); critério em calibração |
 | Ollama | 11434 | Tradução, análise e correção | `translategemma:12b` (arquivo), `translategemma:4b` (tempo real), `gemma3:4b` (palavra), `gemma3:12b` (correção da transcrição e análise, as duas opcionais; jeito falado, encurtar, alongar e dividir a tradução da dublagem) |
 
 O Speaches roda numa imagem própria, a 0.8.3 oficial com uma linha corrigida ([docker/speaches](docker/speaches/Dockerfile)),
@@ -65,7 +66,7 @@ WhisperLiveKit, um arquivo corrigido ([docker/whisperlivekit](docker/whisperlive
 `docker-compose.yml`, faz a detecção de idioma escolher só entre português e inglês. O separador de voz é uma imagem
 do projeto ([docker/separador](docker/separador/servidor.py)): Demucs atrás de uma API HTTP pequena.
 
-Os quatro contêineres ficam parados até a lib precisar deles: ela liga cada um na hora do uso e o desliga depois de
+Os contêineres ficam parados até a lib precisar deles: ela liga cada um na hora do uso e o desliga depois de
 5 min sem uso (o WhisperLiveKit quando a sessão de tempo real abre; os outros na primeira chamada ao serviço).
 
 Por que esses modelos, o que mais foi testado e quanto cada um custa: [docs/modelos.md](docs/modelos.md).
