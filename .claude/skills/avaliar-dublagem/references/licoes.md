@@ -97,6 +97,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - "Personagem da cena" por semelhança com margem 0,1: levou "I'm happy." do Malcolm para a estagiária.
 - Reescrita livre da tradução "como um estúdio de dublagem": muda sentido, encurta e põe muleta.
 
+- Conferir com o modelo se a versão curta "diz o mesmo" (2026-11-29, `gemma3:12b`, 20 pares, 2 vezes cada): perguntar
+  "mesmo sentido?" direto aceitou "Feche" por "Open"; pedir também pessoas, coisas ou tipo de frase recusou curtas boas
+  (o "you" que o português põe no verbo, "chaves" para "keys", e booleanos lidos ao contrário). Ficou só a pergunta da
+  ação, com a ação escrita antes do veredito (`MesmoSentidoAsync`): 17 de 20, nenhuma boa recusada. Meça um prompt novo
+  num lote de pares com o modelo real (Python direto no Ollama basta) antes de dublar 10 min.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
@@ -105,7 +111,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional): o usuário
   ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".
-- Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
+- Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada."):
+  a conferência da ação (`MesmoSentidoAsync`) pega verbo trocado (0:16, "Que que você tá olhando?" → "O que você vê?"),
+  mas não sujeito ou objeto perdido ("Evitada.", "Ela quebrou." de "She broke my phone.").
 - Boca aberta sem voz: 24% na v15, 17% na v17 e 20% na v18 sem a voz mudar de lugar (a régua mudou junto com o volume e o
   ambiente; investigue antes de usá-la); "…and take out this baby." e "Already got it." terminam antes da boca.
 - Volume da voz: v15 30,5 dB acima do fundo ("microfone"), v17 20,7 ("perdeu a emoção"), v18 25,0 (escuta pendente).

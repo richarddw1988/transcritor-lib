@@ -28,7 +28,7 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         """).RootElement.Clone();
 
     private static readonly JsonElement EsquemaSentido = JsonDocument.Parse("""
-        {"type":"object","properties":{"mesmo":{"type":"boolean"}},"required":["mesmo"]}
+        {"type":"object","properties":{"acao_original":{"type":"string"},"acao_curta":{"type":"string"},"acao_igual":{"type":"boolean"}},"required":["acao_original","acao_curta","acao_igual"]}
         """).RootElement.Clone();
 
     private static readonly JsonElement EsquemaLonga = JsonDocument.Parse("""
@@ -86,24 +86,30 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
     {
         ArgumentNullException.ThrowIfNull(pedido);
 
-        // Só o original e a curta: com a tradução completa junto, o modelo poderia comparar as duas traduções e aceitar a
-        // troca de verbo que já parece "o mesmo em português". O exemplo do prompt não é o caso do Malcolm (0:16,
-        // "looking at" → "vê"), para o teste com o modelo real não passar só por repetir o exemplo.
+        // Medido com o gemma3:12b em 20 pares (14 curtas boas, 6 com sentido trocado), 2 vezes cada (2026-11-29). Só a
+        // pergunta da ação: 17 de 20, nenhuma curta boa recusada; passam só as que perdem o objeto ou o sujeito
+        // ("Ela quebrou." de "She broke my phone."). Pedir "o mesmo sentido" direto: 12 de 16, aceitava "Feche" por
+        // "Open". Pedir também pessoas e coisas, ou o tipo de frase: recusava curtas boas (14 a 23 de 40 respostas), pelo
+        // sujeito que o português deixa no verbo e por não achar "chaves" para "keys". Escrever a ação antes de decidir
+        // ajuda o modelo. Só o original e a curta: a tradução completa junto faria comparar as duas traduções. Os
+        // exemplos do prompt não são casos da medida.
         const string sistema =
-            "You check a shortened line of a DUBBING script. Answer mesmo = true only if the short line says the same thing " +
-            "as the original line: the same action or verb (\"listening to\" is not \"hear\"), the same subject and object, " +
-            "the same kind of sentence (question, order or statement) and no idea changed, lost or added. Dropping filler " +
-            "words and repetitions is fine. Answer only the JSON.";
+            "You check a shortened line of a DUBBING script against the original line. Fill the fields in order. " +
+            "acao_original and acao_curta: what happens in each line, in a few English words. " +
+            "acao_igual: true if both lines describe the same happening, even with other words or an implied verb (\"the car is " +
+            "being towed\" and \"carro no guincho\" are the same; \"where did you put it\" and \"where is it\" are the same); false " +
+            "if the action is different or opposite (\"listening to\" is not \"hear\", \"push\" is not \"pull\"), or if the short " +
+            "line no longer says what was done to what. Answer only the JSON.";
         var usuario = JsonSerializer.Serialize(new { original = pedido.Original, short_line = pedido.Curta }, Json);
         var resposta = await ollama.ConversarAsync(
             _opcoes.ModeloDublagem,
             [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
             EsquemaSentido,
-            maxTokens: 50,
+            maxTokens: 150,
             cancellationToken).ConfigureAwait(false);
         try
         {
-            return JsonSerializer.Deserialize<RespostaSentido>(resposta, Json)?.Mesmo;
+            return JsonSerializer.Deserialize<RespostaSentido>(resposta, Json)?.AcaoIgual;
         }
         catch (JsonException)
         {
@@ -337,7 +343,7 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
 
     private sealed record RespostaLonga(string? Longa);
 
-    private sealed record RespostaSentido(bool? Mesmo);
+    private sealed record RespostaSentido([property: System.Text.Json.Serialization.JsonPropertyName("acao_igual")] bool? AcaoIgual);
 
     private sealed record RespostaPartes(IReadOnlyList<string>? Partes);
 
