@@ -1027,7 +1027,28 @@ ECAPA de cada fala com a amostra do personagem.
 Pico de VRAM da bancada: 3.438 MiB (só o `dublador`). A melhor de N escolhe, entre as gerações, a de maior ECAPA com a
 amostra (o vetor da amostra é calculado uma vez por personagem). Opções `SementesPorFala` (4) e `SotaqueNaInstrucao`
 (falso); com `Emocao` ligada o sotaque continua, porque o adaptador foi treinado com ele. Custo: a geração da voz fica
-~4× mais lenta. Dublagem completa dos 10 min com as duas mudanças: não medida (erro de palavras e furos: não medidos).
+~4× mais lenta.
+
+**Dublagem v22 do Malcolm (10 min) com o timbre novo** (2026-11-29, main 2ec2aad, avaliação automática ligada,
+emoção desligada como na v21). `medir.py` e ECAPA na voz separada (falas ≥ 1 s):
+
+| Régua | v21 | v22 | Original | Profissional |
+|---|---|---|---|---|
+| Furos | 7 | 11 | — | — |
+| Boca aberta sem voz / voz de boca fechada | 19% / 24% | 21% / 22% | — | ~14% / 24% |
+| chrF / marcas escrita-fala | 45,3 / 16-42 | 45,6 / 16-46 | — | — / 13-43 |
+| Volume: inclinação / salto mediano | 0,31 / 1,49 dB | 0,38 / 1,41 dB | — | 0,40 / 1,67 dB |
+| Tom: r com a original / personagem x ator | 0,06 / 2,32 st | −0,02 / 0,96 st | — | — |
+| Voz acima do fundo | 24,9 dB | 23,1 dB | 15,1 | 17,2 |
+| Mesma voz (ECAPA entre falas do mesmo personagem) | 0,582 ± 0,119 | 0,593 ± 0,115 | — | — |
+| Avaliador: falas graves / timbre com a amostra / UTMOS | 33 / 0,725 / 3,12 | 21 / 0,775 / 3,12 | — | — |
+| Tempo total | 10,1 min | 127,7 min (3 tentativas) | — | — |
+
+Na dublagem inteira a "mesma voz" subiu pouco (+0,011; na bancada +0,08); o timbre perto da amostra subiu
+0,725 → 0,775. A 1ª tentativa levou ~58 min (a geração da voz, bem acima dos ~4× previstos); o avaliador reprovou as 3
+(nota geral 8,71 / 8,73 / 8,72) e a lib refez a dublagem inteira duas vezes. Pico de VRAM no `nvidia-smi`: 11,8 GB (tudo
+o que estava ligado, área de trabalho incluída); só o dublador: não medido. Furos novos logo abaixo de 50% de cobertura
+(4:34, 4:42, 9:24) e 8:26 com voz em 18% do tempo: causa não investigada. Escuta: pendente.
 
 ### Reparo de trechos na transcrição de arquivo
 

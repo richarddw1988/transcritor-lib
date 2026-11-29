@@ -114,6 +114,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   melhor de 4 sementes pelo ECAPA com a amostra, "mesma voz" foi de 0,54 para 0,62 na bancada (`SementesPorFala`,
   `SotaqueNaInstrucao`). Meça timbre com `scripts/treino/emocao/bancada.py` (`BANCADA_SOTAQUE`, `BANCADA_SEMENTES`)
   antes de dublar 10 min; a voz fica ~4× mais lenta.
+  Na v22 (10 min) a melhor de 4 deu só +0,011 de "mesma voz" e a 1ª passada levou ~58 min; com o avaliador
+  ligado, cada reprovação refaz a dublagem inteira (127 min no total). Para medir timbre, dê `--sem-avaliacao` ou
+  desligue `Avaliacao:Ligada` se a opção existir, e rode `medir.py` com `PYTHONUTF8=1` no Windows.
 
 ## Ainda em aberto (atualize quando resolver)
 
