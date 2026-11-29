@@ -98,7 +98,7 @@ internal sealed partial class Dublador(
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
-                ? await FalantesAsync(pedido.Midia, info, faixa, falado, unidades, pasta, progresso, cancellationToken).ConfigureAwait(false)
+                ? await FalantesAsync(pedido.Midia, info, faixa, falado, unidades, pasta, progresso, cancellationToken, pedido.MesmosPersonagens).ConfigureAwait(false)
                 : null;
             if (_opcoes.Emocao && adaptador is not null)
             {
@@ -639,7 +639,7 @@ internal sealed partial class Dublador(
     /// <summary>Impressão da voz de cada fala (canal central nos filmes) e o agrupamento por personagem.</summary>
     private async Task<(int[] Rotulos, IReadOnlyList<Falante> Lista)?> FalantesAsync(
         string midia, InfoMidia info, int faixa, string falado, List<Unidade> unidades, string pasta, IProgress<ProgressoProcessamento>? progresso,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<MesmoPersonagem>? mesmosPersonagens = null)
     {
         var central = Central(info, faixa);
         progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, 0));
@@ -672,7 +672,7 @@ internal sealed partial class Dublador(
 
         var textos = frases.Select((f, k) => (trechos[k].Inicio, trechos[k].Fim, string.Join(' ', f.Select(i => unidades[i].Original)))).ToList();
         var mesmaPessoa = await MesmaPessoaAsync(midia, info, falado, textos, pasta, cancellationToken).ConfigureAwait(false);
-        var (porFrase, agrupados) = Falantes.Agrupar(impressoes, duracoes, mesmaPessoa);
+        var (porFrase, agrupados) = Falantes.Agrupar(impressoes, duracoes, mesmaPessoa, Falantes.Ligacoes(trechos, mesmosPersonagens));
         // Referência da conversão de timbre: a fala mais longa de cada personagem entre 3 e 10 s da voz original.
         IReadOnlyList<Falante> lista = guardarVoz
             ? [.. agrupados.Select(f => f with

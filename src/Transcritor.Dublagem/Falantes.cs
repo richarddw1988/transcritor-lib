@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Transcritor.Core.Contratos;
+using Transcritor.Core.Erros;
 using Transcritor.Core.Legendas;
 
 namespace Transcritor.Dublagem;
@@ -127,8 +129,13 @@ internal static class Falantes
     /// Para cada fala curta, a fala longa da mesma pessoa pela legenda (<see cref="MesmaPessoaPelaLegenda"/>), ou -1; nulo
     /// sem legenda.
     /// </param>
+    /// <param name="juntar">
+    /// Pares de falas (índices) do mesmo personagem apontados por quem ouviu (<see cref="Ligacoes"/>): o personagem da
+    /// segunda fica com as falas do da primeira; nulo = nenhum.
+    /// </param>
     internal static (int[] Rotulos, IReadOnlyList<Falante> Lista) Agrupar(
-        IReadOnlyList<Impressao> impressoes, IReadOnlyList<double> duracoes, IReadOnlyList<int>? mesmaPessoa = null)
+        IReadOnlyList<Impressao> impressoes, IReadOnlyList<double> duracoes, IReadOnlyList<int>? mesmaPessoa = null,
+        IReadOnlyList<(int Fala, int Com)>? juntar = null)
     {
         var n = impressoes.Count;
         if (n == 0)
@@ -253,6 +260,19 @@ internal static class Falantes
             rotulos[i] = Enumerable.Range(0, centroides.Count).MaxBy(g => Produto(impressoes[i].Vetor, centroides[g]));
         }
 
+        // Quem ouviu manda: a mesma pessoa gritando ou sussurrando não se junta pela impressão de voz.
+        foreach (var (fala, com) in juntar ?? [])
+        {
+            var (de, para) = (rotulos[fala], rotulos[com]);
+            for (var i = 0; i < n && de != para; i++)
+            {
+                if (rotulos[i] == de)
+                {
+                    rotulos[i] = para;
+                }
+            }
+        }
+
         // Numera em ordem da primeira fala.
         var ordem = new Dictionary<int, int>();
         foreach (var r in rotulos)
@@ -272,6 +292,39 @@ internal static class Falantes
             })
             .ToList();
         return (finais, lista);
+    }
+
+    /// <summary>Distância máxima (segundos) de um momento apontado por quem ouviu até a fala dele.</summary>
+    internal const double ToleranciaMomento = 2;
+
+    /// <summary>
+    /// Índices das falas de cada <see cref="MesmoPersonagem"/>: a que contém o momento ou, fora de todas, a mais perto, a
+    /// até <see cref="ToleranciaMomento"/> s.
+    /// </summary>
+    /// <param name="trechos">Início e fim de cada fala (segundos), na ordem do agrupamento.</param>
+    /// <param name="pedidos">Falas do mesmo personagem.</param>
+    /// <exception cref="TranscritorException">Momento sem fala perto.</exception>
+    internal static IReadOnlyList<(int Fala, int Com)> Ligacoes(IReadOnlyList<(double Inicio, double Fim)> trechos, IReadOnlyList<MesmoPersonagem>? pedidos)
+    {
+        int Indice(double momento)
+        {
+            var (melhor, distancia) = (-1, double.MaxValue);
+            for (var k = 0; k < trechos.Count; k++)
+            {
+                var d = momento < trechos[k].Inicio ? trechos[k].Inicio - momento : momento > trechos[k].Fim ? momento - trechos[k].Fim : 0;
+                if (d < distancia)
+                {
+                    (melhor, distancia) = (k, d);
+                }
+            }
+
+            return distancia <= ToleranciaMomento
+                ? melhor
+                : throw new TranscritorException(
+                    $"Nenhuma fala perto de {TimeSpan.FromSeconds(momento):m\\:ss} para juntar personagens (até {ToleranciaMomento} s).");
+        }
+
+        return [.. (pedidos ?? []).Select(p => (Indice(p.Fala), Indice(p.Com)))];
     }
 
     /// <summary>

@@ -1095,6 +1095,16 @@ longas a 8–9 sílabas/s ao lado de interjeições curtas espalhadas pela janel
 Pedir a duração ao OmniVoice já foi medido e piora a clareza (8,7–19% de erro de palavras, ver "Sincronia com a boca");
 nada mudou no código. Fica para a escuta dizer se o "irregular" é a fala acelerada no teto.
 
+**Personagens divididos na v23** (2026-11-29, `/impressao` no canal central, falas de 1 s ou mais, 15 grupos). Pares
+da mesma pessoa (Hal falando x gritando x cantando; Kelly x sussurro x criança de 597 s): centróide ECAPA −0,12 a 0,24,
+média par a par −0,12 a 0,16. Pares de pessoas diferentes chegam a 0,26 de centróide (Lois x mulher de 252 s; Malcolm x
+homem de 325 s). A idade piora (Hal 63 anos falando, 42 gritando; pessoas diferentes com 1–5 anos de diferença),
+diálogo a menos de 1,5 s acontece também entre grupos da mesma pessoa, e quase todo par do elenco está na mesma cena.
+Nenhum limiar separa: o que difere nos grupos divididos é o modo de falar (quartil de baixo do tom 116, 208 e 488 Hz no
+Hal; 62 Hz no sussurro). Adotado: quem ouve aponta (`--mesmo-personagem`, `PedidoDublagem.MesmosPersonagens`). VRAM do
+dublador só com ECAPA + idade/gênero carregados: ~2,0 GB (total da GPU de 983 para 2.972 MiB; por processo o Windows
+não mostra).
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.

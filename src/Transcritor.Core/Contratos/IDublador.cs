@@ -36,6 +36,52 @@ public sealed record PedidoDublagem(
     /// avaliação medir a voz sem a música e os efeitos.
     /// </summary>
     public bool GuardarVoz { get; init; }
+
+    /// <summary>
+    /// Falas que são do mesmo personagem, apontadas por quem ouviu (<see cref="MesmoPersonagem"/>); nulo ou vazio = só o
+    /// agrupamento automático. Vale no modo de uma voz por personagem. A mesma pessoa gritando, cantando ou sussurrando
+    /// vira outro personagem na impressão de voz: no Malcolm, o Hal gritando ficou com semelhança 0,24 com ele, abaixo de
+    /// pares de pessoas diferentes (0,25 e 0,26), e nenhuma medida do áudio (idade, tom, cena, diálogo) separou os dois casos.
+    /// </summary>
+    public IReadOnlyList<MesmoPersonagem>? MesmosPersonagens { get; init; }
+}
+
+/// <summary>A fala que toca em <paramref name="Fala"/> é do mesmo personagem que a fala que toca em <paramref name="Com"/>.</summary>
+/// <param name="Fala">Um momento (segundos na mídia original) dentro da fala ou a até 2 s dela.</param>
+/// <param name="Com">Um momento dentro de outra fala do personagem que fica (a voz dele vale para as duas).</param>
+public sealed record MesmoPersonagem(double Fala, double Com)
+{
+    /// <summary>
+    /// Lê "5:48=0:07" (fala = com), com tempos em segundos ("348"), "m:ss" ou "h:mm:ss" e decimais com ponto ("5:48.5").
+    /// </summary>
+    /// <exception cref="FormatException">Texto fora desse formato.</exception>
+    public static MesmoPersonagem Ler(string texto)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        var partes = texto.Split('=');
+        if (partes.Length != 2 || Tempo(partes[0]) is not { } fala || Tempo(partes[1]) is not { } com)
+        {
+            throw new FormatException($"Esperado \"tempo=tempo\" (ex.: 5:48=0:07), veio \"{texto}\".");
+        }
+
+        return new MesmoPersonagem(fala, com);
+    }
+
+    private static double? Tempo(string texto)
+    {
+        var segundos = 0.0;
+        foreach (var parte in texto.Trim().Split(':'))
+        {
+            if (!double.TryParse(parte, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v))
+            {
+                return null;
+            }
+
+            segundos = (segundos * 60) + v;
+        }
+
+        return texto.Split(':').Length <= 3 ? segundos : null;
+    }
 }
 
 /// <summary>Uma fala da dublagem e como ela foi encaixada no tempo.</summary>

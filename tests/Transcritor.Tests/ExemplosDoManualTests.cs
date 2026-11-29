@@ -89,6 +89,10 @@ public class ExemplosDoManualTests
         }
 
         Console.WriteLine(d.Midia);
+
+        // Personagens que a impressão de voz separou (a mesma pessoa gritando).
+        var midia = @"C:\videos\curso.mp4";
+        _ = await dublador.DublarAsync(new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")] }, null, ct);
     }
 
     // Só precisa compilar (seção 5.1).

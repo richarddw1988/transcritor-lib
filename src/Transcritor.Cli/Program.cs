@@ -198,6 +198,11 @@ var optEmocao = new Option<bool>("--emocao")
 };
 var optSemEmocao = new Option<bool>("--sem-emocao") { Description = "Toda fala com a instrução de voz de sempre, sem etiqueta de emoção." };
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
+var optMesmoPersonagem = new Option<string[]>("--mesmo-personagem")
+{
+    Description = "A fala em um tempo é do mesmo personagem que a de outro: \"5:48=0:07\" (fala=com; pode repetir). Para a mesma pessoa gritando, cantando ou sussurrando que ganhou outra voz.",
+    AllowMultipleArgumentsPerToken = false,
+};
 var optSaidaDublar = new Option<FileInfo?>("--saida") { Description = "Mídia de saída (padrão: ao lado da original, com .dublado.<idioma>)." };
 var optTentativas = new Option<int?>("--tentativas")
 {
@@ -215,7 +220,7 @@ var cmdDublar = new Command(
     "(padrão) junto com as originais.")
 {
     argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozPersonagem, optUmaVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
-    optSemEncurtar, optEmocao, optSemEmocao, optSaidaDublar, optTentativas, optSemAvaliacao,
+    optSemEncurtar, optEmocao, optSemEmocao, optMesmoPersonagem, optSaidaDublar, optTentativas, optSemAvaliacao,
     optIdiomaDublar, optVocabularioDublar,
 };
 cmdDublar.SetAction(async (resultado, ct) =>
@@ -240,6 +245,17 @@ cmdDublar.SetAction(async (resultado, ct) =>
     var semAvaliacao = resultado.GetValue(optSemAvaliacao);
     var idioma = resultado.GetValue(optIdiomaDublar);
     var vocabulario = resultado.GetValue(optVocabularioDublar);
+    List<MesmoPersonagem> mesmos;
+    try
+    {
+        mesmos = [.. (resultado.GetValue(optMesmoPersonagem) ?? []).Select(MesmoPersonagem.Ler)];
+    }
+    catch (FormatException e)
+    {
+        await Console.Error.WriteLineAsync($"--mesmo-personagem: {e.Message}");
+        return 2;
+    }
+
     if (para is not (Idiomas.Portugues or Idiomas.Ingles))
     {
         await Console.Error.WriteLineAsync("--para precisa ser pt ou en.");
@@ -292,7 +308,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
                 midia.FullName, para == Idiomas.Portugues ? Saida.Portugues : Saida.Ingles, progresso, ct);
 
         var r = await sp.GetRequiredService<IDublador>().DublarAsync(
-            new PedidoDublagem(midia.FullName, transcricao, para, saidaMidia?.FullName, voz?.FullName, textoVoz), progresso, ct);
+            new PedidoDublagem(midia.FullName, transcricao, para, saidaMidia?.FullName, voz?.FullName, textoVoz) { MesmosPersonagens = mesmos },
+            progresso, ct);
         relogio.Stop();
 
         var atrasos = r.Falas.Select(f => f.Atraso).DefaultIfEmpty(0).ToList();

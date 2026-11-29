@@ -467,7 +467,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      de quem ouve (o personagem da fala vizinha de outro personagem) e "obrigado" vira o de quem fala. O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
      personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
      precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
-     falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
+     falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. A mesma pessoa
+     gritando, cantando ou sussurrando pode virar outro personagem (no Malcolm, o Hal gritando; nenhuma medida do áudio
+     separa isso de pessoas diferentes): `--mesmo-personagem 5:48=0:07` (pode repetir) diz que a fala que toca em 5:48 é
+     do personagem da fala de 0:07, que fica com a voz dele; o tempo pode cair dentro da fala ou a até 2 s dela. **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
      `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
@@ -887,7 +890,10 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `IAdaptadorDublagem.ConferirSentidoAsync`; registre outro antes de `AddTranscritorDublagem` para trocar. Para a
   emoção ter nota, registre um `IAvaliadorEmocao` (a lib não traz nenhum: só um modelo conferido contra a escuta de
   pessoas). `PedidoDublagem.Correcoes` (`CorrecaoFala`) dubla de novo com correções suas para falas específicas, e
-  `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`). A conversão de timbre
+  `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`).
+  `PedidoDublagem.MesmosPersonagens` (`MesmoPersonagem(fala, com)`, em segundos; `MesmoPersonagem.Ler("5:48=0:07")` lê
+  o formato do Cli) junta personagens que a impressão de voz separou:
+  `new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")] }`. A conversão de timbre
   (`ConverterTimbre`) usa `IConversorTimbre` (padrão: `ClienteDublador`, `POST /timbre`): `ConverterTimbreAsync(voz,
   referencia, forca, ct)` devolve a voz com o timbre da referência, em WAV de 24 kHz.
 

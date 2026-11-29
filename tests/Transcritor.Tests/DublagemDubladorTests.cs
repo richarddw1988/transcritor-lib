@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Transcritor.Arquivo.Midia;
 using Transcritor.Arquivo.Separacao;
 using Transcritor.Core.Contratos;
+using Transcritor.Core.Erros;
 using Transcritor.Core.Legendas;
 using Transcritor.Core.Modelos;
 using Transcritor.Core.Processos;
@@ -1250,6 +1251,56 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(personagens, lista.Count);
         Assert.Equal(personagens == 3, rotulos[^1] == rotulos[120]);
+    }
+
+    [Fact]
+    public void Mesmo_personagem_apontado_por_quem_ouviu_junta_os_grupos()
+    {
+        // Hal falando (40 falas, t = 0...) e gritando (20 falas, t = 348...): a voz do grito não se parece com a dele e
+        // vira outro personagem; quem ouviu diz que a fala de 350 s é do personagem da de 7 s.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 40).Select(i => new Impressao([1, 0, 0], 116, 7 + i)));
+        imp.AddRange(Enumerable.Range(0, 20).Select(i => new Impressao([0.24f, 0.97f, 0], 208, 348 + i)));
+        imp.AddRange(Enumerable.Range(0, 20).Select(i => new Impressao([0, 0, 1], 228, 500 + i)));
+        var dur = imp.Select(_ => 2.0).ToList();
+        var trechos = imp.Select(x => (x.Inicio, x.Inicio + 0.8)).ToList();
+
+        var (separados, _) = Falantes.Agrupar(imp, dur);
+        var (rotulos, lista) = Falantes.Agrupar(imp, dur, juntar: Falantes.Ligacoes(trechos, [new MesmoPersonagem(350.5, 7.2)]));
+
+        Assert.NotEqual(separados[0], separados[40]);
+        Assert.Equal(2, lista.Count);
+        Assert.All(rotulos.Take(60), r => Assert.Equal(rotulos[0], r));
+        Assert.NotEqual(rotulos[0], rotulos[60]);
+        Assert.Equal(116, lista[0].F0!.Value, 0); // o tom do grito não puxa o do personagem (quartil de baixo)
+    }
+
+    [Fact]
+    public void Momento_sem_fala_perto_para_juntar_personagens_e_erro()
+    {
+        var trechos = new List<(double, double)> { (10, 12), (20, 21) };
+
+        Assert.Equal([(1, 0)], Falantes.Ligacoes(trechos, [new MesmoPersonagem(22.5, 11)]));
+        Assert.Throws<TranscritorException>(() => Falantes.Ligacoes(trechos, [new MesmoPersonagem(40, 11)]));
+        Assert.Empty(Falantes.Ligacoes(trechos, null));
+    }
+
+    [Theory]
+    [InlineData("5:48=0:07", 348, 7)]
+    [InlineData("348.5=7", 348.5, 7)]
+    [InlineData("1:00:02=0:01.5", 3602, 1.5)]
+    public void Mesmo_personagem_e_lido_do_texto(string texto, double fala, double com)
+    {
+        Assert.Equal(new MesmoPersonagem(fala, com), MesmoPersonagem.Ler(texto));
+    }
+
+    [Theory]
+    [InlineData("5:48")]
+    [InlineData("5:48=x")]
+    [InlineData("1:2:3:4=0")]
+    public void Mesmo_personagem_fora_do_formato_e_recusado(string texto)
+    {
+        Assert.Throws<FormatException>(() => MesmoPersonagem.Ler(texto));
     }
 
     [Fact]
