@@ -81,6 +81,7 @@ def medidas(wav: bytes, ref: np.ndarray) -> dict:
 # Sotaque da instrução. A lib manda "portuguese accent" em toda fala, mas na documentação do OmniVoice os sotaques são
 # para texto em inglês; BANCADA_SOTAQUE="" gera sem ele, para comparar de ouvido se o sotaque oscila menos.
 SOTAQUE = os.environ.get("BANCADA_SOTAQUE", "portuguese accent").strip()
+SEMENTES = max(1, int(os.environ.get("BANCADA_SEMENTES", "1")))
 
 
 def com_sotaque(*itens: str) -> str:
@@ -114,11 +115,18 @@ for nome, pasta in variantes:
         instrucao = com_sotaque() + (f", {f['emocao']}" if f.get("emocao") else "")
         instrucao = instrucao.strip(", ") or None
         t0 = time.perf_counter()
-        wav, info = servidor.falar({"texto": f["texto"], "referencia": refs[f["voz"]][0], "texto_referencia": AMOSTRA,
-                                    "instrucao": instrucao, "lora": pasta is not None, "semente": 0})
+        # BANCADA_SEMENTES=N gera a fala com N sementes e fica com a de timbre mais perto da amostra (ECAPA): o usuário
+        # ouviu o timbre do mesmo personagem mudar entre as falas (2026-11-29).
+        candidatas = []
+        for semente in range(SEMENTES):
+            wav, info = servidor.falar({"texto": f["texto"], "referencia": refs[f["voz"]][0], "texto_referencia": AMOSTRA,
+                                        "instrucao": instrucao, "lora": pasta is not None, "semente": semente})
+            candidatas.append((float(vetor(ler(wav)) @ refs[f["voz"]][1]), semente, wav, info))
+        _, semente, wav, info = max(candidatas, key=lambda c: c[0])
         open(os.path.join(saida, nome, f"{f['id']}.wav"), "wb").write(wav)
         geracao = round(time.perf_counter() - t0, 2)
-        resultado[nome][f["id"]] = {**medidas(wav, refs[f["voz"]][1]), "vram_mib": info["vram_mib"], "geracao_s": geracao}
+        resultado[nome][f["id"]] = {**medidas(wav, refs[f["voz"]][1]), "vram_mib": info["vram_mib"], "geracao_s": geracao,
+                                    "semente": semente, "ecapa_sementes": [round(c[0], 4) for c in candidatas]}
     com = [m for f, m in zip(falas, resultado[nome].values()) if f.get("emocao")]
     sem = [m for f, m in zip(falas, resultado[nome].values()) if not f.get("emocao")]
     media = lambda ms, k: np.mean([m[k] for m in ms if m[k] is not None])  # noqa: E731
