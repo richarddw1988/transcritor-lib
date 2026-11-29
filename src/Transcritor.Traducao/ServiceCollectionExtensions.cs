@@ -11,7 +11,11 @@ namespace Transcritor.Traducao;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Registra <see cref="ITradutor"/>, <see cref="IAnalisadorSentido"/> e <see cref="ICorretorTranscricao"/> (Ollama) e o cache de palavras em disco.</summary>
+    /// <summary>
+    /// Registra <see cref="ITradutor"/>, <see cref="IAnalisadorSentido"/>, <see cref="ICorretorTranscricao"/>, o adaptador e a
+    /// conferência do sentido da dublagem (<see cref="IAdaptadorDublagem"/>, <see cref="IConferenciaSentido"/>), todos pelo
+    /// Ollama, e o cache de palavras em disco.
+    /// </summary>
     public static IServiceCollection AddTranscritorTraducao(this IServiceCollection services, Action<OpcoesTraducao>? configurar = null)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -45,6 +49,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddTransient<AdaptadorDublagemOllama>();
         services.TryAddTransient<IAdaptadorDublagem>(sp => sp.GetRequiredService<AdaptadorDublagemOllama>());
+        services.TryAddTransient<ConferenciaSentidoOllama>();
+        services.TryAddTransient<IConferenciaSentido>(sp => sp.GetRequiredService<ConferenciaSentidoOllama>());
 
         services.TryAddSingleton<Correcoes.EscolhedorHomofonosBert>();
         services.TryAddSingleton<Correcoes.IEscolhedorHomofonos>(sp => sp.GetRequiredService<Correcoes.EscolhedorHomofonosBert>());

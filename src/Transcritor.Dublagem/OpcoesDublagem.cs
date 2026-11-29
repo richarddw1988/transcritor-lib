@@ -288,10 +288,14 @@ public sealed class OpcoesDublagem
 }
 
 /// <summary>
-/// Avaliação automática da qualidade da dublagem (docs/dublagem.md, "Avaliação automática"): depois de cada geração, um
-/// modelo que ouve áudio compara cada fala dublada com a original e dá notas de 0 a 10; abaixo do critério, a lib gera
-/// instruções corretivas, dubla de novo as falas reprovadas e reavalia, até <see cref="Tentativas"/>. Dublagem que não
-/// passa (ou não é avaliada) fica com ".revisar" no nome e nunca no nome pedido.
+/// Avaliação automática da dublagem, toda local (docs/dublagem.md, "Avaliação automática"): depois de cada geração, a
+/// lib separa a voz do fundo nas duas faixas e mede cada fala: qualidade acústica pelo UTMOS, entonação, intensidade,
+/// ritmo e pausas pelo Praat contra a voz do ator (com a tolerância medida na dublagem profissional, que já muda de
+/// idioma), se a voz diz o texto (Whisper) e se o texto diz o mesmo que o original (modelo de linguagem). A emoção só
+/// recebe nota com um <c>IAvaliadorEmocao</c> validado; sem ele a dublagem que passa no resto fica "aprovada na
+/// acústica" e vai para o nome com ".emocao-pendente", nunca para o nome pedido. Abaixo do critério, a lib dubla de novo
+/// as falas reprovadas (outra semente; tradução completa onde o sentido mudou) e mede de novo, até
+/// <see cref="Tentativas"/>; sem passar, a melhor fica com ".revisar" no nome.
 /// </summary>
 public sealed class OpcoesAvaliacaoDublagem
 {
@@ -305,29 +309,70 @@ public sealed class OpcoesAvaliacaoDublagem
     public int Tentativas { get; set; } = 3;
 
     /// <summary>
-    /// Nota mínima (0 a 10) na média de naturalidade, expressividade emocional e qualidade geral para aprovar, e em cada
-    /// fala para ela não ser refeita. Ainda não calibrada contra a escuta do usuário (docs/modelos.md).
+    /// Nota mínima (0 a 10) na média de naturalidade, na geral e (com um avaliador de emoção) na emoção para aprovar, e
+    /// em cada fala para ela não ser refeita.
     /// </summary>
     public double NotaMinima { get; set; } = 8;
 
-    /// <summary>Endereço do serviço do avaliador (contêiner <c>avaliador</c>, docker/avaliador).</summary>
+    /// <summary>Endereço do serviço que mede a voz (contêiner <c>avaliador</c>, docker/avaliador: UTMOS e Praat).</summary>
     public Uri AvaliadorUrl { get; set; } = new("http://localhost:8005");
 
     /// <summary>Contêiner que a lib liga ao avaliar e desliga depois de ocioso.</summary>
     public string ConteinerAvaliador { get; set; } = "avaliador";
 
-    /// <summary>Modelo que ouve (Hugging Face; o serviço carrega em 4 bits, só a parte que entende áudio e texto).</summary>
-    public string Modelo { get; set; } = "Qwen/Qwen2.5-Omni-7B";
-
-    /// <summary>Tempo limite de um pedido ao avaliador (o 1º inclui carregar o modelo).</summary>
+    /// <summary>Tempo limite de um pedido ao serviço (o 1º inclui baixar e carregar o UTMOS).</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>
-    /// Segundos de áudio antes e depois de cada fala no trecho que o juiz ouve: o começo e o fim da fala, e um pouco da
-    /// cena em volta.
-    /// </summary>
-    public double Margem { get; set; } = 0.5;
+    /// <summary>Segundos de áudio antes e depois de cada fala no trecho medido (o começo e o fim da fala).</summary>
+    public double Margem { get; set; } = 0.3;
 
-    /// <summary>Falas vizinhas (antes e depois) mandadas em texto como contexto da cena.</summary>
+    /// <summary>Falas vizinhas (antes e depois) mandadas como contexto à conferência do sentido.</summary>
     public int FalasContexto { get; set; } = 2;
+
+    /// <summary>Falas por pedido à conferência do sentido (o modelo de linguagem confere várias de uma vez).</summary>
+    public int FalasPorConferencia { get; set; } = 8;
+
+    /// <summary>
+    /// Separa a voz do fundo (Demucs, serviço <c>separador</c>) antes de medir: o UTMOS e o tom medidos com a música
+    /// junto não valem. Desligado (ou sem o separador), mede a mistura e avisa no resultado.
+    /// </summary>
+    public bool SepararVoz { get; set; } = true;
+
+    /// <summary>
+    /// UTMOS da voz dublada que vale nota 10 de naturalidade: a mediana do UTMOS da dublagem profissional do Malcolm,
+    /// com a voz separada do fundo como a lib mede (calibração, docs/modelos.md).
+    /// </summary>
+    public double UtmosDez { get; set; } = 3.0;
+
+    /// <summary>UTMOS que vale nota 0 de naturalidade (entre ele e <see cref="UtmosDez"/>, a nota sobe em linha reta).</summary>
+    public double UtmosZero { get; set; } = 1.3;
+
+    /// <summary>
+    /// Faixa normal da razão "faixa do tom da dublada / da original" (percentis 10 e 90 da dublagem profissional, que
+    /// muda de idioma e de ator): dentro dela, nota 10 de entonação; fora, a nota cai.
+    /// </summary>
+    public double[] RazaoTom { get; set; } = [0.5, 2.0];
+
+    /// <summary>Faixa normal da razão "faixa de intensidade da dublada / da original" (dublagem profissional).</summary>
+    public double[] RazaoIntensidade { get; set; } = [0.6, 1.6];
+
+    /// <summary>Faixa normal da razão "sílabas por segundo da dublada / da original" (dublagem profissional).</summary>
+    public double[] RazaoSilabas { get; set; } = [0.7, 1.5];
+
+    /// <summary>
+    /// Quanto a razão pode sair da faixa normal até a nota chegar a 0, em oitavas (log2): 1 = o dobro além do limite.
+    /// </summary>
+    public double ToleranciaRazao { get; set; } = 1;
+
+    /// <summary>Faixa de tom (semitons) abaixo da qual a voz dublada é monótona, se a original variou mais que o dobro.</summary>
+    public double TomPlano { get; set; } = 1.5;
+
+    /// <summary>Erro de palavras (0 a 1) do Whisper contra o texto que vale nota 0 de inteligibilidade (0 de erro = 10).</summary>
+    public double ErroPalavrasZero { get; set; } = 0.6;
+
+    /// <summary>Erro de palavras a partir do qual a voz não diz o texto: problema grave.</summary>
+    public double ErroPalavrasGrave { get; set; } = 0.5;
+
+    /// <summary>Nota de fidelidade (conferência do sentido) até a qual o sentido trocado é problema grave.</summary>
+    public double FidelidadeGrave { get; set; } = 4;
 }

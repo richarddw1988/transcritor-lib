@@ -205,7 +205,7 @@ var optTentativas = new Option<int?>("--tentativas")
 };
 var optSemAvaliacao = new Option<bool>("--sem-avaliacao")
 {
-    Description = "Não chama o avaliador de IA. A dublagem sai com .revisar no nome: nada é liberado sem avaliação.",
+    Description = "Não avalia a dublagem. Ela sai com .revisar no nome: nada é liberado sem avaliação.",
 };
 var optIdiomaDublar = new Option<string?>("--idioma") { Description = "Idioma falado, se precisar transcrever: pt ou en (padrão: detecção)." };
 var optVocabularioDublar = new Option<FileInfo?>("--vocabulario") { Description = "Nomes e termos do assunto, se precisar transcrever." };
@@ -310,7 +310,7 @@ cmdDublar.SetAction(async (resultado, ct) =>
         EscreverAvaliacao(r.Avaliacao);
         Console.WriteLine($"Mídia:      {r.Midia}");
         Console.WriteLine($"Relatório:  {r.Relatorio}");
-        return r.Avaliacao?.Aprovada == false ? 3 : 0;
+        return CodigoAvaliacao(r.Avaliacao);
     });
 });
 
@@ -321,8 +321,9 @@ var optRelatorioAvaliar = new Option<FileInfo?>("--relatorio") { Description = "
 var optJsonAvaliar = new Option<FileInfo?>("--json") { Description = "JSON da lib da mídia original, para o idioma falado (padrão: o que está ao lado dela)." };
 var cmdAvaliarDublagem = new Command(
     "avaliar-dublagem",
-    "Manda uma dublagem já gravada ao avaliador de IA que ouve (fala original contra a dublada) e mostra as notas, sem " +
-    "dublar de novo nem mudar o nome do arquivo. Grava <dublada>.avaliacao.json. Serve para calibrar o avaliador com a escuta.")
+    "Avalia uma dublagem já gravada, toda local (voz separada do fundo, UTMOS, tom, volume, ritmo e pausas contra o ator, " +
+    "Whisper e sentido do texto), e mostra as notas, sem dublar de novo nem mudar o nome do arquivo. Grava " +
+    "<dublada>.avaliacao.json. Serve para calibrar a avaliação com a escuta.")
 {
     argMidiaAvaliar, argDubladaAvaliar, optRelatorioAvaliar, optJsonAvaliar,
 };
@@ -358,15 +359,16 @@ cmdAvaliarDublagem.SetAction(async (resultado, ct) =>
             var fala = falas[f.Indice];
             var n = f.Notas;
             Console.WriteLine(n is null
-                ? $"[{TimeSpan.FromSeconds(f.Inicio):m\\:ss}] sem nota  {fala.Texto}"
-                : $"[{TimeSpan.FromSeconds(f.Inicio):m\\:ss}] nat {n.Naturalidade:F0} emo {n.Emocao:F0} geral {n.Geral:F0}{(n.ProblemaGrave ? " GRAVE" : "")}  " +
+                ? $"[{TimeSpan.FromSeconds(f.Inicio):m\\:ss}] sem medida  {fala.Texto}"
+                : $"[{TimeSpan.FromSeconds(f.Inicio):m\\:ss}] nat {Nota(n.Naturalidade)} ent {Nota(n.Entonacao)} rit {Nota(n.Ritmo)} " +
+                  $"int {Nota(n.Inteligibilidade)} sent {Nota(n.Fidelidade)} geral {Nota(n.Geral)}{(n.ProblemaGrave ? " GRAVE" : "")}  " +
                   $"{fala.Texto}  ({string.Join("; ", n.Problemas)})");
         }
 
         Console.WriteLine($"Tempo:      {relogio.Elapsed.TotalMinutes:F1} min");
         EscreverAvaliacao(r);
         Console.WriteLine($"Notas:      {JsonDublagem.CaminhoAvaliacao(dublada.FullName)}");
-        return r.Aprovada ? 0 : 3;
+        return CodigoAvaliacao(r);
     });
 });
 
@@ -1313,16 +1315,30 @@ static void EscreverAvaliacao(ResultadoAvaliacao? a)
     var situacao = a.Situacao switch
     {
         SituacaoAvaliacao.Aprovada => "APROVADA",
+        SituacaoAvaliacao.AprovadaAcustica => "APROVADA SÓ NA ACÚSTICA (emoção não avaliada; não liberada como aprovada)",
         SituacaoAvaliacao.PrecisaRevisao => "PRECISA DE REVISÃO (não liberada)",
         _ => "NÃO AVALIADA (não liberada)",
     };
-    Console.WriteLine($"Avaliação:  {situacao}  |  naturalidade {N(a.Naturalidade)}, emoção {N(a.Emocao)}, geral {N(a.Geral)} " +
+    Console.WriteLine($"Avaliação:  {situacao}");
+    Console.WriteLine($"Notas:      naturalidade {N(a.Naturalidade)}, entonação {N(a.Entonacao)}, volume {N(a.Intensidade)}, ritmo {N(a.Ritmo)}, " +
+        $"inteligibilidade {N(a.Inteligibilidade)}, sentido {N(a.Fidelidade)}, geral {N(a.Geral)}, " +
+        $"emoção {(a.EmocaoAvaliada ? N(a.Emocao) : "não avaliada")} " +
         $"(tentativa {a.Tentativa}{(a.GeralPorTentativa.Count > 1 ? $"; geral por tentativa: {string.Join(" → ", a.GeralPorTentativa.Select(N))}" : string.Empty)})");
     if (a.Motivo is { } motivo)
     {
         Console.WriteLine($"Motivo:     {motivo}");
     }
 }
+
+// 0 = aprovada por inteiro; 4 = aprovada só na acústica (emoção não avaliada); 3 = precisa de revisão ou não avaliada.
+static int CodigoAvaliacao(ResultadoAvaliacao? a) => a?.Situacao switch
+{
+    null or SituacaoAvaliacao.Aprovada => 0,
+    SituacaoAvaliacao.AprovadaAcustica => 4,
+    _ => 3,
+};
+
+static string Nota(double? v) => v is { } x ? x.ToString("F0", CultureInfo.InvariantCulture) : "-";
 
 static async Task<int> Executar(Func<Task<int>> acao)
 {

@@ -11,9 +11,11 @@ namespace Transcritor.Dublagem;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registra <see cref="IDublador"/> (com a avaliação automática, <see cref="OpcoesAvaliacaoDublagem"/>), o cliente do
-    /// serviço de voz (contêiner <c>dublador</c>) e o do avaliador que ouve (contêiner <c>avaliador</c>), ligados sob demanda.
-    /// Precisa de AddTranscritorArquivo (ffmpeg e separador) e, para traduzir e encurtar, de AddTranscritorTraducao.
+    /// Registra <see cref="IDublador"/> (com a avaliação automática local, <see cref="OpcoesAvaliacaoDublagem"/>), o cliente
+    /// do serviço de voz (contêiner <c>dublador</c>) e o do medidor da avaliação (contêiner <c>avaliador</c>: UTMOS e Praat),
+    /// ligados sob demanda. Precisa de AddTranscritorArquivo (ffmpeg, separador e Whisper, que a avaliação também usa) e,
+    /// para traduzir, encurtar e conferir o sentido da dublagem, de AddTranscritorTraducao. Nenhum
+    /// <see cref="IAvaliadorEmocao"/> é registrado: sem um modelo de emoção validado, a dublagem só é aprovada na acústica.
     /// </summary>
     public static IServiceCollection AddTranscritorDublagem(this IServiceCollection services, Action<OpcoesDublagem>? configurar = null)
     {
@@ -35,7 +37,7 @@ public static class ServiceCollectionExtensions
         services.TryAddTransient<IVozDublagem>(sp => sp.GetRequiredService<ClienteDublador>());
         services.TryAddTransient<IImpressaoVoz>(sp => sp.GetRequiredService<ClienteDublador>());
         services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<ClienteDublador>());
-        services.AddHttpClient<ClienteAvaliador>((sp, http) =>
+        services.AddHttpClient<ClienteMedidor>((sp, http) =>
         {
             var o = sp.GetRequiredService<IOptions<OpcoesDublagem>>().Value.Avaliacao;
             http.BaseAddress = o.AvaliadorUrl.AbsoluteUri.EndsWith('/') ? o.AvaliadorUrl : new Uri(o.AvaliadorUrl.AbsoluteUri + "/");
@@ -43,13 +45,18 @@ public static class ServiceCollectionExtensions
         }).AddHttpMessageHandler(sp => new ConteinerSobDemanda(
             sp.GetRequiredService<GerenciadorConteineres>(),
             sp.GetRequiredService<IOptions<OpcoesDublagem>>().Value.Avaliacao.ConteinerAvaliador, "health"));
-        services.TryAddTransient<IJuizDublagem>(sp => sp.GetRequiredService<ClienteAvaliador>());
+        services.TryAddTransient<IMedidorVoz>(sp => sp.GetRequiredService<ClienteMedidor>());
+        services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<ClienteMedidor>());
         services.TryAddTransient<FfmpegDublagem>();
         services.TryAddTransient<IAvaliacaoDublagem>(sp => new AvaliacaoDublagem(
-            sp.GetRequiredService<IJuizDublagem>(),
+            sp.GetRequiredService<IMedidorVoz>(),
             sp.GetRequiredService<Arquivo.Midia.IConversorMidia>(),
             sp.GetRequiredService<FfmpegDublagem>(),
-            sp.GetRequiredService<IOptions<OpcoesDublagem>>()));
+            sp.GetRequiredService<IOptions<OpcoesDublagem>>(),
+            sp.GetService<ISeparadorVoz>(),
+            sp.GetService<IMotorTranscricao>(),
+            sp.GetService<IConferenciaSentido>(),
+            sp.GetService<IAvaliadorEmocao>()));
 
         // A dublagem passa sempre pela avaliação (DubladorAvaliado): só a aprovada fica no nome pedido.
         services.TryAddTransient<IDublador>(sp => new DubladorAvaliado(new Dublador(
