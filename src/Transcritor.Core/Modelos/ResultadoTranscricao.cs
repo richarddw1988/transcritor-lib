@@ -1,12 +1,26 @@
+using System.Text.Json.Serialization;
+
 namespace Transcritor.Core.Modelos;
 
 /// <summary>Contrato do JSON gerado para um arquivo.</summary>
-public sealed record ResultadoTranscricao(InfoArquivo Arquivo, IReadOnlyList<Frase> Frases);
+public sealed record ResultadoTranscricao(InfoArquivo Arquivo, IReadOnlyList<Frase> Frases)
+{
+    /// <summary>
+    /// Versão do formato do JSON (<see cref="JsonTranscricao.VersaoFormato"/>), gravada por <see cref="JsonTranscricao"/>
+    /// para o app que lê o JSON saber quais campos podem existir; nula em JSON gravado antes deste campo existir.
+    /// </summary>
+    [JsonPropertyOrder(-1)]
+    public int? Versao { get; init; }
+}
 
 /// <param name="Hash">SHA-256 do arquivo de entrada, em hexadecimal minúsculo.</param>
 /// <param name="Duracao">Duração em segundos.</param>
 /// <param name="Idioma">Idioma falado, ISO 639-1 ("pt", "en").</param>
-public sealed record InfoArquivo(string Hash, double Duracao, string Idioma);
+/// <param name="Faixa">
+/// Faixa de áudio transcrita (0 = a primeira faixa de áudio da mídia, como o <c>0:a:N</c> do ffmpeg). Numa mídia com
+/// faixa original e dublada, diz a que faixa as frases pertencem. Nula em JSON gravado antes deste campo existir.
+/// </param>
+public sealed record InfoArquivo(string Hash, double Duracao, string Idioma, int? Faixa = null);
 
 /// <summary>Frase (sentença completa) com tempos em segundos.</summary>
 /// <param name="Inicio">Início em segundos.</param>

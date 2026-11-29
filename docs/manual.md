@@ -462,8 +462,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
-     ninguém ("male, portuguese accent" para português, "male, american accent" para inglês; `--instrucao-voz` troca,
-     ex.: `"female, portuguese accent"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
+     ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
+     `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
      voz ser a mesma do começo ao fim (`Voz = Instrucao` gera cada fala só pela instrução, mas aí a voz pode mudar de uma
      fala para outra, como o usuário ouviu). Clonar o narrador em inglês deixou sotaque americano no português, por isso
      não é o padrão. `--voz-original` clona um trecho de 4 a 10 s do próprio áudio, `--voz trecho.wav` (e
@@ -651,7 +651,8 @@ services.AddTranscritorArquivo(o => o.Vocabulario = "Speaches, WhisperLiveKit");
 O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
 ```json
 {
-  "arquivo": { "hash": "sha256…", "duracao": 373.15, "idioma": "en" },
+  "versao": 2,
+  "arquivo": { "hash": "sha256…", "duracao": 373.15, "idioma": "en", "faixa": 0 },
   "frases": [
     { "inicio": 7.16, "fim": 13.36,
       "texto": "You will rejoice to hear that no disaster has accompanied…",
@@ -684,6 +685,11 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   `Transcritor.Arquivo.Processos`), junto com `ConteinerDocker`; a vez na GPU é `Transcritor.Core.Gpu.VezGpu`.
   `ProcessarLoteAsync` tem implementação padrão no `ITranscritorArquivo` (um arquivo por vez), então quem implementa a
   interface não precisa escrever o lote.
+- `versao` é a versão do formato (`JsonTranscricao.VersaoFormato`, hoje 2; `ResultadoTranscricao.Versao`): sobe quando
+  entra campo novo, para o app que lê o JSON saber o que pode existir. JSON gravado antes dela não tem `versao` (nulo).
+- `arquivo.faixa` é a faixa de áudio transcrita (0 = a primeira faixa de áudio, como o `0:a:N` do ffmpeg;
+  `InfoArquivo.Faixa`). Num filme com faixa original e dublada, diz a qual faixa as frases pertencem. Não aparece em
+  JSON gravado antes deste campo (nem em resultado tirado do cache gravado antes dele).
 - Frase = sentença completa (não corta em "Mrs." nem no meio da sentença); `traducao` só quando a saída pede.
 - Tempos em segundos com 3 casas (milissegundos). O começo da frase não é o que o Whisper dá à 1ª palavra: ele a estica
   para trás sobre o silêncio antes dela. Se a 1ª palavra dura mais que 0,05 s + 0,05 s por letra, o começo é o fim
@@ -845,7 +851,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
   ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca; `Emocao`, a
   etiqueta de emoção que foi na instrução da voz ("angry, shouting", "sad"; nula se neutra ou sem `Emocao` ligada).
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`),
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`; `MesmoSentidoAsync` confere se a versão curta diz o mesmo que o original, e a curta com `false` é recusada como as outras — a implementação padrão devolve nulo, sem conferir),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 - O `IDublador` registrado passa pela avaliação automática (4.10, item 8): `ResultadoDublagem.Avaliacao` traz a
@@ -1000,7 +1006,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `Modelo` | `edwixx/omnivoice-brpt-v15` | OmniVoice no Hugging Face (o fine-tune pt-BR; `k2-fsa/OmniVoice` é o base). Escolhido pelo usuário por escuta (`docs/modelos.md`) |
 | `Timeout` | `00:05:00` | Tempo máximo de cada fala gerada |
 | `Voz` | `Automatica` | Sem `--voz`: `Automatica` usa `PorFalante` em faixa com canal central (filmes) e `Desenhada` nas outras; `PorFalante` separa as falas por quem fala (impressão da voz) e cria uma voz por personagem pelo gênero (tom) dele; `Desenhada` gera uma amostra pela `InstrucaoVoz` (sem clonar ninguém) e a clona em todas as falas (mesma voz do começo ao fim); `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (a voz pode mudar entre falas); `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
-| `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
+| `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male` (para pt; `male, portuguese accent` com `SotaqueNaInstrucao` ou `Emocao`) ou `male, american accent` (para en) |
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `DividirNasPausas` | `0.3` | Pausa da boca (s, na energia do áudio original) que divide a fala em partes, mesmo em frase curta; `0` não divide |
 | `AjustarFimPelaVoz` | `true` | Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha) |
@@ -1033,6 +1039,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
 | `Emocao` | `false` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
+| `SementesPorFala` | `4` | Gera cada fala clonada com esse número de sementes e fica com a de timbre mais perto da amostra do personagem (impressão ECAPA do serviço; sem o serviço de impressão, gera uma só). O usuário ouviu o timbre do mesmo personagem mudar entre falas; na bancada de 19 falas do Malcolm a semelhança entre falas da mesma voz foi de 0,58 (1) para 0,62 (4), com a geração da voz ~4× mais lenta. `1` = uma só |
+| `SotaqueNaInstrucao` | `false` | Põe `portuguese accent` na instrução das vozes da dublagem para português. Os sotaques do OmniVoice são para texto em inglês e o usuário ouviu o sotaque oscilar; sem ele, a semelhança entre falas da mesma voz subiu de 0,54 para 0,58 na bancada. Com `Emocao` ligada, o sotaque continua (o adaptador foi treinado com ele) |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
 | `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
 | `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas (e, em `avaliacao/`, das medidas da avaliação e da voz do ator separada) |

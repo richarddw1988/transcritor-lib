@@ -15,7 +15,7 @@ namespace Transcritor.Traducao;
 internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<OpcoesTraducao> opcoes) : IAdaptadorDublagem, IDescarregavel
 {
     /// <summary>Mudar o prompt exige subir a versão (entra na chave do cache).</summary>
-    public const int Versao = 3;
+    public const int Versao = 4;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -25,6 +25,10 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
 
     private static readonly JsonElement Esquema = JsonDocument.Parse("""
         {"type":"object","properties":{"curta":{"type":"string"}},"required":["curta"]}
+        """).RootElement.Clone();
+
+    private static readonly JsonElement EsquemaSentido = JsonDocument.Parse("""
+        {"type":"object","properties":{"acao_original":{"type":"string"},"acao_curta":{"type":"string"},"acao_igual":{"type":"boolean"}},"required":["acao_original","acao_curta","acao_igual"]}
         """).RootElement.Clone();
 
     private static readonly JsonElement EsquemaLonga = JsonDocument.Parse("""
@@ -51,7 +55,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         var recusa = pedido.Recusada is null
             ? string.Empty
             : $" A previous answer was rejected: \"{pedido.Recusada}\". Never add a tag or question at the end (né?, sabia?, " +
-              "viu?, certo?, right?, you know?) and keep every idea of the translation.";
+              "viu?, certo?, right?, you know?), keep every idea of the translation and keep its verbs (do not change what " +
+              "is done, seen or asked).";
         var sistema =
             $"You adapt a {idioma} translation for DUBBING: the new line must be spoken in less time, so it must have at most " +
             $"{pedido.MaximoCaracteres} characters. Keep the full meaning of the original. Remove only filler words (so, okay, " +
@@ -74,6 +79,41 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         catch (JsonException)
         {
             return pedido.Traducao;
+        }
+    }
+
+    public async Task<bool?> MesmoSentidoAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+
+        // Medido com o gemma3:12b em 20 pares (14 curtas boas, 6 com sentido trocado), 2 vezes cada (2026-11-29). Só a
+        // pergunta da ação: 17 de 20, nenhuma curta boa recusada; passam só as que perdem o objeto ou o sujeito
+        // ("Ela quebrou." de "She broke my phone."). Pedir "o mesmo sentido" direto: 12 de 16, aceitava "Feche" por
+        // "Open". Pedir também pessoas e coisas, ou o tipo de frase: recusava curtas boas (14 a 23 de 40 respostas), pelo
+        // sujeito que o português deixa no verbo e por não achar "chaves" para "keys". Escrever a ação antes de decidir
+        // ajuda o modelo. Só o original e a curta: a tradução completa junto faria comparar as duas traduções. Os
+        // exemplos do prompt não são casos da medida.
+        const string sistema =
+            "You check a shortened line of a DUBBING script against the original line. Fill the fields in order. " +
+            "acao_original and acao_curta: what happens in each line, in a few English words. " +
+            "acao_igual: true if both lines describe the same happening, even with other words or an implied verb (\"the car is " +
+            "being towed\" and \"carro no guincho\" are the same; \"where did you put it\" and \"where is it\" are the same); false " +
+            "if the action is different or opposite (\"listening to\" is not \"hear\", \"push\" is not \"pull\"), or if the short " +
+            "line no longer says what was done to what. Answer only the JSON.";
+        var usuario = JsonSerializer.Serialize(new { original = pedido.Original, short_line = pedido.Curta }, Json);
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
+            EsquemaSentido,
+            maxTokens: 150,
+            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<RespostaSentido>(resposta, Json)?.AcaoIgual;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -298,7 +338,7 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         "different, asks a different question, inverts the meaning or loses the main point. " +
         "Reply only JSON: {\"same_meaning\": true|false, \"reason\": \"<a few words>\"}.";
 
-    private static readonly JsonElement EsquemaSentido = JsonDocument.Parse("""
+    private static readonly JsonElement EsquemaConferirSentido = JsonDocument.Parse("""
         {"type":"object","properties":{"same_meaning":{"type":"boolean"},"reason":{"type":"string"}},"required":["same_meaning","reason"]}
         """).RootElement.Clone();
 
@@ -310,7 +350,7 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         var resposta = await ollama.ConversarAsync(
             _opcoes.ModeloDublagem,
             [new MensagemChat("system", InstrucaoSentido), new MensagemChat("user", usuario)],
-            EsquemaSentido,
+            EsquemaConferirSentido,
             maxTokens: 80,
             cancellationToken).ConfigureAwait(false);
         return LerSentido(resposta);
@@ -351,6 +391,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
     private sealed record Resposta(string? Curta);
 
     private sealed record RespostaLonga(string? Longa);
+
+    private sealed record RespostaSentido([property: System.Text.Json.Serialization.JsonPropertyName("acao_igual")] bool? AcaoIgual);
 
     private sealed record RespostaPartes(IReadOnlyList<string>? Partes);
 

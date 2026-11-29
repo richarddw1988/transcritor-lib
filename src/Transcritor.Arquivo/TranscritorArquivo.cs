@@ -734,7 +734,7 @@ public sealed class TranscritorArquivo(
             progresso?.Report(new(EtapaProcessamento.MontandoFrases));
             var frases = MontadorFrases.Montar(bruta);
             var duracao = Math.Round(info.Duracao > 0 ? info.Duracao : bruta.Duracao, 3);
-            return new ResultadoTranscricao(new InfoArquivo(hash, duracao, Idiomas.Normalizar(bruta.Idioma)), frases);
+            return new ResultadoTranscricao(new InfoArquivo(hash, duracao, Idiomas.Normalizar(bruta.Idioma), faixa), frases);
         }
         finally
         {

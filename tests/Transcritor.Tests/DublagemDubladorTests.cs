@@ -66,9 +66,18 @@ public sealed class DublagemDubladorTests : IDisposable
 
     private sealed class FakeAdaptador(
         Func<PedidoEncurtar, string> encurtar, Func<PedidoDividir, IReadOnlyList<string>?>? dividir = null,
-        Func<PedidoAlongar, string>? alongar = null, Func<PedidoFalado, IReadOnlyList<string>?>? falar = null)
+        Func<PedidoAlongar, string>? alongar = null, Func<PedidoFalado, IReadOnlyList<string>?>? falar = null,
+        Func<PedidoConferirCurta, bool?>? sentido = null)
         : IAdaptadorDublagem
     {
+        public List<PedidoConferirCurta> Conferidas { get; } = [];
+
+        public Task<bool?> MesmoSentidoAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
+        {
+            Conferidas.Add(pedido);
+            return Task.FromResult(sentido?.Invoke(pedido));
+        }
+
         public List<PedidoFalado> Falados { get; } = [];
 
         public Task<IReadOnlyList<string>?> FalarAsync(PedidoFalado pedido, CancellationToken cancellationToken)
@@ -349,7 +358,7 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.All(voz.Pedidos, p =>
         {
             Assert.Null(p.Referencia);
-            Assert.Equal("male, portuguese accent", p.Instrucao);
+            Assert.Equal("male", p.Instrucao); // sem sotaque na instrução para português (padrão)
         });
         Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
     }
@@ -376,14 +385,106 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var amostra = voz.Pedidos[0];
         Assert.Null(amostra.Referencia);
-        Assert.Equal("male, portuguese accent", amostra.Instrucao);
+        Assert.Equal("male", amostra.Instrucao);
         Assert.All(voz.Pedidos.Skip(1), p =>
         {
             Assert.NotNull(p.Referencia);
-            Assert.Equal("portuguese accent", p.Instrucao);
+            Assert.Null(p.Instrucao);
         });
         // Nada do áudio original vira referência de voz (a mídia só é lida para a mixagem e o nível de cada fala).
         Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
+    }
+
+    [Fact]
+    public async Task Com_sotaque_na_instrucao_volta_o_portuguese_accent()
+    {
+        var (dublador, voz, _) = Criar(ajustar: o => o.SotaqueNaInstrucao = true);
+
+        await dublador.DublarAsync(Pedido(F(1, 3, "Hello there.", "Olá.")), null, CancellationToken.None);
+
+        Assert.Equal("male, portuguese accent", voz.Pedidos[0].Instrucao);
+        Assert.All(voz.Pedidos.Skip(1), p => Assert.Equal("portuguese accent", p.Instrucao));
+    }
+
+    /// <summary>Voz falsa cuja fala dura 2 s + 0,1 s por semente, para a impressão saber de que semente ela é.</summary>
+    private sealed class VozPorSemente : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "fake-voz-semente";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(Wav(2 + (0.1 * (pedido.Semente ?? 0))));
+        }
+    }
+
+    /// <summary>Impressão falsa: a amostra (1 s) e a fala da semente 2 (2,2 s) têm o mesmo timbre; as outras, cosseno 0,6.</summary>
+    private sealed class ImpressaoPorDuracao : IImpressaoVoz
+    {
+        public int Pedidos { get; private set; }
+
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
+        {
+            Pedidos++;
+            var segundos = Math.Round(TrilhaVoz.Duracao(wav), 1);
+            float[] v = segundos is 1 or 2.2 ? [1, 0] : [0.6f, 0.8f];
+            return Task.FromResult(new ImpressaoVoz(v, null));
+        }
+    }
+
+    private Dublador DubladorComImpressao(IVozDublagem voz, IImpressaoVoz impressao, int sementes)
+    {
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        return new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"])), new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem
+            {
+                PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = sementes,
+            }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+    }
+
+    [Fact]
+    public async Task Fala_clonada_e_gerada_com_varias_sementes_e_fica_a_de_timbre_mais_perto_da_amostra()
+    {
+        var voz = new VozPorSemente();
+        var impressao = new ImpressaoPorDuracao();
+        var dublador = DubladorComImpressao(voz, impressao, sementes: 3);
+        var amostra = new Dublador.Referencia(Wav(1), "Amostra.");
+
+        var wav = await dublador.FalarMelhorTimbreAsync("Olá, pessoal.", "pt", amostra, null, CancellationToken.None);
+        await dublador.FalarMelhorTimbreAsync("Tchau.", "pt", amostra, null, CancellationToken.None);
+
+        Assert.Equal(2.2, TrilhaVoz.Duracao(wav), 1); // a da semente 2
+        Assert.Equal([null, 1, 2, null, 1, 2], voz.Pedidos.Select(p => p.Semente)); // a 1ª com a semente padrão do serviço
+        Assert.Equal(7, impressao.Pedidos); // a amostra uma vez só (guardada) e as 6 falas
+    }
+
+    [Fact]
+    public async Task Com_uma_semente_ou_sem_referencia_gera_a_fala_uma_vez_so()
+    {
+        var voz = new VozPorSemente();
+        var impressao = new ImpressaoPorDuracao();
+
+        await DubladorComImpressao(voz, impressao, sementes: 1)
+            .FalarMelhorTimbreAsync("Olá.", "pt", new Dublador.Referencia(Wav(1), "Amostra."), null, CancellationToken.None);
+        await DubladorComImpressao(voz, impressao, sementes: 4).FalarMelhorTimbreAsync("Olá.", "pt", null, "male", CancellationToken.None);
+
+        Assert.Equal(2, voz.Pedidos.Count);
+        Assert.Equal(0, impressao.Pedidos);
+    }
+
+    [Fact]
+    public void Semelhanca_e_o_produto_escalar_e_zero_com_tamanhos_diferentes()
+    {
+        Assert.Equal(0.6, Dublador.Semelhanca([1, 0], [0.6f, 0.8f]), 6);
+        Assert.Equal(0.0, Dublador.Semelhanca([1, 0], [1, 0, 0]));
     }
 
     [Fact]
@@ -441,6 +542,46 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(2, adaptador.Pedidos.Count);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP, sabia?", adaptador.Pedidos[1].Recusada);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
+    }
+
+    [Fact]
+    public async Task Versao_curta_que_muda_o_sentido_e_recusada_e_pedida_de_novo()
+    {
+        // Malcolm, 0:16: "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?" (outro verbo). As
+        // regras sem modelo aceitavam; agora o adaptador confere o sentido, a lib recusa e pede de novo.
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string trocada = "Feche o settings.json e use o Claude Sonnet no MCP.";
+        const string boa = "Abra o settings.json e use o Claude Sonnet no MCP.";
+        var adaptador = new FakeAdaptador(p => p.Recusada is null ? trocada : boa, sentido: p => p.Curta != trocada);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
+                F(4, 6, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(2, adaptador.Pedidos.Count);
+        Assert.Equal(trocada, adaptador.Pedidos[1].Recusada);
+        Assert.Equal([trocada, boa], adaptador.Conferidas.Select(c => c.Curta));
+        Assert.Equal("Open the settings.json file and pick Claude Sonnet for the MCP server now.", adaptador.Conferidas[0].Original);
+        Assert.Equal(boa, r.Falas[0].Texto);
+        Assert.True(r.Falas[0].Encurtada);
+    }
+
+    [Fact]
+    public async Task Versao_curta_recusada_duas_vezes_pelo_sentido_fica_a_completa()
+    {
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        var adaptador = new FakeAdaptador(_ => "Feche o settings.json e use o Claude Sonnet no MCP.", sentido: _ => false);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
+                F(4, 6, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(2, adaptador.Pedidos.Count);
+        Assert.False(r.Falas[0].Encurtada);
     }
 
     [Fact]
@@ -799,7 +940,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var dublador = new Dublador(
             voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
             new FfmpegDublagem(executor, Opcoes.Arquivo()),
-            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca }),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1 }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
         var pedido = new PedidoDublagem(
             Path.Combine(_pasta.Caminho, "filme.mkv"),
@@ -844,7 +985,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var dublador = new Dublador(
             voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
             new FfmpegDublagem(executor, Opcoes.Arquivo()),
-            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca }),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1 }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
         var pedido = new PedidoDublagem(
             Path.Combine(_pasta.Caminho, "filme.mkv"),

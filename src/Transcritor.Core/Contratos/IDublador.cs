@@ -181,6 +181,14 @@ public sealed record PedidoEncurtar(string Original, string Traducao, string Ori
     public string? Recusada { get; init; }
 }
 
+/// <summary>Pedido para conferir se a versão curta de uma fala da dublagem diz o mesmo que o original.</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Traducao">Tradução completa.</param>
+/// <param name="Curta">Versão curta a conferir.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+public sealed record PedidoConferirCurta(string Original, string Traducao, string Curta, string Origem, string Destino);
+
 /// <summary>
 /// Pedido para reescrever uma tradução mais longa, com o mesmo sentido, para a dublagem durar o tempo em que a boca fala.
 /// </summary>
@@ -242,6 +250,17 @@ public interface IAdaptadorDublagem
     string Identificador { get; }
 
     Task<string> EncurtarAsync(PedidoEncurtar pedido, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A versão curta diz o mesmo que o original (mesma ação, mesmo sujeito, mesmo tipo de frase)? A lib recusa a curta
+    /// que volta <c>false</c> e pede outra. Nulo se não conferiu; o padrão não confere, para um adaptador que só encurta
+    /// continuar valendo.
+    /// </summary>
+    Task<bool?> MesmoSentidoAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<bool?>(null);
+    }
 
     /// <summary>
     /// A tradução reescrita mais longa, sem informação nova. O padrão devolve a própria tradução (não alonga), para um

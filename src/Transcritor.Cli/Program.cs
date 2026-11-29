@@ -182,7 +182,7 @@ var optVozOriginal = new Option<bool>("--voz-original")
 };
 var optInstrucaoVoz = new Option<string?>("--instrucao-voz")
 {
-    Description = "Como a voz criada soa, em inglês (padrão: \"male, portuguese accent\" ou \"male, american accent\"). Ex.: \"female, portuguese accent\".",
+    Description = "Como a voz criada soa, em inglês (padrão: \"male\" para português ou \"male, american accent\" para inglês). Ex.: \"female\".",
 };
 var optSemFundo = new Option<bool>("--sem-fundo")
 {

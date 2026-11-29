@@ -717,7 +717,7 @@ internal sealed partial class Dublador(
     private async Task<Func<int, Referencia?>> ReferenciasPorFalanteAsync(
         IReadOnlyList<Falante> lista, int[] rotulos, string destino, CancellationToken cancellationToken)
     {
-        var sotaque = destino == Idiomas.Portugues ? "portuguese accent" : "american accent";
+        var sotaque = Sotaque(destino);
         var texto = AmostraVoz(destino);
         var porFalante = new Referencia[lista.Count];
         foreach (var f in lista)
@@ -727,10 +727,10 @@ internal sealed partial class Dublador(
             // instrução sobe ou desce até a amostra ficar a menos de ToleranciaTom semitom dele; fica a mais próxima.
             var alvo = _opcoes.TomDoOriginal && impressao is not null ? f.TomMediano : null;
             var nivel = NivelTomInicial;
-            var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), $"{f.Atributos}, {sotaque}", f.Numero, double.MaxValue);
+            var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), ComSotaque(f.Atributos, sotaque), f.Numero, double.MaxValue);
             for (var tentativa = 0; tentativa < (alvo is null ? TentativasAmostra : TentativasTom); tentativa++)
             {
-                var instrucao = alvo is null ? $"{f.Atributos}, {sotaque}" : $"{f.Atributos}, {NiveisTom[nivel]}, {sotaque}";
+                var instrucao = alvo is null ? ComSotaque(f.Atributos, sotaque) : ComSotaque($"{f.Atributos}, {NiveisTom[nivel]}", sotaque);
                 var semente = f.Numero + (tentativa * 1000);
                 var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
                 var conferida = impressao is null ? null : await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
@@ -1203,7 +1203,7 @@ internal sealed partial class Dublador(
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
                 ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
                 : null;
-            vozes[i] = await FalarAsync(unidades[i].Texto, destino, referencia, null, cancellationToken, instrucao, unidades[i].Semente)
+            vozes[i] = await FalarMelhorTimbreAsync(unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente)
                 .ConfigureAwait(false);
             if (passada == 0)
             {
@@ -1407,21 +1407,31 @@ internal sealed partial class Dublador(
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
             curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
-            if (!AceitarCurta(u.Original, u.Texto, curta, maximo) && !string.IsNullOrWhiteSpace(curta) && curta.Trim() != u.Texto.Trim())
+            var boa = await BoaAsync(curta).ConfigureAwait(false);
+            if (!boa && !string.IsNullOrWhiteSpace(curta) && curta.Trim() != u.Texto.Trim())
             {
                 // Recusada (no Malcolm, "Posso te retornar depois, sabia?"): sem nova tentativa, a completa sai cortada no fim.
                 curta = await adaptador.EncurtarAsync(
                     new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = curta }, cancellationToken).ConfigureAwait(false);
                 curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
+                boa = await BoaAsync(curta).ConfigureAwait(false);
             }
 
-            if (AceitarCurta(u.Original, u.Texto, curta, maximo))
+            if (boa)
             {
                 unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };
                 aceitas.Add(i);
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
+
+            // As regras sem modelo primeiro; o modelo confere o sentido só da curta que passou nelas. No Malcolm (0:16),
+            // "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?": mais curta, sem muleta, mas
+            // com outro verbo, e o usuário ouviu como fala errada.
+            async Task<bool> BoaAsync(string candidata) =>
+                AceitarCurta(u.Original, u.Texto, candidata, maximo)
+                && await adaptador!.MesmoSentidoAsync(
+                    new PedidoConferirCurta(u.Original, u.Texto, candidata, origem, destino), cancellationToken).ConfigureAwait(false) != false;
         }
 
         indices.Clear();
@@ -1448,6 +1458,66 @@ internal sealed partial class Dublador(
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0;
+
+    /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, IReadOnlyList<float>> _vetoresReferencia = [];
+
+    /// <summary>
+    /// A fala clonada gerada com <see cref="OpcoesDublagem.SementesPorFala"/> sementes, ficando com a de timbre mais perto
+    /// da amostra do personagem. A 1ª tentativa usa <paramref name="semente"/> (nula: a padrão do serviço, a mesma chave
+    /// de cache de antes; uma correção do avaliador pede outra) e as seguintes, as próximas.
+    /// </summary>
+    internal async Task<byte[]> FalarMelhorTimbreAsync(
+        string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken, int? semente = null)
+    {
+        var primeira = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
+        if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 } || primeira.Length == 0)
+        {
+            return primeira;
+        }
+
+        var servico = impressao;
+        if (!_vetoresReferencia.TryGetValue(referencia, out var alvo))
+        {
+            alvo = (await servico.ImpressaoAsync(referencia.Wav, cancellationToken).ConfigureAwait(false)).Vetor;
+            _vetoresReferencia.AddOrUpdate(referencia, alvo);
+        }
+
+        var (melhor, nota) = (primeira, Semelhanca((await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)).Vetor, alvo));
+        for (var k = 1; k < _opcoes.SementesPorFala; k++)
+        {
+            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, (semente ?? 0) + k).ConfigureAwait(false);
+            if (wav.Length == 0)
+            {
+                continue;
+            }
+
+            var n = Semelhanca((await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Vetor, alvo);
+            if (n > nota)
+            {
+                (melhor, nota) = (wav, n);
+            }
+        }
+
+        return melhor;
+    }
+
+    /// <summary>Produto escalar de dois vetores normalizados (semelhança de cosseno); 0 se os tamanhos diferem.</summary>
+    internal static double Semelhanca(IReadOnlyList<float> a, IReadOnlyList<float> b)
+    {
+        if (a.Count != b.Count || a.Count == 0)
+        {
+            return 0;
+        }
+
+        var soma = 0.0;
+        for (var i = 0; i < a.Count; i++)
+        {
+            soma += a[i] * (double)b[i];
+        }
+
+        return soma;
+    }
 
     private async Task<byte[]> FalarAsync(
         string texto, string idioma, Referencia? referencia, double? duracao, CancellationToken cancellationToken, string? instrucao = null,
@@ -1692,8 +1762,18 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>Instrução da voz desenhada no idioma da dublagem.</summary>
-    private string InstrucaoVoz(string destino) =>
-        _opcoes.InstrucaoVoz ?? (destino == Idiomas.Portugues ? "male, portuguese accent" : "male, american accent");
+    private string InstrucaoVoz(string destino) => _opcoes.InstrucaoVoz ?? ComSotaque("male", Sotaque(destino));
+
+    /// <summary>
+    /// Sotaque que vai na instrução: "american accent" para inglês; para português, "portuguese accent" só com
+    /// <see cref="OpcoesDublagem.SotaqueNaInstrucao"/> ou com a emoção ligada (o adaptador foi treinado com ele), senão nenhum.
+    /// </summary>
+    internal string? Sotaque(string destino) => destino != Idiomas.Portugues
+        ? "american accent"
+        : _opcoes.SotaqueNaInstrucao || _opcoes.Emocao ? "portuguese accent" : null;
+
+    private static string ComSotaque(string atributos, string? sotaque) =>
+        string.IsNullOrWhiteSpace(sotaque) ? atributos : $"{atributos}, {sotaque}";
 
     /// <summary>Só o sotaque da instrução ("portuguese accent"), que acompanha cada fala clonada da amostra.</summary>
     internal static string? SotaqueDe(string instrucao) =>

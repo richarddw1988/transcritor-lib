@@ -1,0 +1,42 @@
+[
+ {
+  "id": 101,
+  "voz": "female",
+  "inicio": 596.75,
+  "fim": 599.19,
+  "original": "So you know, I don't cry like this all the time.",
+  "texto": "[sigh] Só pra você saber, eu não choro assim o tempo todo.",
+  "emocao": "sad, crying",
+  "etiqueta": "sad"
+ },
+ {
+  "id": 102,
+  "voz": "female",
+  "inicio": 457.77,
+  "fim": 460.03,
+  "original": "Guys, it was magical!",
+  "texto": "[laughter] Gente, foi mágico!",
+  "emocao": "happy, excited",
+  "etiqueta": "happy"
+ },
+ {
+  "id": 103,
+  "voz": "male",
+  "inicio": 141.93,
+  "fim": 142.75,
+  "original": "I'm sad too",
+  "texto": "[sigh] Eu também tô triste.",
+  "emocao": "sad",
+  "etiqueta": "sad"
+ },
+ {
+  "id": 104,
+  "voz": "male",
+  "inicio": 92.22,
+  "fim": 93.1,
+  "original": "I'm happy.",
+  "texto": "Eu tô feliz. [laughter]",
+  "emocao": "happy",
+  "etiqueta": "happy"
+ }
+]

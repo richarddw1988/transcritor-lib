@@ -21,11 +21,11 @@ dublagem: o usuário escolheu medidas locais, sem API paga e sem mandar áudio p
 | Detecção de fala (VAD) | Silero VAD (embutido) | Speaches e WhisperLiveKit | — | — | ligado por padrão nos dois |
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
-| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
+| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male` (sem sotaque para português desde 2026-11-29; `male, american accent` para inglês) e clonada em todas as falas, cada fala gerada com 4 sementes e escolhida pelo timbre mais perto da amostra | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Avaliação automática da dublagem: mede cada fala dublada no próprio áudio, contra a voz do ator; só a dublagem sem defeito grave medido (sentido, texto, gênero, timbre, corte, velocidade) fica no nome pedido; o UTMOS só informa, e sem modelo de emoção validado ela é "aprovada na parte acústica" (`dublar`, `avaliar-dublagem`) | UTMOS22 strong (`tarepan/SpeechMOS` v1.2.0, MIT) para a naturalidade; tom (pYIN), intensidade e pausas medidos no sinal (librosa); gênero e timbre pelos modelos do dublador; o que a voz diz pelo Whisper do Speaches; sentido do texto pelo `gemma3:12b` | avaliador (imagem do projeto, `docker/avaliador`) + dublador, Speaches e Ollama | `Transcritor:Dublagem:Avaliacao` (`NotaMinima`, `Tentativas`); limites em `CriterioAvaliacao` | 411 MB de pesos do UTMOS; ~0,5 GB na GPU (medido, 2026-11-29) | **calibrado em 2026-11-29: o UTMOS não segue a escuta do usuário** (1 de 13 na comparação de vozes, Spearman −0,09) e nenhuma dublagem chega à nota 8; o sentido acha a fala trocada de 0:16. 3,3 s por fala; ver "Avaliação automática da dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
 | Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
-| Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
+| Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem, e conferir se a versão curta manteve a ação | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido; conferência da curta (2026-11-29, 20 pares, 2 vezes cada): 17 de 20, nenhuma curta boa recusada, passam as que perdem objeto ou sujeito; ~3,3 s por curta |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
 com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
@@ -1011,6 +1011,24 @@ das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", 
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
+**Timbre igual entre falas: sem sotaque na instrução e melhor de 4 sementes** (2026-11-29, RTX 3060). O usuário ouviu
+o timbre e o sotaque do mesmo personagem mudarem de uma fala para outra. Bancada `scripts/treino/emocao/bancada.py`
+(19 falas do Malcolm, vozes de homem e mulher clonando a amostra de cada uma, sem o adaptador de emoção). Régua:
+"mesma voz" = semelhança ECAPA média entre falas da mesma voz (mais alto, timbre mais estável); "com a amostra" =
+ECAPA de cada fala com a amostra do personagem.
+
+| Variante | Mesma voz | Com a amostra | Tempo por fala |
+|---|---|---|---|
+| `portuguese accent`, 1 geração (padrão anterior) | 0,537 ± 0,122 | 0,667 | ~2,3 s |
+| sem sotaque, 1 geração | 0,578 ± 0,105 | 0,684 | ~2,1 s |
+| `portuguese accent`, melhor de 4 sementes | 0,595 | 0,715 | ~8,8 s |
+| **sem sotaque, melhor de 4 sementes (adotado)** | **0,621 ± 0,106** | **0,713** | 8,2 s |
+
+Pico de VRAM da bancada: 3.438 MiB (só o `dublador`). A melhor de N escolhe, entre as gerações, a de maior ECAPA com a
+amostra (o vetor da amostra é calculado uma vez por personagem). Opções `SementesPorFala` (4) e `SotaqueNaInstrucao`
+(falso); com `Emocao` ligada o sotaque continua, porque o adaptador foi treinado com ele. Custo: a geração da voz fica
+~4× mais lenta. Dublagem completa dos 10 min com as duas mudanças: não medida (erro de palavras e furos: não medidos).
+
 ### Reparo de trechos na transcrição de arquivo
 
 O Whisper, na transcrição longa, usa o texto anterior como contexto e às vezes se perde: no audiolivro "James and
@@ -1448,7 +1466,9 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
 | Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **experimental, desligado por padrão** (`--emocao` liga; é o adaptador do serviço); escuta 2026-11-28: "cortes sumiram", a emoção "ainda não convence", "mas melhorou um pouco"; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
-| Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
+| Qwen3-TTS 12Hz 1.7B VoiceDesign e CustomVoice (Apache-2.0; 4,52 GB cada; 2026-11-29) | emoção pela instrução em texto (direção de ator); comparação de 15 falas com emoção do Malcolm (`scripts/comparar-voz`) | **em escuta, não adotado** (falta a escuta do usuário); não tem duração alvo nem clona a amostra da lib: a voz muda de fala para fala (mesma voz ECAPA 0,13 na VoiceDesign, 0,38 na CustomVoice; OmniVoice 0,57) e a VoiceDesign saiu com voz de mulher em 4 de 12 falas de homem (raiva/grito, tom ~400 Hz), a CustomVoice em 2; ~9–11 s por fala (OmniVoice ~3–4 s); pico de 4,2 GB |
+| Chatterbox Multilingual pt-BR dedicado (`ResembleAI/Chatterbox-Multilingual-pt-br`, MIT, T3 pt_br + S3Gen v3; 3,2 GB; 2026-11-29) | clona a amostra da voz (como a lib) e tem `exaggeration`; mesma comparação de 15 falas | **em escuta, não adotado**; mantém o timbre da amostra (ECAPA 0,62, mesma voz 0,59; OmniVoice 0,69 / 0,57); exaggeration 0,7 / cfg 0,3 contra 0,5 / 0,5: variação de tom 4,35 contra 3,74 st, dinâmica igual (19,7 / 19,6 dB); sem duração alvo; ~3,7 s por fala, pico de 3,5 GB; marca d'água inaudível (Perth) em toda saída |
+| Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
 
 ### Avaliação automática da dublagem
@@ -2134,6 +2154,9 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26); o modelo de
   idade e gênero (wav2vec2 large, fp32), carregado no mesmo serviço na separação dos personagens: pico de 1,65 GB
   (2026-11-27); a lib descarrega o serviço antes de outras etapas; com o adaptador de emoção ligado: não medido;
+- comparação de vozes (fora da lib, sozinhos na GPU, 2026-11-29, `scripts/comparar-voz`): Qwen3-TTS 1.7B em bf16
+  pico de 4,17 GB (VoiceDesign) e 4,21 GB (CustomVoice) do PyTorch, ~4,4 GB a mais no `nvidia-smi`; Chatterbox pt-BR
+  3,53 GB do PyTorch, ~4,0 GB no `nvidia-smi`; cabem com o OmniVoice (~2,3 GB) mas não com um modelo 12b do Ollama;
 - treino do adaptador de emoção (fora da lib, sozinho na GPU, 2026-11-28): preparo dos dados (Demucs + tokens do
   OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
 - sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando

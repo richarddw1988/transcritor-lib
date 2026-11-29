@@ -1,0 +1,17 @@
+[
+ {"id": 1, "voz": "male", "inicio": 16.22, "fim": 17.34, "original": "What are you looking at?", "texto": "Tá olhando o quê?", "emocao": "angry", "etiqueta": "angry"},
+ {"id": 2, "voz": "male", "inicio": 92.22, "fim": 93.10, "original": "I'm happy.", "texto": "Eu tô feliz.", "emocao": "happy", "etiqueta": "happy"},
+ {"id": 3, "voz": "male", "inicio": 97.02, "fim": 101.36, "original": "My life is fantastic now. You want to know how I did it?", "texto": "Minha vida tá fantástica agora. Quer saber como eu consegui?", "emocao": "happy, excited", "etiqueta": "happy"},
+ {"id": 4, "voz": "male", "inicio": 141.93, "fim": 142.75, "original": "I'm sad too", "texto": "Eu também tô triste.", "emocao": "sad", "etiqueta": "sad"},
+ {"id": 5, "voz": "male", "inicio": 226.23, "fim": 228.71, "original": "For crying out loud, I speak fluent Spanish.", "texto": "Pelo amor de Deus, eu falo espanhol fluente!", "emocao": "angry", "etiqueta": "angry"},
+ {"id": 6, "voz": "male", "inicio": 258.25, "fim": 258.77, "original": "You're insane.", "texto": "Você é louco.", "emocao": "angry", "etiqueta": "angry"},
+ {"id": 7, "voz": "male", "inicio": 261.17, "fim": 264.51, "original": "They already had full-array LEDs with the same picture quality for a quarter of the price!", "texto": "Já tinha LED com a mesma qualidade de imagem por um quarto do preço!", "emocao": "angry, shouting", "etiqueta": "angry, shouting"},
+ {"id": 8, "voz": "male", "inicio": 266.11, "fim": 269.93, "original": "It's not showing off! It's a completely sensible, mid-price sedan!", "texto": "Não é exibição! É um sedã totalmente sensato, de preço médio!", "emocao": "angry, shouting", "etiqueta": "angry, shouting"},
+ {"id": 9, "voz": "male", "inicio": 274.57, "fim": 278.27, "original": "Is this stuck up?! Is this showing off?!", "texto": "Isso é ser metido?! Isso é se exibir?!", "emocao": "angry, shouting", "etiqueta": "angry, shouting"},
+ {"id": 10, "voz": "male", "inicio": 317.29, "fim": 318.09, "original": "Oh, there's gold.", "texto": "Ah, tem dourado!", "emocao": "surprised, happy", "etiqueta": "surprised"},
+ {"id": 11, "voz": "female", "inicio": 457.77, "fim": 460.03, "original": "Guys, it was magical!", "texto": "Gente, foi mágico!", "emocao": "happy, excited", "etiqueta": "happy"},
+ {"id": 12, "voz": "female", "inicio": 477.01, "fim": 477.47, "original": "You promised.", "texto": "Você prometeu.", "emocao": "sad", "etiqueta": "sad"},
+ {"id": 13, "voz": "male", "inicio": 524.01, "fim": 526.91, "original": "Oh, so I just sit back, do nothing, like I don't even love her?", "texto": "Ah, então eu fico parado, sem fazer nada, como se nem amasse ela?", "emocao": "angry, indignant", "etiqueta": "angry"},
+ {"id": 14, "voz": "male", "inicio": 539.77, "fim": 543.93, "original": "I will show her so much love, she will run screaming at the sight of me.", "texto": "Vou mostrar tanto amor pra ela que ela vai sair correndo e gritando quando me vir.", "emocao": "excited, determined", "etiqueta": "happy"},
+ {"id": 15, "voz": "female", "inicio": 596.75, "fim": 599.19, "original": "So you know, I don't cry like this all the time.", "texto": "Só pra você saber, eu não choro assim o tempo todo.", "emocao": "sad, crying", "etiqueta": "sad"}
+]

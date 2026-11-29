@@ -23,6 +23,11 @@ conteúdo da segunda. A revisão da tradução (abaixo) precisa pegar isso.
 - Escolhido pelo usuário por escuta (2026-11-26). Clonar o narrador inglês deixou sotaque americano; o padrão é a voz
   criada pela instrução `male, portuguese accent`, sem referência (modo `Instrucao`), que ficou igual nas 11 falas do
   1º minuto.
+- Timbre igual entre falas (2026-11-29): o usuário ouviu o timbre e o sotaque do mesmo personagem variarem. Medido na
+  bancada (`scripts/treino/emocao/bancada.py`, 19 falas do Malcolm, semelhança ECAPA média entre falas da mesma voz):
+  0,54 com `portuguese accent` e 1 geração, 0,58 sem o sotaque, 0,62 sem o sotaque e a melhor de 4 sementes (a mais
+  parecida com a amostra do personagem). Padrão desde então: sem sotaque na instrução para português
+  (`SotaqueNaInstrucao`) e 4 sementes por fala (`SementesPorFala`); a voz leva ~4× mais tempo para ser gerada.
 - Único candidato pesquisado com **duração alvo em segundos** (`duration`) e clonagem com 3–10 s de referência.
 - Pesos: `k2-fsa/OmniVoice` (3,27 GB, CC-BY-NC) + `edwixx/omnivoice-brpt-v15` (2,46 GB). Uso pessoal.
 - Contêiner `dublador` (porta 8003, `docker/dublador`), sobre a imagem do separador (reaproveita torch 2.5.1/CUDA 12.4).

@@ -73,8 +73,8 @@ public sealed class OpcoesDublagem
 
     /// <summary>
     /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice
-    /// (gênero, idade, tom, sotaque); nulo = "male, portuguese accent" na dublagem para português e "male, american
-    /// accent" para inglês. No modo <see cref="ModoVoz.PorFalante"/> o gênero e a idade vêm do tom de cada personagem.
+    /// (gênero, idade, tom, sotaque); nulo = "male" na dublagem para português ("male, portuguese accent" com
+    /// <see cref="SotaqueNaInstrucao"/> ou <see cref="Emocao"/>) e "male, american accent" para inglês. No modo <see cref="ModoVoz.PorFalante"/> o gênero e a idade vêm do tom de cada personagem.
     /// </summary>
     public string? InstrucaoVoz { get; set; }
 
@@ -272,6 +272,23 @@ public sealed class OpcoesDublagem
     /// falando no microfone").
     /// </summary>
     public bool IgualarTimbre { get; set; } = true;
+
+    /// <summary>
+    /// Quantas vezes gerar cada fala clonada (sementes 0, 1, ...), ficando com a de timbre mais perto da amostra do
+    /// personagem (impressão ECAPA do serviço). O usuário ouviu o timbre do mesmo personagem mudar entre as falas. Na
+    /// bancada (19 falas do Malcolm, 2026-11-29), a semelhança média entre falas da mesma voz foi 0,58 com 1 e 0,62 com 4
+    /// (sem o sotaque na instrução); a geração da voz fica ~4× mais lenta. 1 = uma só, como antes. Sem o serviço de
+    /// impressão, gera uma só.
+    /// </summary>
+    public int SementesPorFala { get; set; } = 4;
+
+    /// <summary>
+    /// Põe "portuguese accent" na instrução das vozes da dublagem para português. Na documentação do OmniVoice os sotaques
+    /// valem para texto em inglês, e o usuário ouviu o sotaque oscilar. Na bancada (2026-11-29), sem ele a semelhança
+    /// entre falas da mesma voz subiu de 0,54 para 0,58 e o timbre perto da amostra de 0,67 para 0,68. Com
+    /// <see cref="Emocao"/> ligada, o sotaque continua (o adaptador foi treinado com ele).
+    /// </summary>
+    public bool SotaqueNaInstrucao { get; set; }
 
     /// <summary>
     /// Maior pausa que a voz gerada pode fazer no meio de uma fala (segundos; 0 = não mexe). A fala já é dividida onde a
