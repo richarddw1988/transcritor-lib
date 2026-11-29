@@ -17,8 +17,17 @@ public static class JsonTranscricao
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static string Serializar(ResultadoTranscricao resultado) =>
-        JsonSerializer.Serialize(resultado, Opcoes);
+    /// <summary>
+    /// Versão do formato gravada em <see cref="ResultadoTranscricao.Versao"/>. Sobe quando um campo novo entra no JSON:
+    /// 2 = <c>versao</c> e <c>arquivo.faixa</c> (antes delas, o JSON não tinha versão).
+    /// </summary>
+    public const int VersaoFormato = 2;
+
+    public static string Serializar(ResultadoTranscricao resultado)
+    {
+        ArgumentNullException.ThrowIfNull(resultado);
+        return JsonSerializer.Serialize(resultado with { Versao = VersaoFormato }, Opcoes);
+    }
 
     public static ResultadoTranscricao Desserializar(string json) =>
         JsonSerializer.Deserialize<ResultadoTranscricao>(json, Opcoes)

@@ -609,7 +609,8 @@ services.AddTranscritorArquivo(o => o.Vocabulario = "Speaches, WhisperLiveKit");
 O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
 ```json
 {
-  "arquivo": { "hash": "sha256…", "duracao": 373.15, "idioma": "en" },
+  "versao": 2,
+  "arquivo": { "hash": "sha256…", "duracao": 373.15, "idioma": "en", "faixa": 0 },
   "frases": [
     { "inicio": 7.16, "fim": 13.36,
       "texto": "You will rejoice to hear that no disaster has accompanied…",
@@ -642,6 +643,11 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   `Transcritor.Arquivo.Processos`), junto com `ConteinerDocker`; a vez na GPU é `Transcritor.Core.Gpu.VezGpu`.
   `ProcessarLoteAsync` tem implementação padrão no `ITranscritorArquivo` (um arquivo por vez), então quem implementa a
   interface não precisa escrever o lote.
+- `versao` é a versão do formato (`JsonTranscricao.VersaoFormato`, hoje 2; `ResultadoTranscricao.Versao`): sobe quando
+  entra campo novo, para o app que lê o JSON saber o que pode existir. JSON gravado antes dela não tem `versao` (nulo).
+- `arquivo.faixa` é a faixa de áudio transcrita (0 = a primeira faixa de áudio, como o `0:a:N` do ffmpeg;
+  `InfoArquivo.Faixa`). Num filme com faixa original e dublada, diz a qual faixa as frases pertencem. Não aparece em
+  JSON gravado antes deste campo (nem em resultado tirado do cache gravado antes dele).
 - Frase = sentença completa (não corta em "Mrs." nem no meio da sentença); `traducao` só quando a saída pede.
 - Tempos em segundos com 3 casas (milissegundos). O começo da frase não é o que o Whisper dá à 1ª palavra: ele a estica
   para trás sobre o silêncio antes dela. Se a 1ª palavra dura mais que 0,05 s + 0,05 s por letra, o começo é o fim

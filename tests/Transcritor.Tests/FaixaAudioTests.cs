@@ -80,10 +80,13 @@ public sealed class FaixaAudioTests : IDisposable
         var motor = new FakeMotor(new TranscricaoBruta("en", 1, [new SegmentoBruto(0, 1, "Hi.")], [new Palavra("Hi.", 0, 1)]));
         var transcritor = new TranscritorArquivo(conversor, motor, new CacheEmDisco(opcoes), opcoes);
 
-        await transcritor.ProcessarAsync(_pasta.Arquivo("filme.mkv", "x"), Saida.Ingles);
+        var r = await transcritor.ProcessarAsync(_pasta.Arquivo("filme.mkv", "x"), Saida.Ingles);
 
         Assert.Equal(1, conversor.UltimaFaixa);
         Assert.Equal("en", motor.UltimoIdioma);
+
+        // O JSON diz qual faixa foi transcrita, para o player mostrar a legenda junto da faixa certa.
+        Assert.Equal(1, r.Arquivo.Faixa);
     }
 
     [Fact]
