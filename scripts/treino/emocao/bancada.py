@@ -78,10 +78,26 @@ def medidas(wav: bytes, ref: np.ndarray) -> dict:
             "duracao": round(len(x) / 16000, 3)}
 
 
+# Sotaque da instrução. A lib manda "portuguese accent" em toda fala, mas na documentação do OmniVoice os sotaques são
+# para texto em inglês; BANCADA_SOTAQUE="" gera sem ele, para comparar de ouvido se o sotaque oscila menos.
+SOTAQUE = os.environ.get("BANCADA_SOTAQUE", "portuguese accent").strip()
+
+
+def com_sotaque(*itens: str) -> str:
+    return ", ".join(i for i in (*itens, SOTAQUE) if i)
+
+
+# A amostra de cada voz confere o gênero como a lib (Dublador.AmostraCerta, modelo de idade e gênero): com semente
+# fixa e sem conferir, a amostra "female" da comparação de vozes de 2026-11-29 saiu 94% homem (186 Hz).
 refs = {}
 for i, voz in enumerate(sorted({f["voz"] for f in falas})):
-    wav, _ = servidor.falar({"texto": AMOSTRA, "instrucao": f"{voz}, moderate pitch, portuguese accent", "semente": i + 1,
-                             "lora": False})
+    for tentativa in range(8):
+        wav, _ = servidor.falar({"texto": AMOSTRA, "instrucao": com_sotaque(voz, "moderate pitch"),
+                                 "semente": i + 1 + tentativa * 1000, "lora": False})
+        g = servidor.impressao(wav)["genero"]
+        if (g["mulher"] > g["homem"]) == (voz == "female"):
+            break
+    print(f"amostra {voz}: tentativa {tentativa + 1}, mulher {g['mulher']:.2f} / homem {g['homem']:.2f}", flush=True)
     open(os.path.join(saida, f"ref_{voz}.wav"), "wb").write(wav)
     refs[voz] = (base64.b64encode(wav).decode(), vetor(ler(wav)))
 
@@ -95,7 +111,8 @@ for nome, pasta in variantes:
     os.makedirs(os.path.join(saida, nome), exist_ok=True)
     resultado[nome] = {}
     for f in falas:
-        instrucao = "portuguese accent" + (f", {f['emocao']}" if f.get("emocao") else "")
+        instrucao = com_sotaque() + (f", {f['emocao']}" if f.get("emocao") else "")
+        instrucao = instrucao.strip(", ") or None
         t0 = time.perf_counter()
         wav, info = servidor.falar({"texto": f["texto"], "referencia": refs[f["voz"]][0], "texto_referencia": AMOSTRA,
                                     "instrucao": instrucao, "lora": pasta is not None, "semente": 0})
