@@ -915,6 +915,9 @@ public sealed class DublagemDubladorTests : IDisposable
         /// <summary>Tom de cada amostra de voz conferida, em ordem (sem nada na fila: tom desconhecido).</summary>
         public Queue<double> Amostras { get; } = new();
 
+        /// <summary>Idade estimada nas falas da fila <see cref="Mulher"/> (nula: o serviço não estima).</summary>
+        public double? Idade { get; init; }
+
         public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
         {
             Pedidos++;
@@ -926,8 +929,53 @@ public sealed class DublagemDubladorTests : IDisposable
             }
 
             float[] v = mulher ? [1, 0, 0] : [0, 1, 0];
-            return Task.FromResult(new ImpressaoVoz(v, mulher ? 210 : 110));
+            return Task.FromResult(new ImpressaoVoz(v, mulher ? 210 : 110) { Idade = Idade });
         }
+    }
+
+    [Theory]
+    [InlineData(62.0, "elderly")]   // o Hal do Malcolm (estimado em 62 anos)
+    [InlineData(24.0, "young adult")] // a estagiária (24)
+    [InlineData(40.0, "middle-aged")]
+    [InlineData(16.0, "teenager")]
+    [InlineData(null, null)]
+    public void Faixa_de_idade_da_voz_pela_idade_estimada(double? idade, string? faixa) =>
+        Assert.Equal(faixa, new Falante(0, 110, new GeneroVoz(0.05, 0.9, 0.05)) { Idade = idade }.FaixaIdade);
+
+    [Fact]
+    public void Voz_de_crianca_nao_ganha_faixa_de_idade() =>
+        Assert.Null(new Falante(0, 300, new GeneroVoz(0.2, 0.1, 0.7)) { Idade = 30 }.FaixaIdade);
+
+    [Theory]
+    [InlineData(true, "male, elderly, moderate pitch, american accent")]
+    [InlineData(false, "male, moderate pitch, american accent")]
+    public async Task Voz_do_personagem_e_criada_na_idade_do_ator(bool idadeNaVoz, string instrucao)
+    {
+        var voz = new FakeVoz();
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        var impressao = new FakeImpressao { Idade = 62 };
+        impressao.Mulher.Enqueue(false);
+        impressao.Mulher.Enqueue(false);
+        var dublador = new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
+            new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem
+            {
+                PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, IdadeNaVoz = idadeNaVoz,
+            }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+        var pedido = new PedidoDublagem(
+            Path.Combine(_pasta.Caminho, "filme.mkv"),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 3, "Oi, mãe.", "Hi, mom."), F(4, 6, "Tudo bem?", "All good?")]),
+            "en");
+
+        await dublador.DublarAsync(pedido, null, CancellationToken.None);
+
+        Assert.Equal(instrucao, voz.Pedidos.First(p => p.Referencia is null).Instrucao);
     }
 
     [Fact]

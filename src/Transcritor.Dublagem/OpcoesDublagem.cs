@@ -74,7 +74,7 @@ public sealed class OpcoesDublagem
     /// <summary>
     /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice
     /// (gênero, idade, tom, sotaque); nulo = "male" na dublagem para português ("male, portuguese accent" com
-    /// <see cref="SotaqueNaInstrucao"/> ou <see cref="Emocao"/>) e "male, american accent" para inglês. No modo <see cref="ModoVoz.PorFalante"/> o gênero e a idade vêm do tom de cada personagem.
+    /// <see cref="SotaqueNaInstrucao"/> ou <see cref="Emocao"/>) e "male, american accent" para inglês. No modo <see cref="ModoVoz.PorFalante"/> o gênero e a idade vêm de cada personagem (modelo de idade e gênero ou tom; ver <see cref="IdadeNaVoz"/>).
     /// </summary>
     public string? InstrucaoVoz { get; set; }
 
@@ -281,6 +281,14 @@ public sealed class OpcoesDublagem
     /// impressão, gera uma só.
     /// </summary>
     public int SementesPorFala { get; set; } = 4;
+
+    /// <summary>
+    /// Com voz por personagem, põe na instrução a faixa de idade do ator ("young adult", "middle-aged", "elderly"),
+    /// pela idade mediana que o modelo de idade e gênero do serviço estima nas falas dele. Sem ela, a voz criada só pelo
+    /// gênero saiu jovem para o Hal (ator estimado em 62 anos) e velha para a estagiária (24) na v22 do Malcolm
+    /// (escuta do usuário, 2026-11-29). Efeito na dublagem: não medido.
+    /// </summary>
+    public bool IdadeNaVoz { get; set; } = true;
 
     /// <summary>
     /// Põe "portuguese accent" na instrução das vozes da dublagem para português. Na documentação do OmniVoice os sotaques

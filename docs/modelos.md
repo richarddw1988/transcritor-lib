@@ -1050,7 +1050,18 @@ Na dublagem inteira a "mesma voz" subiu pouco (+0,011; na bancada +0,08); o timb
 o que estava ligado, área de trabalho incluída); só o dublador: não medido. Furos novos logo abaixo de 50% de cobertura
 (4:34, 4:42, 9:24) e 8:26 com voz em 18% do tempo: causa não investigada. Depois disso: a semente vencedora de cada
 fala fica no cache (as refeitas não geram nem medem as outras sementes de novo) e a avaliação para quando a refeita não
-avança (menos falas graves ou nota geral +0,1); o tempo novo: não medido. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+avança (menos falas graves ou nota geral +0,1); o tempo novo: não medido.
+
+Escuta da v22 por fala (2026-11-29): o usuário marcou 0:15, 0:33, 0:51, 2:01, 2:06, 2:07 e 2:32 como "não é a mesma voz
+do personagem" e "voz artificial demais". Diagnóstico (ECAPA, vídeo, modelo de idade): cada tempo é a 1ª fala de uma
+voz; a 1ª fala tem a semelhança mediana do personagem, então é a voz do personagem toda. Causas: (a) a mesma pessoa
+dividida em personagens (Hal falando e Hal gritando/cantando, voz original 0,32 entre os grupos; Malcolm em pessoa e na
+videochamada, 0,09; Kelly em 3, com "Towel!" em voz de criança), cada um com voz própria; (b) a idade fora da instrução
+(Hal: ator estimado em 62 anos, dublado em 40, 5 a 9 semitons acima; estagiária: 24, dublada em 60). Voz artificial:
+UTMOS da voz crua do OmniVoice 3,35 (59% abaixo de 3,4), da dublada 3,15; acelerar 1,15× tira 0,14 e 1,25× tira 0,30
+(150 vozes do cache); 49% das falas a 1,15× ou mais. O UTMOS da voz separada da profissional e do original nas mesmas
+janelas deu 1,93 e 2,22: na voz tirada de filme ele não separa humano de sintético. Corrigido: a idade vai na instrução
+(`IdadeNaVoz`). Personagens divididos: em aberto (o ECAPA não junta voz de chamada nem grito). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 

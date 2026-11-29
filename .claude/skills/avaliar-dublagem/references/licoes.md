@@ -117,9 +117,15 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   Na v22 (10 min) a melhor de 4 deu só +0,011 de "mesma voz" e a 1ª passada levou ~58 min; com o avaliador
   ligado, cada reprovação refaz a dublagem inteira (127 min no total). Para medir timbre, dê `--sem-avaliacao` ou
   desligue `Avaliacao:Ligada` se a opção existir, e rode `medir.py` com `PYTHONUTF8=1` no Windows.
+- "Não é a mesma voz do personagem" num tempo marcado: confira se é a 1ª fala de uma voz (personagem novo ou
+  dividido). Na v22 os 7 tempos eram isso; a fala tinha a semelhança mediana do personagem, então o defeito era a voz
+  inteira (idade fora da instrução, mesma pessoa em vários personagens), não a geração daquela fala.
+- UTMOS na voz separada de filme não separa humano de sintético (profissional 1,93, original 2,22, lib 3,15).
 
 ## Ainda em aberto (atualize quando resolver)
 
+- Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando, Malcolm em pessoa x videochamada, Kelly em
+  3. O ECAPA da voz original entre esses grupos é 0,09 a 0,32: precisa de outra pista (legenda, rosto, cena).
 - Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
   "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (skill `treinar-voz-emocao`).

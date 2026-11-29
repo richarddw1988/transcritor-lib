@@ -657,7 +657,7 @@ internal sealed partial class Dublador(
             var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
-            impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio, r.Genero));
+            impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio, r.Genero, r.Idade));
             duracoes.Add(fim - inicio);
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
@@ -727,10 +727,11 @@ internal sealed partial class Dublador(
             // instrução sobe ou desce até a amostra ficar a menos de ToleranciaTom semitom dele; fica a mais próxima.
             var alvo = _opcoes.TomDoOriginal && impressao is not null ? f.TomMediano : null;
             var nivel = NivelTomInicial;
-            var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), ComSotaque(f.Atributos, sotaque), f.Numero, double.MaxValue);
+            var atributos = _opcoes.IdadeNaVoz && f.FaixaIdade is { } faixa ? $"{f.Atributos}, {faixa}" : f.Atributos;
+            var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), ComSotaque(atributos, sotaque), f.Numero, double.MaxValue);
             for (var tentativa = 0; tentativa < (alvo is null ? TentativasAmostra : TentativasTom); tentativa++)
             {
-                var instrucao = alvo is null ? ComSotaque(f.Atributos, sotaque) : ComSotaque($"{f.Atributos}, {NiveisTom[nivel]}", sotaque);
+                var instrucao = alvo is null ? ComSotaque(atributos, sotaque) : ComSotaque($"{atributos}, {NiveisTom[nivel]}", sotaque);
                 var semente = f.Numero + (tentativa * 1000);
                 var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
                 var conferida = impressao is null ? null : await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);

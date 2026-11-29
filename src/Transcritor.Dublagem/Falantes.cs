@@ -8,7 +8,8 @@ namespace Transcritor.Dublagem;
 /// <param name="F0">Tom mediano em Hz; nulo sem trecho vozeado.</param>
 /// <param name="Inicio">Início da fala (segundos), para saber se dois grupos estão na mesma cena.</param>
 /// <param name="Genero">Chances de mulher, homem e criança pelo modelo de idade e gênero; nulo sem o modelo.</param>
-internal sealed record Impressao(float[] Vetor, double? F0, double Inicio = 0, Core.Contratos.GeneroVoz? Genero = null);
+/// <param name="Idade">Idade estimada pelo mesmo modelo (anos); nula sem ele.</param>
+internal sealed record Impressao(float[] Vetor, double? F0, double Inicio = 0, Core.Contratos.GeneroVoz? Genero = null, double? Idade = null);
 
 /// <summary>Um personagem achado pelo agrupamento das falas.</summary>
 /// <param name="Numero">0, 1, 2... em ordem da primeira fala.</param>
@@ -25,6 +26,19 @@ internal sealed record Falante(int Numero, double? F0, Core.Contratos.GeneroVoz?
         ? (g.Mulher >= g.Homem ? "female" : "male") + (g.Crianca > Math.Max(g.Mulher, g.Homem) ? ", child" : string.Empty)
         : F0 >= Falantes.TomFeminino ? "female" : "male";
 
+    /// <summary>Idade mediana estimada nas falas dele (anos; as de 1 s ou mais, se houver); nula sem o modelo.</summary>
+    internal double? Idade { get; init; }
+
+    /// <summary>
+    /// Faixa de idade no formato do OmniVoice ("teenager", "young adult", "middle-aged", "elderly") pela
+    /// <see cref="Idade"/>; nula sem idade ou quando a voz já é de criança. No Malcolm (v22, 2026-11-29) a voz criada só
+    /// com o gênero saiu jovem para o Hal (ator estimado em 62 anos, voz dublada em 40, 5 a 9 semitons acima) e velha
+    /// para a estagiária (24 anos, dublada em 60): o usuário ouviu "não é a mesma voz do personagem".
+    /// </summary>
+    internal string? FaixaIdade => Idade is not { } i || Atributos.EndsWith(", child", StringComparison.Ordinal)
+        ? null
+        : i < Falantes.IdadeJovem ? "teenager" : i < Falantes.IdadeMeia ? "young adult" : i < Falantes.IdadeIdosa ? "middle-aged" : "elderly";
+
     /// <summary>A voz do personagem é feminina (pelo modelo ou pelo tom).</summary>
     internal bool Feminino => Atributos.StartsWith("female", StringComparison.Ordinal);
 
@@ -40,6 +54,15 @@ internal sealed record Falante(int Numero, double? F0, Core.Contratos.GeneroVoz?
 /// </summary>
 internal static class Falantes
 {
+    /// <summary>Idade (anos) a partir da qual a voz é "young adult" (abaixo, "teenager").</summary>
+    internal const double IdadeJovem = 20;
+
+    /// <summary>Idade (anos) a partir da qual a voz é "middle-aged".</summary>
+    internal const double IdadeMeia = 35;
+
+    /// <summary>Idade (anos) a partir da qual a voz é "elderly".</summary>
+    internal const double IdadeIdosa = 55;
+
     /// <summary>Semelhança média mínima para dois grupos serem a mesma pessoa.</summary>
     internal const double Limite = 0.25;
 
@@ -236,7 +259,9 @@ internal static class Falantes
             .Select(o =>
             {
                 var membros = Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList();
-                return new Falante(o.Value, TomDe(membros), GeneroDe(membros)) { TomMediano = Mediano(impressoes, membros, duracoes) };
+                return new Falante(o.Value, TomDe(membros), GeneroDe(membros)) {
+                    TomMediano = Mediano(impressoes, membros, duracoes), Idade = IdadeMediana(impressoes, membros, duracoes),
+                };
             })
             .ToList();
         return (finais, lista);
@@ -454,6 +479,15 @@ internal static class Falantes
         var longos = validos.Where(i => duracoes[i] >= DuracaoMinima).ToList();
         var tons = (longos.Count > 0 ? longos : validos).Select(i => impressoes[i].F0!.Value).Order().ToList();
         return tons.Count == 0 ? null : tons.Count % 2 == 1 ? tons[tons.Count / 2] : (tons[(tons.Count / 2) - 1] + tons[tons.Count / 2]) / 2;
+    }
+
+    /// <summary>Idade mediana das falas de <see cref="DuracaoMinima"/> ou mais (as curtas só sem nenhuma longa); nula sem idade.</summary>
+    private static double? IdadeMediana(IReadOnlyList<Impressao> impressoes, IReadOnlyList<int> membros, IReadOnlyList<double> duracoes)
+    {
+        var comIdade = membros.Where(i => impressoes[i].Idade is not null).ToList();
+        var longos = comIdade.Where(i => duracoes[i] >= DuracaoMinima).ToList();
+        var idades = (longos.Count > 0 ? longos : comIdade).Select(i => impressoes[i].Idade!.Value).Order().ToList();
+        return idades.Count == 0 ? null : idades.Count % 2 == 1 ? idades[idades.Count / 2] : (idades[(idades.Count / 2) - 1] + idades[idades.Count / 2]) / 2;
     }
 
     private static float[] Centroide(IReadOnlyList<Impressao> impressoes, List<int> membros)
