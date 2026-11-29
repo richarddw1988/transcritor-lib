@@ -1048,7 +1048,7 @@ Na dublagem inteira a "mesma voz" subiu pouco (+0,011; na bancada +0,08); o timb
 0,725 → 0,775. A 1ª tentativa levou ~58 min (a geração da voz, bem acima dos ~4× previstos); o avaliador reprovou as 3
 (nota geral 8,71 / 8,73 / 8,72) e a lib refez a dublagem inteira duas vezes. Pico de VRAM no `nvidia-smi`: 11,8 GB (tudo
 o que estava ligado, área de trabalho incluída); só o dublador: não medido. Furos novos logo abaixo de 50% de cobertura
-(4:34, 4:42, 9:24) e 8:26 com voz em 18% do tempo: causa não investigada. Escuta: pendente.
+(4:34, 4:42, 9:24) e 8:26 com voz em 18% do tempo: causa não investigada. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 
