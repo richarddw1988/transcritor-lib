@@ -12,7 +12,8 @@ Roda na imagem do dublador (tem librosa):
          junta em /saida/medidas.json (as variantes da bancada já estão lá, gravadas por ela). Com o volume do
          dublador montado só para leitura (-v transcritor-dublador-hf:/root/.cache/huggingface:ro), também o timbre
          (ECAPA, CPU): semelhança com a amostra da voz (ref_<voz>.wav, a que o OmniVoice e o Chatterbox clonam) e
-         "mesma voz", a média da semelhança entre as falas do mesmo gênero dentro da variante.
+         "mesma voz", a média da semelhança entre as falas do mesmo gênero dentro da variante, e o desvio dela
+         ("mesma_voz_dp": quanto o timbre oscila de uma fala para outra).
   ... /s/medir.py impressao /s/falas.json /saida original omnivoice-base ...   (com -v <repo>/docker/dublador:/app,
       o volume do dublador :ro, HF_HUB_OFFLINE=1 e --gpus all)
       -> a "impressão" do servidor do dublador (a que a lib usa para separar personagens): probabilidade de voz
@@ -108,9 +109,11 @@ else:
         if vetores:
             pares = [float(a[1] @ b[1]) for i, a in vetores.items() for j, b in vetores.items() if i < j and a[0] == b[0]]
             todas[variante]["mesma_voz"] = round(float(np.mean(pares)), 4)
-            print(f"{variante}: mesma voz {todas[variante]['mesma_voz']:.3f}; ECAPA com a amostra "
+            # Desvio da semelhança entre pares: quanto o timbre oscila de uma fala para outra da mesma voz.
+            todas[variante]["mesma_voz_dp"] = round(float(np.std(pares)), 4)
+            print(f"{variante}: mesma voz {todas[variante]['mesma_voz']:.3f} (desvio {todas[variante]['mesma_voz_dp']:.3f}); ECAPA com a amostra "
                   f"{np.mean([v[1] @ refs[v[0]] for v in vetores.values()]):.3f}", flush=True)
-        ms = [m for k, m in todas[variante].items() if k != "mesma_voz"]
+        ms = [m for k, m in todas[variante].items() if not k.startswith("mesma_voz")]
         media = lambda k: np.mean([m[k] for m in ms if m[k] is not None])  # noqa: E731
         print(f"{variante}: {len(ms)} falas; dinâmica {media('dinamica'):.1f} dB; variação de tom {media('tom_dp'):.2f} st; "
               f"duração média {media('duracao'):.2f} s", flush=True)

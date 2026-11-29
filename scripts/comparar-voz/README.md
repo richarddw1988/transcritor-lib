@@ -42,3 +42,26 @@ como está e com `-e BANCADA_SOTAQUE=` — e juntas numa página (`original/` da
 ```powershell
 python $C\pagina.py $S\falas.json $S\wavs $S\escuta-sotaque.html com-sotaque sem-sotaque
 ```
+
+Timbre do mesmo personagem entre as falas (2026-11-29; o usuário ouviu o timbre mudar de uma fala para outra): as
+mesmas 19 falas geradas de novo com `-e BANCADA_SEMENTES=4` (cada fala com 4 sementes; fica a de timbre mais perto
+da amostra pelo ECAPA), com e sem sotaque. As amostras `ref_*.wav` saem iguais (hash) às da rodada do sotaque, e onde
+ganha a semente 0 a fala sai igual à da rodada de 1 semente; por isso as de 1 semente foram reaproveitadas. A medida
+`medidas` agora grava também `mesma_voz_dp`, o desvio da semelhança entre falas da mesma voz. Na página, `--ordem=pagina`
+deixa a mesma versão na mesma coluna em todas as falas, para ouvir em sequência as falas de um personagem:
+
+```powershell
+docker run --rm --gpus all -e BANCADA_LIMITE_VRAM=0.9167 -e HF_HUB_OFFLINE=1 -e BANCADA_SEMENTES=4 -e BANCADA_SOTAQUE= -v transcritor-dublador-hf:/root/.cache/huggingface:ro -v $R\scripts\treino\emocao:/s -v $R\docker\dublador:/app -v $T\sem-sotaque-4s:/saida --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/bancada.py /saida/falas.json /saida base
+docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface:ro -v $T\sem-sotaque-4s:/saida -v ${C}:/s --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/medir.py medidas /saida/falas.json /saida base
+python $C\pagina.py $T\falas.json $T\wavs $T\escuta-timbre.html --ordem=pagina "--titulo=..." "--aviso=..." com-sotaque sem-sotaque sem-sotaque-4s
+```
+
+| Variante (19 falas) | ECAPA com a amostra (média / pior) | Mesma voz (média ± desvio) | Tempo por fala |
+|---|---|---|---|
+| com sotaque, 1 semente (lib hoje) | 0,667 / 0,485 | 0,537 ± 0,122 | 2,28 s |
+| sem sotaque, 1 semente | 0,684 / 0,527 | 0,578 ± 0,105 | 2,09 s |
+| com sotaque, melhor de 4 | 0,715 / 0,563 | 0,595 ± 0,106 | 8,76 s |
+| sem sotaque, melhor de 4 | 0,713 / 0,587 | 0,621 ± 0,106 | 8,24 s |
+
+Tempo por fala inclui o ECAPA de cada candidata; pico de VRAM 3438 MiB em todas. Gênero da impressão igual ao do
+personagem em todas as falas das 4 variantes.
