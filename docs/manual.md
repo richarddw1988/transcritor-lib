@@ -529,7 +529,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      voz original (a mistura menos o fundo, nas palavras) mais 4 dB, para ficar acima do fundo perto do original
      (`VolumeDaVozOriginal`, `VolumeVozAcimaDaOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15
      no original; no volume exato da original o usuário ouviu que ela perdeu a emoção), e numa sala curta (reverberação
-     de 0,35 s, 16 dB abaixo da voz; `SalaNaVoz`): a voz gerada é seca e caía 5 a 6 dB mais rápido que a original depois
+     de 0,35 s, 16 dB abaixo da voz; `SalaNaVoz`, `ReverberacaoSala`, `NivelSala`): a voz gerada é seca e caía 5 a 6 dB mais rápido que a original depois
      de cada fala.
   6. **Entonação, intensidade e timbre**: com `SeguirTom` (desligado por padrão: o usuário ouviu a voz "mudando para
      agudo e grave"), o tom de cada fala dublada é deslocado pelo filtro `rubberband` do ffmpeg para ter 60% do tom da
@@ -1041,7 +1041,9 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
 | `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
-| `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de 0,35 s, 16 dB abaixo da voz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
+| `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
+| `ReverberacaoSala` | `0.35` | Tempo (s, de 0 a 0,6) para a reverberação da sala cair 60 dB. Em escuta: `0.40` com `NivelSala` `-13` e `VolumeVozAcimaDaOriginal` `1` deixou cauda e volume da voz perto do original no Malcolm (2:00–3:00), onde o usuário ainda ouvia "falando no microfone" |
+| `NivelSala` | `-16` | Energia da reverberação da sala em relação à voz direta (dB); ver `ReverberacaoSala` |
 | `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |

@@ -245,4 +245,14 @@ public sealed class DublagemVozGeradaTests
         var fim = amostras.Skip((int)(0.5 * taxa)).Max(a => Math.Abs((int)a));
         Assert.True(fim < 30, $"a cauda ainda soa no fim: {fim}");
     }
+
+    [Fact]
+    public void Sala_mais_forte_e_mais_longa_segue_as_opcoes()
+    {
+        var (amostras, taxa) = VozGerada.Amostras(Sala.Resposta(Taxa, 0.40, -13));
+
+        var cauda = amostras.Skip(1).Sum(a => (double)a * a) / (32767.0 * 32767.0);
+        Assert.Equal(-13, 10 * Math.Log10(cauda), 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Sala.Resposta(Taxa, 0));
+    }
 }

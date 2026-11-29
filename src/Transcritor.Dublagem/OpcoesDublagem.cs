@@ -238,6 +238,16 @@ public sealed class OpcoesDublagem
     public bool SalaNaVoz { get; set; } = true;
 
     /// <summary>
+    /// Com <see cref="SalaNaVoz"/>, tempo para a reverberação da sala cair 60 dB (segundos, de 0 a 0,6). No Malcolm
+    /// (2:00–3:00 da v23) o usuário ainda ouviu "falando no microfone"; 0,40 com <see cref="NivelSala"/> −13 e
+    /// <see cref="VolumeVozAcimaDaOriginal"/> 1 deixou a cauda e o volume da voz perto do original, em escuta.
+    /// </summary>
+    public double ReverberacaoSala { get; set; } = Sala.Reverberacao;
+
+    /// <summary>Com <see cref="SalaNaVoz"/>, energia da reverberação em relação à voz direta (dB). Ver <see cref="ReverberacaoSala"/>.</summary>
+    public double NivelSala { get; set; } = Sala.Nivel;
+
+    /// <summary>
     /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
     /// em até ±<see cref="VariacaoIntensidade"/> dB da mediana.
     /// </summary>

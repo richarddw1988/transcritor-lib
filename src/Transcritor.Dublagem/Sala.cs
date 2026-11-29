@@ -11,10 +11,10 @@ namespace Transcritor.Dublagem;
 /// </summary>
 internal static class Sala
 {
-    /// <summary>Tempo para a reverberação cair 60 dB (segundos). Simulado: 0,25 s deixava a cauda curta (−34 dB em 100 ms); 0,5 s, longa demais em 150–200 ms.</summary>
+    /// <summary>Padrão de <see cref="OpcoesDublagem.ReverberacaoSala"/> (segundos). Simulado: 0,25 s deixava a cauda curta (−34 dB em 100 ms); 0,5 s, longa demais em 150–200 ms.</summary>
     internal const double Reverberacao = 0.35;
 
-    /// <summary>Energia da reverberação em relação à voz direta (dB). Simulado: −12 já passava da original (−20 dB em 50 ms).</summary>
+    /// <summary>Padrão de <see cref="OpcoesDublagem.NivelSala"/> (dB). Simulado: −12 já passava da original (−20 dB em 50 ms).</summary>
     internal const double Nivel = -16;
 
     /// <summary>Atraso da primeira reflexão (segundos).</summary>
@@ -25,24 +25,30 @@ internal static class Sala
 
     /// <summary>
     /// Resposta ao impulso da sala (WAV 16 bits mono na <paramref name="taxa"/>): o impulso direto (amplitude ~1) e a
-    /// reverberação, ruído com semente fixa (a mesma sala em toda dublagem) e energia <see cref="Nivel"/> dB abaixo dele.
+    /// reverberação, ruído com semente fixa (a mesma sala em toda dublagem) que cai 60 dB em <paramref name="reverberacao"/>
+    /// segundos, com energia <paramref name="nivel"/> dB em relação a ele.
     /// Para o filtro <c>afir</c> do ffmpeg, sem normalizar (<c>gtype=none:irnorm=-1</c>).
     /// </summary>
-    internal static byte[] Resposta(int taxa)
+    internal static byte[] Resposta(int taxa, double reverberacao = Reverberacao, double nivel = Nivel)
     {
+        if (reverberacao <= 0 || reverberacao > Duracao)
+        {
+            throw new ArgumentOutOfRangeException(nameof(reverberacao), reverberacao, $"A reverberação da sala vai de 0 a {Duracao} s.");
+        }
+
         var n = (int)(Duracao * taxa);
         var cauda = new double[n];
         var aleatorio = new Random(1);
         double energia = 0;
         for (var i = (int)(Atraso * taxa); i < n; i++)
         {
-            // Ruído gaussiano (Box-Muller) com decaimento de 60 dB em Reverberacao segundos.
+            // Ruído gaussiano (Box-Muller) com decaimento de 60 dB em reverberacao segundos.
             var g = Math.Sqrt(-2 * Math.Log(1 - aleatorio.NextDouble())) * Math.Cos(2 * Math.PI * aleatorio.NextDouble());
-            cauda[i] = g * Math.Exp(-6.9078 * i / taxa / Reverberacao);
+            cauda[i] = g * Math.Exp(-6.9078 * i / taxa / reverberacao);
             energia += cauda[i] * cauda[i];
         }
 
-        var escala = Math.Pow(10, Nivel / 20) / Math.Sqrt(energia);
+        var escala = Math.Pow(10, nivel / 20) / Math.Sqrt(energia);
         var dados = n * 2;
         var c = new byte[44 + dados];
         "RIFF"u8.CopyTo(c);
