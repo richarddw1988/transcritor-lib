@@ -22,7 +22,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
-| Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino: pico de 3,27 GB, 17,5 min | Malcolm (10 min): tom x original r 0,63 → 0,67, erro de palavras da voz 5,1% → 4,5%, mesma voz 0,390 → 0,385 nas falas com etiqueta; 97 de 220 falas etiquetadas; ~3,7 min a mais; na escuta as vozes soaram estranhas (ver "Emoção na voz") |
+| Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
@@ -987,8 +987,21 @@ cache não inclui o adaptador, e a lib reaproveitaria as vozes do v3), 24,5 min:
 Na faixa dublada (voz separada da mistura) a régua do fim da fala não distingue as versões (a maior queda em 20 ms
 fica entre 10 e 17 dB nas três, também na v21): os cortes só se medem na bancada. **Decisão:** o v4 corrige o fim das
 frases na bancada, mas não mostra mais emoção que o v3 nas réguas; continua **experimental, desligado por padrão**. O
-adaptador v4 (350 passos) fica no volume (`emocao/v4`) até a escuta; o de 700 passos foi apagado. Escuta (página fala a
-fala com sem adaptador, v3 e v4, e 3 min da v21 com o v4): pendente.
+adaptador de 700 passos foi apagado.
+
+**Escuta do v4** (2026-11-28, página fala a fala com sem adaptador, v3 e v4, e 3 min da v21 com o v4): "cortes
+sumiram"; a emoção "ainda não convence", "mas melhorou um pouco". Em 0:17, "dublou errado": "What are you looking at?"
+(angry, shouting) saiu "O que você vê?". Não é do adaptador: nessa rodada a voz gerada passou do tempo que a fala
+completa pode usar, a lib pediu a versão curta e o `gemma3:12b` trocou "Que que você tá olhando?" por "O que você vê?";
+`AceitarCurta` não recusa verbo trocado ("vê" tem menos de 4 letras e não conta como palavra de conteúdo). Com o v3 a
+mesma fala saiu completa, a 1,15×, terminando 0,45 s depois da boca. Na bancada as 97 falas com etiqueta somam 185,9 s
+sem adaptador e 197,2 s com o v4 (+6%), mas no relatório as encurtadas caíram de 39 (v3) para 32 (v4). Outras curtas
+das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", "Stand up straight." → "Corpo reto.",
+"Not on my watch." → "Não, por aqui."): é do encurtamento da dublagem, com ou sem emoção, e não foi corrigido aqui.
+**Decisão:** a emoção continua experimental e desligada. O v4 passa a ser o adaptador do serviço (`DUBLADOR_LORA` →
+`emocao/v4` no `docker-compose.yml`) no lugar do v1, que termina as falas secas (−18 dB) e foi apagado do volume e de
+`dados/treino-emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
+`dados/treino-emocao/falas-recorte1`).
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
@@ -1425,9 +1438,9 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Modelo | Por que | Decisão |
 |---|---|---|
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
-| OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **experimental, desligado por padrão** (escuta 2026-11-28: "as vozes ficaram estranhas"; `--emocao` liga); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
+| OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **trocado pelo v4 e apagado** (escuta 2026-11-28: "as vozes ficaram estranhas"; terminava as falas secas, −18 dB); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
 | Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
-| Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **em escuta**; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
+| Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **experimental, desligado por padrão** (`--emocao` liga; é o adaptador do serviço); escuta 2026-11-28: "cortes sumiram", a emoção "ainda não convence", "mas melhorou um pouco"; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |

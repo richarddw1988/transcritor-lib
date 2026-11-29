@@ -94,3 +94,11 @@
   `.emo2vec.json` continuam alinhados, a lista de falas é a mesma); a voz separada é reaproveitada (9 títulos em 17 min).
 - `etiquetar.py` sem nomes pegava `*.emo2vec.json` como título (corrigido); a régua "maior queda em 20 ms" na voz
   separada da faixa dublada não distingue fim seco (a v21 também dá 10–15 dB).
+- Escuta do v4 (2026-11-28): "cortes sumiram"; a emoção "ainda não convence", "mas melhorou um pouco". O que a régua
+  "fim da fala" da bancada mostrou (−17 → −41 dB) o usuário confirmou no episódio. O v4 virou o adaptador do serviço e o
+  v1 foi apagado; a opção segue desligada. Para a emoção convencer falta diferença grande na bancada (o tom da raiva só
+  sobe 0,3 st acima das neutras) e os gritos, que quase não entram no treino.
+- Na mesma escuta, 0:17 "dublou errado": a voz com etiqueta passou do tempo, a lib encurtou a fala e o modelo trocou o
+  verbo ("Que que você tá olhando?" → "O que você vê?"). Antes de mandar ouvir uma rodada com emoção, compare no relatório
+  as falas `encurtada` com as da rodada sem emoção e leia as que mudaram de texto: troca de sentido na curta aparece
+  como defeito da dublagem com emoção, embora seja do encurtamento.

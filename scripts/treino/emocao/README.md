@@ -60,9 +60,9 @@ docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -
   transcritor/dublador:omnivoice-0.2.4 /s/bancada.py /saida/falas.json /saida base v3=/dados/lora-v3/passo-1000
 ```
 
-O treino salva `DADOS\lora\passo-N\` (`lora.safetensors`, `lora.json`). Para o dublador usar, copie a pasta para o volume
+O treino salva `DADOS\lora-v4\passo-N\` (a pasta de saída do `treinar.py`; `lora.safetensors`, `lora.json`). Para o dublador usar, copie a pasta para o volume
 do serviço e aponte `DUBLADOR_LORA` para ela (ver `docker-compose.yml`):
 
 ```powershell
-docker run --rm -v transcritor-dublador-hf:/hf -v DADOS\lora\passo-N:/de alpine sh -c "mkdir -p /hf/emocao/v1 && cp /de/* /hf/emocao/v1/"
+docker run --rm -v transcritor-dublador-hf:/hf -v DADOS\lora-v4\passo-350:/de alpine sh -c "mkdir -p /hf/emocao/v4 && cp /de/* /hf/emocao/v4/"
 ```

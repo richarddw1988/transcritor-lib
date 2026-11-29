@@ -5,7 +5,7 @@ dublador (usa o `falar` do servidor, o mesmo caminho da lib):
 
   docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v F:\\...\\dados\\treino-emocao:/dados \
     -v ${PWD}\\scripts\\treino\\emocao:/s -v ${PWD}\\docker\\dublador:/app -v <saida>:/saida --entrypoint python \
-    transcritor/dublador:omnivoice-0.2.4 /s/bancada.py /saida/falas.json /saida base v1=/dados/lora/v1 v2=/dados/lora/passo-1000
+    transcritor/dublador:omnivoice-0.2.4 /s/bancada.py /saida/falas.json /saida base v4=/dados/lora-v4/passo-350 novo=/dados/lora-v5/passo-500
 
 `falas.json`: lista de {"id", "texto", "voz": "male"|"female", "emocao": "angry, shouting"|null} (ex.: tirada do
 relatório de uma dublagem com --emocao). Cada voz é uma amostra criada pela instrução lendo a frase fixa da lib

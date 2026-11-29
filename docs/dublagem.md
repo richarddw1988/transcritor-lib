@@ -129,7 +129,9 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
 - **3ª rodada (fim em silêncio, 2026-11-28):** os cortes no fim das frases vinham dos recortes do treino, que
   terminavam com a voz ainda soando (−12 dB nos últimos 40 ms). O recorte agora vai até o primeiro silêncio e só esses
   servem de alvo; com mais dois títulos (IT: Welcome to Derry, O Sorveteiro), o v4 termina as falas a −41 dB (v3:
-  −17 dB; sem adaptador: −42 dB). Não mostra mais emoção que o v3 nas réguas; experimental até a escuta.
+  −17 dB; sem adaptador: −42 dB). Não mostra mais emoção que o v3 nas réguas. Escuta: "cortes sumiram"; a emoção
+  "ainda não convence", "mas melhorou um pouco". É o adaptador do serviço (o v1 foi apagado); a opção continua
+  experimental e desligada.
 - O que sobra (1ª rodada): "surprised" sai demais nas etiquetas (~1 em 4 parece neutra); "scared" tem poucos exemplos (29 pares).
   Antes de tentar de novo, descobrir o que soa estranho
   (ouvir as falas com etiqueta uma a uma contra as neutras) em cima da dublagem atual.

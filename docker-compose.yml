@@ -114,7 +114,7 @@ services:
       context: ./docker/dublador
     image: transcritor/dublador:omnivoice-0.2.4
     environment:
-      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v1
+      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v4
     container_name: dublador
     restart: unless-stopped
     ports:
