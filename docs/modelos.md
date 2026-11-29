@@ -1085,6 +1085,16 @@ A faixa de idade na instrução quase não muda a voz do OmniVoice (4 sementes, 
 da amostra. O ECAPA da voz dublada com o ator fica perto de 0 (outra voz, outra língua) e não serve para escolher a
 amostra; `AmostrasPorTimbre` passou a escolher pela idade estimada mais perto da do ator (ECAPA só desempata).
 
+**Velocidade entre falas na v23** (2026-11-29, só leitura do relatório; sílabas por grupos vocálicos, 206 falas). Sílabas/s:
+dublagem da lib mediana 6,99 (p10 4,92, p90 8,78, CV 0,22), profissional 6,90 (4,81–9,14, CV 0,25), original em inglês
+5,16 (2,65–7,27, CV 0,58). Salto entre falas seguidas do mesmo personagem (|relativo|, mediana / p90 / pares acima de
+30%): lib 16,7% / 54,9% / 27,7%, profissional 21,7% / 61,1% / 37,3%, original 27,3% / 84,3% / 48,7%. A lib varia
+**menos** que as duas. ~85% da variação vem do ritmo natural do OmniVoice e ~15% do `atempo` (53% das falas no teto de
+1,15×). O que difere é o ritmo de cada fala não seguir o do ator (correlação em log 0,24; antes do `atempo`, 0,07): falas
+longas a 8–9 sílabas/s ao lado de interjeições curtas espalhadas pela janela ("Sim, sim, sim.", "Não, não, não.").
+Pedir a duração ao OmniVoice já foi medido e piora a clareza (8,7–19% de erro de palavras, ver "Sincronia com a boca");
+nada mudou no código. Fica para a escuta dizer se o "irregular" é a fala acelerada no teto.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.

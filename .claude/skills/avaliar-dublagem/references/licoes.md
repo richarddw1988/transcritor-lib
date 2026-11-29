@@ -122,6 +122,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   inteira (idade fora da instrução, mesma pessoa em vários personagens), não a geração daquela fala.
 - UTMOS na voz separada de filme não separa humano de sintético (profissional 1,93, original 2,22, lib 3,15).
 
+- "Velocidade irregular" (v23): a lib salta menos entre falas do mesmo personagem que o original e a profissional
+  (mediana 16,7% contra 27,3% e 21,7%). Antes de mexer no ritmo, meça sílabas/s e o salto contra os dois; o que difere
+  é a fala não seguir o ritmo do ator (r 0,24) e 53% delas no teto de 1,15×.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando e Kelly em 3. O ECAPA da voz original
