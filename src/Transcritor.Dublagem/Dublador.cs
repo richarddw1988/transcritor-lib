@@ -1503,8 +1503,9 @@ internal sealed partial class Dublador(
 
     /// <summary>
     /// A versão curta só entra se for mais curta (e não menos que <see cref="CurtaMinima"/> do tamanho pedido), sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
-    /// abreviada que a completa não tinha, com todos os termos técnicos da completa e sem muleta nova ("Posso te retornar
-    /// depois, sabia?", de "You know, I can call back later.").
+    /// abreviada que a completa não tinha, com todos os termos técnicos da completa, sem muleta nova ("Posso te retornar
+    /// depois, sabia?", de "You know, I can call back later.") e sem cortar palavra de conteúdo de uma ponta da completa
+    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular.").
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -1514,7 +1515,8 @@ internal sealed partial class Dublador(
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
-        && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0;
+        && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
+        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0;
 
     /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, IReadOnlyList<float>> _vetoresReferencia = [];

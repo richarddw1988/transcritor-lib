@@ -136,6 +136,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada."):
   a conferência da ação (`MesmoSentidoAsync`) pega verbo trocado (0:16, "Que que você tá olhando?" → "O que você vê?"),
   mas não sujeito ou objeto perdido ("Evitada.", "Ela quebrou." de "She broke my phone.").
+  Regra sem modelo desde 2026-11-29 (`RevisaoTraducao.PontaCortada`): curta que é só um pedaço da completa sem palavra
+  de conteúdo da ponta é recusada. Curta que reescreve e perde o objeto ainda passa; efeito na dublagem não medido.
 - Boca aberta sem voz: 24% na v15, 17% na v17 e 20% na v18 sem a voz mudar de lugar (a régua mudou junto com o volume e o
   ambiente; investigue antes de usá-la); "…and take out this baby." e "Already got it." terminam antes da boca.
 - Volume da voz: v15 30,5 dB acima do fundo ("microfone"), v17 20,7 ("perdeu a emoção"), v18 25,0 (escuta pendente).

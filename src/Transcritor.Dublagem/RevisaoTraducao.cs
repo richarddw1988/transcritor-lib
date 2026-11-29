@@ -136,7 +136,7 @@ internal static partial class RevisaoTraducao
     /// </summary>
     private static readonly HashSet<string> Muletas = new(StringComparer.Ordinal)
     {
-        "olha", "então", "entao", "mesmo", "sabe", "agora", "afinal", "assim", "ainda", "aqui", "isso", "pois", "certo", "claro",
+        "olha", "então", "entao", "será", "sera", "mesmo", "sabe", "agora", "afinal", "assim", "ainda", "aqui", "isso", "pois", "certo", "claro",
         "nossa", "puxa", "cara", "gente", "tudo", "esse", "essa", "este", "esta", "você", "voce", "vocês", "voces", "eles", "elas",
         "really", "then", "okay", "right", "well", "just", "there", "here", "yeah", "that", "this", "they", "them", "your", "come",
     };
@@ -202,6 +202,35 @@ internal static partial class RevisaoTraducao
         }
 
         return lista;
+    }
+
+    /// <summary>
+    /// Palavras de conteúdo (4+ letras, fora as <see cref="Muletas"/>) que a versão curta tirou de uma ponta da tradução
+    /// quando ela é só um pedaço seguido da tradução: "Ela quebrou meu celular." → "Ela quebrou." perde "celular" e
+    /// "Crise evitada." → "Evitada." perde "crise" (no Malcolm; a conferência da ação pelo modelo deixa passar quem fez ou
+    /// sofreu a ação). Tirar só muleta ou palavra curta da ponta ("Então, vamos lá." → "Vamos lá.") não conta. Vazia
+    /// quando a curta reescreve a frase.
+    /// </summary>
+    internal static IReadOnlyList<string> PontaCortada(string traducao, string curta)
+    {
+        var todas = Palavras(traducao);
+        var pedaco = Palavras(curta);
+        if (pedaco.Count == 0 || pedaco.Count >= todas.Count)
+        {
+            return [];
+        }
+
+        for (var inicio = 0; inicio + pedaco.Count <= todas.Count; inicio++)
+        {
+            if (todas.Skip(inicio).Take(pedaco.Count).SequenceEqual(pedaco, StringComparer.Ordinal))
+            {
+                return todas.Take(inicio).Concat(todas.Skip(inicio + pedaco.Count))
+                    .Where(p => p.Length >= 4 && !Muletas.Contains(p) && !p.Any(char.IsDigit))
+                    .ToList();
+            }
+        }
+
+        return [];
     }
 
     /// <summary>Palavras de conteúdo novas (não estão na tradução e não são muletas).</summary>

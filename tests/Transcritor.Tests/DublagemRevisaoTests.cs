@@ -15,6 +15,27 @@ public sealed class DublagemRevisaoTests
         Assert.True(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Comida no lixo"));
     }
 
+    [Theory]
+    [InlineData("She broke my phone.", "Ela quebrou meu celular.", "Ela quebrou.")]
+    [InlineData("Trauma averted.", "Crise evitada.", "Evitada.")]
+    [InlineData("Thank you, Kelly.", "Obrigada, Kelly.", "Obrigada.")]
+    public void Curta_que_corta_quem_fez_ou_sofreu_a_acao_e_recusada(string original, string completa, string curta)
+    {
+        Assert.NotEmpty(RevisaoTraducao.PontaCortada(completa, curta));
+        Assert.False(Dublador.AceitarCurta(original, completa, curta));
+    }
+
+    [Theory]
+    [InlineData("So, let's go.", "Então, vamos lá agora.", "Vamos lá agora.")]
+    [InlineData("Well, I think so.", "Bom, eu acho que sim.", "Acho que sim.")]
+    [InlineData("Is Jamie going to make it?", "Será que o Jamie vai conseguir?", "O Jamie vai conseguir?")]
+    [InlineData("She broke my phone.", "Ela quebrou meu celular.", "Quebrou meu celular.")]
+    public void Curta_que_tira_so_muleta_da_ponta_ou_reescreve_passa(string original, string completa, string curta)
+    {
+        Assert.Empty(RevisaoTraducao.PontaCortada(completa, curta));
+        Assert.True(Dublador.AceitarCurta(original, completa, curta));
+    }
+
     [Fact]
     public void Loop_da_traducao_e_apontado()
     {
