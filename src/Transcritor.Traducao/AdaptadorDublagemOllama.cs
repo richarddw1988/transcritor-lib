@@ -290,6 +290,55 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         }
     }
 
+    /// <summary>Instrução para conferir o sentido da fala dublada (avaliação da dublagem; só texto).</summary>
+    internal const string InstrucaoSentido =
+        "You check a film dub. Given an original line and the line that was dubbed in another language, decide whether the " +
+        "dubbed line keeps the meaning and intent of the original: the same speech act (question, order, insult, joke...) " +
+        "and the same content. It may be shorter, colloquial or drop filler words. It fails if it says something " +
+        "different, asks a different question, inverts the meaning or loses the main point. " +
+        "Reply only JSON: {\"same_meaning\": true|false, \"reason\": \"<a few words>\"}.";
+
+    private static readonly JsonElement EsquemaSentido = JsonDocument.Parse("""
+        {"type":"object","properties":{"same_meaning":{"type":"boolean"},"reason":{"type":"string"}},"required":["same_meaning","reason"]}
+        """).RootElement.Clone();
+
+    public async Task<bool?> ConferirSentidoAsync(PedidoSentido pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var usuario = JsonSerializer.Serialize(
+            new { original_language = pedido.Origem, original = pedido.Original, dub_language = pedido.Destino, dub = pedido.Texto }, Json);
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", InstrucaoSentido), new MensagemChat("user", usuario)],
+            EsquemaSentido,
+            maxTokens: 80,
+            cancellationToken).ConfigureAwait(false);
+        return LerSentido(resposta);
+    }
+
+    /// <summary>"same_meaning" da resposta; nulo se ela não se lê.</summary>
+    internal static bool? LerSentido(string? resposta)
+    {
+        if (string.IsNullOrWhiteSpace(resposta))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(resposta);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("same_meaning", out var v)
+                && v.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? v.GetBoolean()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public Task DescarregarAsync(CancellationToken cancellationToken) => ollama.DescarregarAsync(_opcoes.ModeloDublagem, cancellationToken);
 
     /// <summary>

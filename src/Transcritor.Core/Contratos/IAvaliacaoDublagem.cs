@@ -1,7 +1,7 @@
 namespace Transcritor.Core.Contratos;
 
 /// <summary>
-/// Correção de uma fala para a próxima tentativa da dublagem, gerada a partir do que o avaliador ouviu. A fala é achada
+/// Correção de uma fala para a próxima tentativa da dublagem, gerada a partir do que a avaliação mediu. A fala é achada
 /// pela 1ª frase original que ela cobre e pela parte (<see cref="FalaDublada.Frases"/>, <see cref="FalaDublada.Parte"/>).
 /// </summary>
 /// <param name="Frase">Índice da 1ª frase original da fala.</param>
@@ -10,7 +10,8 @@ public sealed record CorrecaoFala(int Frase, int Parte)
 {
     /// <summary>
     /// Emoção pedida à voz no lugar da etiqueta da tentativa anterior, no formato da instrução do dublador ("angry",
-    /// "sad, whisper", "shouting"); nula = mantém a que estava.
+    /// "sad, whisper", "shouting"); nula = mantém a que estava. A avaliação por medidas não muda a emoção (não há modelo
+    /// de emoção validado); fica para quem chama o <c>dublar</c> com correções feitas de ouvido.
     /// </summary>
     public string? Emocao { get; init; }
 
@@ -18,120 +19,196 @@ public sealed record CorrecaoFala(int Frase, int Parte)
     public int? Semente { get; init; }
 
     /// <summary>
-    /// Fala com a tradução completa revisada, sem encurtar nem alongar pelo modelo: o avaliador ouviu sentido trocado e a
-    /// adaptação de tamanho é a causa mais comum (no Malcolm, 0:16, "O que você vê?" no lugar de "Que que você tá olhando?").
+    /// Fala com a tradução completa revisada, sem encurtar nem alongar pelo modelo: a avaliação achou sentido trocado ou
+    /// a voz acelerada demais, e a adaptação de tamanho é a causa mais comum (no Malcolm, 0:16, "O que você vê?" no lugar de "Que que você tá olhando?").
     /// </summary>
     public bool SemAdaptar { get; init; }
 
-    /// <summary>O que o avaliador apontou (vai para o relatório; não muda a voz).</summary>
+    /// <summary>O que a avaliação apontou (vai para o relatório; não muda a voz).</summary>
     public string? Motivo { get; init; }
 }
 
-/// <summary>Pedido ao juiz de IA para ouvir uma fala dublada contra a original.</summary>
-/// <param name="AudioOriginal">WAV 16 bits mono com o trecho da faixa original (mesma janela de tempo do dublado).</param>
-/// <param name="AudioDublado">WAV 16 bits mono com o mesmo trecho na faixa dublada.</param>
-/// <param name="Original">Texto original da fala.</param>
-/// <param name="Texto">Texto falado na dublagem.</param>
-/// <param name="Origem">Idioma do original ("en", "pt").</param>
-/// <param name="Destino">Idioma da dublagem.</param>
-public sealed record PedidoJuiz(byte[] AudioOriginal, byte[] AudioDublado, string Original, string Texto, string Origem, string Destino)
+/// <summary>Medidas de um trecho de áudio, tiradas do sinal pelo medidor local (docker/avaliador), sem modelo de linguagem.</summary>
+public sealed record MedidasAudio
 {
-    /// <summary>Falas anteriores da cena (original → dublagem), só como contexto.</summary>
-    public string? Antes { get; init; }
+    /// <summary>Nota MOS prevista pelo UTMOS (1 a 5; naturalidade e qualidade da voz); nula se não pedida ou trecho curto.</summary>
+    public double? Utmos { get; init; }
 
-    /// <summary>Falas seguintes da cena, só como contexto.</summary>
-    public string? Depois { get; init; }
+    /// <summary>Tempo com voz no trecho (s).</summary>
+    public double VozSegundos { get; init; }
 
-    /// <summary>Emoção que foi pedida à voz (<see cref="FalaDublada.Emocao"/>); nula = neutra ou sem etiqueta.</summary>
-    public string? EmocaoPedida { get; init; }
+    /// <summary>Tom mediano das partes vozeadas (Hz).</summary>
+    public double? TomMedianaHz { get; init; }
+
+    /// <summary>Faixa de tom (percentil 90 menos 10, em semitons): quanto a entonação sobe e desce.</summary>
+    public double? TomFaixa { get; init; }
+
+    /// <summary>Desvio-padrão do tom (semitons).</summary>
+    public double? TomDesvio { get; init; }
+
+    /// <summary>Faixa de intensidade dos quadros com voz (percentil 90 menos 10, dB).</summary>
+    public double? IntensidadeFaixa { get; init; }
+
+    /// <summary>Maior silêncio entre a primeira e a última voz do trecho (s).</summary>
+    public double? PausaMaior { get; init; }
+
+    /// <summary>Fração do trecho entre a primeira e a última voz que é silêncio.</summary>
+    public double? SilencioFracao { get; init; }
 }
 
-/// <summary>Notas de 0 a 10 de uma fala dublada, dadas pelo juiz depois de ouvir a original e a dublada.</summary>
+/// <summary>Um trecho de áudio para o medidor.</summary>
+/// <param name="Wav">WAV 16 bits mono.</param>
+/// <param name="Naturalidade">Pede a nota do UTMOS (só para a voz dublada: a faixa original tem música e efeitos).</param>
+public sealed record AudioParaMedir(byte[] Wav, bool Naturalidade);
+
+/// <summary>Mede trechos de áudio no próprio sinal (UTMOS, tom, intensidade e pausas), localmente.</summary>
+public interface IMedidorVoz
+{
+    /// <summary>Identifica o serviço e a versão das medidas; entra na chave do cache.</summary>
+    string Identificador { get; }
+
+    /// <summary>Medidas de cada trecho, na mesma ordem.</summary>
+    Task<IReadOnlyList<MedidasAudio>> MedirAsync(IReadOnlyList<AudioParaMedir> audios, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Modelo de emoção validado para a dublagem: ouve a fala original e a dublada e diz, de 0 a 10, se a dublada tem a
+/// emoção da original. A lib não traz nenhum: sem um registrado, a emoção fica "não avaliada" e a dublagem não passa de
+/// <see cref="SituacaoAvaliacao.AprovadaAcustica"/>. Variação de tom e de volume não é emoção (pedido do usuário,
+/// 2026-11-29): registre aqui só um modelo que foi conferido contra a escuta de pessoas.
+/// </summary>
+public interface IAvaliadorEmocao
+{
+    /// <summary>Identifica o modelo; entra no resultado (para saber o que se validou).</summary>
+    string Identificador { get; }
+
+    /// <summary>Nota de 0 a 10; nula se não conseguiu avaliar a fala.</summary>
+    Task<double?> AvaliarAsync(byte[] wavOriginal, byte[] wavDublado, CancellationToken cancellationToken);
+}
+
+/// <summary>O que foi medido numa fala dublada, para conferir as notas e calibrar o critério.</summary>
+public sealed record MedidasFala
+{
+    /// <summary>Medidas da voz dublada no tempo da fala.</summary>
+    public MedidasAudio? Dublada { get; init; }
+
+    /// <summary>Medidas da voz do ator no tempo da fala original.</summary>
+    public MedidasAudio? Original { get; init; }
+
+    /// <summary>O que a transcrição local (Whisper) ouviu na voz dublada.</summary>
+    public string? Transcrito { get; init; }
+
+    /// <summary>Quanto o transcrito bate com o texto que a voz devia falar (chrF, 0 a 1).</summary>
+    public double? Concordancia { get; init; }
+
+    /// <summary>O texto dublado tem o sentido do original, pelo modelo local de tradução; nulo se não conferido.</summary>
+    public bool? SentidoIgual { get; init; }
+
+    /// <summary>Sílabas por segundo de voz na dublada.</summary>
+    public double? SilabasPorSegundo { get; init; }
+
+    /// <summary>Chance de a voz dublada ser de mulher (modelo de gênero do dublador).</summary>
+    public double? MulherDublada { get; init; }
+
+    /// <summary>Chance de a voz do ator ser de mulher.</summary>
+    public double? MulherOriginal { get; init; }
+
+    /// <summary>Semelhança do timbre (ECAPA) com as outras falas do mesmo personagem na dublagem (−1 a 1).</summary>
+    public double? Timbre { get; init; }
+}
+
+/// <summary>
+/// Notas de 0 a 10 de uma fala dublada, calculadas das medidas locais (<see cref="MedidasFala"/>). Nula = não medida:
+/// a emoção só tem nota com um <see cref="IAvaliadorEmocao"/> validado, e a ênfase não tem medida validada.
+/// </summary>
 public sealed record NotasFala
 {
-    /// <summary>Naturalidade da voz (soa como uma pessoa falando).</summary>
-    public double Naturalidade { get; init; }
+    /// <summary>Naturalidade e qualidade acústica da voz (UTMOS).</summary>
+    public double? Naturalidade { get; init; }
 
-    /// <summary>Expressividade emocional: a emoção da dublada é a da original, na mesma intensidade.</summary>
-    public double Emocao { get; init; }
+    /// <summary>Expressividade emocional; nula sem modelo de emoção validado.</summary>
+    public double? Emocao { get; init; }
 
-    /// <summary>Prosódia e variação de entonação.</summary>
-    public double Prosodia { get; init; }
+    /// <summary>Variação de entonação comparada com a do ator, com folga para a diferença entre os idiomas.</summary>
+    public double? Entonacao { get; init; }
 
-    /// <summary>Ritmo, pausas e fluidez.</summary>
-    public double Ritmo { get; init; }
+    /// <summary>Variação de intensidade comparada com a do ator, com a mesma folga.</summary>
+    public double? Intensidade { get; init; }
 
-    /// <summary>Ênfase nas palavras certas.</summary>
-    public double Enfase { get; init; }
+    /// <summary>Ritmo, pausas e fluidez: velocidade da fala, aceleração aplicada e pausas sobrando.</summary>
+    public double? Ritmo { get; init; }
 
-    /// <summary>Ausência de interpretação robótica ou monótona (10 = nada robótica).</summary>
-    public double SemRobotico { get; init; }
+    /// <summary>Ênfase nas palavras certas; nula (sem medida validada).</summary>
+    public double? Enfase { get; init; }
 
-    /// <summary>Fidelidade ao significado e à intenção da original.</summary>
-    public double Fidelidade { get; init; }
+    /// <summary>Ausência de fala monótona (faixa de tom da própria fala; não é emoção).</summary>
+    public double? SemMonotonia { get; init; }
 
-    /// <summary>Qualidade geral da fala dublada.</summary>
-    public double Geral { get; init; }
+    /// <summary>Fidelidade: a voz diz o texto (transcrição local) e o texto tem o sentido do original.</summary>
+    public double? Fidelidade { get; init; }
 
-    /// <summary>Problema grave de interpretação (sentido trocado, fala cortada, voz quebrada, emoção oposta).</summary>
+    /// <summary>Qualidade acústica geral: média das notas medidas acima, sem a emoção.</summary>
+    public double? Geral { get; init; }
+
+    /// <summary>Problema grave (sentido trocado, voz que não diz o texto, gênero ou timbre trocado, fala cortada).</summary>
     public bool ProblemaGrave { get; init; }
 
-    /// <summary>Problemas específicos que o juiz ouviu, em frases curtas.</summary>
+    /// <summary>Problemas achados, em frases curtas.</summary>
     public IReadOnlyList<string> Problemas { get; init; } = [];
 
-    /// <summary>Emoção que o juiz ouviu na original (antes de dar as notas).</summary>
-    public string? EmocaoOriginal { get; init; }
-
-    /// <summary>Emoção que o juiz ouviu na dublada.</summary>
-    public string? EmocaoDublada { get; init; }
-
-    /// <summary>Instrução corretiva para a próxima tentativa, em texto livre.</summary>
-    public string? Instrucao { get; init; }
-
-    /// <summary>Emoção sugerida para a voz (neutral, happy, sad, angry, scared, surprised); nula = sem sugestão.</summary>
-    public string? EmocaoSugerida { get; init; }
-
-    /// <summary>Entrega sugerida (normal, shouting, whisper); nula = sem sugestão.</summary>
-    public string? EntregaSugerida { get; init; }
+    /// <summary>O que foi medido.</summary>
+    public MedidasFala? Medidas { get; init; }
 }
 
-/// <summary>Uma fala da dublagem com as notas do juiz.</summary>
+/// <summary>Uma fala da dublagem com as notas.</summary>
 /// <param name="Indice">Posição da fala em <see cref="ResultadoDublagem.Falas"/>.</param>
 /// <param name="Inicio">Início da fala na trilha dublada (s).</param>
 /// <param name="Fim">Fim da fala (s).</param>
-/// <param name="Notas">Notas do juiz; nulas se o juiz não respondeu (a dublagem então não é aprovada).</param>
-/// <param name="Reprovada">Fala abaixo da nota mínima em naturalidade, emoção ou geral, com problema grave, ou sem nota.</param>
+/// <param name="Notas">Notas; nulas se a fala não pôde ser medida (a dublagem então não é aprovada).</param>
+/// <param name="Reprovada">Fala abaixo da nota mínima em naturalidade ou geral, com problema grave, ou sem nota.</param>
 public sealed record AvaliacaoFala(int Indice, double Inicio, double Fim, NotasFala? Notas, bool Reprovada);
 
 /// <summary>Situação da dublagem depois da avaliação.</summary>
 public enum SituacaoAvaliacao
 {
-    /// <summary>Passou no critério: pode ser liberada e tocada.</summary>
+    /// <summary>Passou na parte acústica, na fidelidade e na emoção (avaliada por um modelo validado).</summary>
     Aprovada,
+
+    /// <summary>
+    /// Passou na parte acústica e na fidelidade, mas a emoção não foi avaliada: não é uma aprovação completa. A mídia vai
+    /// para o nome pedido, e quem toca deve avisar que a emoção não foi conferida.
+    /// </summary>
+    AprovadaAcustica,
 
     /// <summary>Nenhuma tentativa passou: precisa de revisão humana e não deve ser tocada sozinha.</summary>
     PrecisaRevisao,
 
-    /// <summary>O avaliador não ouviu a dublagem (serviço fora do ar ou desligado): também não deve ser tocada sozinha.</summary>
+    /// <summary>A dublagem não foi medida (serviço fora do ar ou avaliação desligada): também não deve ser tocada sozinha.</summary>
     NaoAvaliada,
 }
 
 /// <summary>Resultado da avaliação de uma dublagem inteira.</summary>
-/// <param name="Situacao">Aprovada, precisa de revisão ou não avaliada.</param>
+/// <param name="Situacao">Aprovada, aprovada só na parte acústica, precisa de revisão ou não avaliada.</param>
 /// <param name="Tentativa">Tentativa avaliada (1 = a primeira dublagem).</param>
 /// <param name="Naturalidade">Média das falas, ponderada pela duração; nula sem notas.</param>
-/// <param name="Emocao">Média da expressividade emocional, ponderada pela duração.</param>
-/// <param name="Geral">Média da qualidade geral, ponderada pela duração.</param>
+/// <param name="Emocao">Média da expressividade emocional; nula se a emoção não foi avaliada.</param>
+/// <param name="Geral">Média da qualidade acústica geral, ponderada pela duração.</param>
 /// <param name="Falas">Notas de cada fala.</param>
-/// <param name="Juiz">Modelo que ouviu (para saber o que se calibrou).</param>
+/// <param name="Juiz">O que mediu (serviços e versão do critério), para saber o que se calibrou.</param>
 public sealed record ResultadoAvaliacao(
     SituacaoAvaliacao Situacao, int Tentativa, double? Naturalidade, double? Emocao, double? Geral, IReadOnlyList<AvaliacaoFala> Falas,
     string? Juiz)
 {
-    /// <summary>A dublagem pode ser liberada (e só então tocada sem alguém ouvir antes).</summary>
+    /// <summary>Aprovação completa: acústica, fidelidade e emoção avaliada e aprovada.</summary>
     public bool Aprovada => Situacao == SituacaoAvaliacao.Aprovada;
 
-    /// <summary>Por que não foi aprovada (resumo para o usuário); nulo se aprovada.</summary>
+    /// <summary>Passou na parte acústica e na fidelidade (com ou sem a emoção avaliada): pode ir para o nome pedido.</summary>
+    public bool Liberada => Situacao is SituacaoAvaliacao.Aprovada or SituacaoAvaliacao.AprovadaAcustica;
+
+    /// <summary>A emoção foi avaliada por um modelo validado (<see cref="IAvaliadorEmocao"/>).</summary>
+    public bool EmocaoAvaliada => Emocao is not null;
+
+    /// <summary>Por que não teve a aprovação completa (resumo para o usuário); nulo se aprovada.</summary>
     public string? Motivo { get; init; }
 
     /// <summary>Notas médias de cada tentativa feita (a 1ª primeiro), para ver se as correções ajudaram.</summary>
@@ -148,21 +225,18 @@ public sealed record PedidoAvaliacao(string Midia, string Dublada, string Origem
 {
     /// <summary>Número da tentativa (vai para o resultado).</summary>
     public int Tentativa { get; init; } = 1;
+
+    /// <summary>
+    /// WAV só com a voz dublada, no tempo da mídia (o <c>dublar</c> guarda para a avaliação). Nulo = a voz é separada da
+    /// faixa dublada pelo separador (o UTMOS daria nota baixa pela música e pelos efeitos).
+    /// </summary>
+    public string? VozDublada { get; init; }
 }
 
 /// <summary>
-/// Juiz de IA que ouve o áudio (não só o texto): recebe o trecho original e o dublado e devolve as notas da fala.
+/// Avalia uma dublagem gravada, fala por fala, com medidas locais (<see cref="IMedidorVoz"/>, transcrição, timbre) e
+/// aplica o critério de aprovação, separando a aprovação acústica da emocional.
 /// </summary>
-public interface IJuizDublagem
-{
-    /// <summary>Identifica serviço, modelo e versão do pedido; entra na chave do cache das notas.</summary>
-    string Identificador { get; }
-
-    /// <summary>Notas da fala; nulo se o juiz não devolveu uma resposta que se leia.</summary>
-    Task<NotasFala?> AvaliarAsync(PedidoJuiz pedido, CancellationToken cancellationToken);
-}
-
-/// <summary>Avalia uma dublagem gravada, fala por fala, pelo <see cref="IJuizDublagem"/>, e aplica o critério de aprovação.</summary>
 public interface IAvaliacaoDublagem
 {
     Task<ResultadoAvaliacao> AvaliarAsync(PedidoAvaliacao pedido, IProgress<Modelos.ProgressoProcessamento>? progresso, CancellationToken cancellationToken);

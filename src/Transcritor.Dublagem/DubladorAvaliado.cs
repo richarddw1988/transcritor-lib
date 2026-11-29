@@ -7,11 +7,12 @@ using Transcritor.Core.Modelos;
 namespace Transcritor.Dublagem;
 
 /// <summary>
-/// Dublagem com avaliação automática (<see cref="OpcoesAvaliacaoDublagem"/>): dubla numa pasta de tentativas, manda a
-/// dublagem ao avaliador que ouve, e, se reprovada, dubla de novo com as correções das falas reprovadas
-/// (<see cref="AvaliacaoDublagem.Correcoes"/>) e reavalia, até <see cref="OpcoesAvaliacaoDublagem.Tentativas"/> (no máximo
-/// 3). Só a dublagem aprovada vai para o nome pedido; senão a melhor tentativa vai para o nome com ".revisar" e o
-/// resultado diz que precisa de revisão. Nenhuma tentativa fica no nome pedido antes de ser aprovada, para nada tocar
+/// Dublagem com avaliação automática (<see cref="OpcoesAvaliacaoDublagem"/>): dubla numa pasta de tentativas, guardando
+/// a trilha só da voz, mede a dublagem (<see cref="IAvaliacaoDublagem"/>) e, se reprovada, dubla de novo com as correções
+/// das falas reprovadas (<see cref="AvaliacaoDublagem.Correcoes"/>) e reavalia, até
+/// <see cref="OpcoesAvaliacaoDublagem.Tentativas"/> (no máximo 3). Só a dublagem liberada (aprovada, ou aprovada na parte
+/// acústica com a emoção não avaliada) vai para o nome pedido; senão a melhor tentativa vai para o nome com ".revisar" e
+/// o resultado diz que precisa de revisão. Nenhuma tentativa fica no nome pedido antes de ser avaliada, para nada tocar
 /// uma versão que não passou pela avaliação.
 /// </summary>
 internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublagem> opcoes, IAvaliacaoDublagem? avaliacao = null) : IDublador
@@ -51,12 +52,12 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
             (ResultadoDublagem R, ResultadoAvaliacao A)? melhor = null;
             for (var t = 1; t <= tentativas; t++)
             {
-                var r = await dublador.DublarAsync(pedido with { Saida = Tentativa(t), Correcoes = correcoes }, progresso, cancellationToken)
+                var r = await dublador.DublarAsync(pedido with { Saida = Tentativa(t), Correcoes = correcoes, GuardarVoz = true }, progresso, cancellationToken)
                     .ConfigureAwait(false);
                 ResultadoAvaliacao a;
                 try
                 {
-                    a = await avaliacao.AvaliarAsync(new PedidoAvaliacao(pedido.Midia, r.Midia, origem, destino, r.Falas) { Tentativa = t }, progresso, cancellationToken)
+                    a = await avaliacao.AvaliarAsync(new PedidoAvaliacao(pedido.Midia, r.Midia, origem, destino, r.Falas) { Tentativa = t, VozDublada = r.Voz }, progresso, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (ServicoIndisponivelException ex)
@@ -74,7 +75,8 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
                     melhor = (r, a);
                 }
 
-                if (a.Aprovada || t == tentativas || !a.Falas.Any(f => f.Reprovada && f.Notas is not null))
+                // Liberada na parte acústica também para: outra tentativa não muda a emoção, que não foi avaliada.
+                if (a.Liberada || t == tentativas || !a.Falas.Any(f => f.Reprovada && f.Notas is not null))
                 {
                     break;
                 }
@@ -98,7 +100,7 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
         }
     }
 
-    /// <summary>A aprovada ganha; entre as reprovadas, a de maior nota geral (sem nota fica por último).</summary>
+    /// <summary>A aprovada ganha, depois a liberada na parte acústica; entre as demais, a de maior nota geral (sem nota fica por último).</summary>
     internal static bool MelhorQue(ResultadoAvaliacao a, ResultadoAvaliacao b)
     {
         ArgumentNullException.ThrowIfNull(a);
@@ -106,6 +108,11 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
         if (a.Aprovada != b.Aprovada)
         {
             return a.Aprovada;
+        }
+
+        if (a.Liberada != b.Liberada)
+        {
+            return a.Liberada;
         }
 
         return (a.Geral ?? double.MinValue) > (b.Geral ?? double.MinValue);
@@ -119,13 +126,14 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
     }
 
     /// <summary>
-    /// Move a mídia escolhida e o relatório para o nome final (aprovada) ou o de revisão, grava a avaliação ao lado e, se
-    /// aprovada, apaga a versão de revisão antiga do mesmo pedido (ficaria um arquivo com nota velha ao lado).
+    /// Move a mídia escolhida e o relatório para o nome final (liberada) ou o de revisão, grava a avaliação ao lado e, se
+    /// liberada, apaga a versão de revisão antiga do mesmo pedido (ficaria um arquivo com nota velha ao lado). A trilha só
+    /// da voz fica na pasta de tentativas (apagada).
     /// </summary>
     private static async Task<ResultadoDublagem> EntregarAsync(
         ResultadoDublagem r, ResultadoAvaliacao a, string final, string revisar, CancellationToken cancellationToken)
     {
-        var destino = a.Aprovada ? final : revisar;
+        var destino = a.Liberada ? final : revisar;
         File.Move(r.Midia, destino, overwrite: true);
         var relatorio = destino + ".dublagem.json";
         if (File.Exists(r.Relatorio))
@@ -134,7 +142,7 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
         }
 
         await File.WriteAllTextAsync(JsonDublagem.CaminhoAvaliacao(destino), JsonDublagem.SerializarAvaliacao(a), cancellationToken).ConfigureAwait(false);
-        if (a.Aprovada)
+        if (a.Liberada)
         {
             foreach (var velho in new[] { revisar, revisar + ".dublagem.json", JsonDublagem.CaminhoAvaliacao(revisar) })
             {

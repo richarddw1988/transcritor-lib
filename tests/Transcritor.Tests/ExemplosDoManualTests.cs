@@ -41,7 +41,7 @@ public class ExemplosDoManualTests
         Assert.NotNull(sp.GetRequiredService<IFabricaFonteAudio>());
         Assert.NotNull(sp.GetRequiredService<IDublador>());
         Assert.NotNull(sp.GetRequiredService<IAvaliacaoDublagem>());
-        Assert.NotNull(sp.GetRequiredService<IJuizDublagem>());
+        Assert.NotNull(sp.GetRequiredService<IMedidorVoz>());
     }
 
     // Só precisa compilar (seção 5.7, app que toca a dublagem).
@@ -50,7 +50,9 @@ public class ExemplosDoManualTests
         var avaliacao = File.Exists(JsonDublagem.CaminhoAvaliacao(midia))
             ? await JsonDublagem.LerAvaliacaoAsync(JsonDublagem.CaminhoAvaliacao(midia), ct)
             : null;
-        bool podeTocarSozinho = avaliacao?.Aprovada == true;
+        bool podeTocarSozinho = avaliacao?.Liberada == true; // passou na parte acústica (com ou sem a emoção avaliada)
+        bool avisarEmocao = avaliacao?.EmocaoAvaliada != true; // mostre "emoção não avaliada" junto do player
+        Console.WriteLine(avisarEmocao ? "Emoção não avaliada" : "Aprovada");
         return podeTocarSozinho;
     }
 
@@ -60,6 +62,7 @@ public class ExemplosDoManualTests
         var falas = await JsonDublagem.LerFalasAsync(@"C:\videos\filme.dublado.pt.mkv.dublagem.json", ct);
         ResultadoAvaliacao a = await sp.GetRequiredService<IAvaliacaoDublagem>().AvaliarAsync(
             new PedidoAvaliacao(@"C:\videos\filme.mkv", @"C:\videos\filme.dublado.pt.mkv", "en", "pt", falas), null, ct);
+        // a.Liberada: passou na parte acústica e na fidelidade; a.Aprovada só com a emoção avaliada por um modelo validado.
         Console.WriteLine($"{a.Situacao} {a.Geral} {a.Motivo}");
     }
 

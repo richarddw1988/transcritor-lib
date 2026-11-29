@@ -12,15 +12,15 @@
          liga cada um quando for usá-lo e o desliga depois de 5 min sem uso.
       4. Baixa os modelos que faltam: Whisper no Speaches, os modelos de tradução no Ollama (e o da correção, com
          -ComCorrecao), o do separador de voz (~320 MB) e os da dublagem (OmniVoice + fine-tune pt-BR, ~5,7 GB, e o
-         gemma3:12b que encurta a tradução; -SemDublagem pula) e o do avaliador que ouve a dublagem (Qwen2.5-Omni 7B,
-         ~22 GB; -SemAvaliador ou -SemDublagem pula).
+         gemma3:12b que encurta a tradução; -SemDublagem pula) e o UTMOS do medidor da dublagem (~400 MB, github.com;
+         -SemAvaliador ou -SemDublagem pula).
       5. Compila a solução e roda "transcritor servicos" para confirmar tudo.
       6. Baixa o Wiktionary (kaikki.org, ~600 MB) e as listas de frequência (~1,3 MB) e gera o dicionário local em
          dados/ (-SemDicionario pula).
       7. Converte para ONNX, dentro de um contêiner Docker, os dois BERT dos homófonos e da conferência da correção
          (dados/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
 
-    Primeira vez (sem contar o avaliador da dublagem, ~22 GB de pesos mais a imagem): baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
+    Primeira vez: baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
     -SemDicionario -SemHomofonos; o separador de voz soma ~3 GB, -SemSeparadorVoz pula; a dublagem soma ~9 GB de pesos
     mais as bibliotecas da imagem, não medidas, -SemDublagem pula) e leva de 20 a 60 minutos, conforme a internet.
 
@@ -40,7 +40,7 @@
     tradução. Só o comando "dublar" precisa deles. Implica -SemAvaliador.
 
 .PARAMETER SemAvaliador
-    Não constrói a imagem do avaliador da dublagem nem baixa o Qwen2.5-Omni 7B (~22 GB). Sem ele, toda dublagem sai com
+    Não constrói a imagem do medidor da dublagem nem baixa o UTMOS (~400 MB). Sem ele, toda dublagem sai com
     ".revisar" no nome (não avaliada; nada é liberado sem avaliação).
 
 .PARAMETER ModeloTranscricao
@@ -281,14 +281,14 @@ if (-not $SoConferir -and $dockerOk) {
     }
 
     if (-not $SemDublagem -and -not $SemAvaliador) {
-        # O avaliador também parte da imagem do separador (já construída acima, para a dublagem).
-        $imagem = & docker images -q 'transcritor/avaliador:qwen2.5-omni-7b'
-        if ($imagem) { Escrever-Ok 'Imagem do avaliador da dublagem já existe' }
+        # O medidor também parte da imagem do separador (já construída acima, para a dublagem).
+        $imagem = & docker images -q 'transcritor/avaliador:utmos22'
+        if ($imagem) { Escrever-Ok 'Imagem do medidor da dublagem já existe' }
         else {
-            Write-Host '  Construindo a imagem do avaliador da dublagem (Qwen2.5-Omni sobre a do separador)...'
+            Write-Host '  Construindo a imagem do medidor da dublagem (UTMOS sobre a do separador)...'
             Rodar-Programa { docker compose build avaliador }
-            if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do avaliador da dublagem (veja o log acima).'; exit 1 }
-            Escrever-Ok 'Imagem do avaliador da dublagem construída'
+            if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do medidor da dublagem (veja o log acima).'; exit 1 }
+            Escrever-Ok 'Imagem do medidor da dublagem construída'
         }
         # Cria o contêiner (fica parado: a lib liga ao avaliar).
         Rodar-Programa { docker compose create avaliador }
@@ -412,19 +412,19 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
     }
 }
 
-# Avaliador da dublagem: os pesos do Qwen2.5-Omni 7B (~22 GB) vão para o volume transcritor-avaliador-hf, baixados por um
-# contêiner descartável (sem GPU).
-if (-not $SemDublagem -and -not $SemAvaliador -and $dockerOk -and (& docker images -q 'transcritor/avaliador:qwen2.5-omni-7b')) {
-    $baixar = "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen2.5-Omni-7B')"
-    $conferir = "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen2.5-Omni-7B', local_files_only=True)"
-    $null = & docker run --rm -v transcritor-avaliador-hf:/root/.cache/huggingface transcritor/avaliador:qwen2.5-omni-7b python -c $conferir 2>$null
-    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Avaliador da dublagem: pesos do Qwen2.5-Omni 7B' }
-    elseif ($SoConferir) { Escrever-Falha 'Avaliador da dublagem sem os pesos do Qwen2.5-Omni 7B (rode o script sem -SoConferir).' }
+# Medidor da dublagem: o código e os pesos do UTMOS (~400 MB, github.com) vão para o volume transcritor-avaliador-cache,
+# baixados por um contêiner descartável (sem GPU).
+if (-not $SemDublagem -and -not $SemAvaliador -and $dockerOk -and (& docker images -q 'transcritor/avaliador:utmos22')) {
+    $baixar = "import torch; torch.hub.load('tarepan/SpeechMOS:v1.2.0', 'utmos22_strong', trust_repo=True)"
+    $conferir = "import glob, sys; h = '/root/.cache/medidor/torch/hub/'; sys.exit(0 if glob.glob(h + 'checkpoints/*') and glob.glob(h + 'tarepan_SpeechMOS*') else 1)"
+    $null = & docker run --rm -v transcritor-avaliador-cache:/root/.cache/medidor transcritor/avaliador:utmos22 python -c $conferir 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Medidor da dublagem: UTMOS' }
+    elseif ($SoConferir) { Escrever-Falha 'Medidor da dublagem sem o UTMOS (rode o script sem -SoConferir).' }
     else {
-        Write-Host '  Avaliador da dublagem: baixando o Qwen2.5-Omni 7B (~22 GB, huggingface.co)...'
-        Rodar-Programa { docker run --rm -v transcritor-avaliador-hf:/root/.cache/huggingface transcritor/avaliador:qwen2.5-omni-7b python -c $baixar }
-        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Avaliador da dublagem: pesos baixados' }
-        else { Escrever-Falha 'Não consegui baixar os pesos do Qwen2.5-Omni 7B.' }
+        Write-Host '  Medidor da dublagem: baixando o UTMOS (~400 MB, github.com)...'
+        Rodar-Programa { docker run --rm -v transcritor-avaliador-cache:/root/.cache/medidor transcritor/avaliador:utmos22 python -c $baixar }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Medidor da dublagem: UTMOS baixado' }
+        else { Escrever-Falha 'Não consegui baixar o UTMOS.' }
     }
 }
 

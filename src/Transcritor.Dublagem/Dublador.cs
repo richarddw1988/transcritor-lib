@@ -248,8 +248,16 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
+            string? soVoz = null;
+            if (pedido.GuardarVoz)
+            {
+                // A trilha antes do filtro de timbre e da sala: a avaliação mede a voz como o modelo gerou e o encaixe deixou.
+                soVoz = saida + ".voz.wav";
+                File.Copy(trilha, soVoz, overwrite: true);
+            }
+
             progresso?.Report(new(EtapaProcessamento.Concluido, 100));
-            return new ResultadoDublagem(saida, relatorio, falas);
+            return new ResultadoDublagem(saida, relatorio, falas) { Voz = soVoz };
         }
         finally
         {

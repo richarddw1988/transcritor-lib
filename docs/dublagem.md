@@ -37,8 +37,8 @@ mídia ─► JSON da lib (transcrição reparada + tradução)          (já ex
       ─► voz de cada frase no tempo da original (OmniVoice)         (novo)
       ─► fundo sem a voz original (Demucs: música + efeitos)        (separador: novo endpoint)
       ─► trilha dublada + mixagem + MP4 com a faixa nova            (novo, ffmpeg)
-      ─► avaliação: um modelo que ouve compara cada fala com a original; reprovada, corrige e dubla de novo (até 3×)
-         e só a aprovada fica no nome pedido                        (DubladorAvaliado, serviço avaliador)
+      ─► avaliação por medidas locais do áudio (UTMOS, tom, ritmo, timbre, transcrição); reprovada, corrige e dubla
+         de novo (até 3×), e só a liberada fica no nome pedido      (DubladorAvaliado, serviço avaliador)
 ```
 
 ### 1. Roteiro com orçamento de tempo (em vez de resumir às cegas)
@@ -138,29 +138,43 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
   Antes de tentar de novo, descobrir o que soa estranho
   (ouvir as falas com etiqueta uma a uma contra as neutras) em cima da dublagem atual.
 
-## Avaliação automática (juiz que ouve)
+## Avaliação automática (medidas locais do áudio)
 
-Pedido do usuário (2026-11-29): nenhuma dublagem é liberada sem passar por um avaliador de IA que **ouve** o áudio. O
-`IDublador` registrado é o `DubladorAvaliado`, que envolve o `Dublador`:
+Pedido do usuário (2026-11-29): nenhuma dublagem é liberada sem passar por uma avaliação que **analisa o áudio**, não só
+o texto. O primeiro juiz, um modelo que ouve (Qwen2.5-Omni 7B), foi reprovado na calibração (docs/modelos.md): dava a
+mesma nota a tudo. No lugar dele, a escolha do usuário foi medir localmente, sem API paga e sem mandar áudio para fora,
+e separar a aprovação acústica da emocional. O `IDublador` registrado é o `DubladorAvaliado`, que envolve o `Dublador`:
 
-1. Dubla numa pasta de tentativas ao lado da saída (nunca no nome pedido).
-2. `AvaliacaoDublagem` recorta cada fala na faixa original e na dublada (a mesma janela, com 0,5 s de margem e o fundo
-   da cena) e manda ao `IJuizDublagem` (serviço `avaliador`, Qwen2.5-Omni 7B) com o texto da fala, das vizinhas e a
-   emoção pedida (`RubricaAvaliacao`). As notas ficam em cache pelo áudio e pelo texto.
-3. Aprovada (média ≥ 8 em naturalidade, emoção e geral, sem problema grave e sem fala sem nota): a mídia vai para o nome
-   pedido, com `.dublagem.json` e `.avaliacao.json` ao lado.
-4. Reprovada: `AvaliacaoDublagem.Correcoes` dá a cada fala reprovada outra semente da voz, a emoção e a entrega
-   sugeridas e, se o sentido mudou numa fala encurtada ou alongada, a tradução completa (`CorrecaoFala`, em
-   `PedidoDublagem.Correcoes`); o `Dublador` aplica (`AplicarCorrecoes`) e dubla de novo, e as falas iguais vêm do
-   cache. As correções que já deram certo ficam.
-5. Depois de 3 tentativas sem aprovação (ou sem avaliador), a melhor vai para `<nome>.revisar.<ext>` com o motivo.
+1. Dubla numa pasta de tentativas ao lado da saída (nunca no nome pedido), guardando também a trilha só com a voz
+   (`PedidoDublagem.GuardarVoz`).
+2. `AvaliacaoDublagem` separa a voz do ator da música (separador, em cache) e recorta cada fala nas duas vozes. Depois
+   mede, uma etapa por vez para os modelos não disputarem a GPU:
+   - naturalidade (UTMOS22 strong) e, no sinal, faixa de tom, faixa de intensidade e pausas da dublada e do ator
+     (`IMedidorVoz`, serviço `avaliador`);
+   - gênero e timbre da voz (`IImpressaoVoz`, o ECAPA e o modelo de gênero do `dublador`);
+   - o que a voz diz (`IMotorTranscricao`, o Whisper do Speaches) contra o texto que ela devia dizer (chrF);
+   - se o texto dublado tem o sentido do original (`IAdaptadorDublagem.ConferirSentidoAsync`, o gemma3:12b, só texto);
+   - a emoção, só com um `IAvaliadorEmocao` validado. A lib não traz nenhum.
+   Cada medida fica em cache pelo áudio e pelo texto.
+3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10: naturalidade, entonação e intensidade (comparadas com
+   o ator, com folga para a diferença entre os idiomas: só perde nota a dublada que varia bem menos que ele), ritmo
+   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade e geral. Ênfase fica sem
+   nota (não há medida validada). Variação de tom e de volume **não** vira nota de emoção.
+4. Liberada (média ≥ 8 em naturalidade e geral, sem problema grave e com a fidelidade conferida em todas as falas): a
+   mídia vai para o nome pedido, com `.dublagem.json` e `.avaliacao.json` ao lado. Sem a emoção avaliada, a situação é
+   `AprovadaAcustica`, nunca `Aprovada`. A aprovação completa exige também a emoção avaliada em todas as falas, com
+   média ≥ 8.
+5. Reprovada: `AvaliacaoDublagem.Correcoes` dá a cada fala reprovada outra semente da voz e, se o sentido não bate numa
+   fala encurtada ou alongada, a tradução completa (`CorrecaoFala`, em `PedidoDublagem.Correcoes`). O `Dublador` aplica
+   (`AplicarCorrecoes`) e dubla de novo, e as falas iguais vêm do cache. As correções que já deram certo ficam. A
+   emoção pedida não muda: sem modelo validado, a avaliação não sabe qual emoção pôr.
+6. Depois de 3 tentativas sem liberação (ou sem o medidor), a melhor vai para `<nome>.revisar.<ext>` com o motivo.
 
-O que a correção consegue mudar: a interpretação (semente), a emoção pedida (só tem efeito com o adaptador de emoção no
-`dublador`; sem ele, só a semente muda) e voltar a tradução completa. Ela não reescreve a tradução por conta do juiz:
-um modelo de 7B escrevendo texto novo sem a trava de tamanho seria pior que o encurtamento que já existe.
+Problema grave: sentido trocado, voz que não diz o texto (chrF < 0,5), voz de mulher em fala de homem (ou o contrário),
+timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4× ou mais.
 
-A nota ainda não foi calibrada contra a escuta do usuário (docs/modelos.md, "Avaliação automática da dublagem"); até
-lá, aprovada quer dizer "o juiz achou boa", não "está boa".
+Os limites de `CriterioAvaliacao` são o ponto de partida. A calibração com a escuta do usuário (docs/modelos.md,
+"Avaliação automática da dublagem") é que diz se valem; até lá, liberada quer dizer "passou nas medidas", não "está boa".
 
 ## Fora do escopo
 

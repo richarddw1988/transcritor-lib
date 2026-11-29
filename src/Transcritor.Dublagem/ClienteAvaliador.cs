@@ -9,68 +9,63 @@ using Transcritor.Core.Processos;
 namespace Transcritor.Dublagem;
 
 /// <summary>
-/// Cliente do serviço <c>avaliador</c> (docker/avaliador: Qwen2.5-Omni, um modelo que ouve áudio): POST /ouvir,
-/// /descarregar, GET /health. É o juiz da avaliação automática (<see cref="AvaliacaoDublagem"/>).
+/// Cliente do serviço <c>avaliador</c> (docker/avaliador: medidor local, UTMOS e medidas de tom, intensidade e pausas, sem
+/// modelo de linguagem): POST /medir, /descarregar, GET /health. É o ouvido da avaliação automática
+/// (<see cref="AvaliacaoDublagem"/>).
 /// </summary>
 public sealed class ClienteAvaliador(HttpClient http, IOptions<OpcoesDublagem> opcoes)
-    : IJuizDublagem, IServicoVerificavel, IDescarregavel
+    : IMedidorVoz, IServicoVerificavel, IDescarregavel
 {
-    internal const string Nome = "Avaliador (IA que ouve a dublagem)";
+    internal const string Nome = "Medidor da dublagem";
 
-    /// <summary>Respostas sem JSON legível pedidas de novo, com amostragem (a 1ª é sem: sempre a mesma).</summary>
-    internal const int TentativasLeitura = 2;
+    /// <summary>Muda quando o que o serviço mede muda, para não usar medidas velhas do cache.</summary>
+    internal const int Versao = 1;
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private readonly OpcoesAvaliacaoDublagem _opcoes = opcoes.Value.Avaliacao;
 
     public string NomeServico => Nome;
 
-    public string Identificador => $"{_opcoes.Modelo}-rubrica{RubricaAvaliacao.Versao}";
+    public string Identificador => $"utmos22-sinal{Versao}";
 
     private Uri Base => http.BaseAddress ?? _opcoes.AvaliadorUrl;
 
-    public async Task<NotasFala?> AvaliarAsync(PedidoJuiz pedido, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<MedidasAudio>> MedirAsync(IReadOnlyList<AudioParaMedir> audios, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(pedido);
-        var texto = RubricaAvaliacao.Pedido(pedido);
-        var audios = new[] { Convert.ToBase64String(pedido.AudioOriginal), Convert.ToBase64String(pedido.AudioDublado) };
-        for (var tentativa = 0; tentativa < TentativasLeitura; tentativa++)
-        {
-            var resposta = await OuvirAsync(
-                new CorpoOuvir(_opcoes.Modelo, RubricaAvaliacao.Sistema, texto, audios, RubricaAvaliacao.Esquema, 400, tentativa > 0, tentativa),
-                cancellationToken).ConfigureAwait(false);
-            if (RubricaAvaliacao.Ler(resposta) is { } notas)
-            {
-                return notas;
-            }
-        }
-
-        return null;
-    }
-
-    private async Task<string?> OuvirAsync(CorpoOuvir corpo, CancellationToken cancellationToken)
-    {
+        ArgumentNullException.ThrowIfNull(audios);
+        var corpo = new CorpoMedir([.. audios.Select(a => new AudioCorpo(Convert.ToBase64String(a.Wav), a.Naturalidade))]);
         // Corpo com tamanho conhecido: o http.server do Python lê pelo Content-Length e não entende chunked.
         using var conteudo = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(corpo));
         conteudo.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         using var resposta = await EnviarAsync(
-            () => http.PostAsync(new Uri("ouvir", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
+            () => http.PostAsync(new Uri("medir", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
         var texto = await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!resposta.IsSuccessStatusCode)
         {
             throw new TranscritorException($"O {Nome} em {Base} falhou ({(int)resposta.StatusCode}): {texto.Trim()}");
         }
 
-        try
+        var medidas = JsonSerializer.Deserialize<RespostaMedir>(texto, Json)?.Medidas;
+        if (medidas is null || medidas.Count != audios.Count)
         {
-            return JsonSerializer.Deserialize<RespostaOuvir>(texto)?.Resposta;
+            throw new TranscritorException($"O {Nome} em {Base} devolveu {medidas?.Count ?? 0} medidas para {audios.Count} áudios.");
         }
-        catch (JsonException)
+
+        return [.. medidas.Select(m => new MedidasAudio
         {
-            return null;
-        }
+            Utmos = m.Utmos,
+            VozSegundos = m.VozSegundos ?? 0,
+            TomMedianaHz = m.TomMedianaHz,
+            TomFaixa = m.TomFaixaSt,
+            TomDesvio = m.TomDesvioSt,
+            IntensidadeFaixa = m.IntensidadeFaixaDb,
+            PausaMaior = m.PausaMaiorS,
+            SilencioFracao = m.SilencioFracao,
+        })];
     }
 
-    /// <summary>Tira o modelo da GPU. Falha de rede é ignorada (o serviço pode estar fora do ar).</summary>
+    /// <summary>Tira o UTMOS da GPU. Falha de rede é ignorada (o serviço pode estar fora do ar).</summary>
     public async Task DescarregarAsync(CancellationToken cancellationToken)
     {
         try
@@ -114,15 +109,19 @@ public sealed class ClienteAvaliador(HttpClient http, IOptions<OpcoesDublagem> o
         }
     }
 
-    private sealed record CorpoOuvir(
-        [property: JsonPropertyName("modelo")] string Modelo,
-        [property: JsonPropertyName("sistema")] string Sistema,
-        [property: JsonPropertyName("texto")] string Texto,
-        [property: JsonPropertyName("audios")] IReadOnlyList<string> Audios,
-        [property: JsonPropertyName("esquema")] string Esquema,
-        [property: JsonPropertyName("max_tokens")] int MaxTokens,
-        [property: JsonPropertyName("amostrar")] bool Amostrar,
-        [property: JsonPropertyName("semente")] int Semente);
+    private sealed record CorpoMedir([property: JsonPropertyName("audios")] IReadOnlyList<AudioCorpo> Audios);
 
-    private sealed record RespostaOuvir([property: JsonPropertyName("resposta")] string? Resposta);
+    private sealed record AudioCorpo([property: JsonPropertyName("wav")] string Wav, [property: JsonPropertyName("utmos")] bool Utmos);
+
+    private sealed record RespostaMedir([property: JsonPropertyName("medidas")] IReadOnlyList<MedidaCorpo>? Medidas);
+
+    private sealed record MedidaCorpo(
+        [property: JsonPropertyName("utmos")] double? Utmos,
+        [property: JsonPropertyName("voz_segundos")] double? VozSegundos,
+        [property: JsonPropertyName("tom_mediana_hz")] double? TomMedianaHz,
+        [property: JsonPropertyName("tom_faixa_st")] double? TomFaixaSt,
+        [property: JsonPropertyName("tom_desvio_st")] double? TomDesvioSt,
+        [property: JsonPropertyName("intensidade_faixa_db")] double? IntensidadeFaixaDb,
+        [property: JsonPropertyName("pausa_maior_s")] double? PausaMaiorS,
+        [property: JsonPropertyName("silencio_fracao")] double? SilencioFracao);
 }

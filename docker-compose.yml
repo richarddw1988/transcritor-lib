@@ -132,19 +132,19 @@ services:
               capabilities: [gpu]
 
   avaliador:
-    # Qwen2.5-Omni 7B (ouve áudio) atrás de uma API HTTP pequena; ver docker/avaliador. Avalia cada dublagem antes de ela
-    # ser liberada (OpcoesDublagem.Avaliacao). Parte da imagem do separador (constrói o separador antes). Os pesos (~22 GB)
-    # são baixados no 1º pedido para o volume; carrega só a parte que ouve e entende, em 4 bits. A lib liga o contêiner
-    # ao avaliar, depois de tirar a voz e o separador da GPU, e o descarrega no fim (Avaliacao:ConteinerAvaliador).
+    # Medidor da dublagem: UTMOS (naturalidade) e medidas de tom, intensidade e pausas, sem modelo de linguagem; ver
+    # docker/avaliador. Mede cada dublagem antes de ela ser liberada (OpcoesDublagem.Avaliacao). Parte da imagem do
+    # separador (constrói o separador antes). O UTMOS (~400 MB) é baixado no 1º pedido para o volume. A lib liga o
+    # contêiner ao avaliar, depois de tirar a voz e o separador da GPU, e o descarrega no fim (Avaliacao:ConteinerAvaliador).
     build:
       context: ./docker/avaliador
-    image: transcritor/avaliador:qwen2.5-omni-7b
+    image: transcritor/avaliador:utmos22
     container_name: avaliador
     restart: unless-stopped
     ports:
       - "127.0.0.1:8005:8005"
     volumes:
-      - avaliador-hf:/root/.cache/huggingface
+      - avaliador-cache:/root/.cache/medidor
     deploy:
       resources:
         reservations:
@@ -207,8 +207,8 @@ volumes:
   dublador-hf:
     # Nome fixo: os pesos baixados uma vez valem para qualquer clone do projeto.
     name: transcritor-dublador-hf
-  avaliador-hf:
-    name: transcritor-avaliador-hf
+  avaliador-cache:
+    name: transcritor-avaliador-cache
   sincronia-pesos:
     name: transcritor-sincronia-pesos
   ollama:

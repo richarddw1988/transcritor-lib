@@ -7,24 +7,50 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using Transcritor.Arquivo.Midia;
+using Transcritor.Arquivo.Separacao;
 using Transcritor.Core;
 using Transcritor.Core.Contratos;
+using Transcritor.Core.Erros;
 using Transcritor.Core.Modelos;
 
 namespace Transcritor.Dublagem;
 
 /// <summary>
-/// Avaliação automática de uma dublagem gravada: para cada fala, recorta a mesma janela de tempo na faixa original e na
-/// dublada (as duas com o fundo da cena, como o espectador ouve), manda as duas ao juiz que ouve
-/// (<see cref="IJuizDublagem"/>) com o texto da fala e das vizinhas, e aplica o critério de aprovação
-/// (<see cref="Julgar"/>). As notas ficam em cache pelo áudio e pelo texto: na tentativa seguinte, só as falas que mudaram
-/// são ouvidas de novo.
+/// Avaliação automática de uma dublagem gravada, só com ferramentas locais e sem modelo de linguagem ouvindo: separa a
+/// voz do ator e a dublada da música (ou usa a trilha da voz que o <c>dublar</c> guardou), recorta cada fala nas duas e
+/// mede, uma etapa por vez para os modelos não disputarem a GPU:
+/// <list type="number">
+/// <item>naturalidade (UTMOS), tom, intensidade e pausas da dublada e do ator (<see cref="IMedidorVoz"/>);</item>
+/// <item>gênero e timbre da voz (<see cref="IImpressaoVoz"/>, o modelo do dublador);</item>
+/// <item>o que a voz dublada diz (<see cref="IMotorTranscricao"/>, o Whisper) contra o texto;</item>
+/// <item>se o texto dublado tem o sentido do original (<see cref="IAdaptadorDublagem.ConferirSentidoAsync"/>, só texto);</item>
+/// <item>a emoção, só com um <see cref="IAvaliadorEmocao"/> validado (nenhum por padrão).</item>
+/// </list>
+/// As notas saem de <see cref="CriterioAvaliacao"/> e a aprovação de <see cref="Julgar"/>. Cada medida fica em cache pelo
+/// áudio e pelo texto: na tentativa seguinte, só as falas que mudaram são medidas de novo.
 /// </summary>
 internal sealed class AvaliacaoDublagem(
-    IJuizDublagem juiz, IConversorMidia conversor, FfmpegDublagem ffmpeg, IOptions<OpcoesDublagem> opcoes) : IAvaliacaoDublagem
+    IMedidorVoz medidor,
+    IConversorMidia conversor,
+    FfmpegDublagem ffmpeg,
+    IOptions<OpcoesDublagem> opcoes,
+    ISeparadorVoz? separador = null,
+    IImpressaoVoz? impressao = null,
+    IMotorTranscricao? transcricao = null,
+    IAdaptadorDublagem? adaptador = null,
+    IAvaliadorEmocao? emocao = null) : IAvaliacaoDublagem
 {
-    /// <summary>Taxa do áudio mandado ao juiz (o Qwen2.5-Omni ouve a 16 kHz).</summary>
+    /// <summary>Taxa do áudio medido (o UTMOS, o Whisper e o ECAPA trabalham a 16 kHz).</summary>
     internal const int Taxa = 16000;
+
+    /// <summary>Taxa que o separador recebe (o Demucs trabalha a 44,1 kHz).</summary>
+    private const int TaxaSeparador = 44100;
+
+    /// <summary>Voz mais curta que isto (s) não entra na comparação de timbre: o ECAPA precisa de ~1 s.</summary>
+    internal const double VozMinimaTimbre = 1.0;
+
+    /// <summary>Versão do pedido de sentido (entra na chave do cache).</summary>
+    private const int VersaoSentido = 1;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -35,53 +61,82 @@ internal sealed class AvaliacaoDublagem(
 
     private readonly OpcoesDublagem _opcoes = opcoes.Value;
 
+    /// <summary>O que mediu, para saber o que se calibrou.</summary>
+    internal string Juiz => string.Join(
+        " + ",
+        new[]
+        {
+            medidor.Identificador, impressao is null ? null : "ecapa+genero", transcricao?.Identificador, adaptador is null ? null : "sentido",
+            emocao?.Identificador, $"criterio{CriterioAvaliacao.Versao}",
+        }.Where(x => x is not null));
+
     public async Task<ResultadoAvaliacao> AvaliarAsync(
         PedidoAvaliacao pedido, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         var o = _opcoes.Avaliacao;
+        var falas = pedido.Falas;
         var info = await conversor.ObterInfoAsync(pedido.Midia, cancellationToken).ConfigureAwait(false);
         var faixa = Dublador.Faixa(info, Idiomas.Normalizar(pedido.Origem));
         var pasta = Path.Combine(Path.GetTempPath(), "transcritor-avaliacao-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(pasta);
+        progresso?.Report(new(EtapaProcessamento.AvaliandoDublagem, 0));
         try
         {
-            var pcmOriginal = Path.Combine(pasta, "original.pcm");
-            var pcmDublada = Path.Combine(pasta, "dublada.pcm");
-            await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, Taxa, false, pcmOriginal, cancellationToken).ConfigureAwait(false);
-            await ffmpeg.ExtrairPcmAsync(pedido.Dublada, 0, Taxa, false, pcmDublada, cancellationToken).ConfigureAwait(false);
-
-            var notas = new NotasFala?[pedido.Falas.Count];
-            progresso?.Report(new(EtapaProcessamento.AvaliandoDublagem, 0));
-            await using (var original = File.OpenRead(pcmOriginal))
-            await using (var dublada = File.OpenRead(pcmDublada))
+            var original = await VozAsync(pedido.Midia, faixa, info.Duracao, "original", pasta, cancellationToken).ConfigureAwait(false);
+            var dublada = pedido.VozDublada is { } so && File.Exists(so)
+                ? await PcmAsync(so, 0, pasta, "dublada", cancellationToken).ConfigureAwait(false)
+                : await VozAsync(pedido.Dublada, 0, info.Duracao, "dublada", pasta, cancellationToken).ConfigureAwait(false);
+            if (separador is IDescarregavel s)
             {
-                for (var i = 0; i < pedido.Falas.Count; i++)
-                {
-                    var (inicio, fim) = Janela(pedido.Falas[i], o.Margem);
-                    var p = new PedidoJuiz(
-                        await TrechoAsync(original, inicio, fim, cancellationToken).ConfigureAwait(false),
-                        await TrechoAsync(dublada, inicio, fim, cancellationToken).ConfigureAwait(false),
-                        pedido.Falas[i].Original, pedido.Falas[i].Texto, pedido.Origem, pedido.Destino)
-                    {
-                        Antes = Contexto(pedido.Falas, i - o.FalasContexto, i),
-                        Depois = Contexto(pedido.Falas, i + 1, i + 1 + o.FalasContexto),
-                        EmocaoPedida = pedido.Falas[i].Emocao,
-                    };
-                    notas[i] = await NotasAsync(p, cancellationToken).ConfigureAwait(false);
-                    progresso?.Report(new(EtapaProcessamento.AvaliandoDublagem, Math.Round((i + 1) * 100.0 / pedido.Falas.Count, 1)));
-                }
+                await s.DescarregarAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return Julgar(pedido.Falas, notas, o.NotaMinima, pedido.Tentativa, juiz.Identificador);
+            var trechosDublados = new byte[falas.Count][];
+            var trechosOriginais = new byte[falas.Count][];
+            for (var i = 0; i < falas.Count; i++)
+            {
+                var f = falas[i];
+                trechosDublados[i] = Trecho(dublada, f.Inicio - o.Margem, f.Fim + o.Margem);
+                trechosOriginais[i] = Trecho(original, f.Inicio - f.Atraso - o.Margem, f.Fim - f.Atraso + o.Margem);
+            }
+
+            var medidas = await MedirAsync(trechosDublados, trechosOriginais, progresso, cancellationToken).ConfigureAwait(false);
+            var (mulherDublada, mulherOriginal, timbre) = await VozesAsync(falas, trechosDublados, trechosOriginais, medidas, cancellationToken)
+                .ConfigureAwait(false);
+            var transcritos = await TranscreverAsync(trechosDublados, medidas, pedido.Destino, pasta, cancellationToken).ConfigureAwait(false);
+            var sentidos = await SentidosAsync(falas, pedido.Origem, pedido.Destino, cancellationToken).ConfigureAwait(false);
+            var emocoes = await EmocoesAsync(trechosOriginais, trechosDublados, cancellationToken).ConfigureAwait(false);
+
+            var notas = new NotasFala?[falas.Count];
+            for (var i = 0; i < falas.Count; i++)
+            {
+                if (medidas[i].Dublada is null)
+                {
+                    continue;
+                }
+
+                var silabas = CriterioAvaliacao.Silabas(falas[i].Texto);
+                var m = new MedidasFala
+                {
+                    Dublada = medidas[i].Dublada,
+                    Original = medidas[i].Original,
+                    Transcrito = transcritos[i],
+                    Concordancia = transcritos[i] is { } t ? CriterioAvaliacao.Chrf(t, falas[i].Texto) : null,
+                    SentidoIgual = sentidos[i],
+                    SilabasPorSegundo = medidas[i].Dublada!.VozSegundos > 0 ? Math.Round(silabas / medidas[i].Dublada!.VozSegundos, 2) : null,
+                    MulherDublada = mulherDublada[i],
+                    MulherOriginal = mulherOriginal[i],
+                    Timbre = timbre[i],
+                };
+                notas[i] = CriterioAvaliacao.Notas(falas[i], m, emocoes[i]);
+            }
+
+            progresso?.Report(new(EtapaProcessamento.AvaliandoDublagem, 100));
+            return Julgar(falas, notas, o.NotaMinima, pedido.Tentativa, Juiz);
         }
         finally
         {
-            if (juiz is IDescarregavel d)
-            {
-                await d.DescarregarAsync(cancellationToken).ConfigureAwait(false);
-            }
-
             try
             {
                 Directory.Delete(pasta, recursive: true);
@@ -93,58 +148,303 @@ internal sealed class AvaliacaoDublagem(
     }
 
     /// <summary>
-    /// Janela que o juiz ouve: da boca original (o início da dublada menos o atraso) ou da voz dublada, o que vier antes,
-    /// até o fim da dublada, com <paramref name="margem"/> dos dois lados.
+    /// A voz de uma faixa a 16 kHz, sem a música e os efeitos (pelo separador; sem ele, a faixa misturada). A voz do
+    /// original fica em cache: é a mesma em todas as tentativas.
     /// </summary>
-    internal static (double Inicio, double Fim) Janela(FalaDublada fala, double margem)
+    private async Task<short[]> VozAsync(string midia, int faixa, double duracao, string nome, string pasta, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(fala);
-        var inicio = Math.Min(fala.Inicio, fala.Inicio - fala.Atraso);
-        return (Math.Max(0, inicio - margem), Math.Max(inicio, fala.Fim) + margem);
-    }
-
-    /// <summary>Falas de <paramref name="de"/> até antes de <paramref name="ate"/>, "original → dublagem", separadas por " | ".</summary>
-    internal static string? Contexto(IReadOnlyList<FalaDublada> falas, int de, int ate)
-    {
-        var lista = Enumerable.Range(Math.Max(0, de), Math.Max(0, Math.Min(falas.Count, ate) - Math.Max(0, de)))
-            .Select(k => $"\"{falas[k].Original}\" → \"{falas[k].Texto}\"")
-            .ToList();
-        return lista.Count == 0 ? null : string.Join(" | ", lista);
-    }
-
-    /// <summary>WAV 16 kHz de um trecho do PCM cru (o que passar do fim fica de fora).</summary>
-    private static async Task<byte[]> TrechoAsync(FileStream pcm, double inicio, double fim, CancellationToken cancellationToken)
-    {
-        var de = (long)Math.Floor(inicio * Taxa) * 2;
-        var ate = Math.Min(pcm.Length, (long)Math.Ceiling(fim * Taxa) * 2);
-        var bytes = new byte[Math.Max(0, ate - de)];
-        if (bytes.Length > 0)
+        if (separador is null)
         {
-            pcm.Seek(de, SeekOrigin.Begin);
-            await pcm.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            return await PcmAsync(midia, faixa, pasta, nome, cancellationToken).ConfigureAwait(false);
         }
 
+        var arquivo = new FileInfo(midia);
+        var chave = Hash($"{separador.Identificador}|{arquivo.FullName}|{arquivo.Length}|{arquivo.LastWriteTimeUtc.Ticks}|{faixa}");
+        var cache = Path.Combine(PastaCache, "voz", chave + ".wav");
+        if (!File.Exists(cache))
+        {
+            var entrada = Path.Combine(pasta, nome + "-mistura.wav");
+            var wav = await ffmpeg.RecortarAsync(midia, faixa, 0, duracao + 1, TaxaSeparador, 1, entrada + ".tmp", cancellationToken).ConfigureAwait(false);
+            await File.WriteAllBytesAsync(entrada, wav, cancellationToken).ConfigureAwait(false);
+            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+            await separador.SepararAsync(entrada, cache + ".tmp", null, cancellationToken).ConfigureAwait(false);
+            File.Move(cache + ".tmp", cache, overwrite: true);
+            File.Delete(entrada);
+        }
+
+        return await PcmAsync(cache, 0, pasta, nome, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<short[]> PcmAsync(string midia, int faixa, string pasta, string nome, CancellationToken cancellationToken)
+    {
+        var pcm = Path.Combine(pasta, nome + ".pcm");
+        await ffmpeg.ExtrairPcmAsync(midia, faixa, Taxa, false, pcm, cancellationToken).ConfigureAwait(false);
+        var bytes = await File.ReadAllBytesAsync(pcm, cancellationToken).ConfigureAwait(false);
+        File.Delete(pcm);
         var amostras = new short[bytes.Length / 2];
         for (var i = 0; i < amostras.Length; i++)
         {
             amostras[i] = BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(i * 2));
         }
 
-        return VozGerada.Escrever(amostras, Taxa);
+        return amostras;
     }
 
-    private async Task<NotasFala?> NotasAsync(PedidoJuiz p, CancellationToken cancellationToken)
+    /// <summary>WAV 16 kHz de um trecho (o que passar das pontas fica de fora).</summary>
+    internal static byte[] Trecho(short[] amostras, double inicio, double fim)
     {
-        var chave = Chave(juiz.Identificador, p);
-        var pastaCache = Path.Combine(_opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache"), "avaliacao");
-        var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".json");
+        ArgumentNullException.ThrowIfNull(amostras);
+        var de = (int)Math.Clamp(Math.Floor(inicio * Taxa), 0, amostras.Length);
+        var ate = (int)Math.Clamp(Math.Ceiling(fim * Taxa), de, amostras.Length);
+        return VozGerada.Escrever(amostras.AsSpan(de, ate - de), Taxa);
+    }
+
+    /// <summary>Etapa 1: UTMOS e medidas do sinal, da dublada e do ator, fala por fala.</summary>
+    private async Task<(MedidasAudio? Dublada, MedidasAudio? Original)[]> MedirAsync(
+        byte[][] dublados, byte[][] originais, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    {
+        var saida = new (MedidasAudio?, MedidasAudio?)[dublados.Length];
+        try
+        {
+            for (var i = 0; i < dublados.Length; i++)
+            {
+                var chave = Hash(medidor.Identificador, dublados[i], originais[i]);
+                var par = await CacheAsync<MedidasAudio[]>("medidas", chave, async () =>
+                    [.. await medidor.MedirAsync([new AudioParaMedir(dublados[i], true), new AudioParaMedir(originais[i], false)], cancellationToken)
+                        .ConfigureAwait(false)], cancellationToken).ConfigureAwait(false);
+                saida[i] = par is { Length: 2 } ? (par[0], par[1]) : (null, null);
+                progresso?.Report(new(EtapaProcessamento.AvaliandoDublagem, Math.Round((i + 1) * 60.0 / dublados.Length, 1)));
+            }
+        }
+        finally
+        {
+            await DescarregarAsync(medidor, cancellationToken).ConfigureAwait(false);
+        }
+
+        return saida;
+    }
+
+    /// <summary>
+    /// Etapa 2: chance de cada voz (dublada e do ator) ser de mulher, e semelhança do timbre de cada fala dublada com as
+    /// outras do mesmo personagem (média das impressões ECAPA das outras, sem ela).
+    /// </summary>
+    private async Task<(double?[] MulherDublada, double?[] MulherOriginal, double?[] Timbre)> VozesAsync(
+        IReadOnlyList<FalaDublada> falas, byte[][] dublados, byte[][] originais, (MedidasAudio? Dublada, MedidasAudio? Original)[] medidas,
+        CancellationToken cancellationToken)
+    {
+        var n = falas.Count;
+        var mulherDublada = new double?[n];
+        var mulherOriginal = new double?[n];
+        var vetores = new float[]?[n];
+        if (impressao is null)
+        {
+            return (mulherDublada, mulherOriginal, new double?[n]);
+        }
+
+        try
+        {
+            for (var i = 0; i < n; i++)
+            {
+                if (medidas[i].Dublada is { VozSegundos: >= VozMinimaTimbre })
+                {
+                    var d = await ImpressaoAsync(dublados[i], cancellationToken).ConfigureAwait(false);
+                    mulherDublada[i] = d.Genero?.Mulher;
+                    vetores[i] = [.. d.Vetor];
+                }
+
+                if (medidas[i].Original is { VozSegundos: >= VozMinimaTimbre })
+                {
+                    mulherOriginal[i] = (await ImpressaoAsync(originais[i], cancellationToken).ConfigureAwait(false)).Genero?.Mulher;
+                }
+            }
+        }
+        catch (ServicoIndisponivelException)
+        {
+            // Sem o dublador no ar, gênero e timbre ficam sem medida (o resto da avaliação segue).
+            return (new double?[n], new double?[n], new double?[n]);
+        }
+        finally
+        {
+            await DescarregarAsync(impressao, cancellationToken).ConfigureAwait(false);
+        }
+
+        return (mulherDublada, mulherOriginal, Timbres(falas, vetores));
+    }
+
+    /// <summary>
+    /// Semelhança (cosseno) de cada fala com a média das outras do mesmo personagem; nula se o personagem tiver menos de 3
+    /// falas medidas (a média de 1 ou 2 não diz qual voz é a certa).
+    /// </summary>
+    internal static double?[] Timbres(IReadOnlyList<FalaDublada> falas, IReadOnlyList<float[]?> vetores)
+    {
+        ArgumentNullException.ThrowIfNull(falas);
+        ArgumentNullException.ThrowIfNull(vetores);
+        var saida = new double?[falas.Count];
+        foreach (var grupo in Enumerable.Range(0, falas.Count).Where(i => vetores[i] is { Length: > 0 }).GroupBy(i => falas[i].Falante ?? 0))
+        {
+            var membros = grupo.ToList();
+            if (membros.Count < 3)
+            {
+                continue;
+            }
+
+            var dim = vetores[membros[0]]!.Length;
+            var soma = new double[dim];
+            foreach (var i in membros)
+            {
+                for (var k = 0; k < dim; k++)
+                {
+                    soma[k] += vetores[i]![k];
+                }
+            }
+
+            foreach (var i in membros)
+            {
+                var v = vetores[i]!;
+                double produto = 0, normaOutros = 0, normaV = 0;
+                for (var k = 0; k < dim; k++)
+                {
+                    var outros = soma[k] - v[k];
+                    produto += outros * v[k];
+                    normaOutros += outros * outros;
+                    normaV += (double)v[k] * v[k];
+                }
+
+                saida[i] = normaOutros <= 0 || normaV <= 0 ? null : Math.Round(produto / Math.Sqrt(normaOutros * normaV), 3);
+            }
+        }
+
+        return saida;
+    }
+
+    private async Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken) =>
+        await CacheAsync("impressao", Hash("impressao", wav), async () => await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false), cancellationToken)
+            .ConfigureAwait(false) ?? new ImpressaoVoz([], null);
+
+    /// <summary>Etapa 3: o que o Whisper ouve na voz dublada de cada fala com voz.</summary>
+    private async Task<string?[]> TranscreverAsync(
+        byte[][] dublados, (MedidasAudio? Dublada, MedidasAudio? Original)[] medidas, string idioma, string pasta, CancellationToken cancellationToken)
+    {
+        var saida = new string?[dublados.Length];
+        if (transcricao is null)
+        {
+            return saida;
+        }
+
+        try
+        {
+            var arquivo = Path.Combine(pasta, "fala.wav");
+            for (var i = 0; i < dublados.Length; i++)
+            {
+                if (medidas[i].Dublada is not { VozSegundos: > 0 })
+                {
+                    continue;
+                }
+
+                var wav = dublados[i];
+                saida[i] = await CacheAsync("transcricao", Hash(transcricao.Identificador + "|" + idioma, wav), async () =>
+                {
+                    await File.WriteAllBytesAsync(arquivo, wav, cancellationToken).ConfigureAwait(false);
+                    var bruta = await transcricao.TranscreverAsync(arquivo, idioma, cancellationToken).ConfigureAwait(false);
+                    return string.Join(" ", bruta.Segmentos.Select(s => s.Texto.Trim())).Trim();
+                }, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (ServicoIndisponivelException)
+        {
+            // Sem transcrição a fidelidade fica sem nota, e a dublagem não é liberada (Julgar).
+            return new string?[dublados.Length];
+        }
+        finally
+        {
+            await DescarregarAsync(transcricao, cancellationToken).ConfigureAwait(false);
+        }
+
+        return saida;
+    }
+
+    /// <summary>Etapa 4: o texto dublado tem o sentido do original (modelo local de tradução, só texto).</summary>
+    private async Task<bool?[]> SentidosAsync(IReadOnlyList<FalaDublada> falas, string origem, string destino, CancellationToken cancellationToken)
+    {
+        var saida = new bool?[falas.Count];
+        if (adaptador is null)
+        {
+            return saida;
+        }
+
+        try
+        {
+            for (var i = 0; i < falas.Count; i++)
+            {
+                var p = new PedidoSentido(falas[i].Original, falas[i].Texto, origem, destino);
+                var chave = Hash($"{adaptador.Identificador}|sentido{VersaoSentido}|{p.Original}|{p.Texto}|{origem}|{destino}");
+                saida[i] = await CacheAsync<RespostaSentido>("sentido", chave, async () =>
+                    new RespostaSentido(await adaptador.ConferirSentidoAsync(p, cancellationToken).ConfigureAwait(false)), cancellationToken)
+                    .ConfigureAwait(false) is { } r ? r.Igual : null;
+            }
+        }
+        catch (ServicoIndisponivelException)
+        {
+            return new bool?[falas.Count];
+        }
+        catch (TranscritorException)
+        {
+            return new bool?[falas.Count];
+        }
+        finally
+        {
+            await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+        }
+
+        return saida;
+    }
+
+    /// <summary>Etapa 5: emoção, só com um modelo validado registrado; sem ele, todas nulas (não avaliada).</summary>
+    private async Task<double?[]> EmocoesAsync(byte[][] originais, byte[][] dublados, CancellationToken cancellationToken)
+    {
+        var saida = new double?[dublados.Length];
+        if (emocao is null)
+        {
+            return saida;
+        }
+
+        try
+        {
+            for (var i = 0; i < dublados.Length; i++)
+            {
+                saida[i] = await emocao.AvaliarAsync(originais[i], dublados[i], cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await DescarregarAsync(emocao, cancellationToken).ConfigureAwait(false);
+        }
+
+        return saida;
+    }
+
+    private static async Task DescarregarAsync(object? servico, CancellationToken cancellationToken)
+    {
+        if (servico is IDescarregavel d)
+        {
+            await d.DescarregarAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private string PastaCache => Path.Combine(_opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache"), "avaliacao");
+
+    /// <summary>Valor guardado em cache (JSON) ou gerado e guardado; nulo gerado não é guardado.</summary>
+    private async Task<T?> CacheAsync<T>(string tipo, string chave, Func<Task<T?>> gerar, CancellationToken cancellationToken)
+        where T : class
+    {
+        var arquivo = Path.Combine(PastaCache, tipo, chave[..2], chave + ".json");
         if (File.Exists(arquivo))
         {
             try
             {
-                if (JsonSerializer.Deserialize<NotasFala>(await File.ReadAllTextAsync(arquivo, cancellationToken).ConfigureAwait(false), Json) is { } guardada)
+                if (JsonSerializer.Deserialize<T>(await File.ReadAllTextAsync(arquivo, cancellationToken).ConfigureAwait(false), Json) is { } guardado)
                 {
-                    return guardada;
+                    return guardado;
                 }
             }
             catch (JsonException)
@@ -152,39 +452,42 @@ internal sealed class AvaliacaoDublagem(
             }
         }
 
-        var notas = await juiz.AvaliarAsync(p, cancellationToken).ConfigureAwait(false);
-        if (notas is not null)
+        var valor = await gerar().ConfigureAwait(false);
+        if (valor is not null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
-            await File.WriteAllTextAsync(arquivo + ".tmp", JsonSerializer.Serialize(notas, Json), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(arquivo + ".tmp", JsonSerializer.Serialize(valor, Json), cancellationToken).ConfigureAwait(false);
             File.Move(arquivo + ".tmp", arquivo, overwrite: true);
         }
 
-        return notas;
+        return valor;
     }
 
-    private static string Chave(string juiz, PedidoJuiz p)
+    private static string Hash(string texto, params byte[][] dados)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var parte in new[] { juiz, p.Original, p.Texto, p.Origem, p.Destino, p.Antes ?? "", p.Depois ?? "", p.EmocaoPedida ?? "" })
+        sha.AppendData(Encoding.UTF8.GetBytes(texto));
+        foreach (var d in dados)
         {
-            sha.AppendData(Encoding.UTF8.GetBytes(parte));
             sha.AppendData([0]);
+            sha.AppendData(d);
         }
 
-        sha.AppendData(p.AudioOriginal);
-        sha.AppendData(p.AudioDublado);
         return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
-    /// <summary>A fala precisa ser refeita: sem nota, com problema grave ou abaixo do mínimo em naturalidade, emoção ou geral.</summary>
+    /// <summary>A fala precisa ser refeita: sem nota, com problema grave, ou abaixo do mínimo em naturalidade, geral ou emoção (quando avaliada).</summary>
     internal static bool Reprovada(NotasFala? n, double minima) =>
-        n is null || n.ProblemaGrave || n.Naturalidade < minima || n.Emocao < minima || n.Geral < minima;
+        n is null || n.ProblemaGrave || n.Naturalidade is not { } nat || nat < minima || n.Geral is not { } g || g < minima
+        || n.Emocao < minima;
 
     /// <summary>
-    /// Critério de aprovação (pedido do usuário, 2026-11-29): média de naturalidade, expressividade emocional e qualidade
-    /// geral de pelo menos <paramref name="minima"/>, ponderada pela duração de cada fala, sem nenhuma fala com problema
-    /// grave. Fala que o juiz não conseguiu avaliar também impede a aprovação: nada é liberado sem ter sido ouvido.
+    /// Critério de aprovação (pedido do usuário, 2026-11-29): média de naturalidade e de qualidade geral de pelo menos
+    /// <paramref name="minima"/>, ponderada pela duração de cada fala, sem nenhuma fala com problema grave, e com a
+    /// fidelidade conferida em todas as falas. Isso libera a dublagem só na parte acústica
+    /// (<see cref="SituacaoAvaliacao.AprovadaAcustica"/>); a aprovação completa exige também a emoção avaliada por um
+    /// modelo validado em todas as falas, com média de pelo menos <paramref name="minima"/>. Fala sem medida também
+    /// impede a liberação: nada é liberado sem ter sido medido.
     /// </summary>
     internal static ResultadoAvaliacao Julgar(
         IReadOnlyList<FalaDublada> falas, IReadOnlyList<NotasFala?> notas, double minima, int tentativa, string? juiz)
@@ -193,38 +496,40 @@ internal sealed class AvaliacaoDublagem(
         ArgumentNullException.ThrowIfNull(notas);
         var avaliadas = falas.Select((f, i) => new AvaliacaoFala(i, f.Inicio, f.Fim, notas[i], Reprovada(notas[i], minima))).ToList();
         var com = avaliadas.Where(a => a.Notas is not null).ToList();
-        double? Media(Func<NotasFala, double> nota)
+        double? Media(Func<NotasFala, double?> nota)
         {
-            var peso = com.Sum(a => Peso(a));
-            return peso <= 0 ? null : Math.Round(com.Sum(a => nota(a.Notas!) * Peso(a)) / peso, 2);
+            var validas = com.Where(a => nota(a.Notas!) is not null).ToList();
+            var peso = validas.Sum(a => Peso(a));
+            return peso <= 0 ? null : Math.Round(validas.Sum(a => nota(a.Notas!)!.Value * Peso(a)) / peso, 2);
         }
 
-        var naturalidade = Media(n => n.Naturalidade);
-        var emocao = Media(n => n.Emocao);
-        var geral = Media(n => n.Geral);
         if (falas.Count == 0 || com.Count == 0)
         {
             return new ResultadoAvaliacao(SituacaoAvaliacao.NaoAvaliada, tentativa, null, null, null, avaliadas, juiz)
             {
-                Motivo = falas.Count == 0 ? "a dublagem não tem falas" : "o avaliador não deu nota a nenhuma fala",
+                Motivo = falas.Count == 0 ? "a dublagem não tem falas" : "nenhuma fala foi medida",
             };
         }
 
+        var naturalidade = Media(n => n.Naturalidade);
+        var geral = Media(n => n.Geral);
+        var emocaoAvaliada = com.All(a => a.Notas!.Emocao is not null);
+        var emocao = emocaoAvaliada ? Media(n => n.Emocao) : null;
         var motivos = new List<string>();
         var abaixo = new List<string>();
-        if (naturalidade < minima)
+        if (naturalidade is null || naturalidade < minima)
         {
-            abaixo.Add($"naturalidade {N(naturalidade.Value)}");
+            abaixo.Add(naturalidade is null ? "naturalidade sem medida" : $"naturalidade {N(naturalidade.Value)}");
+        }
+
+        if (geral is null || geral < minima)
+        {
+            abaixo.Add(geral is null ? "geral sem medida" : $"geral {N(geral.Value)}");
         }
 
         if (emocao < minima)
         {
             abaixo.Add($"emoção {N(emocao.Value)}");
-        }
-
-        if (geral < minima)
-        {
-            abaixo.Add($"geral {N(geral.Value)}");
         }
 
         if (abaixo.Count > 0)
@@ -238,26 +543,40 @@ internal sealed class AvaliacaoDublagem(
             motivos.Add($"{graves.Count} fala(s) com problema grave ({Tempos(graves)})");
         }
 
+        var semFidelidade = com.Where(a => a.Notas!.Fidelidade is null && !a.Notas.ProblemaGrave).ToList();
+        if (semFidelidade.Count > 0)
+        {
+            motivos.Add($"fidelidade não conferida em {semFidelidade.Count} fala(s) ({Tempos(semFidelidade)}): a transcrição local está no ar?");
+        }
+
         var semNota = avaliadas.Where(a => a.Notas is null).ToList();
         if (semNota.Count > 0)
         {
-            motivos.Add($"{semNota.Count} fala(s) sem nota do avaliador ({Tempos(semNota)})");
+            motivos.Add($"{semNota.Count} fala(s) sem medida ({Tempos(semNota)})");
         }
 
-        var situacao = motivos.Count == 0 ? SituacaoAvaliacao.Aprovada : SituacaoAvaliacao.PrecisaRevisao;
+        var situacao = motivos.Count > 0 ? SituacaoAvaliacao.PrecisaRevisao
+            : emocaoAvaliada ? SituacaoAvaliacao.Aprovada
+            : SituacaoAvaliacao.AprovadaAcustica;
         return new ResultadoAvaliacao(situacao, tentativa, naturalidade, emocao, geral, avaliadas, juiz)
         {
-            Motivo = motivos.Count == 0 ? null : string.Join("; ", motivos),
+            Motivo = situacao switch
+            {
+                SituacaoAvaliacao.Aprovada => null,
+                SituacaoAvaliacao.AprovadaAcustica => "aprovada só na parte acústica e na fidelidade: a emoção não foi avaliada (nenhum modelo de emoção validado)",
+                _ => string.Join("; ", motivos),
+            },
         };
 
         static double Peso(AvaliacaoFala a) => Math.Max(0.3, a.Fim - a.Inicio);
     }
 
     /// <summary>
-    /// Correções para a próxima tentativa: cada fala reprovada ganha uma semente nova (outra interpretação), a emoção e a
-    /// entrega que o juiz sugeriu e, se ele ouviu sentido trocado numa fala encurtada ou alongada, a tradução completa
-    /// sem adaptar. As correções de tentativas anteriores das falas que agora passaram ficam, para a próxima tentativa
-    /// repetir a interpretação aprovada (a voz vem do cache). Fala sem nota não é refeita: outra voz não faz o juiz ler.
+    /// Correções para a próxima tentativa: cada fala reprovada ganha uma semente nova (outra interpretação do mesmo texto)
+    /// e, se o sentido não bate ou a voz não diz o texto numa fala encurtada ou alongada, a tradução completa sem adaptar.
+    /// A emoção pedida não muda: sem modelo de emoção validado, a avaliação não sabe qual emoção pôr. As correções de
+    /// tentativas anteriores das falas que agora passaram ficam, para a próxima tentativa repetir a interpretação
+    /// aprovada (a voz vem do cache). Fala sem medida não é refeita: outra voz não faz o medidor responder.
     /// </summary>
     internal static IReadOnlyList<CorrecaoFala> Correcoes(
         IReadOnlyList<FalaDublada> falas, ResultadoAvaliacao avaliacao, IReadOnlyList<CorrecaoFala>? anteriores, int proximaTentativa,
@@ -275,16 +594,13 @@ internal sealed class AvaliacaoDublagem(
             }
 
             var n = a.Notas!;
-            var emocao = n.EmocaoSugerida is null && n.EntregaSugerida is null
-                ? null
-                : EmocaoFalas.Etiqueta(new EmocaoFala(n.EmocaoSugerida ?? "neutral", n.EntregaSugerida ?? "normal")) ?? "neutral";
-            var motivo = string.Join("; ", n.Problemas.Append(n.Instrucao ?? string.Empty).Where(t => !string.IsNullOrWhiteSpace(t)));
+            var anterior = lista.GetValueOrDefault((f.Frases[0], f.Parte));
             lista[(f.Frases[0], f.Parte)] = new CorrecaoFala(f.Frases[0], f.Parte)
             {
-                Emocao = emocao,
+                Emocao = anterior?.Emocao,
                 Semente = SementeDaTentativa(proximaTentativa),
-                SemAdaptar = n.Fidelidade < minima && (f.Encurtada || f.Alongada),
-                Motivo = motivo.Length == 0 ? null : motivo,
+                SemAdaptar = (anterior?.SemAdaptar ?? false) || ((n.Fidelidade < minima || n.Medidas?.SentidoIgual == false) && (f.Encurtada || f.Alongada)),
+                Motivo = n.Problemas.Count == 0 ? $"geral {N(n.Geral ?? 0)}" : string.Join("; ", n.Problemas),
             };
         }
 
@@ -301,4 +617,6 @@ internal sealed class AvaliacaoDublagem(
         var lista = falas.Select(a => TimeSpan.FromSeconds(a.Inicio).ToString(@"m\:ss", CultureInfo.InvariantCulture)).ToList();
         return lista.Count <= 6 ? string.Join(", ", lista) : string.Join(", ", lista.Take(6)) + ", …";
     }
+
+    private sealed record RespostaSentido(bool? Igual);
 }
