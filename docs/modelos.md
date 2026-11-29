@@ -1445,6 +1445,57 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
 
+### Sincronia labial (boca seguindo a voz dublada)
+
+Pedido do usuário depois da v20 do Malcolm ("está na cara que está sendo dublado, o movimento da boca não está
+batendo"). Pesquisados em 2026-11-28: LatentSync 1.6 (melhor imagem, 512 px, ~18 GB de VRAM: não cabe na GPU de 12 GB),
+LatentSync 1.5 (256 px, ~8 GB declarados), MuseTalk 1.5 (mais rápido, relatos de boca tremida e borrada) e Wav2Lip
+(sem uso comercial). Não há modelo da lib que dê para treinar para isso. O usuário autorizou baixar o LatentSync 1.5.
+
+| Modelo | Uso testado | Resultado | Decisão | Detalhes |
+|---|---|---|---|---|
+| LatentSync 1.5 (`ByteDance/LatentSync-1.5`, pesos OpenRAIL++; código Apache-2.0 no commit `a229c39`) + VAE `stabilityai/sd-vae-ft-mse` (MIT) + detector de rosto InsightFace `buffalo_l` (**só uso não comercial**) | 3 primeiros min do Malcolm S01E01 dublado en→pt (v21), só nas falas em que o rosto de quem fala está na tela | 2026-11-28: 39 de 67 pedaços de fala (76,8 s de 107 s). SyncNet (LSE-C, maior é melhor / LSE-D, menor é melhor; média ponderada pelos quadros, com a voz dublada separada): **antes 2,02 / 12,49, depois 5,94 / 8,44**; o inglês original com o vídeo original, 6,39 / 7,75. Melhorou a LSE-C em 34 dos 39. Quadros conferidos: muda só a boca de quem fala, sem emenda visível; a boca fica um pouco mais macia que o resto do rosto (gerada a 256 px). RTX 3060: 21,5 s por segundo de vídeo sincronizado (difusão ~75%, 20 passos), ou ~9 min por minuto deste episódio; com DeepCache a difusão cai pela metade (48 s contra 80 s num pedaço de 3,6 s; qualidade não medida). VRAM: pico de 6,8 GiB do serviço (nvidia-smi; 4,7–4,9 GB alocados pelo PyTorch) | **não adotado**: o usuário viu o trecho de 3 min e achou estranho (2026-11-28); imagem e volume apagados | [docker/sincronia](../docker/sincronia/servidor.py), [scripts/sincronia/experimento.py](../scripts/sincronia/experimento.py); abaixo |
+
+Como o experimento escolhe onde mexer: cada fala do relatório `.dublagem.json` (do começo ao fim da voz dublada, 0,25 s
+de margem) é cortada nos cortes de cena; pedaços de menos de 0,5 s ficam de fora. Em cada pedaço o SyncNet mede os
+rostos com o **inglês original** (canal central): o rosto com deslocamento de até 2 quadros e LSE-C de 3 ou mais é o
+de quem fala (no original, quem fala dá LSE-C 3–10 e deslocamento de −2 a +1; os outros rostos, deslocamento grande ou
+LSE-C baixa). Sem esse rosto, o pedaço fica intacto. O LatentSync recebe a posição dele (`alvo_x`) e mexe só nele (o
+padrão do LatentSync é o maior rosto do quadro); 3 quadros de transição em cada ponta. O áudio que guia a boca é a voz
+dublada separada pelo Demucs (sem a música). O vídeo fica no fps original (23,976): o áudio é fatiado nesse fps, sem
+reamostrar os quadros para os 25 fps do treino.
+
+Não adotado: o usuário achou a boca redesenhada estranha, apesar da melhora no SyncNet. Se for retomado, além da
+aprovação falta trocar o detector de rosto `buffalo_l` (não comercial) se a lib for usada comercialmente e a lib
+descarregar os outros modelos antes (6,8 GiB não cabem junto com um modelo 12b do Ollama). A receita ficou no
+repositório (`docker/sincronia`, serviço `sincronia` no perfil `experimento` do compose, `scripts/sincronia`).
+
+**Escolher a versão da fala pelo SyncNet, sem redesenhar a boca** (2026-11-28, também não adotado). A ideia era gerar
+várias versões de cada fala com o rosto na tela e ficar com a de maior LSE-C. Antes de gastar GPU, foram medidas as 6
+versões dubladas que já existiam dos 3 primeiros min (v15, v17–v21: mudam voz, encurtamento, pausas e algumas
+traduções), nos mesmos 39 pedaços, com a voz separada pelo Demucs. O SyncNet rodou no processador, com o rosto
+recortado uma vez por pedaço; ele reproduz a medida da GPU com diferença de até 0,2 por pedaço.
+
+| Áudio sobre o vídeo original | LSE-C ↑ | LSE-D ↓ |
+|---|---|---|
+| Inglês original (teto) | 6,39 | 7,76 |
+| Cada versão dublada (v15, v17, v18, v19, v20, v21) | 2,02–2,05 | 12,44–12,50 |
+| Melhor das 6 versões em cada pedaço | 2,24 | não medido |
+
+Só 17 dos 39 pedaços mudam mais de 0,3 entre as versões. Em quem fala no inglês, o deslocamento é de −2 a +1 quadros.
+Nas dublagens ele fica espalhado ao acaso, até ±15 quadros, e só 1 pedaço chega a deslocamento de até 2 quadros com
+LSE-C 3 ou mais (o 7, com 3,08). O ganho de escolher a melhor (+0,2) é do tamanho do ruído da medida. O SyncNet mede se
+o som de cada fonema bate com o formato da boca, e o português não bate com a boca do inglês em nenhuma versão. Por
+isso ele também não serve de régua para comparar dublagens: todas dão ~2. O que a dublagem consegue acertar é o ritmo
+(falar quando a boca mexe e calar quando ela fecha), que a lib já mede pela voz original. A imagem do avaliador (a do
+separador mais opencv, python_speech_features, scenedetect e torchvision; pesos `auxiliary/syncnet_v2.model` e
+`auxiliary/sfd_face.pth` do `ByteDance/LatentSync-1.5`, 138 MiB) foi apagada.
+Pesos no volume `transcritor-sincronia-pesos` (5,3 GiB: rede 4,8 GiB, Whisper tiny 73 MiB, VAE 320 MiB, `buffalo_l`
+326 MiB, SyncNet e s3fd da medida 140 MiB); imagem `transcritor/sincronia:latentsync-1.5` (12,2 GB, sobre a do
+separador). **Apagados em 2026-11-28** (`docker rmi transcritor/sincronia:latentsync-1.5` e
+`docker volume rm transcritor-sincronia-pesos`); para baixar de novo: `docker compose up -d --build sincronia` (os pesos
+vêm no 1º pedido).
+
 ## Glossário do usuário (tradução fixa de termos)
 
 Opção `Transcritor:Traducao:Glossario` ([manual.md](manual.md#6-configuração)). Medido em 2026-11-21 no audiolivro
@@ -2016,6 +2067,8 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
   (2026-11-27); a lib descarrega o serviço antes de outras etapas; com o adaptador de emoção ligado: não medido;
 - treino do adaptador de emoção (fora da lib, sozinho na GPU, 2026-11-28): preparo dos dados (Demucs + tokens do
   OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
+- sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
+  (2026-11-28; ~11 GiB com o avaliador SyncNet carregado junto); precisa da GPU sem os modelos 12b;
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
 - arquivo com análise de sentido: `translategemma:12b` e `gemma3:12b` (~8 GB cada) são usados um depois do outro;

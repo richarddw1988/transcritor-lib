@@ -131,6 +131,10 @@ Opções do script:
 Os serviços sobem sozinhos com o Docker Desktop (`restart: unless-stopped`). Para parar ou subir à mão:
 `docker compose stop` / `docker compose up -d`.
 
+O serviço `sincronia` do compose (porta 8004, LatentSync 1.5: redesenha a boca para seguir a voz dublada) foi um
+experimento não adotado; fica no perfil `experimento`, que o `docker compose up -d` não sobe, e não faz parte da lib nem
+do script. Detalhes, números e como montar de novo em `docs/modelos.md`, "Sincronia labial".
+
 ## 4. Usar pelo console (Cli)
 
 Todos os comandos: `dotnet run --project src/Transcritor.Cli -- <comando> [opções]`. Abaixo, `transcritor` abrevia
