@@ -103,6 +103,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   ação, com a ação escrita antes do veredito (`MesmoSentidoAsync`): 17 de 20, nenhuma boa recusada. Meça um prompt novo
   num lote de pares com o modelo real (Python direto no Ollama basta) antes de dublar 10 min.
 
+- Timbre e sotaque mudando entre falas do mesmo personagem (escuta 2026-11-29): `portuguese accent` na instrução
+  piora (os sotaques do OmniVoice são para texto em inglês) e uma geração só sorteia o timbre. Sem o sotaque e com a
+  melhor de 4 sementes pelo ECAPA com a amostra, "mesma voz" foi de 0,54 para 0,62 na bancada (`SementesPorFala`,
+  `SotaqueNaInstrucao`). Meça timbre com `scripts/treino/emocao/bancada.py` (`BANCADA_SOTAQUE`, `BANCADA_SEMENTES`)
+  antes de dublar 10 min; a voz fica ~4× mais lenta.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.

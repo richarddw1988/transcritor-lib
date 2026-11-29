@@ -20,7 +20,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 | Detecção de fala (VAD) | Silero VAD (embutido) | Speaches e WhisperLiveKit | — | — | ligado por padrão nos dois |
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
-| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
+| Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male` (sem sotaque para português desde 2026-11-29; `male, american accent` para inglês) e clonada em todas as falas, cada fala gerada com 4 sementes e escolhida pelo timbre mais perto da amostra | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
 | Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem, e conferir se a versão curta manteve a ação | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido; conferência da curta (2026-11-29, 20 pares, 2 vezes cada): 17 de 20, nenhuma curta boa recusada, passam as que perdem objeto ou sujeito; ~3,3 s por curta |
@@ -1004,6 +1004,24 @@ das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", 
 `dados/treino-emocao/falas-recorte1`).
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
+
+**Timbre igual entre falas: sem sotaque na instrução e melhor de 4 sementes** (2026-11-29, RTX 3060). O usuário ouviu
+o timbre e o sotaque do mesmo personagem mudarem de uma fala para outra. Bancada `scripts/treino/emocao/bancada.py`
+(19 falas do Malcolm, vozes de homem e mulher clonando a amostra de cada uma, sem o adaptador de emoção). Régua:
+"mesma voz" = semelhança ECAPA média entre falas da mesma voz (mais alto, timbre mais estável); "com a amostra" =
+ECAPA de cada fala com a amostra do personagem.
+
+| Variante | Mesma voz | Com a amostra | Tempo por fala |
+|---|---|---|---|
+| `portuguese accent`, 1 geração (padrão anterior) | 0,537 ± 0,122 | 0,667 | ~2,3 s |
+| sem sotaque, 1 geração | 0,578 ± 0,105 | 0,684 | ~2,1 s |
+| `portuguese accent`, melhor de 4 sementes | 0,595 | 0,715 | ~8,8 s |
+| **sem sotaque, melhor de 4 sementes (adotado)** | **0,621 ± 0,106** | **0,713** | 8,2 s |
+
+Pico de VRAM da bancada: 3.438 MiB (só o `dublador`). A melhor de N escolhe, entre as gerações, a de maior ECAPA com a
+amostra (o vetor da amostra é calculado uma vez por personagem). Opções `SementesPorFala` (4) e `SotaqueNaInstrucao`
+(falso); com `Emocao` ligada o sotaque continua, porque o adaptador foi treinado com ele. Custo: a geração da voz fica
+~4× mais lenta. Dublagem completa dos 10 min com as duas mudanças: não medida (erro de palavras e furos: não medidos).
 
 ### Reparo de trechos na transcrição de arquivo
 
