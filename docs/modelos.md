@@ -1091,7 +1091,11 @@ amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42
 "Mesma voz" 0,02 a 0,06 menor na opção 1; tom até +0,9 st; UTMOS igual (3,85–4,06); tudo detectado como português, erro
 de palavras 0–7%; ECAPA com o ator perto de 0. O OmniVoice com esta fine-tune não gera voz de 60 anos nem pela instrução
 nem pela semente (as 6 sementes do Hal saíram com 29–47 anos). `AmostrasPorTimbre` volta a 1. Conversor de timbre
-OpenVoice V2 (MIT, 131 MB): baixado, ainda não rodado. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+OpenVoice V2 (MIT, 131 MB) convertendo cada fala pt
+para o timbre do ator (referência: voz original separada; tau 0,3): ECAPA com o ator −0,01 → 0,12 (média), idade Hal
+29 → 39 e Lois 28 → 44 anos, tudo ainda detectado como português (erro 0–6%); UTMOS 3,96 → 3,42, mesma voz 0,72 → 0,64,
+Lois −4,7 st (abaixo da atriz), Malcolm 42 → 32 anos (ator 46). VRAM: pico de 475 MiB (cabe com o dublador);
+0,07–0,14 s por fala. Escuta: pendente. A medir: tau menor, converter só a amostra do personagem, corrigir o tom. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 
