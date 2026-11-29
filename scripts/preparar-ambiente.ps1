@@ -412,11 +412,11 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
     }
 }
 
-# Medidor da dublagem: o código e os pesos do UTMOS (~400 MB, github.com) vão para o volume transcritor-avaliador-cache,
+# Medidor da dublagem: os pesos do UTMOS (411 MB, github.com, conferidos pelo SHA-256; o código vem na imagem) vão para o volume transcritor-avaliador-cache,
 # baixados por um contêiner descartável (sem GPU).
 if (-not $SemDublagem -and -not $SemAvaliador -and $dockerOk -and (& docker images -q 'transcritor/avaliador:utmos22')) {
-    $baixar = "import torch; torch.hub.load('tarepan/SpeechMOS:v1.2.0', 'utmos22_strong', trust_repo=True)"
-    $conferir = "import glob, sys; h = '/root/.cache/medidor/torch/hub/'; sys.exit(0 if glob.glob(h + 'checkpoints/*') and glob.glob(h + 'tarepan_SpeechMOS*') else 1)"
+    $baixar = "import servidor; servidor.pesos_utmos()"
+    $conferir = "import os, sys, servidor; c = os.path.join(servidor.PASTA, os.path.basename(servidor.URL_PESOS)); sys.exit(0 if os.path.isfile(c) and servidor.pesos_utmos() else 1)"
     $null = & docker run --rm -v transcritor-avaliador-cache:/root/.cache/medidor transcritor/avaliador:utmos22 python -c $conferir 2>$null
     if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Medidor da dublagem: UTMOS' }
     elseif ($SoConferir) { Escrever-Falha 'Medidor da dublagem sem o UTMOS (rode o script sem -SoConferir).' }

@@ -21,24 +21,33 @@ API (porta 8005):
                          silencio_fracao     fração do trecho entre a 1ª e a última voz que é silêncio
   POST /descarregar -> tira o UTMOS da GPU.
 
-O UTMOS (UTMOS22 strong, tarepan/SpeechMOS, MIT; ~400 MB baixados do GitHub no 1º pedido para o volume) é carregado no
-primeiro pedido e fica na GPU até /descarregar (~1 GB de VRAM, não medido no PC ainda). Um pedido por vez.
+O UTMOS (UTMOS22 strong) é o código do tarepan/SpeechMOS v1.2.0 (MIT) copiado em utmos22/, sem torch.hub: nenhum
+código é baixado na hora. Só os pesos (411 MB, release v1.0.0 do SpeechMOS, do checkpoint oficial sarulab-speech/UTMOS22,
+MIT) vão para o volume no 1º pedido, conferidos pelo SHA-256 e lidos com weights_only (só tensores). Fica na GPU até
+/descarregar. Um pedido por vez.
 """
 
 import base64
 import gc
+import hashlib
 import io
 import json
 import os
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import soundfile
 import torch
 
-UTMOS = os.environ.get("AVALIADOR_UTMOS", "tarepan/SpeechMOS:v1.2.0")
+from utmos22.model import UTMOS22Strong
+
+PASTA = os.environ.get("AVALIADOR_PESOS", "/root/.cache/medidor")
+URL_PESOS = "https://github.com/tarepan/SpeechMOS/releases/download/v1.0.0/utmos22_strong_step7459_v1.pt"
+SHA256_PESOS = "38aa51ab79e2a4e09a1449758a4b37e9cbb2e8235a49662a732d33a9ba1e9bff"
+UTMOS = "utmos22-strong (SpeechMOS v1.2.0)"
 PORTA = int(os.environ.get("AVALIADOR_PORTA", "8005"))
 TAXA = 16000
 QUADRO = 400  # 25 ms
@@ -49,11 +58,30 @@ _trava = threading.Lock()
 _utmos = None
 
 
+def pesos_utmos() -> str:
+    """Caminho dos pesos do UTMOS: baixa no 1º uso e confere o SHA-256 (também usado pelo preparar-ambiente.ps1)."""
+    os.makedirs(PASTA, exist_ok=True)
+    caminho = os.path.join(PASTA, os.path.basename(URL_PESOS))
+    if not os.path.isfile(caminho):
+        print(f"baixando os pesos do UTMOS ({URL_PESOS})", flush=True)
+        urllib.request.urlretrieve(URL_PESOS, caminho + ".tmp")
+        os.replace(caminho + ".tmp", caminho)
+    h = hashlib.sha256()
+    with open(caminho, "rb") as f:
+        for bloco in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloco)
+    if h.hexdigest() != SHA256_PESOS:
+        os.remove(caminho)
+        raise RuntimeError(f"pesos do UTMOS com SHA-256 {h.hexdigest()}, esperado {SHA256_PESOS} (apagados; baixe de novo)")
+    return caminho
+
+
 def _carregar_utmos():
     global _utmos
     if _utmos is None:
-        _utmos = torch.hub.load(UTMOS, "utmos22_strong", trust_repo=True)
-        _utmos = _utmos.to("cuda:0" if torch.cuda.is_available() else "cpu").eval()
+        modelo = UTMOS22Strong()
+        modelo.load_state_dict(torch.load(pesos_utmos(), map_location="cpu", weights_only=True))
+        _utmos = modelo.to("cuda:0" if torch.cuda.is_available() else "cpu").eval()
     return _utmos
 
 
