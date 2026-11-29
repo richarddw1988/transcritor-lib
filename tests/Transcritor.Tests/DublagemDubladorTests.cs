@@ -984,7 +984,9 @@ public sealed class DublagemDubladorTests : IDisposable
         await dublador.DublarAsync(pedido, null, CancellationToken.None);
 
         var amostras = voz.Pedidos.Where(p => p.Referencia is null).ToList();
-        Assert.Equal([0, 100, 200], amostras.Select(p => p.Semente)); // a do tom e 2 a mais pelo timbre
+        // O WAV falso conta como sem fala para a amostra, então FalarAsync tenta cada uma com 6 sementes (s, s+1, ..., s+5);
+        // contam as primeiras.
+        Assert.Equal([0, 100, 200], amostras.Select(p => p.Semente).Where(s => s % Dublador.SaltoSementeTimbre == 0)); // a do tom e 2 a mais pelo timbre
         Assert.All(voz.Pedidos.Where(p => p.Referencia is not null), p => Assert.Equal(2.2, TrilhaVoz.Duracao(p.Referencia!), 1));
     }
 
