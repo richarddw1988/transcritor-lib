@@ -522,6 +522,17 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
      espectro da voz original (a mistura menos o fundo separado, sem outra passada do separador), até 3 kHz e ±6 dB por
      banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos.
+  7. **Emoção** (`--emocao`; experimental, desligada por padrão: na escuta as vozes soaram estranhas): antes de gerar as vozes, o `gemma3:12b`
+     etiqueta cada fala com uma emoção (neutral, happy, sad, angry, scared, surprised) e uma entrega (normal, shouting,
+     whisper) pela tradução, por 3 falas vizinhas de cada lado e pelo volume e tom da fala original em relação ao normal
+     do personagem; grito só fica se a original estiver ≥ 1,5 dB acima do normal ou ≥ 4 semitons mais aguda, sussurro só
+     se estiver ≥ 4 dB abaixo (o modelo marcava sussurro pelas palavras). A etiqueta vai no fim da instrução da fala
+     (`portuguese accent, angry, shouting`) e o serviço `dublador` liga, só nessas falas, um adaptador do OmniVoice
+     treinado com a dublagem brasileira de filmes e séries (`scripts/treino/emocao`, ver [dublagem.md](dublagem.md));
+     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). Sem o adaptador instalado no serviço
+     (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
+     gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
+     configuração liga.
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
 - No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, e o atraso médio e máximo.
@@ -786,8 +797,9 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
 - `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
   `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
-  ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca.
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`),
+  ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca; `Emocao`, a
+  etiqueta de emoção que foi na instrução da voz ("angry, shouting", "sad"; nula se neutra ou sem `Emocao` ligada).
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 
@@ -950,6 +962,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `SeguirTom` | `false` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). Desligado: segue o ator na medida (correlação 0,63), mas o usuário ouviu a voz "mudando para agudo, grave e desacelerando" |
 | `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
+| `Emocao` | `false` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
 | `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
@@ -1038,6 +1051,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Ollama "não respondeu dentro do tempo limite" ou Docker Desktop respondendo "500 Internal Server Error" | Dois modelos na GPU ao mesmo tempo: outro programa usando o Speaches ou o Ollama, ou o tempo real no ar | A lib já espera a vez e para o tempo real ocioso (seção 8); veja se outro programa está usando os serviços. Docker travado: reinicie o Docker Desktop |
 | Sessão de tempo real fica em "Esperando a vez na GPU" | Um arquivo está no meio de uma etapa (a tradução de um filme leva ~25 min) | Espere a etapa acabar, ou pare o processamento do arquivo (ele continua do cache depois) |
 | Sessão de tempo real falha com "foi ligado mas o WhisperLiveKit não aceitou conexão" | O contêiner subiu mas não carregou o modelo a tempo | `docker logs whisperlivekit`; aumente `TempoMaximoSubida` na 1ª vez (baixa o modelo) |
+| `dublar --emocao` sem diferença na voz (relatório com `emocao`, mas as falas soam neutras) | Adaptador de emoção não instalado no serviço (ele é treinado aqui, não baixado) | `docker logs dublador` deve mostrar "Adaptador de emoção …"; treine e instale pelo `scripts/treino/emocao/README.md` e recrie o contêiner (`docker compose up -d dublador`) |
 | Filme dublado transcrito na língua errada | A lib pega a 1ª faixa de áudio sem `--idioma` | `--idioma en` (ou `pt`) escolhe a faixa marcada com esse idioma |
 | Trecho longo de filme sem nenhuma fala no JSON, ou "no, no, no…" repetido | Loop do Whisper ou janela com música tratada como sem fala | Já tratado com `SegundosPorPedaco=30` (padrão); se aparecer com `0`, volte ao padrão |
 | Filme 5.1 falha com "O Separador de voz não respondeu" | Contêiner `separador` não instalado (`-SemSeparadorVoz`) ou `Transcritor:Conteineres:Gerenciar` desligado com ele parado | `docker compose up -d separador`, ou `"SepararVoz": "Nunca"` no `appsettings.json` |

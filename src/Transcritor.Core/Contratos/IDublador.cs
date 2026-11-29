@@ -71,6 +71,12 @@ public sealed record FalaDublada(
     /// falas); nulo com uma voz só.
     /// </summary>
     public string? Voz { get; init; }
+
+    /// <summary>
+    /// Emoção pedida à voz nesta fala ("angry", "sad, whisper", "shouting"...), etiquetada pelo texto e pelo volume e tom
+    /// da fala original (<c>OpcoesDublagem.Emocao</c>); nula = neutra ou sem etiqueta.
+    /// </summary>
+    public string? Emocao { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>
@@ -177,6 +183,24 @@ public sealed record PedidoDividir(IReadOnlyList<string> PartesOriginal, string 
 /// <param name="Destino">Idioma da tradução.</param>
 public sealed record PedidoFalado(IReadOnlyList<string> Originais, IReadOnlyList<string> Traducoes, string Origem, string Destino);
 
+/// <summary>Uma fala para etiquetar a emoção: o texto e como o ator a disse, em relação ao normal dele.</summary>
+/// <param name="Texto">Texto da fala (a tradução que vai ser falada).</param>
+/// <param name="VolumeDb">Volume em relação à mediana das falas do mesmo personagem (dB); nulo se não medido.</param>
+/// <param name="TomSemitons">Tom em relação à mediana das falas do mesmo personagem (semitons); nulo se não medido.</param>
+/// <param name="Ritmo">Letras por segundo em relação à mediana da mídia (1 = normal).</param>
+public sealed record FalaParaEmocao(string Texto, double? VolumeDb, double? TomSemitons, double Ritmo);
+
+/// <summary>Falas seguidas para etiquetar a emoção, com vizinhas só de contexto.</summary>
+/// <param name="Antes">Textos das falas anteriores (contexto).</param>
+/// <param name="Falas">Falas a etiquetar, em ordem.</param>
+/// <param name="Depois">Textos das falas seguintes (contexto).</param>
+public sealed record PedidoEmocao(IReadOnlyList<string> Antes, IReadOnlyList<FalaParaEmocao> Falas, IReadOnlyList<string> Depois);
+
+/// <summary>Como uma fala foi atuada.</summary>
+/// <param name="Emocao">neutral, happy, sad, angry, scared ou surprised.</param>
+/// <param name="Entrega">normal, shouting ou whisper.</param>
+public sealed record EmocaoFala(string Emocao, string Entrega);
+
 /// <summary>
 /// Adapta a tradução para a dublagem: no jeito falado, mais curta ou mais longa com o mesmo sentido, ou cortada em
 /// partes.
@@ -213,4 +237,14 @@ public interface IAdaptadorDublagem
     /// mesmas palavras da tradução, em ordem. Nulo se não conseguiu.
     /// </summary>
     Task<IReadOnlyList<string>?> DividirAsync(PedidoDividir pedido, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Emoção e entrega de cada fala, na mesma ordem (nulo no item que o modelo não etiquetou). Nulo se não conseguiu ou
+    /// se o adaptador não faz isso (o padrão).
+    /// </summary>
+    Task<IReadOnlyList<EmocaoFala?>?> EmocoesAsync(PedidoEmocao pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<IReadOnlyList<EmocaoFala?>?>(null);
+    }
 }

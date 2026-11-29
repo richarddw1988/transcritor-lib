@@ -56,7 +56,7 @@ dotnet run --project src/Transcritor.Cli -- microfone --saida Ambos --idioma pt
 | Speaches | 8000 | Transcrição de arquivo com tempo por palavra | `Systran/faster-whisper-large-v3` |
 | WhisperLiveKit | 8001 | Transcrição em tempo real (WebSocket) | `large-v3-turbo` |
 | Separador | 8002 | Separa a voz da música e dos efeitos nos filmes (5.1/7.1) antes da transcrição; o fundo sem a voz para a dublagem | Demucs `htdemucs_ft` |
-| Dublador | 8003 | Voz da dublagem pt ↔ en (comando `dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`; personagens por ECAPA e `audeering/wav2vec2-large-robust-24-ft-age-gender` (gênero e idade) |
+| Dublador | 8003 | Voz da dublagem pt ↔ en (comando `dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`; personagens por ECAPA e `audeering/wav2vec2-large-robust-24-ft-age-gender` (gênero e idade); adaptador de emoção experimental, desligado por padrão (LoRA treinado aqui com `scripts/treino/emocao`, `dublar --emocao`) |
 | Ollama | 11434 | Tradução, análise e correção | `translategemma:12b` (arquivo), `translategemma:4b` (tempo real), `gemma3:4b` (palavra), `gemma3:12b` (correção da transcrição e análise, as duas opcionais; jeito falado, encurtar, alongar e dividir a tradução da dublagem) |
 
 O Speaches roda numa imagem própria, a 0.8.3 oficial com uma linha corrigida ([docker/speaches](docker/speaches/Dockerfile)),

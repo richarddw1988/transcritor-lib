@@ -101,7 +101,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 
 - Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
   "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
-- Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
+- Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (skill `treinar-voz-emocao`).
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional): o usuário
   ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
 - O Whisper corta "It was lovely." em "It." + "Was lovely.".

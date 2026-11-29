@@ -58,7 +58,7 @@ src/Transcritor.Cli/bin/Debug/net10.0-windows/transcritor.exe dublar M.mkv --par
 Rode em segundo plano (8–15 min). A lib reaproveita `M.mkv.transcricao.json` ao lado da mídia; para transcrever de
 novo, apague-o e passe `--idioma` (sem ele a lib pode escolher a faixa já dublada). A lib liga e desliga os serviços;
 para medidas fora dela (separador, Ollama, dublador) deixe só um serviço de GPU ligado por vez (12 GB) e não use a GPU se
-outra sessão estiver usando.
+outra sessão estiver usando (skill `gpu-compartilhada`: quem está usando, como combinar e esperar).
 
 ## 5. Medir
 

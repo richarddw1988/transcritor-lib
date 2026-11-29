@@ -1,0 +1,125 @@
+using Transcritor.Core.Contratos;
+using Transcritor.Dublagem;
+using Transcritor.Traducao;
+
+namespace Transcritor.Tests;
+
+public sealed class DublagemEmocaoTests
+{
+    [Fact]
+    public void Volume_e_tom_sao_relativos_ao_personagem_e_o_ritmo_a_midia()
+    {
+        // Personagem 0 com 6 falas (normal: -30 dB, tom 50 st); a 3ª é um grito (+10 dB, +6 st). Personagem 1 só tem uma
+        // fala: usa o normal da mídia inteira.
+        string[] textos = ["Oi.", "Tudo bem?", "SAI DAQUI AGORA!", "Tá.", "Vem cá.", "Hum.", "Olá."];
+        double?[] niveis = [-30, -30, -20, -30, -31, -29, -40];
+        double?[] tons = [50, 50, 56, 50, null, 50, 60];
+        double[] duracoes = [1, 1, 1, 1, 1, 1, 1];
+
+        var m = EmocaoFalas.Medidas(textos, niveis, tons, duracoes, [0, 0, 0, 0, 0, 0, 1]);
+
+        Assert.Equal(10, m[2].VolumeDb);
+        Assert.Equal(6, m[2].TomSemitons);
+        Assert.Null(m[4].TomSemitons);
+        Assert.Equal(-10, m[6].VolumeDb); // -40 contra a mediana da mídia (-30)
+        Assert.Equal(10, m[6].TomSemitons); // 60 contra 50
+        Assert.True(m[2].Ritmo > m[0].Ritmo); // mais letras no mesmo tempo
+    }
+
+    [Fact]
+    public void Pedidos_de_doze_falas_com_tres_vizinhas_de_contexto()
+    {
+        var falas = Enumerable.Range(0, 30).Select(i => new FalaParaEmocao($"f{i}", 0, 0, 1)).ToList();
+
+        var pedidos = EmocaoFalas.Pedidos(falas).ToList();
+
+        Assert.Equal([0, 12, 24], pedidos.Select(p => p.Inicio));
+        Assert.Empty(pedidos[0].Pedido.Antes);
+        Assert.Equal(["f12", "f13", "f14"], pedidos[0].Pedido.Depois);
+        Assert.Equal(["f9", "f10", "f11"], pedidos[1].Pedido.Antes);
+        Assert.Equal(6, pedidos[2].Pedido.Falas.Count);
+        Assert.Empty(pedidos[2].Pedido.Depois);
+    }
+
+    [Theory]
+    [InlineData("neutral", "normal", null, "portuguese accent")]
+    [InlineData("angry", "normal", "angry", "portuguese accent, angry")]
+    [InlineData("angry", "shouting", "angry, shouting", "portuguese accent, angry, shouting")]
+    [InlineData("neutral", "whisper", "whisper", "portuguese accent, whisper")]
+    public void Etiqueta_vai_no_fim_da_instrucao_na_ordem_do_treino(string emocao, string entrega, string? etiqueta, string instrucao)
+    {
+        var e = EmocaoFalas.Etiqueta(new EmocaoFala(emocao, entrega));
+
+        Assert.Equal(etiqueta, e);
+        Assert.Equal(instrucao, EmocaoFalas.Instrucao("portuguese accent", e));
+    }
+
+    [Fact]
+    public void Resposta_do_modelo_fora_do_esquema_fica_sem_etiqueta()
+    {
+        const string resposta = """
+            {"falas":[{"n":1,"emocao":"angry","entrega":"shouting"},{"n":2,"emocao":"furious","entrega":"normal"},{"n":9,"emocao":"sad","entrega":"normal"}]}
+            """;
+
+        var e = AdaptadorDublagemOllama.LerEmocoes(resposta, 3);
+
+        Assert.NotNull(e);
+        Assert.Equal(new EmocaoFala("angry", "shouting"), e![0]);
+        Assert.Null(e[1]);
+        Assert.Null(e[2]);
+        Assert.Null(AdaptadorDublagemOllama.LerEmocoes("não é json", 3));
+    }
+
+    [Fact]
+    public void Instrucao_da_etiqueta_e_a_mesma_do_treino()
+    {
+        // scripts/treino/emocao/etiquetar.py etiquetou as falas do treino com esta instrução; se mudar uma, mude a
+        // outra e treine de novo.
+        var script = Etiquetar();
+        var inicio = script.IndexOf("INSTRUCAO = (", StringComparison.Ordinal);
+        var fim = script.IndexOf("\n)\n", inicio, StringComparison.Ordinal);
+        var linhas = script[inicio..fim].Split('\n').Skip(1)
+            .Select(l => l.Trim()).Where(l => l.StartsWith('"'))
+            .Select(l => l[1..^1].Replace("\\\"", "\"", StringComparison.Ordinal));
+        Assert.Equal(AdaptadorDublagemOllama.InstrucaoEmocao, string.Concat(linhas));
+    }
+
+    [Theory]
+    [InlineData("whisper", -1.0, 0.0, "normal")] // sussurro em fala de volume normal: não confirma
+    [InlineData("whisper", null, 0.0, "normal")]
+    [InlineData("whisper", -6.0, 0.0, "whisper")]
+    [InlineData("shouting", 0.5, 1.0, "normal")]
+    [InlineData("shouting", 2.0, -1.0, "shouting")]
+    [InlineData("shouting", 0.0, 6.0, "shouting")] // tom bem acima confirma o grito
+    [InlineData("normal", -9.0, 0.0, "normal")]
+    public void Grito_e_sussurro_so_ficam_se_a_medida_confirmar(string entrega, double? volume, double? tom, string esperada)
+    {
+        var e = EmocaoFalas.ConferirEntrega(new EmocaoFala("angry", entrega), new FalaParaEmocao("x", volume, tom, 1));
+
+        Assert.Equal(new EmocaoFala("angry", esperada), e);
+    }
+
+    [Theory]
+    [InlineData("SUSSURRO_MAX_DB", EmocaoFalas.SussurroMaximoDb)]
+    [InlineData("GRITO_MIN_DB", EmocaoFalas.GritoMinimoDb)]
+    [InlineData("GRITO_MIN_TOM", EmocaoFalas.GritoMinimoTom)]
+    public void Reguas_de_entrega_sao_as_mesmas_do_treino(string nome, double valor)
+    {
+        // etiquetar.py conferiu a entrega do treino com estas réguas; se mudar uma, mude a outra e etiquete de novo.
+        var linha = Etiquetar().Split('\n').Single(l => l.StartsWith(nome + " = ", StringComparison.Ordinal));
+
+        Assert.Equal(valor, double.Parse(linha[(nome.Length + 3)..], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static string Etiquetar()
+    {
+        var raiz = AppContext.BaseDirectory;
+        while (raiz is not null && !File.Exists(Path.Combine(raiz, "Transcritor.slnx")))
+        {
+            raiz = Path.GetDirectoryName(raiz);
+        }
+
+        Assert.NotNull(raiz);
+        return File.ReadAllText(Path.Combine(raiz!, "scripts", "treino", "emocao", "etiquetar.py")).ReplaceLineEndings("\n");
+    }
+}

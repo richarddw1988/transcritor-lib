@@ -192,6 +192,11 @@ var optComFundo = new Option<bool>("--com-fundo")
 {
     Description = "Sempre separa e mantém a música e os efeitos, também em estéreo (em curso, sobra um resto da voz original).",
 };
+var optEmocao = new Option<bool>("--emocao")
+{
+    Description = "Etiqueta a emoção de cada fala (raiva, tristeza, grito, sussurro...) e pede à voz (precisa do adaptador de emoção no dublador). Experimental.",
+};
+var optSemEmocao = new Option<bool>("--sem-emocao") { Description = "Toda fala com a instrução de voz de sempre, sem etiqueta de emoção." };
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
 var optSaidaDublar = new Option<FileInfo?>("--saida") { Description = "Mídia de saída (padrão: ao lado da original, com .dublado.<idioma>)." };
 var optIdiomaDublar = new Option<string?>("--idioma") { Description = "Idioma falado, se precisar transcrever: pt ou en (padrão: detecção)." };
@@ -202,7 +207,7 @@ var cmdDublar = new Command(
     "(padrão) junto com as originais.")
 {
     argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozPersonagem, optUmaVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
-    optSemEncurtar, optSaidaDublar,
+    optSemEncurtar, optEmocao, optSemEmocao, optSaidaDublar,
     optIdiomaDublar, optVocabularioDublar,
 };
 cmdDublar.SetAction(async (resultado, ct) =>
@@ -220,6 +225,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
     var semFundo = resultado.GetValue(optSemFundo);
     var comFundo = resultado.GetValue(optComFundo);
     var semEncurtar = resultado.GetValue(optSemEncurtar);
+    var emocao = resultado.GetValue(optEmocao);
+    var semEmocao = resultado.GetValue(optSemEmocao);
     var saidaMidia = resultado.GetValue(optSaidaDublar);
     var idioma = resultado.GetValue(optIdiomaDublar);
     var vocabulario = resultado.GetValue(optVocabularioDublar);
@@ -252,6 +259,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
             if (comFundo) d.Fundo = ModoFundo.Sempre;
             if (semFundo) d.Fundo = ModoFundo.Nunca;
             if (semEncurtar) d.Encurtar = false;
+            if (emocao) d.Emocao = true;
+            if (semEmocao) d.Emocao = false;
         });
 
     return await Executar(async () =>
