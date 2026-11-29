@@ -286,15 +286,18 @@ public sealed class OpcoesDublagem
     /// Com voz por personagem, põe na instrução a faixa de idade do ator ("young adult", "middle-aged", "elderly"),
     /// pela idade mediana que o modelo de idade e gênero do serviço estima nas falas dele. Sem ela, a voz criada só pelo
     /// gênero saiu jovem para o Hal (ator estimado em 62 anos) e velha para a estagiária (24) na v22 do Malcolm
-    /// (escuta do usuário, 2026-11-29). Efeito na dublagem: não medido.
+    /// (escuta do usuário, 2026-11-29). Medido depois (4 sementes, idade estimada da amostra): "male" 29 anos, "young
+    /// adult" 31, "middle-aged" 37, "elderly" 38; "female" 32/30/32/32; o tom não muda. Na v23 a idade dublada não seguiu a
+    /// do ator: o efeito vem de <see cref="AmostrasPorTimbre"/>, que escolhe a amostra pela idade medida.
     /// </summary>
     public bool IdadeNaVoz { get; set; } = true;
 
     /// <summary>
     /// Com voz por personagem, quantas amostras gerar para cada um na instrução escolhida (gênero, idade, tom), com
     /// sementes diferentes, ficando com a de timbre (impressão ECAPA) mais perto da voz original do ator, sem trocar o
-    /// gênero nem se afastar mais do tom dele. Pedido do usuário (2026-11-29): regular o timbre até se aproximar do
-    /// original sem copiar a voz. 1 = só pelo tom, como antes. Efeito: não medido.
+    /// gênero nem se afastar mais do tom dele; com a idade estimada pelo serviço, conta primeiro a idade mais perto da do
+    /// ator (a faixa de idade na instrução quase não muda a voz). Pedido do usuário (2026-11-29): regular o timbre até se
+    /// aproximar do original sem copiar a voz. 1 = só pelo tom, como antes. Efeito: não medido.
     /// </summary>
     public int AmostrasPorTimbre { get; set; } = 6;
 

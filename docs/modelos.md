@@ -1067,7 +1067,23 @@ original" sem copiar a voz. Feito: `AmostrasPorTimbre` (6 amostras por personage
 sem trocar gênero nem piorar o tom; efeito não medido). Em teste, com a aprovação dele: conversão de timbre (OpenVoice V2)
 sobre a voz brasileira gerada. Escuta da v23 (2026-11-29, `IdadeNaVoz`, 97,3 min, 20 falas graves, geral 8,88): "a
 conversa de alguns personagens melhorou muito", mas só a Lois melhorou de fato; a voz está "menos ambiente, como falando
-no microfone", com som de "assoprado no microfone" ao falar. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+no microfone", com som de "assoprado no microfone" ao falar.
+
+| v23 x v22 (10 min) | v22 | v23 |
+|---|---|---|
+| Tempo total / tentativas | 127,7 min / 3 | 97,3 min / 3 (62 + 17 + 18) |
+| Furos | 11 | 10 |
+| Tom: r com a original / personagem x ator | −0,02 / 0,96 st | 0,12 / 1,41 st |
+| Voz acima do fundo | 23,1 dB | 23,8 dB |
+| Cauda 150 ms | −34,6 dB | −36,1 dB (original −29,2) |
+| Mesma voz (ECAPA) | 0,593 | 0,595 |
+| Avaliador: graves / geral | 21 / 8,72 | 20 / 8,88 |
+| Idade dublada (Hal / Lois / estagiária; original 63 / 62 / 23) | 41 / 48 / 42 | 38 / 34 / 50 |
+
+A faixa de idade na instrução quase não muda a voz do OmniVoice (4 sementes, idade estimada da amostra: "male" 29,
+"young adult" 31, "middle-aged" 37, "elderly" 38; "female" 30–32 em todas; tom igual): a diferença v22 → v23 é sorteio
+da amostra. O ECAPA da voz dublada com o ator fica perto de 0 (outra voz, outra língua) e não serve para escolher a
+amostra; `AmostrasPorTimbre` passou a escolher pela idade estimada mais perto da do ator (ECAPA só desempata). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 

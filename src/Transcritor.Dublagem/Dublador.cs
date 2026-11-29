@@ -760,13 +760,15 @@ internal sealed partial class Dublador(
                 }
             }
 
-            // Timbre do ator: mais amostras na instrução escolhida, com outras sementes; fica a de impressão (ECAPA) mais
-            // perto da voz original dele, sem perder o gênero nem se afastar mais do tom. Não clona o ator (clonar levava
-            // o sotaque americano para o português).
+            // Voz do ator: mais amostras na instrução escolhida, com outras sementes; fica a de idade estimada mais perto
+            // da dele (o OmniVoice quase ignora a faixa de idade na instrução: "elderly" saiu com 38 anos medidos e
+            // "male" com 29) e, sem idade, a de impressão (ECAPA) mais perto da voz original, sem perder o gênero nem se
+            // afastar mais do tom. Não clona o ator (clonar levava o sotaque americano para o português).
             if (_opcoes.AmostrasPorTimbre > 1 && impressao is not null && f.Vetor is { Length: > 0 } ator && melhor.Length > 0)
             {
                 var tomMelhor = Math.Max(ToleranciaTom, distancia);
-                var notaTimbre = Semelhanca((await impressao.ImpressaoAsync(melhor, cancellationToken).ConfigureAwait(false)).Vetor, ator);
+                var primeira = await impressao.ImpressaoAsync(melhor, cancellationToken).ConfigureAwait(false);
+                var notaTimbre = NotaVozAtor(primeira, ator, f.Idade);
                 for (var k = 1; k < _opcoes.AmostrasPorTimbre; k++)
                 {
                     var semente = sementeMelhor + (k * SaltoSementeTimbre);
@@ -778,7 +780,7 @@ internal sealed partial class Dublador(
 
                     var conferida = await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
                     var d = alvo is { } t && conferida.F0 is { } tom && tom > 0 ? Math.Abs(12 * Math.Log2(t / tom)) : 0;
-                    var n = Semelhanca(conferida.Vetor, ator);
+                    var n = NotaVozAtor(conferida, ator, f.Idade);
                     if (AmostraCerta(conferida, f.Feminino) && d <= tomMelhor && n > notaTimbre)
                     {
                         (melhor, sementeMelhor, notaTimbre) = (amostra, semente, n);
@@ -1662,6 +1664,15 @@ internal sealed partial class Dublador(
 
     /// <summary>Quantas amostras tentar para chegar ao tom do ator (cada uma sobe ou desce um nível).</summary>
     internal const int TentativasTom = 5;
+
+    /// <summary>
+    /// Quanto a amostra se parece com a voz do ator (maior = mais perto): menos a diferença de idade estimada (em décadas)
+    /// quando o serviço estima a idade das duas, mais a semelhança ECAPA (entre −1 e 1, desempate). Na v23 do Malcolm o
+    /// ECAPA da voz dublada com o ator ficou perto de 0 em todos os personagens (outra voz, outra língua), e a idade
+    /// dublada não seguiu a do ator (Hal 63 → 38 anos; estagiária 23 → 50).
+    /// </summary>
+    internal static double NotaVozAtor(ImpressaoVoz amostra, IReadOnlyList<float> ator, double? idadeAtor) =>
+        (amostra.Idade is { } a && idadeAtor is { } i ? -Math.Abs(a - i) / 10 : 0) + Semelhanca(amostra.Vetor, ator);
 
     /// <summary>Distância entre as sementes das amostras extras pelo timbre (as do tom usam f.Numero + 1000 × tentativa).</summary>
     internal const int SaltoSementeTimbre = 100;

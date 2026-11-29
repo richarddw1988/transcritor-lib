@@ -1000,6 +1000,17 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(faixa, new Falante(0, 110, new GeneroVoz(0.05, 0.9, 0.05)) { Idade = idade }.FaixaIdade);
 
     [Fact]
+    public void Amostra_de_idade_mais_perto_do_ator_ganha_mesmo_com_ecapa_menor()
+    {
+        // Hal (ator estimado em 63 anos): a amostra de 55 anos e ECAPA 0 ganha da de 38 anos e ECAPA 0,3.
+        float[] ator = [1, 0];
+        var velha = new ImpressaoVoz([0f, 1f], 120) { Idade = 55 };
+        var jovem = new ImpressaoVoz([0.3f, 0.95f], 120) { Idade = 38 };
+        Assert.True(Dublador.NotaVozAtor(velha, ator, 63) > Dublador.NotaVozAtor(jovem, ator, 63));
+        Assert.True(Dublador.NotaVozAtor(jovem, ator, null) > Dublador.NotaVozAtor(velha, ator, null)); // sem idade, o ECAPA
+    }
+
+    [Fact]
     public void Voz_de_crianca_nao_ganha_faixa_de_idade() =>
         Assert.Null(new Falante(0, 300, new GeneroVoz(0.2, 0.1, 0.7)) { Idade = 30 }.FaixaIdade);
 
