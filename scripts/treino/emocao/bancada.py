@@ -14,7 +14,7 @@ etiqueta. Sem adaptador ("base"), o servidor tira da instrução as etiquetas qu
 
 Grava `<saida>/<variante>/<id>.wav` e `<saida>/medidas.json`: por fala, semelhança ECAPA com a amostra (timbre), tom
 mediano e variação de tom (semitons), dinâmica de volume (p90 − p10, dB), nível do fim da fala (últimos 40 ms contra
-o da fala: perto de 0 = termina seco) e duração.
+o da fala: perto de 0 = termina seco), duração e tempo de geração.
 """
 
 import base64
@@ -22,6 +22,7 @@ import io
 import json
 import os
 import sys
+import time
 
 import numpy as np
 import soundfile
@@ -95,10 +96,12 @@ for nome, pasta in variantes:
     resultado[nome] = {}
     for f in falas:
         instrucao = "portuguese accent" + (f", {f['emocao']}" if f.get("emocao") else "")
+        t0 = time.perf_counter()
         wav, info = servidor.falar({"texto": f["texto"], "referencia": refs[f["voz"]][0], "texto_referencia": AMOSTRA,
                                     "instrucao": instrucao, "lora": pasta is not None, "semente": 0})
         open(os.path.join(saida, nome, f"{f['id']}.wav"), "wb").write(wav)
-        resultado[nome][f["id"]] = {**medidas(wav, refs[f["voz"]][1]), "vram_mib": info["vram_mib"]}
+        geracao = round(time.perf_counter() - t0, 2)
+        resultado[nome][f["id"]] = {**medidas(wav, refs[f["voz"]][1]), "vram_mib": info["vram_mib"], "geracao_s": geracao}
     com = [m for f, m in zip(falas, resultado[nome].values()) if f.get("emocao")]
     sem = [m for f, m in zip(falas, resultado[nome].values()) if not f.get("emocao")]
     media = lambda ms, k: np.mean([m[k] for m in ms if m[k] is not None])  # noqa: E731

@@ -1442,7 +1442,9 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
 | Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **experimental, desligado por padrão** (`--emocao` liga; é o adaptador do serviço); escuta 2026-11-28: "cortes sumiram", a emoção "ainda não convence", "mas melhorou um pouco"; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
-| Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
+| Qwen3-TTS 12Hz 1.7B VoiceDesign e CustomVoice (Apache-2.0; 4,52 GB cada; 2026-11-29) | emoção pela instrução em texto (direção de ator); comparação de 15 falas com emoção do Malcolm (`scripts/comparar-voz`) | **em escuta, não adotado** (falta a escuta do usuário); não tem duração alvo nem clona a amostra da lib: a voz muda de fala para fala (mesma voz ECAPA 0,13 na VoiceDesign, 0,38 na CustomVoice; OmniVoice 0,57) e a VoiceDesign saiu com voz de mulher em 4 de 12 falas de homem (raiva/grito, tom ~400 Hz), a CustomVoice em 2; ~9–11 s por fala (OmniVoice ~3–4 s); pico de 4,2 GB |
+| Chatterbox Multilingual pt-BR dedicado (`ResembleAI/Chatterbox-Multilingual-pt-br`, MIT, T3 pt_br + S3Gen v3; 3,2 GB; 2026-11-29) | clona a amostra da voz (como a lib) e tem `exaggeration`; mesma comparação de 15 falas | **em escuta, não adotado**; mantém o timbre da amostra (ECAPA 0,62, mesma voz 0,59; OmniVoice 0,69 / 0,57); exaggeration 0,7 / cfg 0,3 contra 0,5 / 0,5: variação de tom 4,35 contra 3,74 st, dinâmica igual (19,7 / 19,6 dB); sem duração alvo; ~3,7 s por fala, pico de 3,5 GB; marca d'água inaudível (Perth) em toda saída |
+| Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
 
 ### Sincronia labial (boca seguindo a voz dublada)
@@ -2065,6 +2067,9 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
 - voz da dublagem (OmniVoice, fp16): pico de ~2,2 GB do serviço gerando (30 frases do curso, 2026-11-26); o modelo de
   idade e gênero (wav2vec2 large, fp32), carregado no mesmo serviço na separação dos personagens: pico de 1,65 GB
   (2026-11-27); a lib descarrega o serviço antes de outras etapas; com o adaptador de emoção ligado: não medido;
+- comparação de vozes (fora da lib, sozinhos na GPU, 2026-11-29, `scripts/comparar-voz`): Qwen3-TTS 1.7B em bf16
+  pico de 4,17 GB (VoiceDesign) e 4,21 GB (CustomVoice) do PyTorch, ~4,4 GB a mais no `nvidia-smi`; Chatterbox pt-BR
+  3,53 GB do PyTorch, ~4,0 GB no `nvidia-smi`; cabem com o OmniVoice (~2,3 GB) mas não com um modelo 12b do Ollama;
 - treino do adaptador de emoção (fora da lib, sozinho na GPU, 2026-11-28): preparo dos dados (Demucs + tokens do
   OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
 - sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
