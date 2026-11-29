@@ -1276,11 +1276,32 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Momento_no_fim_da_fala_do_proprio_personagem_vale_a_vizinha()
+    {
+        // v24: "--mesmo-personagem 7:22=0:07" caiu no fim de uma fala do Hal (7:19,2–7:22,3) e o canto "GET YOUR STICK"
+        // (7:22,6) ficou com voz própria.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 40).Select(i => new Impressao([1, 0, 0], 116, 7 + (i * 10))));
+        imp.AddRange(Enumerable.Range(0, 20).Select(i => new Impressao([0, 1, 0], 230, 500 + i)));
+        imp.Add(new Impressao([0, 0, 1], 488, 442.6));
+        var dur = imp.Select(_ => 2.0).ToList();
+        var trechos = imp.Select(x => (x.Inicio, x.Inicio + 1.5)).ToList();
+        trechos[39] = (439.2, 442.3); // a fala do Hal logo antes do canto
+
+        var (rotulos, _) = Falantes.Agrupar(imp, dur, juntar: Falantes.Ligacoes(trechos, [new MesmoPersonagem(442, 7.2)]));
+
+        Assert.Equal(rotulos[0], rotulos[^1]);
+        Assert.NotEqual(rotulos[0], rotulos[40]);
+    }
+
+    [Fact]
     public void Momento_sem_fala_perto_para_juntar_personagens_e_erro()
     {
         var trechos = new List<(double, double)> { (10, 12), (20, 21) };
 
-        Assert.Equal([(1, 0)], Falantes.Ligacoes(trechos, [new MesmoPersonagem(22.5, 11)]));
+        var ligacao = Assert.Single(Falantes.Ligacoes(trechos, [new MesmoPersonagem(22.5, 11)]));
+        Assert.Equal([1], ligacao.Falas);
+        Assert.Equal(0, ligacao.Com);
         Assert.Throws<TranscritorException>(() => Falantes.Ligacoes(trechos, [new MesmoPersonagem(40, 11)]));
         Assert.Empty(Falantes.Ligacoes(trechos, null));
     }

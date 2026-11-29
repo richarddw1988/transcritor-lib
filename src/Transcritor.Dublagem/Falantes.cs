@@ -130,12 +130,13 @@ internal static class Falantes
     /// sem legenda.
     /// </param>
     /// <param name="juntar">
-    /// Pares de falas (índices) do mesmo personagem apontados por quem ouviu (<see cref="Ligacoes"/>): o personagem da
-    /// segunda fica com as falas do da primeira; nulo = nenhum.
+    /// Falas do mesmo personagem apontadas por quem ouviu (<see cref="Ligacoes"/>): as candidatas ao momento apontado,
+    /// a mais perto primeiro, e a fala do personagem que fica. Vale a 1ª candidata de outro personagem, que passa a ser o
+    /// da fala que fica; nulo = nenhum.
     /// </param>
     internal static (int[] Rotulos, IReadOnlyList<Falante> Lista) Agrupar(
         IReadOnlyList<Impressao> impressoes, IReadOnlyList<double> duracoes, IReadOnlyList<int>? mesmaPessoa = null,
-        IReadOnlyList<(int Fala, int Com)>? juntar = null)
+        IReadOnlyList<(IReadOnlyList<int> Falas, int Com)>? juntar = null)
     {
         var n = impressoes.Count;
         if (n == 0)
@@ -260,11 +261,19 @@ internal static class Falantes
             rotulos[i] = Enumerable.Range(0, centroides.Count).MaxBy(g => Produto(impressoes[i].Vetor, centroides[g]));
         }
 
-        // Quem ouviu manda: a mesma pessoa gritando ou sussurrando não se junta pela impressão de voz.
-        foreach (var (fala, com) in juntar ?? [])
+        // Quem ouviu manda: a mesma pessoa gritando ou sussurrando não se junta pela impressão de voz. O momento apontado
+        // pode cair no fim da fala vizinha do próprio personagem (na v24, 7:22 caiu em "Yeah, your sex takes me to
+        // paradise", do Hal, e "GET YOUR STICK", de 7:22,6, ficou de fora): vale a fala mais perto de outro personagem.
+        foreach (var (falas, com) in juntar ?? [])
         {
-            var (de, para) = (rotulos[fala], rotulos[com]);
-            for (var i = 0; i < n && de != para; i++)
+            var para = rotulos[com];
+            if (falas.Where(f => rotulos[f] != para).Select(f => (int?)f).FirstOrDefault() is not { } fala)
+            {
+                continue;
+            }
+
+            var de = rotulos[fala];
+            for (var i = 0; i < n; i++)
             {
                 if (rotulos[i] == de)
                 {
@@ -298,33 +307,29 @@ internal static class Falantes
     internal const double ToleranciaMomento = 2;
 
     /// <summary>
-    /// Índices das falas de cada <see cref="MesmoPersonagem"/>: a que contém o momento ou, fora de todas, a mais perto, a
-    /// até <see cref="ToleranciaMomento"/> s.
+    /// Falas de cada <see cref="MesmoPersonagem"/>: as candidatas ao momento <see cref="MesmoPersonagem.Fala"/> (a até
+    /// <see cref="ToleranciaMomento"/> s, a que o contém ou a mais perto primeiro) e a fala do momento
+    /// <see cref="MesmoPersonagem.Com"/> (a mais perto).
     /// </summary>
     /// <param name="trechos">Início e fim de cada fala (segundos), na ordem do agrupamento.</param>
     /// <param name="pedidos">Falas do mesmo personagem.</param>
     /// <exception cref="TranscritorException">Momento sem fala perto.</exception>
-    internal static IReadOnlyList<(int Fala, int Com)> Ligacoes(IReadOnlyList<(double Inicio, double Fim)> trechos, IReadOnlyList<MesmoPersonagem>? pedidos)
+    internal static IReadOnlyList<(IReadOnlyList<int> Falas, int Com)> Ligacoes(
+        IReadOnlyList<(double Inicio, double Fim)> trechos, IReadOnlyList<MesmoPersonagem>? pedidos)
     {
-        int Indice(double momento)
+        List<int> Candidatas(double momento)
         {
-            var (melhor, distancia) = (-1, double.MaxValue);
-            for (var k = 0; k < trechos.Count; k++)
-            {
-                var d = momento < trechos[k].Inicio ? trechos[k].Inicio - momento : momento > trechos[k].Fim ? momento - trechos[k].Fim : 0;
-                if (d < distancia)
-                {
-                    (melhor, distancia) = (k, d);
-                }
-            }
-
-            return distancia <= ToleranciaMomento
-                ? melhor
+            double Distancia(int k) =>
+                momento < trechos[k].Inicio ? trechos[k].Inicio - momento : momento > trechos[k].Fim ? momento - trechos[k].Fim : 0;
+            var perto = Enumerable.Range(0, trechos.Count).Where(k => Distancia(k) <= ToleranciaMomento)
+                .OrderBy(Distancia).ThenBy(k => Math.Abs(trechos[k].Inicio - momento)).ToList();
+            return perto.Count > 0
+                ? perto
                 : throw new TranscritorException(
                     $"Nenhuma fala perto de {TimeSpan.FromSeconds(momento):m\\:ss} para juntar personagens (até {ToleranciaMomento} s).");
         }
 
-        return [.. (pedidos ?? []).Select(p => (Indice(p.Fala), Indice(p.Com)))];
+        return [.. (pedidos ?? []).Select(p => ((IReadOnlyList<int>)Candidatas(p.Fala), Candidatas(p.Com)[0]))];
     }
 
     /// <summary>

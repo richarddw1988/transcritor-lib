@@ -1105,6 +1105,17 @@ Hal; 62 Hz no sussurro). Adotado: quem ouve aponta (`--mesmo-personagem`, `Pedid
 dublador só com ECAPA + idade/gênero carregados: ~2,0 GB (total da GPU de 983 para 2.972 MiB; por processo o Windows
 não mostra).
 
+**v24 para a escuta** (2026-11-29, mesmos 10 min, 1 tentativa, cache de vozes; proposta do microfone por variável de
+ambiente: `VolumeVozAcimaDaOriginal` 1, `ReverberacaoSala` 0,40, `NivelSala` −13; `--mesmo-personagem` 5:48=0:07,
+7:22=0:07, 2:38=2:33; regra da ponta cortada ligada). 51,4 min; 13 personagens (v23: 15): Hal falando e gritando juntos
+(49 falas), Kelly e o sussurro juntos (22 falas); "Towel!" e mais 3 falas seguem num grupo de criança. O canto não
+juntou: 7:22 caiu no fim de uma fala do próprio Hal (corrigido depois: vale a fala mais perto de outro personagem).
+24 encurtadas (v23: 19), 16 alongadas, 1 cortada; curtas recusadas pela regra nova: não medido (o relatório não mostra).
+Avaliador: 25 graves (v23: 20), geral 8,9. Escuta: pendente. Pico de VRAM por etapa (total da GPU a cada 2 s, ~1 GB da
+área de trabalho): adaptação 1ª passada 10.169 MiB; separação 5.290; falantes 5.159; geração da voz 5.160 (27,2 min);
+encurtar/alongar (`gemma3:12b`) 11.535; refeitas 5.490; mistura 3.232; avaliação 11.418. Os dois picos acima de 11 GB
+são o `gemma3:12b` (sozinho na adaptação e junto do avaliador e do Whisper na avaliação): menos de 1 GB de folga.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.

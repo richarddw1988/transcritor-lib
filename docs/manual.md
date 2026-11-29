@@ -470,7 +470,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. A mesma pessoa
      gritando, cantando ou sussurrando pode virar outro personagem (no Malcolm, o Hal gritando; nenhuma medida do áudio
      separa isso de pessoas diferentes): `--mesmo-personagem 5:48=0:07` (pode repetir) diz que a fala que toca em 5:48 é
-     do personagem da fala de 0:07, que fica com a voz dele; o tempo pode cair dentro da fala ou a até 2 s dela. **Estéreo (curso,
+     do personagem da fala de 0:07, que fica com a voz dele; o tempo pode cair dentro da fala ou a até 2 s dela (se cair
+     numa fala que já é desse personagem, vale a mais perto de outro). **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
      `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
