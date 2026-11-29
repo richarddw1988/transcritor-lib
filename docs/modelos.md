@@ -1083,7 +1083,15 @@ no microfone", com som de "assoprado no microfone" ao falar.
 A faixa de idade na instrução quase não muda a voz do OmniVoice (4 sementes, idade estimada da amostra: "male" 29,
 "young adult" 31, "middle-aged" 37, "elderly" 38; "female" 30–32 em todas; tom igual): a diferença v22 → v23 é sorteio
 da amostra. O ECAPA da voz dublada com o ator fica perto de 0 (outra voz, outra língua) e não serve para escolher a
-amostra; `AmostrasPorTimbre` passou a escolher pela idade estimada mais perto da do ator (ECAPA só desempata). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+amostra; `AmostrasPorTimbre` passou a escolher pela idade estimada mais perto da do ator (ECAPA só desempata).
+
+**Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
+opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
+amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.
+"Mesma voz" 0,02 a 0,06 menor na opção 1; tom até +0,9 st; UTMOS igual (3,85–4,06); tudo detectado como português, erro
+de palavras 0–7%; ECAPA com o ator perto de 0. O OmniVoice com esta fine-tune não gera voz de 60 anos nem pela instrução
+nem pela semente (as 6 sementes do Hal saíram com 29–47 anos). `AmostrasPorTimbre` volta a 1. Conversor de timbre
+OpenVoice V2 (MIT, 131 MB): baixado, ainda não rodado. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 

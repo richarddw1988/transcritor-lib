@@ -297,9 +297,11 @@ public sealed class OpcoesDublagem
     /// sementes diferentes, ficando com a de timbre (impressão ECAPA) mais perto da voz original do ator, sem trocar o
     /// gênero nem se afastar mais do tom dele; com a idade estimada pelo serviço, conta primeiro a idade mais perto da do
     /// ator (a faixa de idade na instrução quase não muda a voz). Pedido do usuário (2026-11-29): regular o timbre até se
-    /// aproximar do original sem copiar a voz. 1 = só pelo tom, como antes. Efeito: não medido.
+    /// aproximar do original sem copiar a voz. Bancada (2026-11-29, 6 personagens do Malcolm): a idade da amostra muda
+    /// (Lois 30 → 38 anos), mas não passa para as falas clonadas (ficam em 27–42 anos; o Hal, de 63, em 29), a "mesma voz"
+    /// cai 0,02 a 0,06 e o tom se afasta até 0,9 st; por isso o padrão é 1 (só pelo tom).
     /// </summary>
-    public int AmostrasPorTimbre { get; set; } = 6;
+    public int AmostrasPorTimbre { get; set; } = 1;
 
     /// <summary>
     /// Põe "portuguese accent" na instrução das vozes da dublagem para português. Na documentação do OmniVoice os sotaques
