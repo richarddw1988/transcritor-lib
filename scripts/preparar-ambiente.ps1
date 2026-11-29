@@ -12,14 +12,15 @@
          liga cada um quando for usá-lo e o desliga depois de 5 min sem uso.
       4. Baixa os modelos que faltam: Whisper no Speaches, os modelos de tradução no Ollama (e o da correção, com
          -ComCorrecao), o do separador de voz (~320 MB) e os da dublagem (OmniVoice + fine-tune pt-BR, ~5,7 GB, e o
-         gemma3:12b que encurta a tradução; -SemDublagem pula).
+         gemma3:12b que encurta a tradução; -SemDublagem pula) e o do avaliador que ouve a dublagem (Qwen2.5-Omni 7B,
+         ~22 GB; -SemAvaliador ou -SemDublagem pula).
       5. Compila a solução e roda "transcritor servicos" para confirmar tudo.
       6. Baixa o Wiktionary (kaikki.org, ~600 MB) e as listas de frequência (~1,3 MB) e gera o dicionário local em
          dados/ (-SemDicionario pula).
       7. Converte para ONNX, dentro de um contêiner Docker, os dois BERT dos homófonos e da conferência da correção
          (dados/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
 
-    Primeira vez: baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
+    Primeira vez (sem contar o avaliador da dublagem, ~22 GB de pesos mais a imagem): baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
     -SemDicionario -SemHomofonos; o separador de voz soma ~3 GB, -SemSeparadorVoz pula; a dublagem soma ~9 GB de pesos
     mais as bibliotecas da imagem, não medidas, -SemDublagem pula) e leva de 20 a 60 minutos, conforme a internet.
 
@@ -36,7 +37,11 @@
 
 .PARAMETER SemDublagem
     Não constrói a imagem da voz da dublagem (OmniVoice) nem baixa os pesos (~5,7 GB) e o gemma3:12b que encurta a
-    tradução. Só o comando "dublar" precisa deles.
+    tradução. Só o comando "dublar" precisa deles. Implica -SemAvaliador.
+
+.PARAMETER SemAvaliador
+    Não constrói a imagem do avaliador da dublagem nem baixa o Qwen2.5-Omni 7B (~22 GB). Sem ele, toda dublagem sai com
+    ".revisar" no nome (não avaliada; nada é liberado sem avaliação).
 
 .PARAMETER ModeloTranscricao
     Modelo Whisper do Speaches (mesmo valor de Transcritor:Arquivo:ModeloTranscricao no appsettings.json).
@@ -100,6 +105,7 @@ param(
     [switch] $SemHomofonos,
     [switch] $SemSeparadorVoz,
     [switch] $SemDublagem,
+    [switch] $SemAvaliador,
     [string] $SeparadorUrl = 'http://localhost:8002',
     [string] $SpeachesUrl = 'http://localhost:8000',
     [string] $OllamaUrl = 'http://localhost:11434',
@@ -274,6 +280,20 @@ if (-not $SoConferir -and $dockerOk) {
         Rodar-Programa { docker compose create dublador }
     }
 
+    if (-not $SemDublagem -and -not $SemAvaliador) {
+        # O avaliador também parte da imagem do separador (já construída acima, para a dublagem).
+        $imagem = & docker images -q 'transcritor/avaliador:qwen2.5-omni-7b'
+        if ($imagem) { Escrever-Ok 'Imagem do avaliador da dublagem já existe' }
+        else {
+            Write-Host '  Construindo a imagem do avaliador da dublagem (Qwen2.5-Omni sobre a do separador)...'
+            Rodar-Programa { docker compose build avaliador }
+            if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do avaliador da dublagem (veja o log acima).'; exit 1 }
+            Escrever-Ok 'Imagem do avaliador da dublagem construída'
+        }
+        # Cria o contêiner (fica parado: a lib liga ao avaliar).
+        Rodar-Programa { docker compose create avaliador }
+    }
+
     Rodar-Programa { docker compose up -d @servicos }
     if ($LASTEXITCODE -ne 0) { Escrever-Falha 'docker compose up falhou (veja o log acima).'; exit 1 }
     Escrever-Ok "Contêineres no ar: $($servicos -join ', ')"
@@ -389,6 +409,22 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
         Rodar-Programa { docker run --rm -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 python -c $baixar }
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
+    }
+}
+
+# Avaliador da dublagem: os pesos do Qwen2.5-Omni 7B (~22 GB) vão para o volume transcritor-avaliador-hf, baixados por um
+# contêiner descartável (sem GPU).
+if (-not $SemDublagem -and -not $SemAvaliador -and $dockerOk -and (& docker images -q 'transcritor/avaliador:qwen2.5-omni-7b')) {
+    $baixar = "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen2.5-Omni-7B')"
+    $conferir = "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen2.5-Omni-7B', local_files_only=True)"
+    $null = & docker run --rm -v transcritor-avaliador-hf:/root/.cache/huggingface transcritor/avaliador:qwen2.5-omni-7b python -c $conferir 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Avaliador da dublagem: pesos do Qwen2.5-Omni 7B' }
+    elseif ($SoConferir) { Escrever-Falha 'Avaliador da dublagem sem os pesos do Qwen2.5-Omni 7B (rode o script sem -SoConferir).' }
+    else {
+        Write-Host '  Avaliador da dublagem: baixando o Qwen2.5-Omni 7B (~22 GB, huggingface.co)...'
+        Rodar-Programa { docker run --rm -v transcritor-avaliador-hf:/root/.cache/huggingface transcritor/avaliador:qwen2.5-omni-7b python -c $baixar }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Avaliador da dublagem: pesos baixados' }
+        else { Escrever-Falha 'Não consegui baixar os pesos do Qwen2.5-Omni 7B.' }
     }
 }
 

@@ -40,6 +40,27 @@ public class ExemplosDoManualTests
         Assert.NotNull(sp.GetRequiredService<ICorretorTranscricao>());
         Assert.NotNull(sp.GetRequiredService<IFabricaFonteAudio>());
         Assert.NotNull(sp.GetRequiredService<IDublador>());
+        Assert.NotNull(sp.GetRequiredService<IAvaliacaoDublagem>());
+        Assert.NotNull(sp.GetRequiredService<IJuizDublagem>());
+    }
+
+    // Só precisa compilar (seção 5.7, app que toca a dublagem).
+    internal static async Task<bool> PodeTocarSozinho(string midia, CancellationToken ct)
+    {
+        var avaliacao = File.Exists(JsonDublagem.CaminhoAvaliacao(midia))
+            ? await JsonDublagem.LerAvaliacaoAsync(JsonDublagem.CaminhoAvaliacao(midia), ct)
+            : null;
+        bool podeTocarSozinho = avaliacao?.Aprovada == true;
+        return podeTocarSozinho;
+    }
+
+    // Só precisa compilar (seção 5.7, avaliar uma dublagem gravada).
+    internal static async Task AvaliarGravada(IServiceProvider sp, CancellationToken ct)
+    {
+        var falas = await JsonDublagem.LerFalasAsync(@"C:\videos\filme.dublado.pt.mkv.dublagem.json", ct);
+        ResultadoAvaliacao a = await sp.GetRequiredService<IAvaliacaoDublagem>().AvaliarAsync(
+            new PedidoAvaliacao(@"C:\videos\filme.mkv", @"C:\videos\filme.dublado.pt.mkv", "en", "pt", falas), null, ct);
+        Console.WriteLine($"{a.Situacao} {a.Geral} {a.Motivo}");
     }
 
     // Só precisa compilar (seção 5.1, legenda).

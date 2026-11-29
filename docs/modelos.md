@@ -1,9 +1,10 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-28. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-11-29. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)).
 
-Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina.
+Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também o avaliador da
+dublagem: o usuário escolheu o modelo local em vez da API do Gemini em 2026-11-29).
 
 ## Modelos em uso (padrões)
 
@@ -21,6 +22,7 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
+| Avaliação automática da dublagem: ouve a fala original e a dublada e dá notas de 0 a 10; só a dublagem aprovada é liberada (`dublar`, `avaliar-dublagem`) | `Qwen/Qwen2.5-Omni-7B` (Apache-2.0), só a parte que ouve e entende (thinker), modelo de linguagem em 4 bits (nf4) | avaliador (imagem do projeto, `docker/avaliador`) | `Transcritor:Dublagem:Avaliacao` (`Modelo`, `NotaMinima`, `Tentativas`) | ~22 GB em disco (o repositório inteiro, com a parte que fala); VRAM não medida (estimativa 6–7 GB) | **não calibrado contra a escuta** (2026-11-29): concordância com as notas do usuário, tempo por fala e VRAM não medidos; na literatura, ver "Avaliação automática da dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
 | Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
@@ -28,7 +30,8 @@ Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum da
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
 com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
 `transcritor/whisperlivekit:0.2.27` (construída do repositório oficial, tag `v0.2.27`, CUDA 12.9, com o arquivo da
-detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)).
+detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)). Avaliador da dublagem: `transcritor/avaliador:qwen2.5-omni-7b` (sobre a do separador, `transformers==5.3.0`,
+`bitsandbytes==0.45.5`; ver [docker/avaliador](../docker/avaliador/servidor.py)), pesos no volume `transcritor-avaliador-hf`.
 
 ### Dublagem
 
@@ -1445,6 +1448,34 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
 
+### Avaliação automática da dublagem (juiz que ouve)
+
+Pedido do usuário em 2026-11-29: depois de cada geração, um avaliador de IA independente precisa **ouvir** o áudio
+dublado (não só o texto), comparar com o original e o contexto da cena, dar notas de naturalidade, emoção, prosódia,
+ritmo, ênfase, voz robótica e fidelidade, e só liberar a dublagem com 8/10 ou mais, refazendo até 3 vezes. Nenhum
+modelo da lib ouve e julga (o `gemma3:12b` lê texto e imagem; o Whisper só transcreve; o emotion2vec+, testado na
+emoção, não confere com o ouvido em voz sintética; o modelo de idade e gênero só classifica), e treinar um deles para
+julgar voz precisaria de notas humanas que não existem: por isso um modelo novo.
+
+| Modelo | O que se sabe | Decisão |
+|---|---|---|
+| `Qwen/Qwen2.5-Omni-7B` (thinker em 4 bits) | Cabe na GPU sozinho (estimativa 6–7 GB; não cabe junto com o `gemma3:12b`, a lib descarrega os outros antes). No EmergentTTS-Eval (arXiv 2505.23009), como juiz de pares de vozes sintéticas, ficou perto do acaso (taxas de vitória perto de 50%, muitas respostas fora do formato), embora o ranking dos sistemas inteiros tenha batido 88,1% (Spearman) com o humano. No LISTEN (arXiv 2510.10444), ouvindo só o som (sem pistas nas palavras), os modelos de áudio acertaram a emoção em 25–35%: julgam mais pelo texto | **em uso**, escolhido pelo usuário (2026-11-29). Calibração contra a escuta: pendente |
+| Gemini (API do Google) | No EmergentTTS-Eval, 90,5% de concordância com o ranking humano (o mesmo do GPT-4o-audio). Áudio a 25 tokens/s; preço de entrada de áudio de US$ 0,30–0,50 por milhão de tokens nos modelos flash-lite (página de preços consultada em 2026-11-29): uns US$ 0,05 por rodada de 10 min | não escolhido: o áudio sai da máquina e precisa de chave |
+| `Qwen/Qwen3-Omni-30B-A3B` | No LISTEN, o melhor modelo aberto (às vezes acima do Gemini 2.5 Pro). ~17 GB estimados mesmo em 4 bits (30 bi de parâmetros; não medido): não cabe nos 12 GB | não escolhido |
+| UTMOS, DNSMOS, audiobox-aesthetics (preditores de nota) | Calibrados contra notas humanas de naturalidade, mas não comparam com o original nem julgam emoção ou sentido | não usados (podem entrar como régua extra se o juiz não calibrar) |
+
+Como a lib pede: cada fala vai ao juiz como dois áudios de 16 kHz (o mesmo trecho na faixa original e na dublada,
+0,5 s antes e depois, com o fundo da cena), o texto original e o dublado, 2 falas vizinhas de cada lado e a emoção pedida
+à voz. Antes das notas o juiz descreve a emoção que **ouve** em cada áudio, para não julgar só pelas palavras. Resposta
+sem as três notas do critério é pedida de novo com amostragem; se falhar de novo, a fala fica sem nota e a dublagem não
+é aprovada. Critério e correções: manual, 4.10, item 8.
+
+**O que falta medir antes de confiar na nota:** rodar `avaliar-dublagem` nas versões do Malcolm que o usuário já ouviu
+e conferir se o juiz acha o que ele achou. Escutas para calibrar: v21 (cortes do fim das frases sumiram com o
+adaptador v4; a emoção "ainda não convence"; 0:16, "O que você vê?", sentido errado), v15 ("voz de microfone"), v17
+("perdeu a emoção"). Se o juiz aprovar a v21 ou não apontar 0:16, a nota 8 não serve como critério. Tempo por fala e
+VRAM: não medidos.
+
 ### Sincronia labial (boca seguindo a voz dublada)
 
 Pedido do usuário depois da v20 do Malcolm ("está na cara que está sendo dublado, o movimento da boca não está
@@ -2069,6 +2100,8 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
   OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
 - sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
   (2026-11-28; ~11 GiB com o avaliador SyncNet carregado junto); precisa da GPU sem os modelos 12b;
+- avaliador da dublagem (Qwen2.5-Omni 7B, thinker em 4 bits, serviço `avaliador`): não medido (estimativa 6–7 GB); a lib
+  o liga só depois da dublagem gravada, com a voz já fora da GPU, e o descarrega no fim de cada avaliação;
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
 - arquivo com análise de sentido: `translategemma:12b` e `gemma3:12b` (~8 GB cada) são usados um depois do outro;

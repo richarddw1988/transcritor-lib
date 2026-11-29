@@ -34,6 +34,9 @@ public enum EtapaProcessamento
 
     /// <summary>Dublagem: montando a trilha e gravando a mídia dublada.</summary>
     MontandoTrilha,
+
+    /// <summary>Dublagem: o avaliador de IA ouvindo cada fala dublada contra a original (ver <c>IAvaliacaoDublagem</c>).</summary>
+    AvaliandoDublagem,
 }
 
 /// <summary>Progresso do processamento de um arquivo.</summary>

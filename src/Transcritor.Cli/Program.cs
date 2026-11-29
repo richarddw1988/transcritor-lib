@@ -199,6 +199,14 @@ var optEmocao = new Option<bool>("--emocao")
 var optSemEmocao = new Option<bool>("--sem-emocao") { Description = "Toda fala com a instrução de voz de sempre, sem etiqueta de emoção." };
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
 var optSaidaDublar = new Option<FileInfo?>("--saida") { Description = "Mídia de saída (padrão: ao lado da original, com .dublado.<idioma>)." };
+var optTentativas = new Option<int?>("--tentativas")
+{
+    Description = "Tentativas automáticas até a avaliação aprovar (1 a 3; padrão: Avaliacao:Tentativas, 3).",
+};
+var optSemAvaliacao = new Option<bool>("--sem-avaliacao")
+{
+    Description = "Não chama o avaliador de IA. A dublagem sai com .revisar no nome: nada é liberado sem avaliação.",
+};
 var optIdiomaDublar = new Option<string?>("--idioma") { Description = "Idioma falado, se precisar transcrever: pt ou en (padrão: detecção)." };
 var optVocabularioDublar = new Option<FileInfo?>("--vocabulario") { Description = "Nomes e termos do assunto, se precisar transcrever." };
 var cmdDublar = new Command(
@@ -207,7 +215,7 @@ var cmdDublar = new Command(
     "(padrão) junto com as originais.")
 {
     argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozPersonagem, optUmaVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
-    optSemEncurtar, optEmocao, optSemEmocao, optSaidaDublar,
+    optSemEncurtar, optEmocao, optSemEmocao, optSaidaDublar, optTentativas, optSemAvaliacao,
     optIdiomaDublar, optVocabularioDublar,
 };
 cmdDublar.SetAction(async (resultado, ct) =>
@@ -228,11 +236,19 @@ cmdDublar.SetAction(async (resultado, ct) =>
     var emocao = resultado.GetValue(optEmocao);
     var semEmocao = resultado.GetValue(optSemEmocao);
     var saidaMidia = resultado.GetValue(optSaidaDublar);
+    var tentativas = resultado.GetValue(optTentativas);
+    var semAvaliacao = resultado.GetValue(optSemAvaliacao);
     var idioma = resultado.GetValue(optIdiomaDublar);
     var vocabulario = resultado.GetValue(optVocabularioDublar);
     if (para is not (Idiomas.Portugues or Idiomas.Ingles))
     {
         await Console.Error.WriteLineAsync("--para precisa ser pt ou en.");
+        return 2;
+    }
+
+    if (tentativas is < 1 or > 3)
+    {
+        await Console.Error.WriteLineAsync("--tentativas precisa ser de 1 a 3.");
         return 2;
     }
 
@@ -261,6 +277,8 @@ cmdDublar.SetAction(async (resultado, ct) =>
             if (semEncurtar) d.Encurtar = false;
             if (emocao) d.Emocao = true;
             if (semEmocao) d.Emocao = false;
+            if (tentativas is { } t) d.Avaliacao.Tentativas = t;
+            if (semAvaliacao) d.Avaliacao.Ligada = false;
         });
 
     return await Executar(async () =>
@@ -289,9 +307,66 @@ cmdDublar.SetAction(async (resultado, ct) =>
         }
 
         Console.WriteLine($"Tempo:      {relogio.Elapsed.TotalMinutes:F1} min");
+        EscreverAvaliacao(r.Avaliacao);
         Console.WriteLine($"Mídia:      {r.Midia}");
         Console.WriteLine($"Relatório:  {r.Relatorio}");
-        return 0;
+        return r.Avaliacao?.Aprovada == false ? 3 : 0;
+    });
+});
+
+// ---- avaliar-dublagem --------------------------------------------------------
+var argMidiaAvaliar = new Argument<FileInfo>("midia") { Description = "Mídia original." };
+var argDubladaAvaliar = new Argument<FileInfo>("dublada") { Description = "Mídia dublada pelo comando dublar (a faixa dublada é a primeira)." };
+var optRelatorioAvaliar = new Option<FileInfo?>("--relatorio") { Description = "Relatório das falas (padrão: <dublada>.dublagem.json)." };
+var optJsonAvaliar = new Option<FileInfo?>("--json") { Description = "JSON da lib da mídia original, para o idioma falado (padrão: o que está ao lado dela)." };
+var cmdAvaliarDublagem = new Command(
+    "avaliar-dublagem",
+    "Manda uma dublagem já gravada ao avaliador de IA que ouve (fala original contra a dublada) e mostra as notas, sem " +
+    "dublar de novo nem mudar o nome do arquivo. Grava <dublada>.avaliacao.json. Serve para calibrar o avaliador com a escuta.")
+{
+    argMidiaAvaliar, argDubladaAvaliar, optRelatorioAvaliar, optJsonAvaliar,
+};
+cmdAvaliarDublagem.SetAction(async (resultado, ct) =>
+{
+    var midia = resultado.GetValue(argMidiaAvaliar)!;
+    var dublada = resultado.GetValue(argDubladaAvaliar)!;
+    var relatorio = resultado.GetValue(optRelatorioAvaliar)?.FullName ?? dublada.FullName + ".dublagem.json";
+    var json = resultado.GetValue(optJsonAvaliar)?.FullName ?? OpcoesArquivo.CaminhoJsonAoLado(midia.FullName);
+    foreach (var arquivo in new[] { midia.FullName, dublada.FullName, relatorio, json })
+    {
+        if (!File.Exists(arquivo))
+        {
+            await Console.Error.WriteLineAsync($"Arquivo não encontrado: {arquivo}");
+            return 1;
+        }
+    }
+
+    using var sp = CriarServicos(null);
+    return await Executar(async () =>
+    {
+        var origem = Idiomas.Normalizar((await JsonTranscricao.LerAsync(json, ct)).Arquivo.Idioma);
+        var destino = origem == Idiomas.Portugues ? Idiomas.Ingles : Idiomas.Portugues;
+        var falas = await JsonDublagem.LerFalasAsync(relatorio, ct);
+        var relogio = Stopwatch.StartNew();
+        var r = await sp.GetRequiredService<IAvaliacaoDublagem>().AvaliarAsync(
+            new PedidoAvaliacao(midia.FullName, dublada.FullName, origem, destino, falas), new ProgressoConsole(), ct);
+        relogio.Stop();
+        await File.WriteAllTextAsync(JsonDublagem.CaminhoAvaliacao(dublada.FullName), JsonDublagem.SerializarAvaliacao(r), ct);
+        Console.WriteLine();
+        foreach (var f in r.Falas.Where(f => f.Reprovada))
+        {
+            var fala = falas[f.Indice];
+            var n = f.Notas;
+            Console.WriteLine(n is null
+                ? $"[{TimeSpan.FromSeconds(f.Inicio):m\\:ss}] sem nota  {fala.Texto}"
+                : $"[{TimeSpan.FromSeconds(f.Inicio):m\\:ss}] nat {n.Naturalidade:F0} emo {n.Emocao:F0} geral {n.Geral:F0}{(n.ProblemaGrave ? " GRAVE" : "")}  " +
+                  $"{fala.Texto}  ({string.Join("; ", n.Problemas)})");
+        }
+
+        Console.WriteLine($"Tempo:      {relogio.Elapsed.TotalMinutes:F1} min");
+        EscreverAvaliacao(r);
+        Console.WriteLine($"Notas:      {JsonDublagem.CaminhoAvaliacao(dublada.FullName)}");
+        return r.Aprovada ? 0 : 3;
     });
 });
 
@@ -1039,7 +1114,7 @@ cmdAvaliarHomofonos.SetAction(async (resultado, ct) => await Executar(async () =
 
 var raiz = new RootCommand("Cli de teste da Transcritor lib.")
 {
-    cmdArquivo, cmdDublar, cmdLegenda, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
+    cmdArquivo, cmdDublar, cmdAvaliarDublagem, cmdLegenda, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
     cmdAvaliarHomofonos,
 };
 return await raiz.Parse(args).InvokeAsync();
@@ -1224,6 +1299,28 @@ static async Task<int?> MemoriaGpuAsync(Transcritor.Core.Processos.IExecutorProc
     catch (FerramentaExternaException)
     {
         return null;
+    }
+}
+
+static void EscreverAvaliacao(ResultadoAvaliacao? a)
+{
+    if (a is null)
+    {
+        return;
+    }
+
+    static string N(double? v) => v is { } x ? x.ToString("0.0", CultureInfo.GetCultureInfo("pt-BR")) : "-";
+    var situacao = a.Situacao switch
+    {
+        SituacaoAvaliacao.Aprovada => "APROVADA",
+        SituacaoAvaliacao.PrecisaRevisao => "PRECISA DE REVISÃO (não liberada)",
+        _ => "NÃO AVALIADA (não liberada)",
+    };
+    Console.WriteLine($"Avaliação:  {situacao}  |  naturalidade {N(a.Naturalidade)}, emoção {N(a.Emocao)}, geral {N(a.Geral)} " +
+        $"(tentativa {a.Tentativa}{(a.GeralPorTentativa.Count > 1 ? $"; geral por tentativa: {string.Join(" → ", a.GeralPorTentativa.Select(N))}" : string.Empty)})");
+    if (a.Motivo is { } motivo)
+    {
+        Console.WriteLine($"Motivo:     {motivo}");
     }
 }
 

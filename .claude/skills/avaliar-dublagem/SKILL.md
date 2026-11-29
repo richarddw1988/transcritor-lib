@@ -86,6 +86,12 @@ O que cada régua diz (e o que não diz):
 | voz acima do fundo (dB) | voz separada menos fundo, nas palavras | original 15, profissional 17; 30 = "como se estivesse sendo gravado no microfone" |
 | cauda da voz (dB) | nível 20/50/100/150 ms depois do fim de cada fala na voz separada  | original −16/−23/−29/−29; voz seca cai 5 dB mais rápido = "microfone" |
 
+Avaliação automática (`dublar` já roda; para uma versão gravada: `transcritor avaliar-dublagem M.mkv AVAL/M.vN.pt.mkv`):
+o juiz que ouve (Qwen2.5-Omni 7B, serviço `avaliador`) grava `AVAL/M.vN.pt.mkv.avaliacao.json` com as notas de cada
+fala. Enquanto ela não estiver calibrada (docs/modelos.md, "Avaliação automática da dublagem"), é mais uma régua, não o
+veredito: compare as falas que ela reprova com o que o usuário ouviu e registre se bateu. Dublagem reprovada sai como
+`M.vN.pt.revisar.mkv`: passe `--saida` com o nome da versão e procure o `.revisar` se o arquivo não aparecer.
+
 Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
 de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
 

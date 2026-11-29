@@ -110,6 +110,7 @@ internal sealed partial class Dublador(
                 ? await ReferenciasPorFalanteAsync(falantes.Value.Lista, falantes.Value.Rotulos, destino, cancellationToken).ConfigureAwait(false)
                 : await ReferenciasAsync(pedido, unidades, faixa, destino, modo, pasta, cancellationToken).ConfigureAwait(false);
             ConcordarGeneros(unidades, falantes);
+            AplicarCorrecoes(unidades, pedido.Correcoes);
             var vozes = new byte[unidades.Count][];
             await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
 
@@ -259,6 +260,35 @@ internal sealed partial class Dublador(
             catch (IOException)
             {
             }
+        }
+    }
+
+    /// <summary>
+    /// Aplica as correções do avaliador (<see cref="DubladorAvaliado"/>) às falas com a mesma 1ª frase e parte: emoção
+    /// ("neutral" tira a etiqueta), semente nova e sem adaptar o tamanho. Correção de fala que não existe mais é ignorada.
+    /// </summary>
+    internal static void AplicarCorrecoes(List<Unidade> unidades, IReadOnlyList<CorrecaoFala>? correcoes)
+    {
+        if (correcoes is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var porFala = correcoes.GroupBy(c => (c.Frase, c.Parte)).ToDictionary(g => g.Key, g => g.Last());
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            if (u.Frases.Count == 0 || !porFala.TryGetValue((u.Frases[0], u.Parte), out var c))
+            {
+                continue;
+            }
+
+            unidades[i] = u with
+            {
+                Emocao = c.Emocao is null ? u.Emocao : c.Emocao == "neutral" ? null : c.Emocao,
+                Semente = c.Semente ?? u.Semente,
+                SemAdaptar = u.SemAdaptar || c.SemAdaptar,
+            };
         }
     }
 
@@ -1165,7 +1195,8 @@ internal sealed partial class Dublador(
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
                 ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
                 : null;
-            vozes[i] = await FalarAsync(unidades[i].Texto, destino, referencia, null, cancellationToken, instrucao).ConfigureAwait(false);
+            vozes[i] = await FalarAsync(unidades[i].Texto, destino, referencia, null, cancellationToken, instrucao, unidades[i].Semente)
+                .ConfigureAwait(false);
             if (passada == 0)
             {
                 progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
@@ -1189,6 +1220,11 @@ internal sealed partial class Dublador(
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
+            if (unidades[i].SemAdaptar)
+            {
+                continue;
+            }
+
             var excesso = VozGerada.DuracaoAudivel(vozes[i]) / (TempoSemEncurtar(unidades, i, duracaoTotal) * _opcoes.AceleracaoLimite);
             if (excesso > 1)
             {
@@ -1244,7 +1280,7 @@ internal sealed partial class Dublador(
         for (var i = 0; i < unidades.Count; i++)
         {
             var razao = VozGerada.DuracaoAudivel(vozes[i]) / Boca(unidades, i, duracaoTotal);
-            if (razao < _opcoes.DesaceleracaoMaxima && RevisaoTraducao.Palavras(unidades[i].Texto).Count >= 2
+            if (!unidades[i].SemAdaptar && razao < _opcoes.DesaceleracaoMaxima && RevisaoTraducao.Palavras(unidades[i].Texto).Count >= 2
                 && !VozGerada.SemFala(vozes[i], unidades[i].Texto))
             {
                 unidades[i] = unidades[i] with { Excesso = razao };
@@ -1705,5 +1741,11 @@ internal sealed partial class Dublador(
 
         /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
         public string? Emocao { get; init; }
+
+        /// <summary>Semente da voz pedida por uma correção do avaliador (<see cref="CorrecaoFala.Semente"/>); nula = a de sempre.</summary>
+        public int? Semente { get; init; }
+
+        /// <summary>Fala que não é encurtada nem alongada pelo modelo (<see cref="CorrecaoFala.SemAdaptar"/>).</summary>
+        public bool SemAdaptar { get; init; }
     }
 }

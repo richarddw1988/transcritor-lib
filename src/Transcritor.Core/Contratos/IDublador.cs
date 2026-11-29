@@ -23,7 +23,14 @@ public sealed record PedidoDublagem(
     string Destino,
     string? Saida = null,
     string? ReferenciaVoz = null,
-    string? TextoReferencia = null);
+    string? TextoReferencia = null)
+{
+    /// <summary>
+    /// Correções pedidas pelo avaliador para falas de uma tentativa anterior (<see cref="CorrecaoFala"/>); nulo ou vazio =
+    /// nenhuma. Cada uma vale para a fala com a mesma 1ª frase e a mesma parte.
+    /// </summary>
+    public IReadOnlyList<CorrecaoFala>? Correcoes { get; init; }
+}
 
 /// <summary>Uma fala da dublagem e como ela foi encaixada no tempo.</summary>
 /// <param name="Frases">Índices (em <see cref="ResultadoTranscricao.Frases"/>) das frases originais que a fala cobre.</param>
@@ -83,7 +90,15 @@ public sealed record FalaDublada(
 /// <param name="Midia">Mídia gravada com a faixa dublada.</param>
 /// <param name="Relatorio">JSON com as falas (o mesmo que <paramref name="Falas"/>).</param>
 /// <param name="Falas">Falas na ordem.</param>
-public sealed record ResultadoDublagem(string Midia, string Relatorio, IReadOnlyList<FalaDublada> Falas);
+public sealed record ResultadoDublagem(string Midia, string Relatorio, IReadOnlyList<FalaDublada> Falas)
+{
+    /// <summary>
+    /// Avaliação de qualidade pela IA (<see cref="IAvaliacaoDublagem"/>); nula quando a dublagem não passou pelo
+    /// avaliador. Só com <see cref="ResultadoAvaliacao.Aprovada"/> a mídia fica no nome pedido; senão ela vai para o nome
+    /// com ".revisar" e não deve ser tocada sozinha.
+    /// </summary>
+    public ResultadoAvaliacao? Avaliacao { get; init; }
+}
 
 /// <summary>Dublagem português ↔ inglês com a voz clonada, encaixada no tempo das falas originais.</summary>
 public interface IDublador

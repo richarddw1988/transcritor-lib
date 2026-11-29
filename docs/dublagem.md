@@ -37,6 +37,8 @@ mídia ─► JSON da lib (transcrição reparada + tradução)          (já ex
       ─► voz de cada frase no tempo da original (OmniVoice)         (novo)
       ─► fundo sem a voz original (Demucs: música + efeitos)        (separador: novo endpoint)
       ─► trilha dublada + mixagem + MP4 com a faixa nova            (novo, ffmpeg)
+      ─► avaliação: um modelo que ouve compara cada fala com a original; reprovada, corrige e dubla de novo (até 3×)
+         e só a aprovada fica no nome pedido                        (DubladorAvaliado, serviço avaliador)
 ```
 
 ### 1. Roteiro com orçamento de tempo (em vez de resumir às cegas)
@@ -135,6 +137,30 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
 - O que sobra (1ª rodada): "surprised" sai demais nas etiquetas (~1 em 4 parece neutra); "scared" tem poucos exemplos (29 pares).
   Antes de tentar de novo, descobrir o que soa estranho
   (ouvir as falas com etiqueta uma a uma contra as neutras) em cima da dublagem atual.
+
+## Avaliação automática (juiz que ouve)
+
+Pedido do usuário (2026-11-29): nenhuma dublagem é liberada sem passar por um avaliador de IA que **ouve** o áudio. O
+`IDublador` registrado é o `DubladorAvaliado`, que envolve o `Dublador`:
+
+1. Dubla numa pasta de tentativas ao lado da saída (nunca no nome pedido).
+2. `AvaliacaoDublagem` recorta cada fala na faixa original e na dublada (a mesma janela, com 0,5 s de margem e o fundo
+   da cena) e manda ao `IJuizDublagem` (serviço `avaliador`, Qwen2.5-Omni 7B) com o texto da fala, das vizinhas e a
+   emoção pedida (`RubricaAvaliacao`). As notas ficam em cache pelo áudio e pelo texto.
+3. Aprovada (média ≥ 8 em naturalidade, emoção e geral, sem problema grave e sem fala sem nota): a mídia vai para o nome
+   pedido, com `.dublagem.json` e `.avaliacao.json` ao lado.
+4. Reprovada: `AvaliacaoDublagem.Correcoes` dá a cada fala reprovada outra semente da voz, a emoção e a entrega
+   sugeridas e, se o sentido mudou numa fala encurtada ou alongada, a tradução completa (`CorrecaoFala`, em
+   `PedidoDublagem.Correcoes`); o `Dublador` aplica (`AplicarCorrecoes`) e dubla de novo, e as falas iguais vêm do
+   cache. As correções que já deram certo ficam.
+5. Depois de 3 tentativas sem aprovação (ou sem avaliador), a melhor vai para `<nome>.revisar.<ext>` com o motivo.
+
+O que a correção consegue mudar: a interpretação (semente), a emoção pedida (só tem efeito com o adaptador de emoção no
+`dublador`; sem ele, só a semente muda) e voltar a tradução completa. Ela não reescreve a tradução por conta do juiz:
+um modelo de 7B escrevendo texto novo sem a trava de tamanho seria pior que o encurtamento que já existe.
+
+A nota ainda não foi calibrada contra a escuta do usuário (docs/modelos.md, "Avaliação automática da dublagem"); até
+lá, aprovada quer dizer "o juiz achou boa", não "está boa".
 
 ## Fora do escopo
 

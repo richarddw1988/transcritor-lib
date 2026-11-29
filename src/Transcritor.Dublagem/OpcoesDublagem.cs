@@ -282,4 +282,52 @@ public sealed class OpcoesDublagem
 
     /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
     public string? PastaCache { get; set; }
+
+    /// <summary>Avaliação automática da dublagem pela IA que ouve o áudio (<see cref="OpcoesAvaliacaoDublagem"/>).</summary>
+    public OpcoesAvaliacaoDublagem Avaliacao { get; set; } = new();
+}
+
+/// <summary>
+/// Avaliação automática da qualidade da dublagem (docs/dublagem.md, "Avaliação automática"): depois de cada geração, um
+/// modelo que ouve áudio compara cada fala dublada com a original e dá notas de 0 a 10; abaixo do critério, a lib gera
+/// instruções corretivas, dubla de novo as falas reprovadas e reavalia, até <see cref="Tentativas"/>. Dublagem que não
+/// passa (ou não é avaliada) fica com ".revisar" no nome e nunca no nome pedido.
+/// </summary>
+public sealed class OpcoesAvaliacaoDublagem
+{
+    /// <summary>
+    /// Liga a avaliação. Desligada, a dublagem é gravada sem notas e também vai para o nome com ".revisar" (nada é liberado
+    /// sem avaliação).
+    /// </summary>
+    public bool Ligada { get; set; } = true;
+
+    /// <summary>Tentativas automáticas, contando a primeira dublagem (o pedido do usuário: no máximo 3).</summary>
+    public int Tentativas { get; set; } = 3;
+
+    /// <summary>
+    /// Nota mínima (0 a 10) na média de naturalidade, expressividade emocional e qualidade geral para aprovar, e em cada
+    /// fala para ela não ser refeita. Ainda não calibrada contra a escuta do usuário (docs/modelos.md).
+    /// </summary>
+    public double NotaMinima { get; set; } = 8;
+
+    /// <summary>Endereço do serviço do avaliador (contêiner <c>avaliador</c>, docker/avaliador).</summary>
+    public Uri AvaliadorUrl { get; set; } = new("http://localhost:8005");
+
+    /// <summary>Contêiner que a lib liga ao avaliar e desliga depois de ocioso.</summary>
+    public string ConteinerAvaliador { get; set; } = "avaliador";
+
+    /// <summary>Modelo que ouve (Hugging Face; o serviço carrega em 4 bits, só a parte que entende áudio e texto).</summary>
+    public string Modelo { get; set; } = "Qwen/Qwen2.5-Omni-7B";
+
+    /// <summary>Tempo limite de um pedido ao avaliador (o 1º inclui carregar o modelo).</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Segundos de áudio antes e depois de cada fala no trecho que o juiz ouve: o começo e o fim da fala, e um pouco da
+    /// cena em volta.
+    /// </summary>
+    public double Margem { get; set; } = 0.5;
+
+    /// <summary>Falas vizinhas (antes e depois) mandadas em texto como contexto da cena.</summary>
+    public int FalasContexto { get; set; } = 2;
 }
