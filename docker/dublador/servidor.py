@@ -24,6 +24,10 @@ API (porta 8003):
                          f0     tom mediano em Hz (pYIN, 60-500 Hz) ou null sem trecho vozeado
                          genero probabilidades {"mulher", "homem", "crianca"} (audeering wav2vec2 age-gender, 24 camadas)
                          idade  idade estimada em anos
+  POST /timbre      -> corpo JSON: voz (WAV em base64), referencia (WAV em base64, 3-10 s da voz cujo timbre se quer),
+                       tau (padrão 0,3; menor muda menos). Troca o timbre da voz pelo da referência com o conversor do
+                       OpenVoice V2 (MIT), mantendo o que se diz e o sotaque. Resposta: WAV PCM 16 bits, 24 kHz, mono.
+                       Precisa de DUBLADOR_OPENVOICE (abaixo); sem ele, 501.
   POST /descarregar -> tira os modelos da GPU.
 
 Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. Uma geração por vez.
@@ -31,6 +35,10 @@ Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. 
 Adaptador de emoção (LoRA, opcional): DUBLADOR_LORA = pasta com lora.json e lora.safetensors (de
 scripts/treino/emocao/treinar.py). Vale só para o modelo com que foi treinado. DUBLADOR_LORA_MODO: "emocao" (padrão:
 liga só quando a instrução traz uma emoção ou entrega), "sempre" (liga em todo pedido com referência) ou "nunca".
+
+Conversor de timbre (opcional): DUBLADOR_OPENVOICE = pasta com o código do OpenVoice (subpasta src, com o pacote
+openvoice) e o conversor V2 (subpasta ckpt, com config.json e checkpoint.pth), copiada para o volume; não é baixado aqui.
+Pico medido na bancada: 475 MiB de VRAM.
 """
 
 import base64
@@ -224,10 +232,67 @@ def impressao(wav_bytes: bytes) -> dict:
     }
 
 
+OPENVOICE = os.environ.get("DUBLADOR_OPENVOICE", "")
+_conversor = None
+
+
+class NaoInstalado(Exception):
+    """Recurso opcional ausente no serviço (responde 501)."""
+
+
+def _carregar_conversor():
+    """Conversor de timbre do OpenVoice V2, sem a marca d'água (o __init__ do ToneColorConverter atual não aceita
+    desligá-la: monta a classe base e deixa watermark_model = None, que o add_watermark devolve sem marcar)."""
+    global _conversor
+    if _conversor is None:
+        if not OPENVOICE or not os.path.isfile(os.path.join(OPENVOICE, "ckpt", "checkpoint.pth")):
+            raise NaoInstalado("conversor de timbre não instalado (DUBLADOR_OPENVOICE com src/ e ckpt/)")
+        import sys
+
+        codigo = os.path.join(OPENVOICE, "src")
+        if codigo not in sys.path:
+            sys.path.insert(0, codigo)
+        from openvoice import api
+
+        dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
+        conversor = api.ToneColorConverter.__new__(api.ToneColorConverter)
+        api.OpenVoiceBaseClass.__init__(conversor, os.path.join(OPENVOICE, "ckpt", "config.json"), device=dispositivo)
+        conversor.watermark_model = None
+        conversor.version = getattr(conversor.hps, "_version_", "v1")
+        conversor.load_ckpt(os.path.join(OPENVOICE, "ckpt", "checkpoint.pth"))
+        _conversor = conversor
+    return _conversor
+
+
+def timbre(pedido: dict) -> bytes:
+    import librosa
+
+    tau = float(pedido.get("tau") or 0.3)
+    with tempfile.TemporaryDirectory() as pasta, _trava, torch.no_grad():
+        voz = os.path.join(pasta, "voz.wav")
+        referencia = os.path.join(pasta, "referencia.wav")
+        with open(voz, "wb") as f:
+            f.write(base64.b64decode(pedido["voz"]))
+        with open(referencia, "wb") as f:
+            f.write(base64.b64decode(pedido["referencia"]))
+        conversor = _carregar_conversor()
+        origem = conversor.extract_se([voz])
+        alvo = conversor.extract_se([referencia])
+        audio = conversor.convert(audio_src_path=voz, src_se=origem, tgt_se=alvo, output_path=None, tau=tau)
+        taxa = conversor.hps.data.sampling_rate
+    audio = np.asarray(audio, dtype=np.float32)
+    if taxa != 24000:
+        audio = librosa.resample(audio, orig_sr=taxa, target_sr=24000)
+    saida = io.BytesIO()
+    soundfile.write(saida, audio, 24000, subtype="PCM_16", format="WAV")
+    return saida.getvalue()
+
+
 def _descarregar():
-    global _ecapa, _idade
+    global _ecapa, _idade, _conversor
     _ecapa = None
     _idade = None
+    _conversor = None
     _modelos.clear()
     gc.collect()
     if torch.cuda.is_available():
@@ -335,12 +400,16 @@ class Tratador(BaseHTTPRequestHandler):
                 self._responder(200, wav, "audio/wav", {"X-Dublador": json.dumps(info)})
             elif self.path == "/impressao":
                 self._responder(200, json.dumps(impressao(corpo)).encode("utf-8"), "application/json")
+            elif self.path == "/timbre":
+                self._responder(200, timbre(json.loads(corpo)), "audio/wav")
             elif self.path == "/descarregar":
                 with _trava:
                     _descarregar()
                 self._responder(200, b"ok")
             else:
                 self._responder(404, b"nao encontrado")
+        except NaoInstalado as erro:
+            self._responder(501, str(erro).encode("utf-8"))
         except Exception as erro:  # noqa: BLE001 - devolve o motivo à lib
             self._responder(500, f"{type(erro).__name__}: {erro}".encode("utf-8"))
 

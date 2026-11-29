@@ -26,6 +26,9 @@ internal sealed record Falante(int Numero, double? F0, Core.Contratos.GeneroVoz?
         ? (g.Mulher >= g.Homem ? "female" : "male") + (g.Crianca > Math.Max(g.Mulher, g.Homem) ? ", child" : string.Empty)
         : F0 >= Falantes.TomFeminino ? "female" : "male";
 
+    /// <summary>Trecho da voz original dele (WAV 16 kHz mono, a fala mais longa de 3 a 10 s), referência da conversão de timbre; nulo sem fala assim.</summary>
+    internal byte[]? VozAtor { get; init; }
+
     /// <summary>Impressão média (ECAPA, normalizada) da voz original dele: o timbre do ator; nula sem falas.</summary>
     internal float[]? Vetor { get; init; }
 

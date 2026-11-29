@@ -308,3 +308,18 @@ public interface IAdaptadorDublagem
         return Task.FromResult<bool?>(null);
     }
 }
+
+/// <summary>
+/// Conversão de timbre (serviço <c>dublador</c>, <c>POST /timbre</c>, conversor do OpenVoice V2): troca a "cor" de uma voz
+/// gerada pela de uma referência, mantendo o que se diz, a pronúncia e a entonação. Usada para aproximar a voz brasileira
+/// do personagem do timbre do ator original sem clonar o ator (clonar levava o sotaque americano).
+/// </summary>
+public interface IConversorTimbre
+{
+    /// <summary>A <paramref name="voz"/> (WAV) com o timbre da <paramref name="referencia"/> (WAV), em WAV de 24 kHz.</summary>
+    /// <param name="voz">Voz gerada, em WAV.</param>
+    /// <param name="referencia">Trecho da voz cujo timbre se quer (3 a 10 s), em WAV.</param>
+    /// <param name="forca">Quanto converter (o <c>tau</c> do OpenVoice; 0,3 na bancada; menor muda menos).</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken);
+}

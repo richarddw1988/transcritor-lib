@@ -134,6 +134,13 @@ Opções do script:
 Os serviços sobem sozinhos com o Docker Desktop (`restart: unless-stopped`). Para parar ou subir à mão:
 `docker compose stop` / `docker compose up -d`.
 
+**Conversor de timbre (opcional, desligado por padrão):** `ConverterTimbre` (seção 6) aproxima a voz de cada personagem
+do timbre do ator pelo conversor do OpenVoice V2 (MIT; 131 MB de pesos; pico de 475 MiB de VRAM, cabe com o `dublador`).
+O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta `openvoice` com `src/` (o pacote
+`openvoice` do repositório myshell-ai/OpenVoice) e `ckpt/` (`config.json` e `checkpoint.pth` do conversor V2,
+myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
+`DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
+
 O serviço `sincronia` do compose (porta 8004, LatentSync 1.5: redesenha a boca para seguir a voz dublada) foi um
 experimento não adotado; fica no perfil `experimento`, que o `docker compose up -d` não sobe, e não faz parte da lib nem
 do script. Detalhes, números e como montar de novo em `docs/modelos.md`, "Sincronia labial".
@@ -879,7 +886,9 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `IAdaptadorDublagem.ConferirSentidoAsync`; registre outro antes de `AddTranscritorDublagem` para trocar. Para a
   emoção ter nota, registre um `IAvaliadorEmocao` (a lib não traz nenhum: só um modelo conferido contra a escuta de
   pessoas). `PedidoDublagem.Correcoes` (`CorrecaoFala`) dubla de novo com correções suas para falas específicas, e
-  `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`).
+  `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`). A conversão de timbre
+  (`ConverterTimbre`) usa `IConversorTimbre` (padrão: `ClienteDublador`, `POST /timbre`): `ConverterTimbreAsync(voz,
+  referencia, forca, ct)` devolve a voz com o timbre da referência, em WAV de 24 kHz.
 
 ## 6. Configuração
 
@@ -1045,6 +1054,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `SementesPorFala` | `4` | Gera cada fala clonada com esse número de sementes e fica com a de timbre mais perto da amostra do personagem (impressão ECAPA do serviço; sem o serviço de impressão, gera uma só). O usuário ouviu o timbre do mesmo personagem mudar entre falas; na bancada de 19 falas do Malcolm a semelhança entre falas da mesma voz foi de 0,58 (1) para 0,62 (4), com a geração da voz ~4× mais lenta. `1` = uma só |
 | `IdadeNaVoz` | `true` | Com voz por personagem, põe na instrução a faixa de idade do ator (`teenager`, `young adult`, `middle-aged`, `elderly`; até 20, 35 e 55 anos), pela idade mediana que o modelo de idade e gênero do `dublador` estima nas falas dele. Sem ela, o Hal do Malcolm (estimado em 62 anos) saía com voz jovem e a estagiária (24) com voz velha. Medido: o OmniVoice quase ignora a faixa ("male" 29 anos estimados, "elderly" 38; voz feminina 30–32 em todas); quem aproxima a idade é `AmostrasPorTimbre` |
 | `AmostrasPorTimbre` | `1` | Com voz por personagem, gera essas amostras para cada um na instrução escolhida (gênero, idade, tom), com sementes diferentes, e fica com a de idade estimada mais perto da do ator (sem idade, a de ECAPA mais perto da voz original), sem trocar o gênero nem se afastar do tom; não clona o ator. `1` = só pelo tom. Medido com 6: a idade da amostra muda, mas não passa para as falas clonadas (o Hal, de 63 anos, fica em 29) e a "mesma voz" cai um pouco; por isso o padrão é 1 |
+| `ConverterTimbre` | `Desligada` | Com voz por personagem, aproxima a voz brasileira do timbre do ator pelo conversor do serviço (`POST /timbre`, OpenVoice V2; instalação na seção 3), com a fala mais longa de 3 a 10 s dele como referência, sem clonar o ator. `Amostra`: converte só a amostra de cada personagem (as falas clonam a convertida; efeito não medido). `Falas`: converte cada fala clonada (bancada de 6 personagens do Malcolm: ECAPA com o ator −0,01 → 0,12, Hal 29 → 39 anos estimados, sotaque mantido; UTMOS 3,96 → 3,42 e "mesma voz" 0,72 → 0,64). Desligada até a escuta do usuário |
+| `ForcaTimbre` | `0.3` | Quanto o conversor muda o timbre (`tau` do OpenVoice; menor muda menos) |
 | `SotaqueNaInstrucao` | `false` | Põe `portuguese accent` na instrução das vozes da dublagem para português. Os sotaques do OmniVoice são para texto em inglês e o usuário ouviu o sotaque oscilar; sem ele, a semelhança entre falas da mesma voz subiu de 0,54 para 0,58 na bancada. Com `Emocao` ligada, o sotaque continua (o adaptador foi treinado com ele) |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
 | `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
@@ -1135,6 +1146,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Sintoma | Causa provável | Solução |
 |---|---|---|
 | `[FALHA] … não respondeu em http://localhost:…` | Docker Desktop fechado ou contêiner parado | Abra o Docker Desktop; `docker compose up -d` |
+| `dublar` com `ConverterTimbre` falha com "conversor de timbre não instalado" (501) | Pasta do OpenVoice fora do volume do `dublador` | Seção 3, "Conversor de timbre", ou `ConverterTimbre: Desligada` |
 | `ModeloNaoInstaladoException` | Modelo não baixado | Rode o comando da mensagem ou `.\scripts\preparar-ambiente.ps1` |
 | Chamadas ao Ollama travam por minutos ao trocar de modelo | VM do WSL com pouca memória | `.wslconfig` com `memory=16GB` (12GB com menos de 32 GB de RAM) e `swap=4GB`; `wsl --shutdown` |
 | Docker Desktop para de responder ("no route to host") num processamento longo com o WhisperLiveKit no ar | Provável: VM do WSL no limite de memória (não confirmado; aconteceu uma vez com 12 GB) | `memory=16GB` no `.wslconfig`; a lib já para o WhisperLiveKit ocioso antes de cada etapa; reinicie o Docker Desktop |

@@ -34,6 +34,7 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<GerenciadorConteineres>(), sp.GetRequiredService<IOptions<OpcoesDublagem>>().Value.ConteinerDublador, "health"));
         services.TryAddTransient<IVozDublagem>(sp => sp.GetRequiredService<ClienteDublador>());
         services.TryAddTransient<IImpressaoVoz>(sp => sp.GetRequiredService<ClienteDublador>());
+        services.TryAddTransient<IConversorTimbre>(sp => sp.GetRequiredService<ClienteDublador>());
         services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<ClienteDublador>());
         services.AddHttpClient<ClienteAvaliador>((sp, http) =>
         {
@@ -66,7 +67,8 @@ public static class ServiceCollectionExtensions
             sp.GetService<ITradutor>(),
             sp.GetService<IAdaptadorDublagem>(),
             sp.GetService<ISeparadorFundo>(),
-            sp.GetService<IImpressaoVoz>()),
+            sp.GetService<IImpressaoVoz>(),
+            sp.GetService<IConversorTimbre>()),
             sp.GetRequiredService<IOptions<OpcoesDublagem>>(),
             sp.GetService<IAvaliacaoDublagem>()));
         return services;

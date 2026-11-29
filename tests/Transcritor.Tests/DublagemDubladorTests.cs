@@ -990,6 +990,79 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.All(voz.Pedidos.Where(p => p.Referencia is not null), p => Assert.Equal(2.2, TrilhaVoz.Duracao(p.Referencia!), 1));
     }
 
+    /// <summary>Conversor de timbre falso: devolve 1,7 s de voz e guarda os pedidos.</summary>
+    private sealed class FakeConversorTimbre : IConversorTimbre
+    {
+        public List<(byte[] Voz, byte[] Referencia, double Forca)> Pedidos { get; } = [];
+
+        public Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken)
+        {
+            Pedidos.Add((voz, referencia, forca));
+            return Task.FromResult(Wav(1.7));
+        }
+    }
+
+    private async Task<(FakeVoz Voz, FakeConversorTimbre Conversor)> DublarComConversaoAsync(ModoConversaoTimbre modo)
+    {
+        var voz = new FakeVoz();
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        var impressao = new FakeImpressao();
+        impressao.Mulher.Enqueue(false);
+        impressao.Mulher.Enqueue(false);
+        var conversor = new FakeConversorTimbre();
+        var dublador = new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
+            new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem
+            {
+                PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, ConverterTimbre = modo,
+                ForcaTimbre = 0.2,
+            }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao, conversor);
+        var pedido = new PedidoDublagem(
+            Path.Combine(_pasta.Caminho, "filme.mkv"),
+            // A 1ª fala tem 4 s (referência do ator: de 3 a 10 s); a 2ª, 2 s.
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 5, "Oi, mãe, tudo bem?", "Hi, mom, how are you?"), F(6, 8, "Tudo bem?", "All good?")]),
+            "en");
+        await dublador.DublarAsync(pedido, null, CancellationToken.None);
+        return (voz, conversor);
+    }
+
+    [Fact]
+    public async Task Conversao_de_timbre_nas_falas_usa_a_voz_original_do_ator_em_cada_fala_clonada()
+    {
+        var (voz, conversor) = await DublarComConversaoAsync(ModoConversaoTimbre.Falas);
+
+        Assert.True(conversor.Pedidos.Count >= 2); // as 2 falas (e as refeitas, se houver)
+        Assert.All(voz.Pedidos.Where(p => p.Referencia is not null), p => Assert.NotEqual(1.7, TrilhaVoz.Duracao(p.Referencia!), 1)); // a amostra não é convertida
+        Assert.All(conversor.Pedidos, p =>
+        {
+            Assert.Equal(1, TrilhaVoz.Duracao(p.Referencia), 1); // o recorte da fala de 4 s do original
+            Assert.Equal(0.2, p.Forca);
+        });
+    }
+
+    [Fact]
+    public async Task Conversao_de_timbre_na_amostra_converte_uma_vez_e_as_falas_clonam_a_convertida()
+    {
+        var (voz, conversor) = await DublarComConversaoAsync(ModoConversaoTimbre.Amostra);
+
+        Assert.Single(conversor.Pedidos);
+        Assert.All(voz.Pedidos.Where(p => p.Referencia is not null), p => Assert.Equal(1.7, TrilhaVoz.Duracao(p.Referencia!), 1));
+    }
+
+    [Fact]
+    public async Task Sem_conversao_de_timbre_o_conversor_nao_e_chamado()
+    {
+        var (_, conversor) = await DublarComConversaoAsync(ModoConversaoTimbre.Desligada);
+
+        Assert.Empty(conversor.Pedidos);
+    }
+
     [Theory]
     [InlineData(62.0, "elderly")]   // o Hal do Malcolm (estimado em 62 anos)
     [InlineData(24.0, "young adult")] // a estagiária (24)

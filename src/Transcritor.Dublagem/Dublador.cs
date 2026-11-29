@@ -30,7 +30,8 @@ internal sealed partial class Dublador(
     ITradutor? tradutor = null,
     IAdaptadorDublagem? adaptador = null,
     ISeparadorFundo? separador = null,
-    IImpressaoVoz? impressao = null) : IDublador
+    IImpressaoVoz? impressao = null,
+    IConversorTimbre? conversorTimbre = null) : IDublador
 {
     /// <summary>Taxa da voz gerada (OmniVoice: 24 kHz).</summary>
     internal const int TaxaVoz = 24000;
@@ -651,11 +652,18 @@ internal sealed partial class Dublador(
         var impressoes = new List<Impressao>(frases.Count);
         var duracoes = new List<double>(frases.Count);
         var trechos = frases.Select(f => TrechoDaImpressao(unidades, f)).ToList();
+        var guardarVoz = _opcoes.ConverterTimbre != ModoConversaoTimbre.Desligada;
+        var vozes = new Dictionary<int, byte[]>();
         for (var k = 0; k < frases.Count; k++)
         {
             var (inicio, fim) = trechos[k];
             var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
+            if (guardarVoz && fim - inicio is >= VozAtorMinima and <= VozAtorMaxima)
+            {
+                vozes[k] = wav;
+            }
+
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
             impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio, r.Genero, r.Idade));
             duracoes.Add(fim - inicio);
@@ -664,7 +672,14 @@ internal sealed partial class Dublador(
 
         var textos = frases.Select((f, k) => (trechos[k].Inicio, trechos[k].Fim, string.Join(' ', f.Select(i => unidades[i].Original)))).ToList();
         var mesmaPessoa = await MesmaPessoaAsync(midia, info, falado, textos, pasta, cancellationToken).ConfigureAwait(false);
-        var (porFrase, lista) = Falantes.Agrupar(impressoes, duracoes, mesmaPessoa);
+        var (porFrase, agrupados) = Falantes.Agrupar(impressoes, duracoes, mesmaPessoa);
+        // Referência da conversão de timbre: a fala mais longa de cada personagem entre 3 e 10 s da voz original.
+        IReadOnlyList<Falante> lista = guardarVoz
+            ? [.. agrupados.Select(f => f with
+            {
+                VozAtor = vozes.Where(v => porFrase[v.Key] == f.Numero).OrderByDescending(v => duracoes[v.Key]).Select(v => v.Value).FirstOrDefault(),
+            })]
+            : agrupados;
         var rotulos = new int[unidades.Count];
         for (var k = 0; k < frases.Count; k++)
         {
@@ -788,7 +803,16 @@ internal sealed partial class Dublador(
                 }
             }
 
-            porFalante[f.Numero] = new Referencia(melhor, texto, sotaque) { InstrucaoReserva = instrucaoMelhor, SementeReserva = sementeMelhor };
+            if (_opcoes.ConverterTimbre == ModoConversaoTimbre.Amostra && f.VozAtor is { } atorAmostra && melhor.Length > 0)
+            {
+                melhor = await ConversorTimbre().ConverterTimbreAsync(melhor, atorAmostra, _opcoes.ForcaTimbre, cancellationToken).ConfigureAwait(false);
+            }
+
+            porFalante[f.Numero] = new Referencia(melhor, texto, sotaque)
+            {
+                InstrucaoReserva = instrucaoMelhor, SementeReserva = sementeMelhor,
+                VozAtor = _opcoes.ConverterTimbre == ModoConversaoTimbre.Falas ? f.VozAtor : null,
+            };
         }
 
         return i => porFalante[rotulos[i]];
@@ -1234,6 +1258,10 @@ internal sealed partial class Dublador(
                 : null;
             vozes[i] = await FalarMelhorTimbreAsync(unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente)
                 .ConfigureAwait(false);
+            if (referencia?.VozAtor is { } ator && vozes[i].Length > 0)
+            {
+                vozes[i] = await ConversorTimbre().ConverterTimbreAsync(vozes[i], ator, _opcoes.ForcaTimbre, cancellationToken).ConfigureAwait(false);
+            }
             if (passada == 0)
             {
                 progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
@@ -1674,6 +1702,15 @@ internal sealed partial class Dublador(
     internal static double NotaVozAtor(ImpressaoVoz amostra, IReadOnlyList<float> ator, double? idadeAtor) =>
         (amostra.Idade is { } a && idadeAtor is { } i ? -Math.Abs(a - i) / 10 : 0) + Semelhanca(amostra.Vetor, ator);
 
+    /// <summary>Duração mínima (s) da fala original usada como referência do timbre do ator (o OpenVoice pede alguns segundos).</summary>
+    internal const double VozAtorMinima = 3;
+
+    /// <summary>Duração máxima (s) da fala original usada como referência do timbre do ator.</summary>
+    internal const double VozAtorMaxima = 10;
+
+    private IConversorTimbre ConversorTimbre() => conversorTimbre
+        ?? throw new TranscritorException("ConverterTimbre está ligado, mas não há conversor de timbre registrado (serviço dublador).");
+
     /// <summary>Distância entre as sementes das amostras extras pelo timbre (as do tom usam f.Numero + 1000 × tentativa).</summary>
     internal const int SaltoSementeTimbre = 100;
 
@@ -1862,6 +1899,9 @@ internal sealed partial class Dublador(
 
         /// <summary>Semente da voz de reserva (a do personagem).</summary>
         public int? SementeReserva { get; init; }
+
+        /// <summary>Voz original do ator, para converter o timbre de cada fala clonada (<see cref="ModoConversaoTimbre.Falas"/>); nula = não converte.</summary>
+        public byte[]? VozAtor { get; init; }
     }
 
     /// <summary>Fala da dublagem: uma frase, ou duas juntadas pela revisão.</summary>

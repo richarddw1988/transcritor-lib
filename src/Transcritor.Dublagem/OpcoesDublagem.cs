@@ -36,6 +36,26 @@ public enum ModoVoz
     PorFrase,
 }
 
+/// <summary>Onde a conversão de timbre (<see cref="OpcoesDublagem.ConverterTimbre"/>) aproxima a voz do ator original.</summary>
+public enum ModoConversaoTimbre
+{
+    /// <summary>Não converte (padrão até a escuta do usuário).</summary>
+    Desligada,
+
+    /// <summary>
+    /// Converte só a amostra de cada personagem, uma vez; as falas clonam a amostra convertida. Mais barato e não mexe
+    /// na "mesma voz" entre as falas; se o timbre passa para as falas clonadas: não medido.
+    /// </summary>
+    Amostra,
+
+    /// <summary>
+    /// Converte cada fala clonada. Bancada (2026-11-29, 6 personagens do Malcolm, tau 0,3): ECAPA com o ator −0,01 → 0,12,
+    /// Hal 29 → 39 anos estimados e Lois 28 → 44, sotaque brasileiro mantido; UTMOS 3,96 → 3,42, "mesma voz" 0,72 → 0,64,
+    /// Lois 4,7 st abaixo da atriz; 0,07 a 0,14 s por fala, pico de 475 MiB de VRAM.
+    /// </summary>
+    Falas,
+}
+
 /// <summary>Quando a dublagem mantém o fundo (música e efeitos) separado da voz original.</summary>
 public enum ModoFundo
 {
@@ -302,6 +322,17 @@ public sealed class OpcoesDublagem
     /// cai 0,02 a 0,06 e o tom se afasta até 0,9 st; por isso o padrão é 1 (só pelo tom).
     /// </summary>
     public int AmostrasPorTimbre { get; set; } = 1;
+
+    /// <summary>
+    /// Com voz por personagem, aproxima a voz brasileira do timbre do ator original pelo conversor de timbre do serviço
+    /// (<c>POST /timbre</c>, OpenVoice V2, MIT), usando como referência um trecho da voz original dele (3 a 10 s), sem
+    /// clonar o ator. Pedido do usuário (2026-11-29): "regular o timbre até se aproximar do original". Desligada até a
+    /// escuta dele; sem o conversor no serviço, a dublagem falha com o motivo.
+    /// </summary>
+    public ModoConversaoTimbre ConverterTimbre { get; set; } = ModoConversaoTimbre.Desligada;
+
+    /// <summary>Quanto o conversor muda o timbre (o <c>tau</c> do OpenVoice; a bancada usou 0,3; menor muda menos).</summary>
+    public double ForcaTimbre { get; set; } = 0.3;
 
     /// <summary>
     /// Põe "portuguese accent" na instrução das vozes da dublagem para português. Na documentação do OmniVoice os sotaques

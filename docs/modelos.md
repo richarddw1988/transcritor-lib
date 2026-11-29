@@ -1095,7 +1095,8 @@ OpenVoice V2 (MIT, 131 MB) convertendo cada fala pt
 para o timbre do ator (referência: voz original separada; tau 0,3): ECAPA com o ator −0,01 → 0,12 (média), idade Hal
 29 → 39 e Lois 28 → 44 anos, tudo ainda detectado como português (erro 0–6%); UTMOS 3,96 → 3,42, mesma voz 0,72 → 0,64,
 Lois −4,7 st (abaixo da atriz), Malcolm 42 → 32 anos (ator 46). VRAM: pico de 475 MiB (cabe com o dublador);
-0,07–0,14 s por fala. Escuta: pendente. A medir: tau menor, converter só a amostra do personagem, corrigir o tom. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+0,07–0,14 s por fala. Escuta: pendente. A medir: tau menor, converter só a amostra do personagem, corrigir o tom. Na lib atrás de `ConverterTimbre`
+(`Amostra` ou `Falas`, desligada por padrão; serviço `dublador`, `POST /timbre`, `DUBLADOR_OPENVOICE`). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 
@@ -1536,6 +1537,7 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Qwen3-TTS 12Hz 1.7B VoiceDesign e CustomVoice (Apache-2.0; 4,52 GB cada; 2026-11-29) | emoção pela instrução em texto (direção de ator); comparação de 15 falas com emoção do Malcolm (`scripts/comparar-voz`) | **em escuta, não adotado** (falta a escuta do usuário); não tem duração alvo nem clona a amostra da lib: a voz muda de fala para fala (mesma voz ECAPA 0,13 na VoiceDesign, 0,38 na CustomVoice; OmniVoice 0,57) e a VoiceDesign saiu com voz de mulher em 4 de 12 falas de homem (raiva/grito, tom ~400 Hz), a CustomVoice em 2; ~9–11 s por fala (OmniVoice ~3–4 s); pico de 4,2 GB |
 | Chatterbox Multilingual pt-BR dedicado (`ResembleAI/Chatterbox-Multilingual-pt-br`, MIT, T3 pt_br + S3Gen v3; 3,2 GB; 2026-11-29) | clona a amostra da voz (como a lib) e tem `exaggeration`; mesma comparação de 15 falas | **em escuta, não adotado**; mantém o timbre da amostra (ECAPA 0,62, mesma voz 0,59; OmniVoice 0,69 / 0,57); exaggeration 0,7 / cfg 0,3 contra 0,5 / 0,5: variação de tom 4,35 contra 3,74 st, dinâmica igual (19,7 / 19,6 dB); sem duração alvo; ~3,7 s por fala, pico de 3,5 GB; marca d'água inaudível (Perth) em toda saída |
+| Conversor de timbre OpenVoice V2 (`myshell-ai/OpenVoiceV2`, MIT; 131 MB; 2026-11-29) | troca o timbre da voz pt gerada pelo do ator (referência: voz original separada), mantendo pronúncia e sotaque; 6 personagens do Malcolm, tau 0,3 | **em escuta, opcional e desligado** (`ConverterTimbre`); ECAPA com o ator −0,01 → 0,12, Hal 29 → 39 anos estimados, Lois 28 → 44, tudo ainda pt; UTMOS 3,96 → 3,42, mesma voz 0,72 → 0,64, Lois −4,7 st; 0,07–0,14 s por fala; pico de 475 MiB |
 | Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |
 

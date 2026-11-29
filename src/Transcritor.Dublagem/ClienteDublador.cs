@@ -8,9 +8,9 @@ using Transcritor.Core.Processos;
 
 namespace Transcritor.Dublagem;
 
-/// <summary>Cliente do serviço <c>dublador</c> (docker/dublador: OmniVoice): POST /falar, /descarregar, GET /health.</summary>
+/// <summary>Cliente do serviço <c>dublador</c> (docker/dublador: OmniVoice): POST /falar, /impressao, /timbre, /descarregar, GET /health.</summary>
 public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> opcoes)
-    : IVozDublagem, IImpressaoVoz, IServicoVerificavel, IDescarregavel
+    : IVozDublagem, IImpressaoVoz, IServicoVerificavel, IDescarregavel, IConversorTimbre
 {
     internal const string Nome = "Dublador (voz)";
 
@@ -125,6 +125,28 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             Idade = r.Idade,
         };
     }
+
+    public async Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(voz);
+        ArgumentNullException.ThrowIfNull(referencia);
+        var json = JsonSerializer.Serialize(new PedidoTimbre(Convert.ToBase64String(voz), Convert.ToBase64String(referencia), forca));
+        using var conteudo = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        using var resposta = await EnviarAsync(
+            () => http.PostAsync(new Uri("timbre", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (!resposta.IsSuccessStatusCode)
+        {
+            var texto = await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw new TranscritorException($"O {Nome} em {Base} falhou na conversão de timbre ({(int)resposta.StatusCode}): {texto.Trim()}");
+        }
+
+        return await resposta.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private sealed record PedidoTimbre(
+        [property: JsonPropertyName("voz")] string Voz,
+        [property: JsonPropertyName("referencia")] string Referencia,
+        [property: JsonPropertyName("tau")] double Tau);
 
     private sealed record RespostaImpressao(
         [property: JsonPropertyName("vetor")] float[]? Vetor,
