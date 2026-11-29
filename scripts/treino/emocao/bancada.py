@@ -13,7 +13,8 @@ relatório de uma dublagem com --emocao). Cada voz é uma amostra criada pela in
 etiqueta. Sem adaptador ("base"), o servidor tira da instrução as etiquetas que só o adaptador conhece.
 
 Grava `<saida>/<variante>/<id>.wav` e `<saida>/medidas.json`: por fala, semelhança ECAPA com a amostra (timbre), tom
-mediano e variação de tom (semitons), dinâmica de volume (p90 − p10, dB) e duração.
+mediano e variação de tom (semitons), dinâmica de volume (p90 − p10, dB), nível do fim da fala (últimos 40 ms contra
+o da fala: perto de 0 = termina seco) e duração.
 """
 
 import base64
@@ -65,7 +66,12 @@ def medidas(wav: bytes, ref: np.ndarray) -> dict:
     st = 12 * np.log2(f0 / 100) if len(f0) else np.array([])
     rms = librosa.feature.rms(y=x, frame_length=800, hop_length=160)[0]
     db = 20 * np.log10(rms[rms > rms.max() * 0.03] + 1e-9)
+    # Fim da fala: nível dos últimos 40 ms contra o da fala (p75 dos quadros de 20 ms). Sem adaptador termina em
+    # silêncio (-42 dB); um adaptador treinado com recortes cortados na voz termina seco (-17 dB: "cortes no final").
+    quadros = np.array([np.sqrt(np.mean(x[i:i + 320] ** 2)) for i in range(0, len(x) - 319, 320)])
+    fim = 20 * np.log10(np.mean(quadros[-2:]) / np.percentile(quadros, 75) + 1e-6) if len(quadros) > 12 else None
     return {"ecapa": round(float(vetor(x) @ ref), 4), "tom": round(float(np.median(st)), 2) if len(st) else None,
+            "fim": round(float(fim), 1) if fim is not None else None,
             "tom_dp": round(float(np.std(st)), 2) if len(st) > 5 else None,
             "dinamica": round(float(np.percentile(db, 90) - np.percentile(db, 10)), 2) if len(db) > 5 else None,
             "duracao": round(len(x) / 16000, 3)}
@@ -98,7 +104,8 @@ for nome, pasta in variantes:
     media = lambda ms, k: np.mean([m[k] for m in ms if m[k] is not None])  # noqa: E731
     print(f"{nome}: ECAPA com etiqueta {media(com, 'ecapa'):.3f} / neutras {media(sem, 'ecapa'):.3f}; "
           f"variação de tom {media(com, 'tom_dp'):.2f} / {media(sem, 'tom_dp'):.2f} st; dinâmica {media(com, 'dinamica'):.1f} / "
-          f"{media(sem, 'dinamica'):.1f} dB; pico {max(m['vram_mib'] for m in resultado[nome].values())} MiB", flush=True)
+          f"{media(sem, 'dinamica'):.1f} dB; fim da fala {np.median([m['fim'] for m in com if m['fim'] is not None]):.0f} / "
+          f"{np.median([m['fim'] for m in sem if m['fim'] is not None]):.0f} dB; pico {max(m['vram_mib'] for m in resultado[nome].values())} MiB", flush=True)
     if pasta:
         primeiro = None  # da próxima com pasta em diante, troca os pesos
 json.dump(resultado, open(os.path.join(saida, "medidas.json"), "w", encoding="utf-8"), indent=1)

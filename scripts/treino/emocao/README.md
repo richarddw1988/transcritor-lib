@@ -8,7 +8,7 @@ são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Na
 
 | Arquivo | O que faz |
 |---|---|
-| `preparar.py` | Voz separada (Demucs `htdemucs_ft`, 24 kHz), recorte por frase da transcrição da lib, nível e tom no canal central a 8 kHz (as mesmas contas da lib), impressão da voz (ECAPA) e tokens de áudio do OmniVoice |
+| `preparar.py` | Voz separada (Demucs `htdemucs_ft`, 24 kHz), recorte por frase da transcrição da lib até o primeiro silêncio depois da última palavra (`fim_limpo`; `--fins` só conta), nível e tom no canal central a 8 kHz (as mesmas contas da lib), impressão da voz (ECAPA) e tokens de áudio do OmniVoice |
 | `etiquetar.py` | Emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper) de cada fala pelo `gemma3:12b`, com o texto, as vizinhas e o volume/tom em relação às falas de voz parecida. A instrução é a mesma de `AdaptadorDublagemOllama.InstrucaoEmocao` (um teste confere) |
 | `rotular_audio.py` | Emoção de cada fala pelo áudio (emotion2vec+ large, na CPU): `falas/<título>.emo2vec.json`. Rótulo da 2ª rodada (`treinar.py --rotulos audio`) |
 | `treinar.py` | Pares (referência neutra da mesma voz → fala com emoção) e treino LoRA com o código do pacote (`omnivoice.training`: construtor, processador, colador, `OmniTrainer`); `--teste N` só mede memória e tempo |
@@ -50,7 +50,7 @@ docker run --rm --gpus all --shm-size 4g -e PYTORCH_CUDA_ALLOC_CONF=expandable_s
 docker run --rm -v emocao-cache:/root/.cache -v DADOS:/dados -v ${PWD}\scripts\treino\emocao:/s `
   --entrypoint bash transcritor/separador:demucs-4.0.1 -c "pip install -q funasr && python /s/rotular_audio.py /dados"
 
-# 6b. Treino v3 (90 min, pico 3,30 GB)
+# 6b. Treino (v3: 1.000 passos, 90 min, pico 3,30 GB; v4, com os recortes terminando em silêncio: 700 passos, 53 min)
 docker run ... (como no passo 6) /s/treinar.py /dados /dados/lora-v3 --rotulos audio --por-classe 500 `
   --passos 1000 --lr 2e-4 --guardar 500 --sem-condicao 0.1
 

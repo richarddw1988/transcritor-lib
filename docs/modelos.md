@@ -854,7 +854,7 @@ fim da instrução (`portuguese accent, angry, shouting`). Passo a passo e scrip
 - **Dados:** a faixa da dublagem brasileira dos títulos DUAL de `dados/videos` menos a mídia de teste (Malcolm S01E02–04,
   Mortal Kombat 2, Quando o Céu se Engana, Superman, Truque de Mestre 3; 9 h de mídia), transcrita pela lib, voz do
   canal central separada pelo Demucs a 24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55): **4.766 falas, ~200
-  min de voz**. Preparo: ~1 h, pico de **5,02 GB** de VRAM.
+  min de voz**. Preparo: ~1 h, pico de **5,02 GB** de VRAM. (Na 3ª rodada: mais 2 títulos, 5.519 falas.)
 - **Etiquetas:** `gemma3:12b`, 12 falas por pedido com 3 vizinhas de cada lado e o volume e o tom de cada fala em
   relação às falas de voz parecida (ECAPA ≥ 0,55); ~0,75 s por fala. A mixagem é comprimida (2% a 98% das falas do
   Malcolm entre −6 e +3,6 dB do normal): pedindo "+6 dB para grito", o modelo ignorava o número e marcava sussurro pelas
@@ -946,6 +946,49 @@ os recortes do treino terminam a ~0,15 s do fim da fala, e o adaptador aprendeu 
 **Não adotados:** os adaptadores v2 e v3 foram apagados (treinados aqui, nada a baixar: os comandos estão em
 [scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino-emocao`). A emoção
 continua experimental e desligada, com o adaptador v1 no serviço.
+
+**Emoção na voz, 3ª rodada: recortes terminando em silêncio e mais dois títulos** (2026-11-28; experimental,
+`--emocao`). O usuário pôs mais dois títulos DUAL (IT: Welcome to Derry S00E01 e O Sorveteiro, 1 h 56 min) e apontou os
+cortes no fim das frases.
+
+- **Causa dos cortes (medida):** os recortes do treino iam até 0,15 s depois da última palavra da transcrição e
+  terminavam com a voz ainda soando: últimos 40 ms a −12 dB do nível da fala (mediana dos 4.766; 62% acima de −15 dB).
+  Na bancada, as falas com etiqueta terminam a −42 dB sem adaptador e a −17 dB com o v3 (−18 dB com o v1).
+- **Recorte novo (`preparar.py`):** o fim de cada fala é o primeiro silêncio depois da última palavra (3 quadros de
+  20 ms a −30 dB do nível da fala, até 0,6 s depois ou até a frase seguinte). A voz segue 0,28 s (mediana) além do fim
+  que o Whisper marca. Termina em silêncio 49% dos recortes antigos (2.350 de 4.766; com −25 dB, 2.967; com −20 dB,
+  3.421); os outros só servem de referência, não de alvo (`fim_limpo`).
+- **Dados:** transcrição dos dois títulos novos em 33,5 min; preparo dos 9 títulos (voz separada dos novos, recortes e
+  tokens de todos) em 17 min, pico de 5,02 GB: **5.519 falas**, 2.812 terminando em silêncio (Derry 96 de 163, O
+  Sorveteiro 366 de 590). Rótulos dos novos: emotion2vec na CPU (~4 min) e entrega pelo `gemma3:12b` (~9 min).
+- **Treino v4:** a receita do v3 (rótulo pelo áudio, até 500 pares por classe, lr 2e-4, 10% sem condição), só com alvos
+  que terminam em silêncio: **1.140 pares** (angry 323, neutra 389, happy 207, sad 85, surprised 68, scared 20,
+  angry+shouting 18: os gritos quase nunca terminam em silêncio), 700 passos (~27 épocas): **53,3 min, pico de
+  3,15 GB**; perda de avaliação 5,10 → 4,44 (20 pares).
+
+| 127 falas (bancada) | Sem adaptador | v3 | v4 (350 passos) | v4 (700 passos) |
+|---|---|---|---|---|
+| Fim da fala: últimos 40 ms contra o nível da fala (com etiqueta) | −42 dB | −17 dB | **−41 dB** | −39 dB |
+| Timbre: ECAPA com a amostra (com etiqueta / neutras) | 0,573 / 0,689 | 0,579 / 0,695 | 0,581 / 0,707 | 0,576 / 0,684 |
+| Dinâmica de volume (com etiqueta) | 19,2 dB | 18,3 dB | 19,0 dB | 19,2 dB |
+| Erro de palavras (Speaches) | 6,5% | 5,8% | **4,8%** | 6,6% |
+| Tom das falas angry / happy / surprised / sad menos o das neutras (st) | +1,1 / +1,8 / −0,9 / −1,9 | +2,5 / +2,7 / +0,2 / 0,0 | +0,3 / +2,2 / −0,6 / −1,1 | +0,6 / +1,7 / −0,8 / +0,1 |
+
+O fim seco sumiu e a dinâmica voltou à da voz sem adaptador; o tom da raiva sobe menos que no v3 (menos pares de raiva
+e quase nenhum de grito). Dublagem dos 10 min sobre a v21 com o v4 de 350 passos (cache de vozes à parte: a chave do
+cache não inclui o adaptador, e a lib reaproveitaria as vozes do v3), 24,5 min:
+
+| 10 min | v21 | v21 + emoção v3 | v21 + emoção v4 |
+|---|---|---|---|
+| Furos / boca aberta sem voz / voz de boca fechada | 7 / 19% / 24% | 6 / 19% / 25% | 7 / 19% / 24% |
+| Tom da fala x original (r) / tom do personagem x ator | 0,06 / 2,32 st | 0,10 / 2,34 st | 0,05 / 2,62 st |
+| Volume (inclinação) / chrF | 0,31 / 45,3 | 0,37 / 45,0 | 0,34 / 45,4 |
+
+Na faixa dublada (voz separada da mistura) a régua do fim da fala não distingue as versões (a maior queda em 20 ms
+fica entre 10 e 17 dB nas três, também na v21): os cortes só se medem na bancada. **Decisão:** o v4 corrige o fim das
+frases na bancada, mas não mostra mais emoção que o v3 nas réguas; continua **experimental, desligado por padrão**. O
+adaptador v4 (350 passos) fica no volume (`emocao/v4`) até a escuta; o de 700 passos foi apagado. Escuta (página fala a
+fala com sem adaptador, v3 e v4, e 3 min da v21 com o v4): pendente.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
@@ -1384,6 +1427,7 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
 | OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **experimental, desligado por padrão** (escuta 2026-11-28: "as vozes ficaram estranhas"; `--emocao` liga); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
 | Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
+| Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **em escuta**; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Chatterbox Multilingual pt-br (MIT), Qwen3-TTS 1.7B (Apache-2.0), Kokoro (3 vozes pt-BR, não clona), F5-TTS pt-br (CC-BY-NC, minúsculas e números por extenso), XTTS-v2 (CPML, não comercial), Piper (voz robótica), VoxCPM2, Fish S2, Higgs Audio v3 | só pesquisa | não baixados |
 | IndexTTS2, CosyVoice 3, Kyutai TTS, Dia, Spark-TTS, MegaTTS3 | sem português | descartados |

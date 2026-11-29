@@ -11,7 +11,8 @@ midias/<nome>.pt.mka.transcricao.json (transcrição da lib, `transcritor arquiv
 Saída em /dados/falas/: <nome>.json (uma entrada por frase: texto, tempos, nível e tom medidos no canal central a
 8 kHz como a lib mede a original na dublagem), <nome>.tokens.pt
 (tokens de áudio do OmniVoice, int16 [8, T]) e <nome>.ecapa.npy (impressão da voz, 192 números normalizados).
-A voz separada fica em /dados/voz/<nome>.wav (24 kHz); um título já pronto é pulado.
+A voz separada fica em /dados/voz/<nome>.wav (24 kHz); um título já pronto é pulado (para refazer os recortes, apague
+falas/<nome>.json: a voz separada é reaproveitada). `--fins` só conta os recortes que terminam em silêncio, sem GPU.
 """
 
 import glob
@@ -32,6 +33,15 @@ MIN_CONFIANCA = 0.55  # média das palavras na transcrição da lib: abaixo diss
 RMS_ALVO = 0.1  # o OmniVoice sobe a referência para RMS 0,1 na geração; treino igual
 BORDA_ANTES = 0.10
 BORDA_DEPOIS = 0.15
+# Fim em silêncio: com o corte a 0,15 s da última palavra, os recortes terminavam com a voz ainda soando (últimos 40 ms
+# a -12 dB do nível da fala, mediana de 4.766) e o adaptador aprendeu a terminar seco ("cortes no final das frases" na
+# escuta; sem adaptador a voz gerada termina a -42 dB, com ele a -17 dB). O fim passa a ser o primeiro silêncio depois
+# da última palavra: SILENCIO_QUADROS quadros de 20 ms seguidos a SILENCIO_DB do nível da fala, procurado até
+# CAUDA_MAXIMA s depois dela ou até a frase seguinte começar.
+SILENCIO_DB = -30.0
+SILENCIO_QUADROS = 3
+CAUDA_MAXIMA = 0.6
+RECUO_BUSCA = 0.10  # a busca começa um pouco antes do fim marcado: o Whisper às vezes marca o fim depois da voz
 
 
 def separar(entrada: str, saida: str) -> None:
@@ -77,8 +87,41 @@ def recortes(transcricao: dict, duracao_total: float) -> list[dict]:
         ini = max(f["inicio"] - BORDA_ANTES, (antes + f["inicio"]) / 2, 0.0)
         fim = min(f["fim"] + BORDA_DEPOIS, (f["fim"] + depois) / 2, duracao_total)
         lista.append({"indice": i, "texto": texto, "inicio": round(ini, 3), "fim": round(fim, 3),
-                      "inicio_fala": f["inicio"], "fim_fala": f["fim"], "confianca": round(conf, 3)})
+                      "inicio_fala": f["inicio"], "fim_fala": f["fim"], "confianca": round(conf, 3),
+                      "limite": round(min(depois, duracao_total), 3)})
     return lista
+
+
+def fim_em_silencio(audio: np.ndarray, taxa: int, fala: dict) -> float | None:
+    """Tempo (s) em que o recorte pode terminar em silêncio, ou None se a voz não para antes do limite."""
+    q = int(0.02 * taxa)
+    dentro = audio[int(fala["inicio_fala"] * taxa):int(fala["fim_fala"] * taxa)]
+    if len(dentro) < q * 5:
+        return None
+    nivel_fala = np.percentile([np.sqrt(np.mean(dentro[i:i + q] ** 2)) for i in range(0, len(dentro) - q + 1, q)], 75)
+    if nivel_fala <= 0:
+        return None
+    limiar = nivel_fala * 10 ** (SILENCIO_DB / 20)
+    de = int(max(fala["fim_fala"] - RECUO_BUSCA, fala["inicio_fala"]) * taxa)
+    ate = int(min(fala["fim_fala"] + CAUDA_MAXIMA, fala["limite"]) * taxa)
+    seguidos = 0
+    for i in range(de, min(ate, len(audio)) - q + 1, q):
+        seguidos = seguidos + 1 if np.sqrt(np.mean(audio[i:i + q] ** 2)) < limiar else 0
+        if seguidos == SILENCIO_QUADROS:
+            return (i + q) / taxa
+    return None
+
+
+def acertar_fins(audio: np.ndarray, taxa: int, falas: list[dict]) -> int:
+    """Põe o fim de cada recorte no primeiro silêncio (`fim_limpo` = achou); devolve quantos acharam."""
+    limpos = 0
+    for f in falas:
+        fim = fim_em_silencio(audio, taxa, f)
+        f["fim_limpo"] = fim is not None
+        if fim is not None:
+            f["fim"] = round(fim, 3)
+            limpos += 1
+    return limpos
 
 
 def nivel(amostras: np.ndarray, taxa: int) -> float | None:
@@ -133,6 +176,8 @@ def preparar_titulo(nome: str, pasta: str, ecapa, extrator, tokenizador) -> None
     with open(os.path.join(pasta, "midias", f"{nome}.pt.mka.transcricao.json"), encoding="utf-8") as arq:
         transcricao = json.load(arq)
     falas = recortes(transcricao, len(audio) / TAXA)
+    limpos = acertar_fins(audio, TAXA, falas)
+    print(f"{nome}: {limpos} de {len(falas)} recortes terminam em silêncio", flush=True)
     trechos = [audio[int(f["inicio"] * TAXA):int(f["fim"] * TAXA)] for f in falas]
     central, taxa_central = soundfile.read(os.path.join(pasta, "central", f"{nome}.wav"), dtype="float32")
     central8k = F.resample(torch.from_numpy(central), taxa_central, 8000).numpy()
@@ -173,15 +218,35 @@ def preparar_titulo(nome: str, pasta: str, ecapa, extrator, tokenizador) -> None
     print(f"{nome}: pronto ({len(falas)} falas, {sum(t.shape[1] for t in tokens) / 25 / 60:.0f} min)", flush=True)
 
 
+def so_fins(pasta: str, nomes: list[str]) -> None:
+    """`--fins`: só conta quantos recortes terminariam em silêncio (sem GPU, sem gravar)."""
+    total = limpos = 0
+    for nome in nomes:
+        voz = os.path.join(pasta, "voz", f"{nome}.wav")
+        if not os.path.exists(voz):
+            continue
+        audio, taxa = soundfile.read(voz, dtype="float32")
+        with open(os.path.join(pasta, "midias", f"{nome}.pt.mka.transcricao.json"), encoding="utf-8") as arq:
+            falas = recortes(json.load(arq), len(audio) / taxa)
+        n = acertar_fins(audio, taxa, falas)
+        caudas = [f["fim"] - f["fim_fala"] for f in falas if f["fim_limpo"]]
+        print(f"{nome}: {n} de {len(falas)} terminam em silêncio; cauda mediana {np.median(caudas):.2f} s", flush=True)
+        total, limpos = total + len(falas), limpos + n
+    print(f"total: {limpos} de {total}", flush=True)
+
+
 def main() -> None:
-    torch.cuda.set_per_process_memory_fraction(11 / 12)  # no Windows passar de 12 GB transborda para a RAM e fica 10x lento
     pasta = sys.argv[1]
-    so = set(sys.argv[2:])
+    so = set(a for a in sys.argv[2:] if not a.startswith("--"))
     os.makedirs(os.path.join(pasta, "voz"), exist_ok=True)
     os.makedirs(os.path.join(pasta, "falas"), exist_ok=True)
     nomes = sorted(os.path.basename(c)[: -len(".pt.mka.transcricao.json")]
                    for c in glob.glob(os.path.join(pasta, "midias", "*.pt.mka.transcricao.json")))
     nomes = [n for n in nomes if not so or n in so]
+    if "--fins" in sys.argv:
+        so_fins(pasta, nomes)
+        return
+    torch.cuda.set_per_process_memory_fraction(11 / 12)  # no Windows passar de 12 GB transborda para a RAM e fica 10x lento
 
     from huggingface_hub import snapshot_download
     from speechbrain.inference.speaker import EncoderClassifier

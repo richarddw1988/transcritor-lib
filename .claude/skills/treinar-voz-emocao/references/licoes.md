@@ -81,3 +81,16 @@
 - Na mesma escuta: cortes no fim das frases com etiqueta (0:51–0:53, 0:58–0:59, 1:36–1:37, 1:45–1:46), sem a lib cortar nada; a voz do
   adaptador termina mais seca. Os recortes do treino terminam ~0,15 s depois do fim da fala: na próxima rodada, recorte
   com mais cauda (ou confira o fim) e meça na bancada a queda do volume nos últimos 100 ms contra a versão sem adaptador.
+- 3ª rodada (2026-11-28): a causa dos cortes era o dado. Recortes a 0,15 s do fim marcado pelo Whisper terminam com a
+  voz soando (−12 dB nos últimos 40 ms; a voz segue 0,28 s além do fim marcado). Com o fim no primeiro silêncio e só
+  esses recortes como alvo (49% deles), a bancada volta de −17 para −41 dB. Confira o fim dos recortes
+  (`preparar.py --fins`) antes de treinar, e a régua "fim da fala" da bancada antes de dublar.
+- Os gritos quase nunca terminam em silêncio (angry+shouting: 49 → 18 pares): para treinar grito é preciso outro
+  jeito de fechar o recorte (ex.: não contar a perda nos últimos quadros dos alvos sem silêncio), não testado.
+- A chave do cache de vozes da lib não inclui o adaptador: ao comparar adaptadores com `dublar`, use
+  `TRANSCRITOR_Transcritor__Dublagem__PastaCache` com uma pasta por adaptador, senão a rodada reaproveita as vozes do
+  adaptador anterior.
+- Refazer os recortes de um título: mova `falas/<nome>.json`, `.tokens.pt` e `.ecapa.npy` (os `.rotulos.json` e
+  `.emo2vec.json` continuam alinhados, a lista de falas é a mesma); a voz separada é reaproveitada (9 títulos em 17 min).
+- `etiquetar.py` sem nomes pegava `*.emo2vec.json` como título (corrigido); a régua "maior queda em 20 ms" na voz
+  separada da faixa dublada não distingue fim seco (a v21 também dá 10–15 dB).

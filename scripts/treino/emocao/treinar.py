@@ -103,9 +103,13 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         neutras = np.array([r["emocao"] == "neutral" and r["entrega"] == "normal"
                             and REFERENCIA_MIN <= f["fim"] - f["inicio"] <= REFERENCIA_MAX and abs(r["volume_db"] or 0) < 6
                             for f, r in zip(falas, rotulos)])
-        com_emocao, so_neutras = [], []
+        com_emocao, so_neutras, sem_fim = [], [], 0
         for i, (f, r) in enumerate(zip(falas, rotulos)):
             if r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO:
+                continue
+            if f.get("fim_limpo") is False:
+                # Alvo que não termina em silêncio ensina a terminar seco (ver preparar.py); ainda serve de referência.
+                sem_fim += 1
                 continue
             candidatas = np.flatnonzero(neutras & (sem[i] >= SEMELHANCA_REFERENCIA))
             candidatas = candidatas[candidatas != i]
@@ -123,7 +127,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             so_neutras = so_neutras[: int(len(com_emocao) * NEUTRAS_POR_EMOCAO)]
         todos_emocao += com_emocao
         todos_neutras += so_neutras
-        resumo["titulos"][nome] = {"falas": len(falas), "com_emocao": len(com_emocao), "neutras": len(so_neutras)}
+        resumo["titulos"][nome] = {"falas": len(falas), "com_emocao": len(com_emocao), "neutras": len(so_neutras),
+                                   "sem_fim_em_silencio": sem_fim}
     if por_classe:
         por_instrucao: dict = {}
         for par in todos_emocao:

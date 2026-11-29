@@ -168,7 +168,7 @@ def etiquetar(pasta: str, nome: str) -> None:
 def main() -> None:
     pasta = sys.argv[1]
     nomes = sys.argv[2:] or sorted(os.path.basename(c)[:-5] for c in os.listdir(os.path.join(pasta, "falas"))
-                                   if c.endswith(".json") and not c.endswith(".rotulos.json"))
+                                   if c.endswith(".json") and "." not in c[:-5])  # sem .rotulos.json, .emo2vec.json
     for nome in nomes:
         etiquetar(pasta, nome.removesuffix(".json"))
 

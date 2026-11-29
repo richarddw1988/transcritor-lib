@@ -22,7 +22,8 @@ assim e como decidir.
 
 1. **Dados** — faixa PT-BR (dublagem brasileira) de cada título DUAL, **sem a mídia de teste da dublagem**
    (Malcolm S01E01): treinar nela vaza a resposta para a medição. Transcrição pela lib (`--idioma pt`), canal central,
-   voz separada pelo Demucs **a 24 kHz** (`preparar.py`), recorte por frase com confiança ≥ 0,55 e 1–15 s.
+   voz separada pelo Demucs **a 24 kHz** (`preparar.py`), recorte por frase com confiança ≥ 0,55 e 1–15 s, **terminando em
+   silêncio** (só esses viram alvo: recorte cortado na voz ensina a terminar seco).
 2. **Etiquetas** — desde a 2ª rodada, a emoção vem do áudio (`rotular_audio.py`, emotion2vec+; `treinar.py --rotulos
    audio`): rótulo do texto ensina a emoção pelas palavras. A entrega (grito, sussurro) continua a do `etiquetar.py`: emoção (neutral, happy, sad, angry, scared, surprised) + entrega (normal, shouting,
    whisper) por fala, com o texto, 3 vizinhas de cada lado e volume/tom relativos ao normal da voz. Leia uma amostra
