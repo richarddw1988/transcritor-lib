@@ -20,3 +20,7 @@ prompt_project.txt
 
 # Índice local do CodeGraph (só nesta máquina)
 /.codegraph/
+
+# Python
+__pycache__/
+*.pyc
