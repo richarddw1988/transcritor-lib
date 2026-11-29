@@ -1065,7 +1065,9 @@ janelas deu 1,93 e 2,22: na voz tirada de filme ele não separa humano de sinté
 (`IdadeNaVoz`). Personagens divididos: em aberto (o ECAPA não junta grito). Pedido seguinte do usuário: "regular o timbre até se aproximar do
 original" sem copiar a voz. Feito: `AmostrasPorTimbre` (6 amostras por personagem, fica a de ECAPA mais perto do ator,
 sem trocar gênero nem piorar o tom; efeito não medido). Em teste, com a aprovação dele: conversão de timbre (OpenVoice V2)
-sobre a voz brasileira gerada. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+sobre a voz brasileira gerada. Escuta da v23 (2026-11-29, `IdadeNaVoz`, 97,3 min, 20 falas graves, geral 8,88): "a
+conversa de alguns personagens melhorou muito", mas só a Lois melhorou de fato; a voz está "menos ambiente, como falando
+no microfone", com som de "assoprado no microfone" ao falar. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 
