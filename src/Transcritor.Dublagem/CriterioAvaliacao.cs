@@ -14,7 +14,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 1;
+    internal const int Versao = 2;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -235,6 +235,48 @@ internal static partial class CriterioAvaliacao
         ArgumentNullException.ThrowIfNull(texto);
         return GruposVogais().Count(texto.ToLowerInvariant());
     }
+
+    /// <summary>
+    /// Quanto o que o Whisper ouviu bate com o texto (<see cref="Chrf"/>), sem contar o que não é erro da voz: as formas
+    /// faladas que o Whisper escreve por extenso ("tá" → "está", "pra" → "para") e os nomes próprios, que ele escreve de
+    /// outro jeito (na v21 do Malcolm: "Elizabeth" → "Elisabeto", "Annette" → "a NET", "Huge Mart" → "Udmart"). Nome é a
+    /// palavra com maiúscula fora do começo da frase, nos dois textos.
+    /// </summary>
+    internal static double Concordancia(string ouvido, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        return Chrf(Normalizar(ouvido), Normalizar(texto));
+
+        static string Normalizar(string t)
+        {
+            var palavras = new List<string>();
+            var inicioFrase = true;
+            foreach (var bruta in t.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var palavra = SemPontuacao().Replace(bruta, string.Empty);
+                var nome = !inicioFrase && palavra.Length > 0 && char.IsUpper(palavra[0]);
+                inicioFrase = bruta.EndsWith('.') || bruta.EndsWith('!') || bruta.EndsWith('?') || bruta.EndsWith('…');
+                if (palavra.Length == 0 || nome)
+                {
+                    continue;
+                }
+
+                var minuscula = palavra.ToLowerInvariant();
+                palavras.Add(Faladas.TryGetValue(minuscula, out var extenso) ? extenso : minuscula);
+            }
+
+            return string.Join(' ', palavras);
+        }
+    }
+
+    /// <summary>Formas faladas do português e como o Whisper costuma escrevê-las.</summary>
+    private static readonly Dictionary<string, string> Faladas = new(StringComparer.Ordinal)
+    {
+        ["tá"] = "está", ["tô"] = "estou", ["tava"] = "estava", ["tavam"] = "estavam", ["tamo"] = "estamos",
+        ["pra"] = "para", ["pro"] = "para o", ["pros"] = "para os", ["prum"] = "para um", ["pruma"] = "para uma",
+        ["cê"] = "você", ["ocê"] = "você", ["cês"] = "vocês", ["né"] = "não é", ["num"] = "não",
+    };
 
     /// <summary>
     /// chrF (F2 de n-gramas de caracteres, n até 6, sem espaços e pontuação) entre o que foi ouvido e o texto: 1 = igual.

@@ -122,7 +122,7 @@ internal sealed class AvaliacaoDublagem(
                     Dublada = medidas[i].Dublada,
                     Original = medidas[i].Original,
                     Transcrito = transcritos[i],
-                    Concordancia = transcritos[i] is { } t ? CriterioAvaliacao.Chrf(t, falas[i].Texto) : null,
+                    Concordancia = transcritos[i] is { } t ? CriterioAvaliacao.Concordancia(t, falas[i].Texto) : null,
                     SentidoIgual = sentidos[i],
                     SilabasPorSegundo = medidas[i].Dublada!.VozSegundos > 0 ? Math.Round(silabas / medidas[i].Dublada!.VozSegundos, 2) : null,
                     MulherDublada = mulherDublada[i],

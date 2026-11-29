@@ -98,7 +98,7 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
    conta como certo, e Speaches, Ollama e separador parados são ligados só para a conferência;
 4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
    dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
-   ~400 MB do GitHub, no volume `transcritor-avaliador-cache`);
+   411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
 5. compila a solução e roda `transcritor servicos`;
 6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario.db`; `-SemDicionario` pula);
 7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/bert`;
@@ -119,7 +119,7 @@ Opções do script:
 | `-SemTempoReal` | Não constrói nem sobe o WhisperLiveKit (economiza ~22 GB); arquivo e tradução continuam |
 | `-SemSeparadorVoz` | Não constrói nem sobe o separador de voz (economiza ~3 GB). Ponha `"SepararVoz": "Nunca"` no `appsettings.json`, senão filmes 5.1/7.1 falham |
 | `-SemDublagem` | Não constrói a imagem da voz da dublagem nem baixa os pesos do OmniVoice (~5,7 GB, huggingface.co) e o `gemma3:12b` que encurta a tradução (~8 GB). Só o comando `dublar` (4.10) precisa deles; o `servicos` mostra o dublador como não instalado |
-| `-SemAvaliador` | Não constrói a imagem do medidor da dublagem nem baixa o UTMOS (~400 MB, github.com). Sem ele, toda dublagem sai com `.revisar` no nome, não avaliada (4.10, item 8) |
+| `-SemAvaliador` | Não constrói a imagem do medidor da dublagem nem baixa os pesos do UTMOS (411 MB, github.com). Sem ele, toda dublagem sai com `.revisar` no nome, não avaliada (4.10, item 8) |
 | `-ComAnaliseDeSentido` | Também baixa o `gemma3:12b` (análise de sentido, ~8 GB) |
 | `-ComCorrecao` | Também baixa o `gemma3:12b` da correção de palavras ouvidas errado (~8 GB; o mesmo da análise) e confere os serviços com ela. A correção vem desligada desde 2026-11-24; para usá-la, ligue `CorrigirTranscricao` e `ConfirmarHomofonoComModelo` no `appsettings.json` (seção 6) ou passe `--corrigir` ao `arquivo` |
 | `-ModeloTranscricao`, `-ModeloFrases`, `-ModeloFrasesTempoReal`, `-ModeloPalavras`, `-ModeloAnalise`, `-ModeloCorrecao` | Usa outros modelos (ponha os mesmos no `appsettings.json` do seu app) |
@@ -1076,7 +1076,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 - Na dublagem (4.10) a voz (`dublador`, OmniVoice) entra depois do Ollama e do separador saírem da GPU, e sai antes de
   o Ollama voltar para encurtar a tradução; a VRAM dela ainda não foi medida (`docs/modelos.md`). Na avaliação,
   depois da mídia gravada e com a voz já fora da GPU, entram um de cada vez: o separador, o medidor (`avaliador`,
-  UTMOS; VRAM ainda não medida, estimativa ~1 GB), o `dublador` (gênero e timbre), o Speaches (transcrição) e o
+  UTMOS, ~0,5 GB medido), o `dublador` (gênero e timbre), o Speaches (transcrição) e o
   `gemma3:12b` (sentido); cada um sai antes do próximo entrar.
 - O WhisperLiveKit (tempo real) segura ~2 GB enquanto está de pé, com ou sem sessão: carrega o modelo ao subir e não
   solta mais (reiniciar não adianta, ele carrega de novo). Por isso ele fica parado e a lib o liga só quando uma

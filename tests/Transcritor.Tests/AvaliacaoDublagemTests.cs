@@ -159,6 +159,16 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.Equal(0, CriterioAvaliacao.Chrf("", "Oi."));
     }
 
+    [Fact]
+    public void Concordancia_nao_conta_forma_falada_nem_nome_proprio_como_erro_da_voz()
+    {
+        // Malcolm, v21: o Whisper escreve "está" onde a voz diz "tá" e erra os nomes.
+        Assert.Equal(1, CriterioAvaliacao.Concordancia("O que você está olhando?", "O que você tá olhando?"));
+        Assert.Equal(1, CriterioAvaliacao.Concordancia("Estou feliz.", "Tô feliz."));
+        Assert.True(CriterioAvaliacao.Concordancia("Obrigado, Elisabeto.", "Obrigado, Elizabeth.") > 0.95);
+        Assert.True(CriterioAvaliacao.Concordancia("Obrigado.", "Que que você tá olhando?") < CriterioAvaliacao.ConcordanciaGrave);
+    }
+
     // ---- critério de aprovação -------------------------------------------------------------------------------
 
     [Fact]

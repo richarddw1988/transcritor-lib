@@ -22,7 +22,7 @@ dublagem: o usuário escolheu medidas locais, sem API paga e sem mandar áudio p
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
-| Avaliação automática da dublagem: mede cada fala dublada no próprio áudio, contra a voz do ator; só a dublagem liberada fica no nome pedido, e sem modelo de emoção validado ela é "aprovada na parte acústica" (`dublar`, `avaliar-dublagem`) | UTMOS22 strong (`tarepan/SpeechMOS` v1.2.0, MIT) para a naturalidade; tom (pYIN), intensidade e pausas medidos no sinal (librosa); gênero e timbre pelos modelos do dublador; o que a voz diz pelo Whisper do Speaches; sentido do texto pelo `gemma3:12b` | avaliador (imagem do projeto, `docker/avaliador`) + dublador, Speaches e Ollama | `Transcritor:Dublagem:Avaliacao` (`NotaMinima`, `Tentativas`); limites em `CriterioAvaliacao` | ~400 MB do UTMOS (não medido); VRAM não medida (estimativa ~1 GB) | **em calibração** (2026-11-29): concordância com a escuta do usuário, tempo por fala e VRAM não medidos; ver "Avaliação automática da dublagem" |
+| Avaliação automática da dublagem: mede cada fala dublada no próprio áudio, contra a voz do ator; só a dublagem liberada fica no nome pedido, e sem modelo de emoção validado ela é "aprovada na parte acústica" (`dublar`, `avaliar-dublagem`) | UTMOS22 strong (`tarepan/SpeechMOS` v1.2.0, MIT) para a naturalidade; tom (pYIN), intensidade e pausas medidos no sinal (librosa); gênero e timbre pelos modelos do dublador; o que a voz diz pelo Whisper do Speaches; sentido do texto pelo `gemma3:12b` | avaliador (imagem do projeto, `docker/avaliador`) + dublador, Speaches e Ollama | `Transcritor:Dublagem:Avaliacao` (`NotaMinima`, `Tentativas`); limites em `CriterioAvaliacao` | 411 MB de pesos do UTMOS; ~0,5 GB na GPU (medido, 2026-11-29) | **calibrado em 2026-11-29: o UTMOS não segue a escuta do usuário** (1 de 13 na comparação de vozes, Spearman −0,09) e nenhuma dublagem chega à nota 8; o sentido acha a fala trocada de 0:16. 3,3 s por fala; ver "Avaliação automática da dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
 | Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
@@ -30,8 +30,9 @@ dublagem: o usuário escolheu medidas locais, sem API paga e sem mandar áudio p
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
 com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
 `transcritor/whisperlivekit:0.2.27` (construída do repositório oficial, tag `v0.2.27`, CUDA 12.9, com o arquivo da
-detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)). Medidor da dublagem: `transcritor/avaliador:utmos22` (sobre a do separador, com `librosa==0.10.2.post1`; ver
-[docker/avaliador](../docker/avaliador/servidor.py)), código e pesos do UTMOS no volume `transcritor-avaliador-cache`.
+detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)). Medidor da dublagem: `transcritor/avaliador:utmos22` (sobre a do separador, com `librosa==0.10.2.post1` e o código do
+UTMOS22 strong copiado na imagem, sem `torch.hub`; ver [docker/avaliador](../docker/avaliador/servidor.py)), só os pesos
+(411 MB, conferidos pelo SHA-256 e lidos como tensores) no volume `transcritor-avaliador-cache`.
 A imagem anterior, `transcritor/avaliador:qwen2.5-omni-7b`, e o volume `transcritor-avaliador-hf` (~30 GB, o Qwen2.5-Omni
 7B) não são mais usados.
 
@@ -1461,7 +1462,7 @@ precisaria de notas humanas que não existem.
 
 | Avaliador | O que se sabe | Decisão |
 |---|---|---|
-| Medidas locais: UTMOS22 strong (`tarepan/SpeechMOS`, ~0,1 bi de parâmetros, MIT) + tom, intensidade e pausas no sinal + gênero e timbre (ECAPA e audeering, já no dublador) + transcrição (Whisper, já no Speaches) + sentido do texto (`gemma3:12b`, já no Ollama) | O UTMOS foi o melhor preditor de nota MOS no VoiceMOS Challenge 2022 (notas de pessoas para voz sintética, em inglês); em português não foi validado. Só o UTMOS é download novo (~400 MB); o resto já estava na lib. Cabe na GPU com folga (estimativa ~1 GB; não medido), mas a lib mede uma etapa por vez e descarrega cada serviço antes do próximo. **Não dá nota de emoção** (pedido do usuário: variação de tom ou volume não é emoção, e não há modelo de emoção validado para a dublagem) | **em uso**, escolhido pelo usuário (2026-11-29). Calibração contra a escuta: pendente |
+| Medidas locais: UTMOS22 strong (`tarepan/SpeechMOS`, ~0,1 bi de parâmetros, MIT) + tom, intensidade e pausas no sinal + gênero e timbre (ECAPA e audeering, já no dublador) + transcrição (Whisper, já no Speaches) + sentido do texto (`gemma3:12b`, já no Ollama) | O UTMOS foi o melhor preditor de nota MOS no VoiceMOS Challenge 2022 (notas de pessoas para voz sintética, em inglês); em português não foi validado. Só o UTMOS é download novo (~400 MB); o resto já estava na lib. Cabe na GPU com folga (estimativa ~1 GB; não medido), mas a lib mede uma etapa por vez e descarrega cada serviço antes do próximo. **Não dá nota de emoção** (pedido do usuário: variação de tom ou volume não é emoção, e não há modelo de emoção validado para a dublagem) | **em uso**, escolhido pelo usuário (2026-11-29). Calibrado: o UTMOS não segue a escuta (abaixo) |
 | `Qwen/Qwen2.5-Omni-7B` (thinker em 4 bits) | Na literatura, perto do acaso como juiz de vozes sintéticas (EmergentTTS-Eval, arXiv 2505.23009) e julgando a emoção pelas palavras (LISTEN, arXiv 2510.10444). **Calibrado no PC em 2026-11-29: não ouve.** Na comparação das 15 vozes do Malcolm (13 falas com escolha do usuário), a nota mais alta dele caiu na voz que o usuário preferiu em 2 das 13 (o acaso); Spearman 0,04 entre as notas dele e as escolhas. Aprovaria 78 das 90 versões, inclusive todas as da fala 8, que o usuário achou ruins. Deu a mesma nota aos 8 critérios em 85% das falas e "ouviu" na dublada a emoção que foi pedida à voz. Nos 3 primeiros min, v15, v17, v20 e v21 tiveram média de 3,8 a 3,9 (o usuário ouviu diferenças claras); deu 10 em tudo à fala "O que você vê?" (sentido trocado); 31 falas da v21 sem resposta legível. ~10–11 s por fala (41 min para 10 min de mídia); VRAM em "Requisitos" | **reprovado e removido** (2026-11-29) |
 | Gemini (API do Google) | No EmergentTTS-Eval, 90,5% de concordância com o ranking humano. Uns US$ 0,05 por rodada de 10 min (preços de 2026-11-29) | não escolhido: o áudio sai da máquina, precisa de chave e é pago |
 | `Qwen/Qwen3-Omni-30B-A3B` | No LISTEN, o melhor modelo aberto. ~17 GB estimados mesmo em 4 bits (não medido): não cabe nos 12 GB | não escolhido |
@@ -1469,7 +1470,7 @@ precisaria de notas humanas que não existem.
 
 Como a lib mede (manual, 4.10, item 8; [dublagem.md](dublagem.md)): a voz do ator vem separada da música pelo Demucs, e a
 dublada é a trilha só com a voz que o `dublar` guarda. Cada fala vai como dois trechos de 16 kHz (0,15 s antes e
-depois). Notas (`CriterioAvaliacao`, versão 1, limites de partida, **não calibrados**):
+depois). Notas (`CriterioAvaliacao`, versão 2, limites de partida):
 
 | Nota | Medida | Regra |
 |---|---|---|
@@ -1478,7 +1479,7 @@ depois). Notas (`CriterioAvaliacao`, versão 1, limites de partida, **não calib
 | Intensidade | faixa de intensidade (p90 − p10, dB) | o mesmo, com esperado entre 3 e 10 dB |
 | Sem monotonia | faixa de tom da própria fala | 1 semitom = 0, 3 semitons = 10 |
 | Ritmo | sílabas por segundo, aceleração do encaixe, maior pausa | 10, menos 3 por sílaba/s fora de 3,5–7,5, 20 por ponto de aceleração acima de 1,15, 5 por segundo de pausa acima de 0,7 s (ou da do ator + 0,4) |
-| Fidelidade | chrF entre o que o Whisper ouviu e o texto; sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2 |
+| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2 |
 | Emoção, ênfase | — | sem nota (sem modelo validado) |
 | Geral | média das notas medidas acima | — |
 
@@ -1486,9 +1487,32 @@ Fala com menos de 0,8 s de voz fica sem entonação, intensidade e monotonia. Pr
 gênero trocado (chance ≥ 0,75 de um lado e ≤ 0,25 do outro), timbre com semelhança < 0,45 com as outras falas do
 personagem, fala cortada ou acelerada 1,4×.
 
-**O que falta medir antes de confiar:** rodar `avaliar-dublagem` nas mesmas versões da calibração do Qwen (v15, v17,
-v20 e v21 do Malcolm e a comparação das 15 vozes, inclusive as que o usuário achou ruins) e conferir se as notas
-separam o que ele separou. Tempo por fala e VRAM: não medidos.
+**Calibração no PC (2026-11-29, critério versão 1; as mesmas versões do teste do Qwen).**
+
+| Versão do Malcolm | Falas | Situação | Naturalidade | Geral | Reprovadas | Graves | UTMOS mediano | s/fala |
+|---|---|---|---|---|---|---|---|---|
+| v21, 10 min | 220 | precisa de revisão | 5,39 | 8,88 | 216 | 33 | 3,20 | 3,3 |
+| emoção-v4, 3 min | 56 | precisa de revisão | 5,80 | 8,97 | 55 | 6 | 3,29 | 7,6 (com a separação da voz do ator) |
+| v15, 3 min | 56 | precisa de revisão | 5,81 | 8,93 | 55 | 9 | 3,29 | 5,4 |
+| v17, 3 min | 56 | precisa de revisão | 5,54 | 8,88 | 56 | 8 | 3,21 | 4,5 |
+| v20, 3 min | 56 | precisa de revisão | 5,51 | 8,91 | 56 | 7 | 3,23 | 4,2 |
+
+- **O UTMOS não segue a escuta do usuário.** Na comparação das 15 falas × 6 vozes, o maior UTMOS caiu na voz preferida em
+  1 de 13 falas (o acaso daria ~2,2); Spearman −0,09 (n = 78). Só 2 de 90 variantes chegam a UTMOS 4,2 (nota 8). Médias
+  por voz: OmniVoice base 3,67, OmniVoice v4 3,70, Chatterbox 3,67, Chatterbox neutro 3,69, Qwen3-TTS custom 3,40,
+  Qwen3-TTS design 2,89 (só esta o UTMOS separa das outras). Entre as versões do Malcolm, o UTMOS mediano vai de 3,20 a
+  3,29: não separa a v15 ("voz de microfone") das outras. Com a nota 8 em naturalidade, nenhuma dublagem passa.
+- **O sentido funciona onde importa:** na emoção-v4, a fala de 0:16 ("O que você vê?") saiu grave, com sentido diferente
+  do original; nas outras versões ("Que que você tá olhando?"), não.
+- **Falsos alarmes da versão 1:** o Whisper escreve "está" onde a voz diz "tá" (0:16, concordância 0,66, "palavras
+  engolidas") e erra nomes ("Elizabeth" → "Elisabeto", "Annette" → "a NET", "Huge Mart" → "Udmart"), e isso contava como
+  "a voz não diz o texto". Corrigido na versão 2 (`CriterioAvaliacao.Concordancia`: formas faladas e nomes próprios
+  fora da conta). Uma fala de mulher em 9:56 saiu como "voz de mulher numa fala de homem" (gênero da voz do ator
+  errado; não corrigido).
+- Graves da v21 (33): voz pouco natural 20, a voz não diz o texto 12, sentido diferente 12, rápida demais 6, gênero
+  trocado 8 (uma fala pode ter mais de um).
+- Medidor: 464–564 MiB de pico no torch, ~0,5 GB a mais no `nvidia-smi`; /medir 0,7 s por fala sozinho. A avaliação
+  inteira, com separador, dublador, Whisper e `gemma3:12b`: 3,3 s por fala na v21 de 10 min (12 min no total).
 
 ### Sincronia labial (boca seguindo a voz dublada)
 
@@ -2114,7 +2138,8 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
   OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
 - sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
   (2026-11-28; ~11 GiB com o avaliador SyncNet carregado junto); precisa da GPU sem os modelos 12b;
-- medidor da dublagem (UTMOS22 strong, serviço `avaliador`): não medido (estimativa ~1 GB); a lib o liga só depois da
+- medidor da dublagem (UTMOS22 strong, serviço `avaliador`; medido em 2026-11-29): 464–564 MiB de pico no torch, ~0,5 GB
+  a mais no `nvidia-smi`; a lib o liga só depois da
   dublagem gravada, com a voz já fora da GPU, e o descarrega antes do dublador, do Speaches e do Ollama conferirem
   timbre, transcrição e sentido;
 - avaliador anterior (Qwen2.5-Omni 7B, thinker em 4 bits; removido em 2026-11-29, medido no mesmo dia): 7,8 GB com o
