@@ -1363,21 +1363,31 @@ internal sealed partial class Dublador(
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
             curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
-            if (!AceitarCurta(u.Original, u.Texto, curta, maximo) && !string.IsNullOrWhiteSpace(curta) && curta.Trim() != u.Texto.Trim())
+            var boa = await BoaAsync(curta).ConfigureAwait(false);
+            if (!boa && !string.IsNullOrWhiteSpace(curta) && curta.Trim() != u.Texto.Trim())
             {
                 // Recusada (no Malcolm, "Posso te retornar depois, sabia?"): sem nova tentativa, a completa sai cortada no fim.
                 curta = await adaptador.EncurtarAsync(
                     new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = curta }, cancellationToken).ConfigureAwait(false);
                 curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
+                boa = await BoaAsync(curta).ConfigureAwait(false);
             }
 
-            if (AceitarCurta(u.Original, u.Texto, curta, maximo))
+            if (boa)
             {
                 unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };
                 aceitas.Add(i);
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
+
+            // As regras sem modelo primeiro; o modelo confere o sentido só da curta que passou nelas. No Malcolm (0:16),
+            // "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?": mais curta, sem muleta, mas
+            // com outro verbo, e o usuário ouviu como fala errada.
+            async Task<bool> BoaAsync(string candidata) =>
+                AceitarCurta(u.Original, u.Texto, candidata, maximo)
+                && await adaptador!.MesmoSentidoAsync(
+                    new PedidoConferirCurta(u.Original, u.Texto, candidata, origem, destino), cancellationToken).ConfigureAwait(false) != false;
         }
 
         indices.Clear();

@@ -66,9 +66,18 @@ public sealed class DublagemDubladorTests : IDisposable
 
     private sealed class FakeAdaptador(
         Func<PedidoEncurtar, string> encurtar, Func<PedidoDividir, IReadOnlyList<string>?>? dividir = null,
-        Func<PedidoAlongar, string>? alongar = null, Func<PedidoFalado, IReadOnlyList<string>?>? falar = null)
+        Func<PedidoAlongar, string>? alongar = null, Func<PedidoFalado, IReadOnlyList<string>?>? falar = null,
+        Func<PedidoConferirCurta, bool?>? sentido = null)
         : IAdaptadorDublagem
     {
+        public List<PedidoConferirCurta> Conferidas { get; } = [];
+
+        public Task<bool?> MesmoSentidoAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
+        {
+            Conferidas.Add(pedido);
+            return Task.FromResult(sentido?.Invoke(pedido));
+        }
+
         public List<PedidoFalado> Falados { get; } = [];
 
         public Task<IReadOnlyList<string>?> FalarAsync(PedidoFalado pedido, CancellationToken cancellationToken)
@@ -441,6 +450,46 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(2, adaptador.Pedidos.Count);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP, sabia?", adaptador.Pedidos[1].Recusada);
         Assert.Equal("Abra o settings.json e use o Claude Sonnet no MCP.", r.Falas[0].Texto);
+    }
+
+    [Fact]
+    public async Task Versao_curta_que_muda_o_sentido_e_recusada_e_pedida_de_novo()
+    {
+        // Malcolm, 0:16: "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?" (outro verbo). As
+        // regras sem modelo aceitavam; agora o adaptador confere o sentido, a lib recusa e pede de novo.
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string trocada = "Feche o settings.json e use o Claude Sonnet no MCP.";
+        const string boa = "Abra o settings.json e use o Claude Sonnet no MCP.";
+        var adaptador = new FakeAdaptador(p => p.Recusada is null ? trocada : boa, sentido: p => p.Curta != trocada);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
+                F(4, 6, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(2, adaptador.Pedidos.Count);
+        Assert.Equal(trocada, adaptador.Pedidos[1].Recusada);
+        Assert.Equal([trocada, boa], adaptador.Conferidas.Select(c => c.Curta));
+        Assert.Equal("Open the settings.json file and pick Claude Sonnet for the MCP server now.", adaptador.Conferidas[0].Original);
+        Assert.Equal(boa, r.Falas[0].Texto);
+        Assert.True(r.Falas[0].Encurtada);
+    }
+
+    [Fact]
+    public async Task Versao_curta_recusada_duas_vezes_pelo_sentido_fica_a_completa()
+    {
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        var adaptador = new FakeAdaptador(_ => "Feche o settings.json e use o Claude Sonnet no MCP.", sentido: _ => false);
+        var (dublador, _, _) = Criar(adaptador);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa),
+                F(4, 6, "Done.", "Pronto.")),
+            null, CancellationToken.None);
+
+        Assert.Equal(2, adaptador.Pedidos.Count);
+        Assert.False(r.Falas[0].Encurtada);
     }
 
     [Fact]
