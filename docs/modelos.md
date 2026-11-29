@@ -1062,7 +1062,10 @@ separou certo), cada um com voz própria; (b) a idade fora da instrução
 UTMOS da voz crua do OmniVoice 3,35 (59% abaixo de 3,4), da dublada 3,15; acelerar 1,15× tira 0,14 e 1,25× tira 0,30
 (150 vozes do cache); 49% das falas a 1,15× ou mais. O UTMOS da voz separada da profissional e do original nas mesmas
 janelas deu 1,93 e 2,22: na voz tirada de filme ele não separa humano de sintético. Corrigido: a idade vai na instrução
-(`IdadeNaVoz`). Personagens divididos: em aberto (o ECAPA não junta grito). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+(`IdadeNaVoz`). Personagens divididos: em aberto (o ECAPA não junta grito). Pedido seguinte do usuário: "regular o timbre até se aproximar do
+original" sem copiar a voz. Feito: `AmostrasPorTimbre` (6 amostras por personagem, fica a de ECAPA mais perto do ator,
+sem trocar gênero nem piorar o tom; efeito não medido). Em teste, com a aprovação dele: conversão de timbre (OpenVoice V2)
+sobre a voz brasileira gerada. Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Reparo de trechos na transcrição de arquivo
 

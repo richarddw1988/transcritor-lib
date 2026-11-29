@@ -933,6 +933,61 @@ public sealed class DublagemDubladorTests : IDisposable
         }
     }
 
+    /// <summary>Voz falsa: a amostra de semente s dura 2 + (s mod 1000) / 1000 s; as falas clonadas, 1,5 s.</summary>
+    private sealed class VozAmostraPorSemente : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "fake-voz-amostra";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(Wav(pedido.Referencia is null ? 2 + ((pedido.Semente ?? 0) % 1000 / 1000.0) : 1.5));
+        }
+    }
+
+    /// <summary>Impressão falsa: o original (recortes de 1 s) e a amostra de 2,2 s têm o timbre [1, 0]; as outras, [0,6, 0,8].</summary>
+    private sealed class ImpressaoTimbreAtor : IImpressaoVoz
+    {
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
+        {
+            var segundos = Math.Round(TrilhaVoz.Duracao(wav), 1);
+            float[] v = segundos is 1 or 2.2 ? [1, 0] : [0.6f, 0.8f];
+            return Task.FromResult(new ImpressaoVoz(v, segundos is 1 ? 110 : null));
+        }
+    }
+
+    [Fact]
+    public async Task Amostra_do_personagem_e_a_de_timbre_mais_perto_do_ator_sem_clonar_o_ator()
+    {
+        var voz = new VozAmostraPorSemente();
+        var executor = new FakeExecutorProcesso((_, args, _) =>
+        {
+            File.WriteAllBytes(args[^1], args[^1].EndsWith(".wav", StringComparison.Ordinal) ? Wav(1) : [1]);
+            return new ResultadoProcesso(0, "", "");
+        });
+        var dublador = new Dublador(
+            voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
+            new FfmpegDublagem(executor, Opcoes.Arquivo()),
+            Options.Create(new OpcoesDublagem
+            {
+                PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, AmostrasPorTimbre = 3,
+                IgualarTimbre = false,
+            }),
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, new ImpressaoTimbreAtor());
+        var pedido = new PedidoDublagem(
+            Path.Combine(_pasta.Caminho, "filme.mkv"),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 3, "Oi, mãe.", "Hi, mom."), F(4, 6, "Tudo bem?", "All good?")]),
+            "en");
+
+        await dublador.DublarAsync(pedido, null, CancellationToken.None);
+
+        var amostras = voz.Pedidos.Where(p => p.Referencia is null).ToList();
+        Assert.Equal([0, 100, 200], amostras.Select(p => p.Semente)); // a do tom e 2 a mais pelo timbre
+        Assert.All(voz.Pedidos.Where(p => p.Referencia is not null), p => Assert.Equal(2.2, TrilhaVoz.Duracao(p.Referencia!), 1));
+    }
+
     [Theory]
     [InlineData(62.0, "elderly")]   // o Hal do Malcolm (estimado em 62 anos)
     [InlineData(24.0, "young adult")] // a estagiária (24)
@@ -965,7 +1020,7 @@ public sealed class DublagemDubladorTests : IDisposable
             new FfmpegDublagem(executor, Opcoes.Arquivo()),
             Options.Create(new OpcoesDublagem
             {
-                PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, IdadeNaVoz = idadeNaVoz,
+                PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, AmostrasPorTimbre = 1, IdadeNaVoz = idadeNaVoz,
             }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
         var pedido = new PedidoDublagem(
@@ -996,7 +1051,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var dublador = new Dublador(
             voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
             new FfmpegDublagem(executor, Opcoes.Arquivo()),
-            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1 }),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, AmostrasPorTimbre = 1 }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
         var pedido = new PedidoDublagem(
             Path.Combine(_pasta.Caminho, "filme.mkv"),
@@ -1041,7 +1096,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var dublador = new Dublador(
             voz, new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"], ["5.1", "5.1"])),
             new FfmpegDublagem(executor, Opcoes.Arquivo()),
-            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1 }),
+            Options.Create(new OpcoesDublagem { PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = 1, AmostrasPorTimbre = 1 }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
         var pedido = new PedidoDublagem(
             Path.Combine(_pasta.Caminho, "filme.mkv"),

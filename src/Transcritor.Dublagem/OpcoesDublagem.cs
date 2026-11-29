@@ -291,6 +291,14 @@ public sealed class OpcoesDublagem
     public bool IdadeNaVoz { get; set; } = true;
 
     /// <summary>
+    /// Com voz por personagem, quantas amostras gerar para cada um na instrução escolhida (gênero, idade, tom), com
+    /// sementes diferentes, ficando com a de timbre (impressão ECAPA) mais perto da voz original do ator, sem trocar o
+    /// gênero nem se afastar mais do tom dele. Pedido do usuário (2026-11-29): regular o timbre até se aproximar do
+    /// original sem copiar a voz. 1 = só pelo tom, como antes. Efeito: não medido.
+    /// </summary>
+    public int AmostrasPorTimbre { get; set; } = 6;
+
+    /// <summary>
     /// Põe "portuguese accent" na instrução das vozes da dublagem para português. Na documentação do OmniVoice os sotaques
     /// valem para texto em inglês, e o usuário ouviu o sotaque oscilar. Na bancada (2026-11-29), sem ele a semelhança
     /// entre falas da mesma voz subiu de 0,54 para 0,58 e o timbre perto da amostra de 0,67 para 0,68. Com

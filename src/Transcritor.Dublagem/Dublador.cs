@@ -760,6 +760,32 @@ internal sealed partial class Dublador(
                 }
             }
 
+            // Timbre do ator: mais amostras na instrução escolhida, com outras sementes; fica a de impressão (ECAPA) mais
+            // perto da voz original dele, sem perder o gênero nem se afastar mais do tom. Não clona o ator (clonar levava
+            // o sotaque americano para o português).
+            if (_opcoes.AmostrasPorTimbre > 1 && impressao is not null && f.Vetor is { Length: > 0 } ator && melhor.Length > 0)
+            {
+                var tomMelhor = Math.Max(ToleranciaTom, distancia);
+                var notaTimbre = Semelhanca((await impressao.ImpressaoAsync(melhor, cancellationToken).ConfigureAwait(false)).Vetor, ator);
+                for (var k = 1; k < _opcoes.AmostrasPorTimbre; k++)
+                {
+                    var semente = sementeMelhor + (k * SaltoSementeTimbre);
+                    var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucaoMelhor, semente: semente).ConfigureAwait(false);
+                    if (amostra.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    var conferida = await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
+                    var d = alvo is { } t && conferida.F0 is { } tom && tom > 0 ? Math.Abs(12 * Math.Log2(t / tom)) : 0;
+                    var n = Semelhanca(conferida.Vetor, ator);
+                    if (AmostraCerta(conferida, f.Feminino) && d <= tomMelhor && n > notaTimbre)
+                    {
+                        (melhor, sementeMelhor, notaTimbre) = (amostra, semente, n);
+                    }
+                }
+            }
+
             porFalante[f.Numero] = new Referencia(melhor, texto, sotaque) { InstrucaoReserva = instrucaoMelhor, SementeReserva = sementeMelhor };
         }
 
@@ -1636,6 +1662,9 @@ internal sealed partial class Dublador(
 
     /// <summary>Quantas amostras tentar para chegar ao tom do ator (cada uma sobe ou desce um nível).</summary>
     internal const int TentativasTom = 5;
+
+    /// <summary>Distância entre as sementes das amostras extras pelo timbre (as do tom usam f.Numero + 1000 × tentativa).</summary>
+    internal const int SaltoSementeTimbre = 100;
 
     /// <summary>Distância (semitons) entre o tom da amostra e o do ator a partir da qual a amostra já serve.</summary>
     internal const double ToleranciaTom = 1;

@@ -26,6 +26,9 @@ internal sealed record Falante(int Numero, double? F0, Core.Contratos.GeneroVoz?
         ? (g.Mulher >= g.Homem ? "female" : "male") + (g.Crianca > Math.Max(g.Mulher, g.Homem) ? ", child" : string.Empty)
         : F0 >= Falantes.TomFeminino ? "female" : "male";
 
+    /// <summary>Impressão média (ECAPA, normalizada) da voz original dele: o timbre do ator; nula sem falas.</summary>
+    internal float[]? Vetor { get; init; }
+
     /// <summary>Idade mediana estimada nas falas dele (anos; as de 1 s ou mais, se houver); nula sem o modelo.</summary>
     internal double? Idade { get; init; }
 
@@ -261,6 +264,7 @@ internal static class Falantes
                 var membros = Enumerable.Range(0, n).Where(i => finais[i] == o.Value).ToList();
                 return new Falante(o.Value, TomDe(membros), GeneroDe(membros)) {
                     TomMediano = Mediano(impressoes, membros, duracoes), Idade = IdadeMediana(impressoes, membros, duracoes),
+                    Vetor = Normalizado(Centroide(impressoes, [.. membros])),
                 };
             })
             .ToList();
@@ -488,6 +492,12 @@ internal static class Falantes
         var longos = comIdade.Where(i => duracoes[i] >= DuracaoMinima).ToList();
         var idades = (longos.Count > 0 ? longos : comIdade).Select(i => impressoes[i].Idade!.Value).Order().ToList();
         return idades.Count == 0 ? null : idades.Count % 2 == 1 ? idades[idades.Count / 2] : (idades[(idades.Count / 2) - 1] + idades[idades.Count / 2]) / 2;
+    }
+
+    private static float[] Normalizado(float[] v)
+    {
+        var n = Math.Sqrt(v.Sum(x => (double)x * x));
+        return n == 0 ? v : [.. v.Select(x => (float)(x / n))];
     }
 
     private static float[] Centroide(IReadOnlyList<Impressao> impressoes, List<int> membros)
