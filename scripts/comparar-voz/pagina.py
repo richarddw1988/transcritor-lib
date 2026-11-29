@@ -17,7 +17,8 @@ import sys
 NOMES = {"omnivoice-base": "OmniVoice sem adaptador", "omnivoice-v4": "OmniVoice + adaptador v4",
          "qwen-design": "Qwen3-TTS VoiceDesign", "qwen-custom": "Qwen3-TTS CustomVoice",
          "chatterbox": "Chatterbox pt-BR (exaggeration 0,7, cfg 0,3)",
-         "chatterbox-neutro": "Chatterbox pt-BR (neutro: 0,5 / 0,5)"}
+         "chatterbox-neutro": "Chatterbox pt-BR (neutro: 0,5 / 0,5)",
+         "com-sotaque": "Com 'portuguese accent'", "sem-sotaque": "Sem sotaque na instrução"}
 
 
 def mp3(caminho):
@@ -42,7 +43,7 @@ cab = "".join(f"<th>{n}</th>" for n in range(1, len(variantes) + 1))
 open(pagina, "w", encoding="utf-8").write(f"""<!DOCTYPE html><html lang=pt-BR><meta charset=utf-8>
 <title>Escuta: vozes com emoção</title><style>body{{font-family:sans-serif;margin:1em}}td,th{{border-bottom:1px solid #ccc;
 padding:.4em;vertical-align:top}}audio{{width:170px}}#qual{{display:none}}</style>
-<h2>Vozes com emoção: OmniVoice, Qwen3-TTS e Chatterbox</h2>
+<h2>Vozes com emoção: {html.escape(", ".join(NOMES.get(v, v) for v in variantes))}</h2>
 <p>Cada linha é uma fala do Malcolm S01E01. Primeiro o original em inglês (canal central), depois as {len(variantes)} versões
 em português em ordem sorteada por fala (1 a {len(variantes)}). Anote qual soa mais natural, com a emoção do original e com a
 voz do personagem; o botão no fim mostra qual é qual. O volume de todas foi igualado.</p>

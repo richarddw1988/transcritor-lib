@@ -34,3 +34,11 @@ python $C\pagina.py $C\falas.json $S $S\escuta-vozes.html omnivoice-base omnivoi
 `HF_HUB_DISABLE_XET=1`: o download pelo Xet falhou por rede uma vez; pelo caminho antigo passou. Pico de VRAM: cada
 script grava `torch.cuda.max_memory_allocated` (`tempos.json` / `medidas.json`); o do `nvidia-smi` sai de um laço
 `nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 500` durante a execução.
+
+Sotaque na instrução (só OmniVoice sem adaptador): as 15 falas mais as 4 de `falas-marcas.json` (101–104, com
+`[sigh]`/`[laughter]`) num `falas.json` só, no formato da bancada (`emocao` = `etiqueta`), geradas duas vezes —
+como está e com `-e BANCADA_SOTAQUE=` — e juntas numa página (`original/` das 101–104 = recorte das falas 15, 11, 4 e 2):
+
+```powershell
+python $C\pagina.py $S\falas.json $S\wavs $S\escuta-sotaque.html com-sotaque sem-sotaque
+```
