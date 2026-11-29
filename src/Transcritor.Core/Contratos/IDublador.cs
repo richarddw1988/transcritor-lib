@@ -23,7 +23,20 @@ public sealed record PedidoDublagem(
     string Destino,
     string? Saida = null,
     string? ReferenciaVoz = null,
-    string? TextoReferencia = null);
+    string? TextoReferencia = null)
+{
+    /// <summary>
+    /// Correções pedidas pelo avaliador para falas de uma tentativa anterior (<see cref="CorrecaoFala"/>); nulo ou vazio =
+    /// nenhuma. Cada uma vale para a fala com a mesma 1ª frase e a mesma parte.
+    /// </summary>
+    public IReadOnlyList<CorrecaoFala>? Correcoes { get; init; }
+
+    /// <summary>
+    /// Guarda também a trilha só com a voz dublada (<see cref="ResultadoDublagem.Voz"/>, WAV ao lado da saída), para a
+    /// avaliação medir a voz sem a música e os efeitos.
+    /// </summary>
+    public bool GuardarVoz { get; init; }
+}
 
 /// <summary>Uma fala da dublagem e como ela foi encaixada no tempo.</summary>
 /// <param name="Frases">Índices (em <see cref="ResultadoTranscricao.Frases"/>) das frases originais que a fala cobre.</param>
@@ -83,7 +96,18 @@ public sealed record FalaDublada(
 /// <param name="Midia">Mídia gravada com a faixa dublada.</param>
 /// <param name="Relatorio">JSON com as falas (o mesmo que <paramref name="Falas"/>).</param>
 /// <param name="Falas">Falas na ordem.</param>
-public sealed record ResultadoDublagem(string Midia, string Relatorio, IReadOnlyList<FalaDublada> Falas);
+public sealed record ResultadoDublagem(string Midia, string Relatorio, IReadOnlyList<FalaDublada> Falas)
+{
+    /// <summary>
+    /// Avaliação de qualidade pela IA (<see cref="IAvaliacaoDublagem"/>); nula quando a dublagem não passou pelo
+    /// avaliador. Só com <see cref="ResultadoAvaliacao.Aprovada"/> a mídia fica no nome pedido; senão ela vai para o nome
+    /// com ".revisar" e não deve ser tocada sozinha.
+    /// </summary>
+    public ResultadoAvaliacao? Avaliacao { get; init; }
+
+    /// <summary>WAV só com a voz dublada (quando pedido em <see cref="PedidoDublagem.GuardarVoz"/>); nulo sem ele.</summary>
+    public string? Voz { get; init; }
+}
 
 /// <summary>Dublagem português ↔ inglês com a voz clonada, encaixada no tempo das falas originais.</summary>
 public interface IDublador
@@ -201,6 +225,13 @@ public sealed record PedidoEmocao(IReadOnlyList<string> Antes, IReadOnlyList<Fal
 /// <param name="Entrega">normal, shouting ou whisper.</param>
 public sealed record EmocaoFala(string Emocao, string Entrega);
 
+/// <summary>Pedido para conferir se a fala dublada tem o sentido da original.</summary>
+/// <param name="Original">Fala original.</param>
+/// <param name="Texto">Fala dublada.</param>
+/// <param name="Origem">Idioma da original.</param>
+/// <param name="Destino">Idioma da dublagem.</param>
+public sealed record PedidoSentido(string Original, string Texto, string Origem, string Destino);
+
 /// <summary>
 /// Adapta a tradução para a dublagem: no jeito falado, mais curta ou mais longa com o mesmo sentido, ou cortada em
 /// partes.
@@ -246,5 +277,15 @@ public interface IAdaptadorDublagem
     {
         ArgumentNullException.ThrowIfNull(pedido);
         return Task.FromResult<IReadOnlyList<EmocaoFala?>?>(null);
+    }
+
+    /// <summary>
+    /// O texto dublado tem o sentido do original (avaliação da dublagem: confere só o texto; que a voz diz o texto é a
+    /// transcrição que confere). Nulo se não conseguiu ou se o adaptador não faz isso (o padrão).
+    /// </summary>
+    Task<bool?> ConferirSentidoAsync(PedidoSentido pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<bool?>(null);
     }
 }

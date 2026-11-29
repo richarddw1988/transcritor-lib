@@ -1,0 +1,339 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Transcritor.Core.Contratos;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>
+/// Notas de 0 a 10 de uma fala dublada a partir das medidas locais (<see cref="MedidasFala"/>), e o que é problema grave.
+/// Os limites abaixo são o ponto de partida; a calibração com a escuta do usuário (docs/modelos.md, "Avaliação automática
+/// da dublagem") é que diz se valem. Nenhuma nota aqui é de emoção: variação de tom e de volume entra em entonação,
+/// intensidade e monotonia, nunca em emoção (pedido do usuário, 2026-11-29).
+/// </summary>
+internal static partial class CriterioAvaliacao
+{
+    /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
+    internal const int Versao = 3;
+
+    /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
+    internal const double UtmosZero = 1, UtmosDez = 5;
+
+    /// <summary>
+    /// Voz com menos que isto (s) não tem entonação, intensidade nem monotonia medidas: o tom de uma fala curta ("Ei!")
+    /// quase não varia, em nenhum idioma.
+    /// </summary>
+    internal const double VozMinimaProsodia = 0.8;
+
+    /// <summary>
+    /// A faixa de tom esperada na dublada é esta fração da do ator, entre <see cref="TomAlvoMinimo"/> e
+    /// <see cref="TomAlvoMaximo"/> semitons: português e inglês sobem e descem a voz de jeitos diferentes, então a
+    /// dublada só perde nota quando varia bem menos que o ator, nunca por variar diferente.
+    /// </summary>
+    internal const double FracaoDoAtor = 0.6;
+
+    /// <summary>Faixa de tom esperada (semitons): limites, e o valor sem a medida do ator.</summary>
+    internal const double TomAlvoMinimo = 2.5, TomAlvoMaximo = 8, TomSemAtor = 4;
+
+    /// <summary>Faixa de intensidade esperada (dB): limites, e o valor sem a medida do ator.</summary>
+    internal const double IntensidadeAlvoMinimo = 3, IntensidadeAlvoMaximo = 10, IntensidadeSemAtor = 5;
+
+    /// <summary>Faixa de tom da própria fala (semitons) que vale 0 (monótona) e 10 em "sem monotonia".</summary>
+    internal const double Monotona = 1, Viva = 3;
+
+    /// <summary>Sílabas por segundo de voz aceitas sem perder nota (português falado: ~4 a 7).</summary>
+    internal const double SilabasMinimas = 3.5, SilabasMaximas = 7.5;
+
+    /// <summary>Aceleração aplicada pelo encaixe a partir da qual a fala perde nota de ritmo, e a partir da qual é grave.</summary>
+    internal const double AceleracaoLimite = 1.15, AceleracaoGrave = 1.4;
+
+    /// <summary>Pausa interna (s) aceita sempre, e quanto a pausa pode passar da que o ator fez.</summary>
+    internal const double PausaAceita = 0.7, PausaFolga = 0.4;
+
+    /// <summary>
+    /// Concordância (chrF, 0 a 1) entre o que o Whisper ouviu na voz e o texto: a que vale 10, a que vale 0, e abaixo da qual
+    /// a voz não diz o texto (grave).
+    /// </summary>
+    internal const double ConcordanciaDez = 0.9, ConcordanciaZero = 0.4, ConcordanciaGrave = 0.5;
+
+    /// <summary>Chance mínima de mulher (ou de homem) para o gênero contar como certo de um lado e trocado do outro.</summary>
+    internal const double GeneroCerto = 0.75;
+
+    /// <summary>Semelhança de timbre (ECAPA) com as outras falas do personagem abaixo da qual a voz mudou de pessoa.</summary>
+    internal const double TimbreMinimo = 0.45;
+
+    /// <summary>Notas da fala. <paramref name="emocao"/> só vem de um modelo de emoção validado; nula = não avaliada.</summary>
+    internal static NotasFala Notas(FalaDublada fala, MedidasFala m, double? emocao)
+    {
+        ArgumentNullException.ThrowIfNull(fala);
+        ArgumentNullException.ThrowIfNull(m);
+        var problemas = new List<string>();
+        var grave = false;
+        void Grave(string p)
+        {
+            grave = true;
+            problemas.Add(p);
+        }
+
+        var d = m.Dublada;
+        var o = m.Original;
+        double? naturalidade = d?.Utmos is { } u ? Nota((u - UtmosZero) / (UtmosDez - UtmosZero) * 10) : null;
+        if (d is not null && d.VozSegundos <= 0)
+        {
+            Grave("sem voz no tempo da fala");
+        }
+        else if (naturalidade < 6)
+        {
+            problemas.Add($"voz pouco natural (UTMOS {F(d!.Utmos!.Value)})");
+        }
+
+        double? entonacao = null, intensidade = null, semMonotonia = null;
+        if (d is { VozSegundos: >= VozMinimaProsodia })
+        {
+            if (d.TomFaixa is { } faixa)
+            {
+                var alvo = Alvo(o?.TomFaixa, TomAlvoMinimo, TomAlvoMaximo, TomSemAtor);
+                entonacao = Nota(10 * faixa / alvo);
+                semMonotonia = Nota((faixa - Monotona) / (Viva - Monotona) * 10);
+                if (semMonotonia < 5)
+                {
+                    problemas.Add($"entonação monótona ({F(faixa)} semitons)");
+                }
+                else if (entonacao < 6)
+                {
+                    problemas.Add($"entonação bem mais plana que a do ator ({F(faixa)} contra {F(o?.TomFaixa ?? 0)} semitons)");
+                }
+            }
+
+            if (d.IntensidadeFaixa is { } variacao)
+            {
+                var alvo = Alvo(o?.IntensidadeFaixa, IntensidadeAlvoMinimo, IntensidadeAlvoMaximo, IntensidadeSemAtor);
+                intensidade = Nota(10 * variacao / alvo);
+                if (intensidade < 6)
+                {
+                    problemas.Add($"intensidade sem variação ({F(variacao)} dB contra {F(o?.IntensidadeFaixa ?? 0)} dB do ator)");
+                }
+            }
+        }
+
+        var ritmo = Ritmo(fala, m, problemas);
+        if (fala.Aceleracao >= AceleracaoGrave)
+        {
+            Grave($"fala acelerada {F(fala.Aceleracao)}× para caber no tempo");
+        }
+
+        if (fala.Cortada)
+        {
+            Grave("fala cortada no fim");
+        }
+
+        double? fidelidade = null;
+        if (m.Concordancia is { } c)
+        {
+            fidelidade = Nota((c - ConcordanciaZero) / (ConcordanciaDez - ConcordanciaZero) * 10);
+            if (c < ConcordanciaGrave)
+            {
+                Grave($"a voz não diz o texto (ouvido: \"{m.Transcrito}\")");
+            }
+            else if (fidelidade < 6)
+            {
+                problemas.Add($"palavras engolidas ou trocadas (ouvido: \"{m.Transcrito}\")");
+            }
+        }
+
+        // Sem transcrição, o sentido conferido no texto não basta para dar nota: a voz pode não dizer o texto.
+        if (m.SentidoIgual == false)
+        {
+            fidelidade = Math.Min(fidelidade ?? 2, 2);
+            Grave("o texto dublado não tem o sentido do original");
+        }
+
+        if (m.MulherDublada is { } md && m.MulherOriginal is { } mo
+            && ((md >= GeneroCerto && mo <= 1 - GeneroCerto) || (md <= 1 - GeneroCerto && mo >= GeneroCerto)))
+        {
+            Grave(md > mo ? "voz de mulher numa fala de homem" : "voz de homem numa fala de mulher");
+        }
+
+        if (m.Timbre < TimbreMinimo)
+        {
+            Grave($"timbre diferente das outras falas do personagem (semelhança {F(m.Timbre.Value)})");
+        }
+
+        var medidas = new[] { naturalidade, entonacao, intensidade, ritmo, semMonotonia, fidelidade }.Where(n => n is not null).ToList();
+        return new NotasFala
+        {
+            Naturalidade = naturalidade,
+            Emocao = emocao is { } e ? Nota(e) : null,
+            Entonacao = entonacao,
+            Intensidade = intensidade,
+            Ritmo = ritmo,
+            Enfase = null,
+            SemMonotonia = semMonotonia,
+            Fidelidade = fidelidade,
+            Geral = medidas.Count == 0 ? null : Math.Round(medidas.Average(n => n!.Value), 1),
+            ProblemaGrave = grave,
+            Problemas = problemas,
+            Medidas = m,
+        };
+    }
+
+    /// <summary>
+    /// Ritmo, pausas e fluidez: começa em 10 e perde pela velocidade fora do normal do português, pela aceleração aplicada
+    /// no encaixe e por pausa interna bem maior que a do ator. Nulo sem voz medida.
+    /// </summary>
+    private static double? Ritmo(FalaDublada fala, MedidasFala m, List<string> problemas)
+    {
+        if (m.Dublada is not { VozSegundos: > 0 } d)
+        {
+            return null;
+        }
+
+        var nota = 10.0;
+        if (m.SilabasPorSegundo is { } s && d.VozSegundos >= VozMinimaProsodia)
+        {
+            if (s > SilabasMaximas)
+            {
+                nota -= (s - SilabasMaximas) * 3;
+                problemas.Add($"fala rápida demais ({F(s)} sílabas/s)");
+            }
+            else if (s < SilabasMinimas)
+            {
+                nota -= (SilabasMinimas - s) * 3;
+                problemas.Add($"fala lenta demais ({F(s)} sílabas/s)");
+            }
+        }
+
+        if (fala.Aceleracao > AceleracaoLimite)
+        {
+            nota -= (fala.Aceleracao - AceleracaoLimite) * 20;
+            if (fala.Aceleracao < AceleracaoGrave)
+            {
+                problemas.Add($"fala acelerada {F(fala.Aceleracao)}×");
+            }
+        }
+
+        var limite = Math.Max(PausaAceita, (m.Original?.PausaMaior ?? 0) + PausaFolga);
+        if (d.PausaMaior is { } p && p > limite)
+        {
+            nota -= (p - limite) * 5;
+            problemas.Add($"pausa de {F(p)} s no meio da fala");
+        }
+
+        return Nota(nota);
+    }
+
+    private static double Alvo(double? doAtor, double minimo, double maximo, double semAtor) =>
+        doAtor is { } a ? Math.Clamp(a * FracaoDoAtor, minimo, maximo) : semAtor;
+
+    private static double Nota(double v) => Math.Round(Math.Clamp(v, 0, 10), 1);
+
+    private static string F(double v) => v.ToString("0.0#", CultureInfo.GetCultureInfo("pt-BR"));
+
+    /// <summary>Sílabas de um texto em português, pelos grupos de vogais (ditongos contam uma; aproximado).</summary>
+    internal static int Silabas(string texto)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        return GruposVogais().Count(texto.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Quanto o que o Whisper ouviu bate com o texto (<see cref="Chrf"/>), sem contar o que não é erro da voz: as formas
+    /// faladas que o Whisper escreve por extenso ("tá" → "está", "pra" → "para") e os nomes próprios, que ele escreve de
+    /// outro jeito (na v21 do Malcolm: "Elizabeth" → "Elisabeto", "Annette" → "a NET", "Huge Mart" → "Udmart"). Nome é a
+    /// palavra com maiúscula fora do começo da frase, nos dois textos.
+    /// </summary>
+    internal static double Concordancia(string ouvido, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        return Chrf(Normalizar(ouvido), Normalizar(texto));
+
+        static string Normalizar(string t)
+        {
+            var palavras = new List<string>();
+            var inicioFrase = true;
+            foreach (var bruta in t.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var palavra = SemPontuacao().Replace(bruta, string.Empty);
+                var nome = !inicioFrase && palavra.Length > 0 && char.IsUpper(palavra[0]);
+                inicioFrase = bruta.EndsWith('.') || bruta.EndsWith('!') || bruta.EndsWith('?') || bruta.EndsWith('…');
+                if (palavra.Length == 0 || nome)
+                {
+                    continue;
+                }
+
+                var minuscula = palavra.ToLowerInvariant();
+                palavras.Add(Faladas.TryGetValue(minuscula, out var extenso) ? extenso : minuscula);
+            }
+
+            return string.Join(' ', palavras);
+        }
+    }
+
+    /// <summary>Formas faladas do português e como o Whisper costuma escrevê-las.</summary>
+    private static readonly Dictionary<string, string> Faladas = new(StringComparer.Ordinal)
+    {
+        ["tá"] = "está", ["tô"] = "estou", ["tava"] = "estava", ["tavam"] = "estavam", ["tamo"] = "estamos",
+        ["pra"] = "para", ["pro"] = "para o", ["pros"] = "para os", ["prum"] = "para um", ["pruma"] = "para uma",
+        ["cê"] = "você", ["ocê"] = "você", ["cês"] = "vocês", ["né"] = "não é", ["num"] = "não",
+    };
+
+    /// <summary>
+    /// chrF (F2 de n-gramas de caracteres, n até 6, sem espaços e pontuação) entre o que foi ouvido e o texto: 1 = igual.
+    /// Números escritos de jeitos diferentes ("3" e "três") e contrações ("tá" e "está") baixam um pouco a nota.
+    /// </summary>
+    internal static double Chrf(string ouvido, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        string Limpo(string t) => SemPontuacao().Replace(t.ToLowerInvariant().Normalize(NormalizationForm.FormC), string.Empty);
+        var h = Limpo(ouvido);
+        var r = Limpo(texto);
+        if (h.Length == 0 || r.Length == 0)
+        {
+            return h.Length == r.Length ? 1 : 0;
+        }
+
+        double somaP = 0, somaR = 0;
+        int nP = 0, nR = 0;
+        for (var n = 1; n <= 6; n++)
+        {
+            var hh = Gramas(h, n);
+            var rr = Gramas(r, n);
+            var comuns = hh.Sum(kv => Math.Min(kv.Value, rr.GetValueOrDefault(kv.Key)));
+            if (hh.Count > 0)
+            {
+                somaP += comuns / (double)hh.Values.Sum();
+                nP++;
+            }
+
+            if (rr.Count > 0)
+            {
+                somaR += comuns / (double)rr.Values.Sum();
+                nR++;
+            }
+        }
+
+        var p = nP == 0 ? 0 : somaP / nP;
+        var q = nR == 0 ? 0 : somaR / nR;
+        return p + q == 0 ? 0 : Math.Round(5 * p * q / ((4 * p) + q), 3);
+
+        static Dictionary<string, int> Gramas(string t, int n)
+        {
+            var d = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i + n <= t.Length; i++)
+            {
+                var g = t.Substring(i, n);
+                d[g] = d.GetValueOrDefault(g) + 1;
+            }
+
+            return d;
+        }
+    }
+
+    [GeneratedRegex("[aeiouáéíóúâêôãõàüy]+")]
+    private static partial Regex GruposVogais();
+
+    [GeneratedRegex(@"[^\p{L}\p{N}]+")]
+    private static partial Regex SemPontuacao();
+}

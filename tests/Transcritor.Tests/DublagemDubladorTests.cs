@@ -1226,6 +1226,35 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData(@"C:\v\filme.mkv", "en", @"C:\v\filme.dublado.en.mkv")]
     [InlineData(@"C:\v\aula.mp3", "pt", @"C:\v\aula.dublado.pt.m4a")]
     public void Nome_da_saida(string midia, string destino, string esperado) => Assert.Equal(esperado, Dublador.NomeSaida(midia, destino));
+
+    [Fact]
+    public async Task Correcao_do_avaliador_chega_na_voz_com_outra_semente_e_a_emocao_e_sem_encurtar()
+    {
+        // 2ª tentativa da avaliação automática: a 1ª fala foi reprovada (emoção errada) e a encurtada perdeu o sentido.
+        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        var adaptador = new FakeAdaptador(_ => "Abra o settings.json e use o Sonnet.");
+        var (dublador, voz, _) = Criar(adaptador);
+        var pedido = Pedido(
+            F(1, 3, "What are you looking at?", "Que que você tá olhando?"),
+            F(4, 6.8, "Open the settings.json file and pick Claude Sonnet for the MCP server now.", longa)) with
+        {
+            Correcoes =
+            [
+                new CorrecaoFala(0, 0) { Emocao = "angry", Semente = AvaliacaoDublagem.SementeDaTentativa(2) },
+                new CorrecaoFala(1, 0) { SemAdaptar = true },
+            ],
+        };
+
+        var r = await dublador.DublarAsync(pedido, null, CancellationToken.None);
+
+        var primeira = voz.Pedidos.Last(p => p.Texto.StartsWith("Que que", StringComparison.Ordinal));
+        Assert.Equal(2000, primeira.Semente);
+        Assert.EndsWith("angry", primeira.Instrucao, StringComparison.Ordinal);
+        Assert.Equal("angry", r.Falas[0].Emocao);
+        Assert.Empty(adaptador.Pedidos); // a fala com sentido trocado não é encurtada de novo
+        Assert.Equal(longa, r.Falas[1].Texto);
+        Assert.False(r.Falas[1].Encurtada);
+    }
 }
 
 public sealed class ClienteDubladorTests

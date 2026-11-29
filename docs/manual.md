@@ -89,20 +89,22 @@ Precisa de Windows 10/11 com GPU NVIDIA (12 GB recomendado; ver [modelos.md](mod
 O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
 1. confere .NET 10, ffmpeg/ffprobe, GPU e driver, Docker, espaço do disco do Docker e memória do WSL;
 2. constrói a imagem do Speaches (a oficial 0.8.3 com uma correção, ver seção 8), a do WhisperLiveKit (não há
-   imagem publicada; ~22 GB, 20+ min na 1ª vez), a do separador de voz (PyTorch + Demucs, ~3 GB) e a da voz da
-   dublagem (OmniVoice, sobre a do separador) e sobe os serviços;
+   imagem publicada; ~22 GB, 20+ min na 1ª vez), a do separador de voz (PyTorch + Demucs, ~3 GB), a da voz da
+   dublagem (OmniVoice, sobre a do separador) e a do medidor da dublagem (UTMOS e medidas do sinal, também sobre a do separador)
+   e sobe os serviços;
 3. espera cada serviço responder, confere se os contêineres enxergam a GPU e se o Speaches no ar é a imagem do
    projeto (aviso, se não for: a lib não consegue tirar o Whisper da GPU entre as etapas); depois para o WhisperLiveKit,
    que a lib liga sozinha quando uma sessão de tempo real abre (seção 8). Com `-SoConferir`, o WhisperLiveKit parado
    conta como certo, e Speaches, Ollama e separador parados são ligados só para a conferência;
 4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
-   dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`);
+   dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
+   411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
 5. compila a solução e roda `transcritor servicos`;
 6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario.db`; `-SemDicionario` pula);
 7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/bert`;
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
-No fim, Speaches, Ollama, separador e dublador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
+No fim, Speaches, Ollama, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
 desliga depois de 5 min sem uso (seção 8).
 
 A pasta `dados/` fica dentro do clone: um clone novo precisa dos passos 6 e 7 de novo (o resto fica no Docker).
@@ -117,6 +119,7 @@ Opções do script:
 | `-SemTempoReal` | Não constrói nem sobe o WhisperLiveKit (economiza ~22 GB); arquivo e tradução continuam |
 | `-SemSeparadorVoz` | Não constrói nem sobe o separador de voz (economiza ~3 GB). Ponha `"SepararVoz": "Nunca"` no `appsettings.json`, senão filmes 5.1/7.1 falham |
 | `-SemDublagem` | Não constrói a imagem da voz da dublagem nem baixa os pesos do OmniVoice (~5,7 GB, huggingface.co) e o `gemma3:12b` que encurta a tradução (~8 GB). Só o comando `dublar` (4.10) precisa deles; o `servicos` mostra o dublador como não instalado |
+| `-SemAvaliador` | Não constrói a imagem do medidor da dublagem nem baixa os pesos do UTMOS (411 MB, github.com). Sem ele, toda dublagem sai com `.revisar` no nome, não avaliada (4.10, item 8) |
 | `-ComAnaliseDeSentido` | Também baixa o `gemma3:12b` (análise de sentido, ~8 GB) |
 | `-ComCorrecao` | Também baixa o `gemma3:12b` da correção de palavras ouvidas errado (~8 GB; o mesmo da análise) e confere os serviços com ela. A correção vem desligada desde 2026-11-24; para usá-la, ligue `CorrigirTranscricao` e `ConfirmarHomofonoComModelo` no `appsettings.json` (seção 6) ou passe `--corrigir` ao `arquivo` |
 | `-ModeloTranscricao`, `-ModeloFrases`, `-ModeloFrasesTempoReal`, `-ModeloPalavras`, `-ModeloAnalise`, `-ModeloCorrecao` | Usa outros modelos (ponha os mesmos no `appsettings.json` do seu app) |
@@ -425,7 +428,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
 ```
 - Grava `C:\videos\curso.dublado.pt.mp4` (mkv continua mkv; áudio vira m4a): o vídeo copiado, a faixa dublada como
   padrão ("Português (dublado)") e as faixas originais depois. Ao lado, `curso.dublado.pt.mp4.dublagem.json` com cada
-  fala: texto original e falado, início e fim na trilha, aceleração, atraso, se foi encurtada, alongada, cortada ou revisada.
+  fala: texto original e falado, início e fim na trilha, aceleração, atraso, se foi encurtada, alongada, cortada ou revisada,
+  e `curso.dublado.pt.mp4.avaliacao.json` com as notas da avaliação (item 8). **Só a dublagem liberada pela avaliação
+  fica nesse nome**; a que não passou vai para `curso.dublado.pt.revisar.mp4` (e o comando sai com código 3).
 - Usa o JSON da lib ao lado da mídia (`curso.mp4.transcricao.json`) ou `--json`; sem ele, transcreve e traduz antes
   (4.2; `--idioma` e `--vocabulario` valem para isso).
 - `--para en` dubla português → inglês, do mesmo jeito.
@@ -537,10 +542,47 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
      configuração liga.
-- Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
+  8. **Avaliação automática** (`Avaliacao`, ligada), só com ferramentas locais e sem mandar áudio para fora: depois de
+     gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
+     0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de
+     intensidade e pausas da dublada e do ator; gênero e timbre da voz (modelos do `dublador`); o que a voz diz (Whisper,
+     no Speaches) contra o texto; e se o texto dublado tem o sentido do original (`gemma3:12b`, só texto). Daí saem
+     notas de 0 a 10 em naturalidade, entonação e intensidade (comparadas com o ator, com folga para a diferença entre
+     os idiomas), ritmo e pausas, ausência de monotonia, fidelidade e qualidade geral, mais os problemas achados e se há
+     problema grave (sentido trocado, voz que não diz o texto, voz de mulher em fala de homem ou o contrário, timbre que
+     muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais). **Emoção e ênfase ficam sem nota**: variação
+     de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação pelos defeitos medidos**
+     (escolha do usuário depois da calibração, 2026-11-29: o UTMOS não acompanhou o ouvido dele): nenhuma fala com
+     problema grave, a fidelidade conferida em todas e nenhuma fala sem medida. As notas, inclusive a naturalidade do
+     UTMOS, ficam no `.avaliacao.json` só como informação. Sem a emoção avaliada, a situação é `"aprovadaAcustica"`
+     ("liberada pelos defeitos medidos"), nunca `"aprovada"`: a mídia vai para o nome pedido, e o app que toca deve
+     avisar que naturalidade e emoção não foram conferidas (5.7). **Reprovada:** cada fala com problema grave ganha uma correção
+     (outra semente da voz e, se o sentido não bate numa fala encurtada ou alongada, a tradução completa sem adaptar), a
+     mídia é dublada de novo (as falas que não mudaram vêm do cache) e reavaliada; as correções das falas que já
+     passaram ficam. No máximo 3 tentativas (`--tentativas` 1 a 3). Nenhuma liberada: a de menos falas graves vai para
+     `.revisar` e o `.avaliacao.json` diz `"situacao": "precisaRevisao"` e o motivo. Medidor fora do ar ou
+     `--sem-avaliacao`: a dublagem também vai para `.revisar` (`"naoAvaliada"`): nada é liberado sem avaliação. Sem a
+     transcrição (Speaches) no ar, a fidelidade fica sem conferir e a dublagem também não é liberada. As tentativas
+     ficam numa pasta temporária ao lado da saída, apagada no fim, e nunca no nome final. **Confiabilidade:** liberada
+     quer dizer "nenhum defeito medido", não "soa natural"; a calibração com a escuta está (ver [modelos.md](modelos.md),
+     "Avaliação automática da dublagem"); o UTMOS foi treinado com notas de voz sintética em inglês.
+- Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador → separador → avaliador → dublador → Speaches → Ollama). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
-- No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, e o atraso médio e máximo.
+- No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, o atraso médio e máximo e
+  a avaliação (situação, notas médias, nota geral de cada tentativa e o motivo, se não aprovada por completo).
 - Números medidos (tempo, qualidade, VRAM) em [modelos.md](modelos.md#dublagem).
+
+### 4.12 Avaliar uma dublagem gravada
+```powershell
+dotnet run --project src/Transcritor.Cli -- avaliar-dublagem C:\videos\filme.mkv C:\videos\filme.dublado.pt.mkv
+```
+- Mede uma dublagem já gravada como no item 8 de 4.10, sem dublar de novo e sem mudar o nome do arquivo, e mostra
+  as falas reprovadas (tempo, notas de naturalidade, fidelidade e geral, problemas) e as médias. Grava
+  `<dublada>.avaliacao.json`. Serve para calibrar o critério com uma escuta sua de uma versão antiga.
+- Lê as falas de `<dublada>.dublagem.json` (`--relatorio` troca) e o idioma falado do JSON da lib ao lado da original
+  (`--json` troca).
+- `--voz <wav>`: WAV só com a voz dublada, no tempo da mídia. Sem ele, a voz é separada da faixa dublada pelo separador.
+- Sai com 0 se liberada (aprovada, ou liberada pelos defeitos medidos) e 3 se não.
 
 ## 5. Usar a lib no seu projeto
 
@@ -806,6 +848,29 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
 - As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
+- O `IDublador` registrado passa pela avaliação automática (4.10, item 8): `ResultadoDublagem.Avaliacao` traz a
+  situação (`Aprovada`, `AprovadaAcustica`, `PrecisaRevisao`, `NaoAvaliada`), as médias, as notas de cada fala
+  (`AvaliacaoFala.Notas`: `NotasFala`, com as notas, os problemas e as medidas em `Medidas`), o motivo e a nota geral
+  de cada tentativa. `Liberada` diz se não há defeito medido e a fidelidade foi conferida; `Aprovada`, só com a emoção avaliada
+  por um modelo validado (`EmocaoAvaliada`). `d.Midia` só é o nome pedido se liberada; senão termina em `.revisar` +
+  extensão.
+- **App que toca a dublagem (o player):** nunca toque sozinho uma versão não liberada, e avise quando naturalidade e
+  emoção não foram avaliadas. Confira o `.avaliacao.json` ao lado da mídia:
+  ```csharp
+  var avaliacao = File.Exists(JsonDublagem.CaminhoAvaliacao(midia))
+      ? await JsonDublagem.LerAvaliacaoAsync(JsonDublagem.CaminhoAvaliacao(midia), ct)
+      : null;
+  bool podeTocarSozinho = avaliacao?.Liberada == true; // nenhum defeito medido (com ou sem a emoção avaliada)
+  bool avisarEmocao = avaliacao?.EmocaoAvaliada != true; // mostre "naturalidade e emoção não avaliadas" junto do player
+  ```
+- Para avaliar uma dublagem gravada (sem dublar): `IAvaliacaoDublagem.AvaliarAsync(new PedidoAvaliacao(midia, dublada,
+  origem, destino, falas) { VozDublada = wavSoDaVoz }, progresso, ct)`; as falas vêm de
+  `JsonDublagem.LerFalasAsync("<dublada>.dublagem.json", ct)`. As medidas vêm de `IMedidorVoz` (padrão:
+  `ClienteAvaliador`, serviço `avaliador`), `IImpressaoVoz`, `IMotorTranscricao`, `ISeparadorVoz` e
+  `IAdaptadorDublagem.ConferirSentidoAsync`; registre outro antes de `AddTranscritorDublagem` para trocar. Para a
+  emoção ter nota, registre um `IAvaliadorEmocao` (a lib não traz nenhum: só um modelo conferido contra a escuta de
+  pessoas). `PedidoDublagem.Correcoes` (`CorrecaoFala`) dubla de novo com correções suas para falas específicas, e
+  `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`).
 
 ## 6. Configuração
 
@@ -970,7 +1035,19 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
 | `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
-| `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas |
+| `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas (e, em `avaliacao/`, das medidas da avaliação e da voz do ator separada) |
+
+**`Transcritor:Dublagem:Avaliacao`** (4.10, item 8)
+
+| Chave | Padrão | O que é |
+|---|---|---|
+| `Ligada` | `true` | Mede cada dublagem. Desligada, a dublagem sai sem notas e com `.revisar` no nome |
+| `Tentativas` | `3` | Tentativas automáticas, contando a primeira dublagem (de 1 a 3; mais que 3 vale 3) |
+| `NotaMinima` | `8` | Nota mínima de emoção (na média e em cada fala) para a aprovação completa, quando há um modelo de emoção validado registrado. As outras notas não reprovam: a liberação é pelos problemas graves (`docs/modelos.md`) |
+| `AvaliadorUrl` | `http://localhost:8005` | Serviço do medidor (docker/avaliador: UTMOS e medidas do sinal) |
+| `ConteinerAvaliador` | `avaliador` | Contêiner do medidor, ligado só ao avaliar e desligado sem uso; vazio: a lib só chama |
+| `Timeout` | `00:02:00` | Tempo máximo de um pedido (o 1º inclui carregar o UTMOS) |
+| `Margem` | `0.15` | Segundos de áudio antes e depois de cada fala no trecho medido |
 
 ## 7. Cache
 
@@ -998,7 +1075,10 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 - Fora disso, os modelos descarregam sozinhos (Ollama: 10 min; Speaches: 5 min, `WHISPER__TTL`). A 1ª chamada depois
   disso é mais lenta (carga do modelo: ~5–9 s o Whisper, ~4 s um modelo de 4 GB do Ollama).
 - Na dublagem (4.10) a voz (`dublador`, OmniVoice) entra depois do Ollama e do separador saírem da GPU, e sai antes de
-  o Ollama voltar para encurtar a tradução; a VRAM dela ainda não foi medida (`docs/modelos.md`).
+  o Ollama voltar para encurtar a tradução; a VRAM dela ainda não foi medida (`docs/modelos.md`). Na avaliação,
+  depois da mídia gravada e com a voz já fora da GPU, entram um de cada vez: o separador, o medidor (`avaliador`,
+  UTMOS, ~0,5 GB medido), o `dublador` (gênero e timbre), o Speaches (transcrição) e o
+  `gemma3:12b` (sentido); cada um sai antes do próximo entrar.
 - O WhisperLiveKit (tempo real) segura ~2 GB enquanto está de pé, com ou sem sessão: carrega o modelo ao subir e não
   solta mais (reiniciar não adianta, ele carrega de novo). Por isso ele fica parado e a lib o liga só quando uma
   sessão abre (`GerenciadorTempoReal`, abaixo). Para liberar tudo na hora: `liberar-gpu` (seção 4.9).
@@ -1047,7 +1127,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Docker Desktop para de responder ("no route to host") num processamento longo com o WhisperLiveKit no ar | Provável: VM do WSL no limite de memória (não confirmado; aconteceu uma vez com 12 GB) | `memory=16GB` no `.wslconfig`; a lib já para o WhisperLiveKit ocioso antes de cada etapa; reinicie o Docker Desktop |
 | Build do WhisperLiveKit falha ou disco cheio | Disco do Docker sem espaço (a imagem tem 22 GB) | Mova o disco do Docker (Settings › Resources › Advanced) |
 | Script diz que o contêiner não enxerga a GPU | Driver antigo ou Docker sem backend WSL2 | Atualize o driver (576+); `docker run --rm --gpus all ubuntu nvidia-smi` deve funcionar |
-| Porta 8000, 8001 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` e no `appsettings.json` |
+| Porta 8000, 8001, 8005 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` e no `appsettings.json` |
 | Frase repetida várias vezes no JSON, com início = fim | Alucinação do Whisper na transcrição longa | Já tratado com `RepararTrechosSuspeitos=true` (padrão); se sobrar, apague o cache do arquivo e rode de novo |
 | Transcrição para de responder depois de descarregar o Whisper à mão | `DELETE /api/ps/...` trava o Speaches 0.8 original | `docker restart speaches`; use a imagem do projeto (`docker compose build speaches`; `docker compose up -d speaches`) |
 | Tempo real começa em inglês na fala em português (ou o contrário) | Detecção automática, decidida nos 2 primeiros segundos de fala | `--idioma pt` |
@@ -1056,6 +1136,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Sessão de tempo real fica em "Esperando a vez na GPU" | Um arquivo está no meio de uma etapa (a tradução de um filme leva ~25 min) | Espere a etapa acabar, ou pare o processamento do arquivo (ele continua do cache depois) |
 | Sessão de tempo real falha com "foi ligado mas o WhisperLiveKit não aceitou conexão" | O contêiner subiu mas não carregou o modelo a tempo | `docker logs whisperlivekit`; aumente `TempoMaximoSubida` na 1ª vez (baixa o modelo) |
 | `dublar --emocao` sem diferença na voz (relatório com `emocao`, mas as falas soam neutras) | Adaptador de emoção não instalado no serviço (ele é treinado aqui, não baixado) | `docker logs dublador` deve mostrar "Adaptador de emoção …"; treine e instale pelo `scripts/treino/emocao/README.md` e recrie o contêiner (`docker compose up -d dublador`) |
+| `dublar` grava `….revisar.mkv` e sai com código 3 | A avaliação não liberou (notas abaixo de 8, problema grave ou fidelidade sem conferir) ou o medidor não respondeu | Veja o motivo no fim da saída e as notas e medidas de cada fala no `.avaliacao.json`; ouça as falas reprovadas. Medidor fora do ar: `docker compose up -d avaliador` e `docker logs avaliador`. "Fidelidade não conferida": o Speaches precisa estar no ar |
 | Filme dublado transcrito na língua errada | A lib pega a 1ª faixa de áudio sem `--idioma` | `--idioma en` (ou `pt`) escolhe a faixa marcada com esse idioma |
 | Trecho longo de filme sem nenhuma fala no JSON, ou "no, no, no…" repetido | Loop do Whisper ou janela com música tratada como sem fala | Já tratado com `SegundosPorPedaco=30` (padrão); se aparecer com `0`, volte ao padrão |
 | Filme 5.1 falha com "O Separador de voz não respondeu" | Contêiner `separador` não instalado (`-SemSeparadorVoz`) ou `Transcritor:Conteineres:Gerenciar` desligado com ele parado | `docker compose up -d separador`, ou `"SepararVoz": "Nunca"` no `appsettings.json` |

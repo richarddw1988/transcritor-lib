@@ -5,6 +5,7 @@
 #   Ollama          -> http://localhost:11434  (tradução)
 #   Separador       -> http://localhost:8002   (voz separada da música e dos efeitos nos filmes; Demucs)
 #   Dublador        -> http://localhost:8003   (voz da dublagem: OmniVoice, clona a voz; ligado só ao dublar)
+#   Avaliador       -> http://localhost:8005   (ouve a dublagem e dá notas: Qwen2.5-Omni 7B em 4 bits; ligado só ao avaliar)
 #   Sincronia       -> http://localhost:8004   (boca redesenhada para seguir a voz dublada; LatentSync 1.5; experimento não adotado)
 #
 # Requisitos: Docker Desktop com WSL2 + suporte a GPU NVIDIA.
@@ -130,6 +131,28 @@ services:
               count: all
               capabilities: [gpu]
 
+  avaliador:
+    # Medidor da dublagem: UTMOS (naturalidade) e medidas de tom, intensidade e pausas, sem modelo de linguagem; ver
+    # docker/avaliador. Mede cada dublagem antes de ela ser liberada (OpcoesDublagem.Avaliacao). Parte da imagem do
+    # separador (constrói o separador antes). O UTMOS (~400 MB) é baixado no 1º pedido para o volume. A lib liga o
+    # contêiner ao avaliar, depois de tirar a voz e o separador da GPU, e o descarrega no fim (Avaliacao:ConteinerAvaliador).
+    build:
+      context: ./docker/avaliador
+    image: transcritor/avaliador:utmos22
+    container_name: avaliador
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8005:8005"
+    volumes:
+      - avaliador-cache:/root/.cache/medidor
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   sincronia:
     # LatentSync 1.5 (ByteDance) atrás de uma API HTTP pequena; ver docker/sincronia. Parte da imagem do separador
     # (constrói o separador antes). Pesos (~5,5 GB + detector de rosto) baixados no 1º pedido para o volume.
@@ -184,6 +207,8 @@ volumes:
   dublador-hf:
     # Nome fixo: os pesos baixados uma vez valem para qualquer clone do projeto.
     name: transcritor-dublador-hf
+  avaliador-cache:
+    name: transcritor-avaliador-cache
   sincronia-pesos:
     name: transcritor-sincronia-pesos
   ollama:
