@@ -75,7 +75,7 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
                     melhor = (r, a);
                 }
 
-                // Liberada na parte acústica também para: outra tentativa não muda a emoção, que não foi avaliada.
+                // Liberada para: outra tentativa não muda a emoção, que não foi avaliada.
                 if (a.Liberada || t == tentativas || !a.Falas.Any(f => f.Reprovada && f.Notas is not null))
                 {
                     break;
@@ -100,7 +100,7 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
         }
     }
 
-    /// <summary>A aprovada ganha, depois a liberada na parte acústica; entre as demais, a de maior nota geral (sem nota fica por último).</summary>
+    /// <summary>A aprovada ganha, depois a liberada; entre as demais, a de menos falas com problema grave (ou sem medida) e, empatadas, a de maior nota geral.</summary>
     internal static bool MelhorQue(ResultadoAvaliacao a, ResultadoAvaliacao b)
     {
         ArgumentNullException.ThrowIfNull(a);
@@ -113,6 +113,14 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
         if (a.Liberada != b.Liberada)
         {
             return a.Liberada;
+        }
+
+        // Entre as não liberadas, a de menos falas com problema grave; empate, a de maior nota geral.
+        var gravesA = a.Falas.Count(f => f.Notas?.ProblemaGrave != false);
+        var gravesB = b.Falas.Count(f => f.Notas?.ProblemaGrave != false);
+        if (!a.Liberada && gravesA != gravesB)
+        {
+            return gravesA < gravesB;
         }
 
         return (a.Geral ?? double.MinValue) > (b.Geral ?? double.MinValue);

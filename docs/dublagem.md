@@ -156,25 +156,27 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
    - se o texto dublado tem o sentido do original (`IAdaptadorDublagem.ConferirSentidoAsync`, o gemma3:12b, só texto);
    - a emoção, só com um `IAvaliadorEmocao` validado. A lib não traz nenhum.
    Cada medida fica em cache pelo áudio e pelo texto.
-3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10: naturalidade, entonação e intensidade (comparadas com
+3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10 (só informativas) e nos problemas graves: naturalidade, entonação e intensidade (comparadas com
    o ator, com folga para a diferença entre os idiomas: só perde nota a dublada que varia bem menos que ele), ritmo
    (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade e geral. Ênfase fica sem
    nota (não há medida validada). Variação de tom e de volume **não** vira nota de emoção.
-4. Liberada (média ≥ 8 em naturalidade e geral, sem problema grave e com a fidelidade conferida em todas as falas): a
-   mídia vai para o nome pedido, com `.dublagem.json` e `.avaliacao.json` ao lado. Sem a emoção avaliada, a situação é
-   `AprovadaAcustica`, nunca `Aprovada`. A aprovação completa exige também a emoção avaliada em todas as falas, com
-   média ≥ 8.
+4. Liberada pelos defeitos medidos (escolha do usuário depois da calibração: o UTMOS não acompanhou o ouvido dele):
+   nenhuma fala com problema grave, a fidelidade conferida em todas e nenhuma sem medida. A mídia vai para o nome
+   pedido, com `.dublagem.json` e `.avaliacao.json` ao lado; as notas ficam só como informação. Sem a emoção avaliada,
+   a situação é `AprovadaAcustica`, nunca `Aprovada`. A aprovação completa exige também a emoção avaliada em todas as
+   falas, com média ≥ 8.
 5. Reprovada: `AvaliacaoDublagem.Correcoes` dá a cada fala reprovada outra semente da voz e, se o sentido não bate numa
    fala encurtada ou alongada, a tradução completa (`CorrecaoFala`, em `PedidoDublagem.Correcoes`). O `Dublador` aplica
    (`AplicarCorrecoes`) e dubla de novo, e as falas iguais vêm do cache. As correções que já deram certo ficam. A
    emoção pedida não muda: sem modelo validado, a avaliação não sabe qual emoção pôr.
-6. Depois de 3 tentativas sem liberação (ou sem o medidor), a melhor vai para `<nome>.revisar.<ext>` com o motivo.
+6. Depois de 3 tentativas sem liberação (ou sem o medidor), a de menos falas graves vai para `<nome>.revisar.<ext>`
+   com o motivo.
 
 Problema grave: sentido trocado, voz que não diz o texto (chrF < 0,5), voz de mulher em fala de homem (ou o contrário),
 timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4× ou mais.
 
-Os limites de `CriterioAvaliacao` são o ponto de partida. A calibração com a escuta do usuário (docs/modelos.md,
-"Avaliação automática da dublagem") é que diz se valem; até lá, liberada quer dizer "passou nas medidas", não "está boa".
+Liberada quer dizer "nenhum defeito medido", não "soa natural" (calibração em docs/modelos.md, "Avaliação automática
+da dublagem").
 
 ## Fora do escopo
 

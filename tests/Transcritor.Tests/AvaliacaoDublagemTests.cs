@@ -25,6 +25,9 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Naturalidade = naturalidade ?? geral, Geral = geral, Fidelidade = fidelidade, Emocao = emocao, ProblemaGrave = grave,
     };
 
+    /// <summary>Fala com problema grave (a liberação é pelos defeitos medidos, não pela nota).</summary>
+    private static NotasFala Ruim(double geral) => Nota(geral, grave: true);
+
     /// <summary>Medidas de uma fala que soa bem: UTMOS 4,4, entonação e intensidade parecidas com as do ator, texto ouvido igual.</summary>
     private static MedidasFala Boa(string texto = "Que que você tá olhando?") => new()
     {
@@ -183,7 +186,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.False(r.Aprovada); // nunca "totalmente aprovada" sem a emoção avaliada
         Assert.False(r.EmocaoAvaliada);
         Assert.Null(r.Emocao);
-        Assert.Contains("emoção não foi avaliada", r.Motivo, StringComparison.Ordinal);
+        Assert.Contains("naturalidade e emoção não avaliadas", r.Motivo, StringComparison.Ordinal);
         Assert.Equal(8.33, r.Geral!.Value, 2); // ponderada pela duração: (8,5 × 2 + 8 × 1) / 3
     }
 
@@ -207,17 +210,18 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Fact]
-    public void Media_abaixo_de_8_reprova_e_diz_qual_criterio()
+    public void Naturalidade_baixa_no_UTMOS_so_informa_e_nao_reprova()
     {
+        // Calibração (2026-11-29): o UTMOS não acompanhou o ouvido do usuário; ele escolheu liberar pelos defeitos medidos.
         var falas = new[] { Fala(0, 0, 2), Fala(1, 3, 5) };
-        var notas = new[] { Nota(9), Nota(9, naturalidade: 5) };
+        var notas = new[] { Nota(9), Nota(6, naturalidade: 5) };
 
         var r = AvaliacaoDublagem.Julgar(falas, notas, 8, 2, "medidas");
 
-        Assert.Equal(SituacaoAvaliacao.PrecisaRevisao, r.Situacao);
-        Assert.Contains("naturalidade 7,0", r.Motivo, StringComparison.Ordinal);
+        Assert.Equal(SituacaoAvaliacao.AprovadaAcustica, r.Situacao);
+        Assert.Equal(7, r.Naturalidade);
         Assert.Equal(2, r.Tentativa);
-        Assert.Equal([false, true], r.Falas.Select(f => f.Reprovada));
+        Assert.Equal([false, false], r.Falas.Select(f => f.Reprovada));
     }
 
     [Fact]
@@ -281,7 +285,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         // A fala 0 foi corrigida na tentativa 2 e passou; na 3ª ela precisa sair igual (mesma semente, voz do cache).
         var falas = new[] { Fala(0, 0, 2), Fala(1, 3, 5) };
         var anteriores = new[] { new CorrecaoFala(0, 0) { Semente = 2000, Emocao = "sad" }, new CorrecaoFala(1, 0) { Emocao = "angry" } };
-        var avaliacao = AvaliacaoDublagem.Julgar(falas, [Nota(9), Nota(5)], 8, 2, "medidas");
+        var avaliacao = AvaliacaoDublagem.Julgar(falas, [Nota(9), Ruim(5)], 8, 2, "medidas");
 
         var c = AvaliacaoDublagem.Correcoes(falas, avaliacao, anteriores, 3, 8);
 
@@ -393,8 +397,8 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     public async Task Reprovada_e_dublada_de_novo_com_as_correcoes_ate_passar_na_parte_acustica()
     {
         var avaliacao = new FakeAvaliacao(
-            _ => [Nota(9), Nota(5)],
-            _ => [Nota(9), Nota(6)],
+            _ => [Nota(9), Ruim(5)],
+            _ => [Nota(9), Ruim(6)],
             _ => [Nota(9), Nota(8.5)]);
         var (dublador, interno, saida) = Criar(avaliacao);
 
@@ -435,16 +439,16 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     public async Task Sem_liberacao_em_3_tentativas_a_melhor_vai_para_revisao_e_nada_fica_no_nome_final()
     {
         var avaliacao = new FakeAvaliacao(
-            _ => [Nota(6), Nota(6)],
-            _ => [Nota(7), Nota(7.5)],
-            _ => [Nota(6.5), Nota(5)]);
+            _ => [Ruim(9), Ruim(9)],
+            _ => [Nota(7), Ruim(7.5)],
+            _ => [Ruim(9.5), Ruim(5)]);
         var (dublador, interno, saida) = Criar(avaliacao);
 
         var r = await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);
 
         Assert.Equal(DubladorAvaliado.TentativasMaximas, interno.Pedidos.Count);
         Assert.Equal(SituacaoAvaliacao.PrecisaRevisao, r.Avaliacao!.Situacao);
-        Assert.Equal(2, r.Avaliacao.Tentativa); // a melhor nota geral
+        Assert.Equal(2, r.Avaliacao.Tentativa); // a de menos falas graves, mesmo com nota geral menor
         Assert.False(File.Exists(saida));
         Assert.Equal(DubladorAvaliado.NomeRevisar(saida), r.Midia);
         Assert.Equal("tentativa 2", await File.ReadAllTextAsync(r.Midia));
@@ -454,7 +458,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [Fact]
     public async Task Nunca_passa_de_3_tentativas_mesmo_configurado_com_mais()
     {
-        var avaliacao = new FakeAvaliacao(Enumerable.Repeat<Func<PedidoAvaliacao, NotasFala?[]>>(_ => [Nota(5), Nota(5)], 5).ToArray());
+        var avaliacao = new FakeAvaliacao(Enumerable.Repeat<Func<PedidoAvaliacao, NotasFala?[]>>(_ => [Ruim(5), Ruim(5)], 5).ToArray());
         var (dublador, interno, saida) = Criar(avaliacao, o => o.Tentativas = 5);
 
         await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);

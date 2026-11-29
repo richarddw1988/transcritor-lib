@@ -92,7 +92,7 @@ texto, sentido pelo `gemma3:12b`) gravadas em `AVAL/M.vN.pt.mkv.avaliacao.json`,
 `notas.medidas`. Não dá nota de emoção. Enquanto o critério não estiver calibrado (docs/modelos.md, "Avaliação
 automática da dublagem"), é mais uma régua, não o veredito: compare as falas que ela reprova com o que o usuário ouviu e
 registre se bateu. Dublagem não liberada sai como `M.vN.pt.revisar.mkv`: passe `--saida` com o nome da versão e procure
-o `.revisar` se o arquivo não aparecer. Liberada sem emoção avaliada é `aprovadaAcustica`, não `aprovada`.
+o `.revisar` se o arquivo não aparecer. A liberação é pelos problemas graves (as notas só informam); liberada sem emoção avaliada é `aprovadaAcustica`, não `aprovada`.
 
 Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
 de idade e gênero **não** é régua (erra adultos de voz clara e gritos).

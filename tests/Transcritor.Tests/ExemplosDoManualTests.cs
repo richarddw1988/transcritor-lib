@@ -50,8 +50,8 @@ public class ExemplosDoManualTests
         var avaliacao = File.Exists(JsonDublagem.CaminhoAvaliacao(midia))
             ? await JsonDublagem.LerAvaliacaoAsync(JsonDublagem.CaminhoAvaliacao(midia), ct)
             : null;
-        bool podeTocarSozinho = avaliacao?.Liberada == true; // passou na parte acústica (com ou sem a emoção avaliada)
-        bool avisarEmocao = avaliacao?.EmocaoAvaliada != true; // mostre "emoção não avaliada" junto do player
+        bool podeTocarSozinho = avaliacao?.Liberada == true; // nenhum defeito medido (com ou sem a emoção avaliada)
+        bool avisarEmocao = avaliacao?.EmocaoAvaliada != true; // mostre "naturalidade e emoção não avaliadas" junto do player
         Console.WriteLine(avisarEmocao ? "Emoção não avaliada" : "Aprovada");
         return podeTocarSozinho;
     }

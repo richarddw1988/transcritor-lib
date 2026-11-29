@@ -290,10 +290,12 @@ public sealed class OpcoesDublagem
 /// <summary>
 /// Avaliação automática da qualidade da dublagem (docs/dublagem.md, "Avaliação automática"): depois de cada geração, a lib
 /// mede cada fala dublada no próprio áudio, localmente (naturalidade pelo UTMOS, entonação, intensidade, ritmo e pausas
-/// comparados com o ator, timbre e gênero da voz, e se a voz diz o texto com o sentido do original), e dá notas de 0 a 10
-/// (<see cref="CriterioAvaliacao"/>). Abaixo do critério, dubla de novo as falas reprovadas e reavalia, até
-/// <see cref="Tentativas"/>. A emoção só tem nota com um modelo validado (<see cref="Core.Contratos.IAvaliadorEmocao"/>,
-/// nenhum por padrão): sem ele, a dublagem que passa é "aprovada na parte acústica", nunca aprovada por completo.
+/// comparados com o ator, timbre e gênero da voz, e se a voz diz o texto com o sentido do original), dá notas de 0 a 10
+/// e aponta os problemas graves (<see cref="CriterioAvaliacao"/>). Libera pelos defeitos medidos (escolha do usuário
+/// depois da calibração, 2026-11-29): com problema grave, dubla de novo as falas reprovadas e reavalia, até
+/// <see cref="Tentativas"/>. As notas, inclusive a naturalidade do UTMOS, ficam só como informação. A emoção só tem nota
+/// com um modelo validado (<see cref="Core.Contratos.IAvaliadorEmocao"/>, nenhum por padrão): sem ele, a dublagem que
+/// passa é "liberada pelos defeitos medidos", nunca aprovada por completo.
 /// Dublagem que não passa (ou não é avaliada) fica com ".revisar" no nome e nunca no nome pedido.
 /// </summary>
 public sealed class OpcoesAvaliacaoDublagem
@@ -308,8 +310,8 @@ public sealed class OpcoesAvaliacaoDublagem
     public int Tentativas { get; set; } = 3;
 
     /// <summary>
-    /// Nota mínima (0 a 10) na média de naturalidade e de qualidade geral para liberar (e de emoção, quando avaliada), e em
-    /// cada fala para ela não ser refeita.
+    /// Nota mínima (0 a 10) de emoção para a aprovação completa, quando um modelo de emoção validado está registrado (na
+    /// média e em cada fala). As outras notas não reprovam.
     /// </summary>
     public double NotaMinima { get; set; } = 8;
 

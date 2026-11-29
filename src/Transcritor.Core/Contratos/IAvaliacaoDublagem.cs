@@ -123,7 +123,7 @@ public sealed record MedidasFala
 /// </summary>
 public sealed record NotasFala
 {
-    /// <summary>Naturalidade e qualidade acústica da voz (UTMOS).</summary>
+    /// <summary>Naturalidade pelo UTMOS; só informativa (não acompanhou o ouvido do usuário na calibração).</summary>
     public double? Naturalidade { get; init; }
 
     /// <summary>Expressividade emocional; nula sem modelo de emoção validado.</summary>
@@ -147,7 +147,7 @@ public sealed record NotasFala
     /// <summary>Fidelidade: a voz diz o texto (transcrição local) e o texto tem o sentido do original.</summary>
     public double? Fidelidade { get; init; }
 
-    /// <summary>Qualidade acústica geral: média das notas medidas acima, sem a emoção.</summary>
+    /// <summary>Média das notas medidas acima, sem a emoção; só informativa (a liberação é pelos problemas graves).</summary>
     public double? Geral { get; init; }
 
     /// <summary>Problema grave (sentido trocado, voz que não diz o texto, gênero ou timbre trocado, fala cortada).</summary>
@@ -165,18 +165,20 @@ public sealed record NotasFala
 /// <param name="Inicio">Início da fala na trilha dublada (s).</param>
 /// <param name="Fim">Fim da fala (s).</param>
 /// <param name="Notas">Notas; nulas se a fala não pôde ser medida (a dublagem então não é aprovada).</param>
-/// <param name="Reprovada">Fala abaixo da nota mínima em naturalidade ou geral, com problema grave, ou sem nota.</param>
+/// <param name="Reprovada">Fala com problema grave, sem medida, ou com a emoção (quando avaliada) abaixo do mínimo.</param>
 public sealed record AvaliacaoFala(int Indice, double Inicio, double Fim, NotasFala? Notas, bool Reprovada);
 
 /// <summary>Situação da dublagem depois da avaliação.</summary>
 public enum SituacaoAvaliacao
 {
-    /// <summary>Passou na parte acústica, na fidelidade e na emoção (avaliada por um modelo validado).</summary>
+    /// <summary>Sem defeito medido e com a emoção avaliada por um modelo validado e aprovada.</summary>
     Aprovada,
 
     /// <summary>
-    /// Passou na parte acústica e na fidelidade, mas a emoção não foi avaliada: não é uma aprovação completa. A mídia vai
-    /// para o nome pedido, e quem toca deve avisar que a emoção não foi conferida.
+    /// Liberada pelos defeitos medidos: nenhum problema grave (sentido trocado, voz que não diz o texto, gênero ou timbre
+    /// errado, fala cortada ou acelerada demais) e a fidelidade conferida. Naturalidade (UTMOS, só informativo: não
+    /// acompanhou o ouvido do usuário na calibração) e emoção não foram avaliadas: não é uma aprovação completa. A mídia
+    /// vai para o nome pedido, e quem toca deve avisar que naturalidade e emoção não foram conferidas.
     /// </summary>
     AprovadaAcustica,
 
@@ -188,21 +190,21 @@ public enum SituacaoAvaliacao
 }
 
 /// <summary>Resultado da avaliação de uma dublagem inteira.</summary>
-/// <param name="Situacao">Aprovada, aprovada só na parte acústica, precisa de revisão ou não avaliada.</param>
+/// <param name="Situacao">Aprovada, liberada pelos defeitos medidos, precisa de revisão ou não avaliada.</param>
 /// <param name="Tentativa">Tentativa avaliada (1 = a primeira dublagem).</param>
-/// <param name="Naturalidade">Média das falas, ponderada pela duração; nula sem notas.</param>
+/// <param name="Naturalidade">Média do UTMOS das falas (0 a 10), ponderada pela duração; só informativa; nula sem notas.</param>
 /// <param name="Emocao">Média da expressividade emocional; nula se a emoção não foi avaliada.</param>
-/// <param name="Geral">Média da qualidade acústica geral, ponderada pela duração.</param>
+/// <param name="Geral">Média da nota geral das medidas, ponderada pela duração; só informativa.</param>
 /// <param name="Falas">Notas de cada fala.</param>
 /// <param name="Juiz">O que mediu (serviços e versão do critério), para saber o que se calibrou.</param>
 public sealed record ResultadoAvaliacao(
     SituacaoAvaliacao Situacao, int Tentativa, double? Naturalidade, double? Emocao, double? Geral, IReadOnlyList<AvaliacaoFala> Falas,
     string? Juiz)
 {
-    /// <summary>Aprovação completa: acústica, fidelidade e emoção avaliada e aprovada.</summary>
+    /// <summary>Aprovação completa: sem defeito medido e com a emoção avaliada e aprovada.</summary>
     public bool Aprovada => Situacao == SituacaoAvaliacao.Aprovada;
 
-    /// <summary>Passou na parte acústica e na fidelidade (com ou sem a emoção avaliada): pode ir para o nome pedido.</summary>
+    /// <summary>Sem defeito medido e com a fidelidade conferida (com ou sem a emoção avaliada): pode ir para o nome pedido.</summary>
     public bool Liberada => Situacao is SituacaoAvaliacao.Aprovada or SituacaoAvaliacao.AprovadaAcustica;
 
     /// <summary>A emoção foi avaliada por um modelo validado (<see cref="IAvaliadorEmocao"/>).</summary>

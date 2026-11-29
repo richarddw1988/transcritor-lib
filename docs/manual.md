@@ -551,19 +551,20 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      os idiomas), ritmo e pausas, ausência de monotonia, fidelidade e qualidade geral, mais os problemas achados e se há
      problema grave (sentido trocado, voz que não diz o texto, voz de mulher em fala de homem ou o contrário, timbre que
      muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais). **Emoção e ênfase ficam sem nota**: variação
-     de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação:** média de
-     naturalidade e de geral de pelo menos 8 (ponderada pela duração das falas, `NotaMinima`), sem nenhuma fala com
-     problema grave e com a fidelidade conferida em todas. Sem a emoção avaliada, a situação é `"aprovadaAcustica"`
-     ("aprovada na parte acústica"), nunca `"aprovada"`: a mídia vai para o nome pedido, e o app que toca deve avisar
-     que a emoção não foi conferida (5.7). **Reprovada:** cada fala abaixo de 8 ou com problema grave ganha uma correção
+     de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação pelos defeitos medidos**
+     (escolha do usuário depois da calibração, 2026-11-29: o UTMOS não acompanhou o ouvido dele): nenhuma fala com
+     problema grave, a fidelidade conferida em todas e nenhuma fala sem medida. As notas, inclusive a naturalidade do
+     UTMOS, ficam no `.avaliacao.json` só como informação. Sem a emoção avaliada, a situação é `"aprovadaAcustica"`
+     ("liberada pelos defeitos medidos"), nunca `"aprovada"`: a mídia vai para o nome pedido, e o app que toca deve
+     avisar que naturalidade e emoção não foram conferidas (5.7). **Reprovada:** cada fala com problema grave ganha uma correção
      (outra semente da voz e, se o sentido não bate numa fala encurtada ou alongada, a tradução completa sem adaptar), a
      mídia é dublada de novo (as falas que não mudaram vêm do cache) e reavaliada; as correções das falas que já
-     passaram ficam. No máximo 3 tentativas (`--tentativas` 1 a 3). Nenhuma liberada: a de maior nota geral vai para
+     passaram ficam. No máximo 3 tentativas (`--tentativas` 1 a 3). Nenhuma liberada: a de menos falas graves vai para
      `.revisar` e o `.avaliacao.json` diz `"situacao": "precisaRevisao"` e o motivo. Medidor fora do ar ou
      `--sem-avaliacao`: a dublagem também vai para `.revisar` (`"naoAvaliada"`): nada é liberado sem avaliação. Sem a
      transcrição (Speaches) no ar, a fidelidade fica sem conferir e a dublagem também não é liberada. As tentativas
-     ficam numa pasta temporária ao lado da saída, apagada no fim, e nunca no nome final. **Confiabilidade:** os
-     limites são o ponto de partida e ainda estão sendo calibrados com a escuta (ver [modelos.md](modelos.md),
+     ficam numa pasta temporária ao lado da saída, apagada no fim, e nunca no nome final. **Confiabilidade:** liberada
+     quer dizer "nenhum defeito medido", não "soa natural"; a calibração com a escuta está (ver [modelos.md](modelos.md),
      "Avaliação automática da dublagem"); o UTMOS foi treinado com notas de voz sintética em inglês.
 - Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador → separador → avaliador → dublador → Speaches → Ollama). As vozes ficam em
   cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
@@ -581,7 +582,7 @@ dotnet run --project src/Transcritor.Cli -- avaliar-dublagem C:\videos\filme.mkv
 - Lê as falas de `<dublada>.dublagem.json` (`--relatorio` troca) e o idioma falado do JSON da lib ao lado da original
   (`--json` troca).
 - `--voz <wav>`: WAV só com a voz dublada, no tempo da mídia. Sem ele, a voz é separada da faixa dublada pelo separador.
-- Sai com 0 se liberada (aprovada, ou aprovada na parte acústica) e 3 se não.
+- Sai com 0 se liberada (aprovada, ou liberada pelos defeitos medidos) e 3 se não.
 
 ## 5. Usar a lib no seu projeto
 
@@ -850,17 +851,17 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
 - O `IDublador` registrado passa pela avaliação automática (4.10, item 8): `ResultadoDublagem.Avaliacao` traz a
   situação (`Aprovada`, `AprovadaAcustica`, `PrecisaRevisao`, `NaoAvaliada`), as médias, as notas de cada fala
   (`AvaliacaoFala.Notas`: `NotasFala`, com as notas, os problemas e as medidas em `Medidas`), o motivo e a nota geral
-  de cada tentativa. `Liberada` diz se passou na parte acústica e na fidelidade; `Aprovada`, só com a emoção avaliada
+  de cada tentativa. `Liberada` diz se não há defeito medido e a fidelidade foi conferida; `Aprovada`, só com a emoção avaliada
   por um modelo validado (`EmocaoAvaliada`). `d.Midia` só é o nome pedido se liberada; senão termina em `.revisar` +
   extensão.
-- **App que toca a dublagem (o player):** nunca toque sozinho uma versão não liberada, e avise quando a emoção não foi
-  avaliada. Confira o `.avaliacao.json` ao lado da mídia:
+- **App que toca a dublagem (o player):** nunca toque sozinho uma versão não liberada, e avise quando naturalidade e
+  emoção não foram avaliadas. Confira o `.avaliacao.json` ao lado da mídia:
   ```csharp
   var avaliacao = File.Exists(JsonDublagem.CaminhoAvaliacao(midia))
       ? await JsonDublagem.LerAvaliacaoAsync(JsonDublagem.CaminhoAvaliacao(midia), ct)
       : null;
-  bool podeTocarSozinho = avaliacao?.Liberada == true; // passou na parte acústica (com ou sem a emoção avaliada)
-  bool avisarEmocao = avaliacao?.EmocaoAvaliada != true; // mostre "emoção não avaliada" junto do player
+  bool podeTocarSozinho = avaliacao?.Liberada == true; // nenhum defeito medido (com ou sem a emoção avaliada)
+  bool avisarEmocao = avaliacao?.EmocaoAvaliada != true; // mostre "naturalidade e emoção não avaliadas" junto do player
   ```
 - Para avaliar uma dublagem gravada (sem dublar): `IAvaliacaoDublagem.AvaliarAsync(new PedidoAvaliacao(midia, dublada,
   origem, destino, falas) { VozDublada = wavSoDaVoz }, progresso, ct)`; as falas vêm de
@@ -1042,7 +1043,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 |---|---|---|
 | `Ligada` | `true` | Mede cada dublagem. Desligada, a dublagem sai sem notas e com `.revisar` no nome |
 | `Tentativas` | `3` | Tentativas automáticas, contando a primeira dublagem (de 1 a 3; mais que 3 vale 3) |
-| `NotaMinima` | `8` | Média mínima de naturalidade e de geral para liberar (e de emoção, quando avaliada), e nota mínima de cada fala para ela não ser refeita. Em calibração (`docs/modelos.md`) |
+| `NotaMinima` | `8` | Nota mínima de emoção (na média e em cada fala) para a aprovação completa, quando há um modelo de emoção validado registrado. As outras notas não reprovam: a liberação é pelos problemas graves (`docs/modelos.md`) |
 | `AvaliadorUrl` | `http://localhost:8005` | Serviço do medidor (docker/avaliador: UTMOS e medidas do sinal) |
 | `ConteinerAvaliador` | `avaliador` | Contêiner do medidor, ligado só ao avaliar e desligado sem uso; vazio: a lib só chama |
 | `Timeout` | `00:02:00` | Tempo máximo de um pedido (o 1º inclui carregar o UTMOS) |

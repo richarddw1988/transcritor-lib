@@ -1319,11 +1319,11 @@ static void EscreverAvaliacao(ResultadoAvaliacao? a)
     var situacao = a.Situacao switch
     {
         SituacaoAvaliacao.Aprovada => "APROVADA",
-        SituacaoAvaliacao.AprovadaAcustica => "APROVADA NA PARTE ACÚSTICA (emoção não avaliada)",
+        SituacaoAvaliacao.AprovadaAcustica => "LIBERADA PELOS DEFEITOS MEDIDOS (naturalidade e emoção não avaliadas)",
         SituacaoAvaliacao.PrecisaRevisao => "PRECISA DE REVISÃO (não liberada)",
         _ => "NÃO AVALIADA (não liberada)",
     };
-    Console.WriteLine($"Avaliação:  {situacao}  |  naturalidade {N(a.Naturalidade)}, emoção {(a.EmocaoAvaliada ? N(a.Emocao) : "não avaliada")}, geral {N(a.Geral)} " +
+    Console.WriteLine($"Avaliação:  {situacao}  |  graves {a.Falas.Count(f => f.Notas?.ProblemaGrave == true)}, UTMOS (informativo) {N(a.Naturalidade)}, emoção {(a.EmocaoAvaliada ? N(a.Emocao) : "não avaliada")}, geral {N(a.Geral)} " +
         $"(tentativa {a.Tentativa}{(a.GeralPorTentativa.Count > 1 ? $"; geral por tentativa: {string.Join(" → ", a.GeralPorTentativa.Select(N))}" : string.Empty)})");
     if (a.Motivo is { } motivo)
     {

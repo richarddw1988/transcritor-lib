@@ -476,18 +476,20 @@ internal sealed class AvaliacaoDublagem(
         return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
-    /// <summary>A fala precisa ser refeita: sem nota, com problema grave, ou abaixo do mínimo em naturalidade, geral ou emoção (quando avaliada).</summary>
-    internal static bool Reprovada(NotasFala? n, double minima) =>
-        n is null || n.ProblemaGrave || n.Naturalidade is not { } nat || nat < minima || n.Geral is not { } g || g < minima
-        || n.Emocao < minima;
+    /// <summary>
+    /// A fala precisa ser refeita: sem medida, com problema grave, ou com a emoção (quando avaliada por um modelo validado)
+    /// abaixo do mínimo. Naturalidade (UTMOS) e as outras notas não reprovam: na calibração (docs/modelos.md) o UTMOS não
+    /// acompanhou o ouvido do usuário, e ele escolheu liberar pelos defeitos medidos (2026-11-29).
+    /// </summary>
+    internal static bool Reprovada(NotasFala? n, double minima) => n is null || n.ProblemaGrave || n.Emocao < minima;
 
     /// <summary>
-    /// Critério de aprovação (pedido do usuário, 2026-11-29): média de naturalidade e de qualidade geral de pelo menos
-    /// <paramref name="minima"/>, ponderada pela duração de cada fala, sem nenhuma fala com problema grave, e com a
-    /// fidelidade conferida em todas as falas. Isso libera a dublagem só na parte acústica
-    /// (<see cref="SituacaoAvaliacao.AprovadaAcustica"/>); a aprovação completa exige também a emoção avaliada por um
-    /// modelo validado em todas as falas, com média de pelo menos <paramref name="minima"/>. Fala sem medida também
-    /// impede a liberação: nada é liberado sem ter sido medido.
+    /// Critério de liberação (escolha do usuário, 2026-11-29, depois da calibração): nenhuma fala com problema grave (sentido
+    /// trocado, voz que não diz o texto, gênero ou timbre errado, fala cortada, acelerada demais ou sem voz), a fidelidade
+    /// conferida em todas as falas e nenhuma fala sem medida. Isso é <see cref="SituacaoAvaliacao.AprovadaAcustica"/>:
+    /// naturalidade (UTMOS) e as outras notas ficam só como informação, e a emoção, não avaliada. A aprovação completa
+    /// exige também a emoção avaliada por um modelo validado em todas as falas, com média de pelo menos
+    /// <paramref name="minima"/>.
     /// </summary>
     internal static ResultadoAvaliacao Julgar(
         IReadOnlyList<FalaDublada> falas, IReadOnlyList<NotasFala?> notas, double minima, int tentativa, string? juiz)
@@ -516,25 +518,9 @@ internal sealed class AvaliacaoDublagem(
         var emocaoAvaliada = com.All(a => a.Notas!.Emocao is not null);
         var emocao = emocaoAvaliada ? Media(n => n.Emocao) : null;
         var motivos = new List<string>();
-        var abaixo = new List<string>();
-        if (naturalidade is null || naturalidade < minima)
-        {
-            abaixo.Add(naturalidade is null ? "naturalidade sem medida" : $"naturalidade {N(naturalidade.Value)}");
-        }
-
-        if (geral is null || geral < minima)
-        {
-            abaixo.Add(geral is null ? "geral sem medida" : $"geral {N(geral.Value)}");
-        }
-
         if (emocao < minima)
         {
-            abaixo.Add($"emoção {N(emocao.Value)}");
-        }
-
-        if (abaixo.Count > 0)
-        {
-            motivos.Add($"{string.Join(", ", abaixo)} (mínimo {N(minima)})");
+            motivos.Add($"emoção {N(emocao.Value)} (mínimo {N(minima)})");
         }
 
         var graves = avaliadas.Where(a => a.Notas?.ProblemaGrave == true).ToList();
@@ -563,7 +549,9 @@ internal sealed class AvaliacaoDublagem(
             Motivo = situacao switch
             {
                 SituacaoAvaliacao.Aprovada => null,
-                SituacaoAvaliacao.AprovadaAcustica => "aprovada só na parte acústica e na fidelidade: a emoção não foi avaliada (nenhum modelo de emoção validado)",
+                SituacaoAvaliacao.AprovadaAcustica =>
+                    "liberada pelos defeitos medidos (nenhum grave, fidelidade conferida); naturalidade e emoção não avaliadas " +
+                    "(o UTMOS é só informativo e não há modelo de emoção validado)",
                 _ => string.Join("; ", motivos),
             },
         };
