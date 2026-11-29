@@ -1470,8 +1470,31 @@ internal sealed partial class Dublador(
     internal async Task<byte[]> FalarMelhorTimbreAsync(
         string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken, int? semente = null)
     {
+        if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 })
+        {
+            return await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
+        }
+
+        // A escolha fica guardada ao lado do cache das vozes: na tentativa seguinte da avaliação (e numa dublagem repetida)
+        // a fala sai direto da semente vencedora, sem gerar nem medir as outras de novo. Na v22 do Malcolm cada refeita
+        // levou 26 a 35 min.
+        var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
+        var chave = Chave(voz.Identificador, idioma, texto, referencia, null, $"{instrucao}#melhor{_opcoes.SementesPorFala}#{semente}");
+        var escolha = Path.Combine(pastaCache, chave[..2], chave + ".semente");
+        if (File.Exists(escolha)
+            && int.TryParse(await File.ReadAllTextAsync(escolha, cancellationToken).ConfigureAwait(false), NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)
+            && k >= 0 && k < _opcoes.SementesPorFala)
+        {
+            var guardada = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(k)).ConfigureAwait(false);
+            if (guardada.Length > 0)
+            {
+                return guardada;
+            }
+        }
+
+        int? SementeDe(int i) => i == 0 ? semente : (semente ?? 0) + i;
         var primeira = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
-        if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 } || primeira.Length == 0)
+        if (primeira.Length == 0)
         {
             return primeira;
         }
@@ -1483,10 +1506,10 @@ internal sealed partial class Dublador(
             _vetoresReferencia.AddOrUpdate(referencia, alvo);
         }
 
-        var (melhor, nota) = (primeira, Semelhanca((await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)).Vetor, alvo));
-        for (var k = 1; k < _opcoes.SementesPorFala; k++)
+        var (melhor, nota, vencedora) = (primeira, Semelhanca((await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)).Vetor, alvo), 0);
+        for (var i = 1; i < _opcoes.SementesPorFala; i++)
         {
-            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, (semente ?? 0) + k).ConfigureAwait(false);
+            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(i)).ConfigureAwait(false);
             if (wav.Length == 0)
             {
                 continue;
@@ -1495,10 +1518,12 @@ internal sealed partial class Dublador(
             var n = Semelhanca((await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Vetor, alvo);
             if (n > nota)
             {
-                (melhor, nota) = (wav, n);
+                (melhor, nota, vencedora) = (wav, n, i);
             }
         }
 
+        Directory.CreateDirectory(Path.GetDirectoryName(escolha)!);
+        await File.WriteAllTextAsync(escolha, vencedora.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
         return melhor;
     }
 

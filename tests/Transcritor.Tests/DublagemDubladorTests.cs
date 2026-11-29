@@ -464,6 +464,14 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(2.2, TrilhaVoz.Duracao(wav), 1); // a da semente 2
         Assert.Equal([null, 1, 2, null, 1, 2], voz.Pedidos.Select(p => p.Semente)); // a 1ª com a semente padrão do serviço
         Assert.Equal(7, impressao.Pedidos); // a amostra uma vez só (guardada) e as 6 falas
+
+        // De novo (a tentativa seguinte da avaliação, outro Dublador): sai a semente vencedora guardada, sem gerar nem
+        // medir as outras.
+        var outro = DubladorComImpressao(voz, impressao, sementes: 3);
+        var deNovo = await outro.FalarMelhorTimbreAsync("Olá, pessoal.", "pt", amostra, null, CancellationToken.None);
+        Assert.Equal(2.2, TrilhaVoz.Duracao(deNovo), 1);
+        Assert.Equal(6, voz.Pedidos.Count); // tudo do cache
+        Assert.Equal(7, impressao.Pedidos);
     }
 
     [Fact]

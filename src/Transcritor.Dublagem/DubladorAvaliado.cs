@@ -10,7 +10,8 @@ namespace Transcritor.Dublagem;
 /// Dublagem com avaliação automática (<see cref="OpcoesAvaliacaoDublagem"/>): dubla numa pasta de tentativas, guardando
 /// a trilha só da voz, mede a dublagem (<see cref="IAvaliacaoDublagem"/>) e, se reprovada, dubla de novo com as correções
 /// das falas reprovadas (<see cref="AvaliacaoDublagem.Correcoes"/>) e reavalia, até
-/// <see cref="OpcoesAvaliacaoDublagem.Tentativas"/> (no máximo 3). Só a dublagem liberada (aprovada, ou aprovada na parte
+/// <see cref="OpcoesAvaliacaoDublagem.Tentativas"/> (no máximo 3), parando antes se a refeita não avançou
+/// (<see cref="Avancou"/>). Só a dublagem liberada (aprovada, ou aprovada na parte
 /// acústica com a emoção não avaliada) vai para o nome pedido; senão a melhor tentativa vai para o nome com ".revisar" e
 /// o resultado diz que precisa de revisão. Nenhuma tentativa fica no nome pedido antes de ser avaliada, para nada tocar
 /// uma versão que não passou pela avaliação.
@@ -70,13 +71,15 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
                 }
 
                 geralPorTentativa.Add(a.Geral);
+                var avancou = melhor is null || Avancou(a, melhor.Value.A);
                 if (melhor is null || MelhorQue(a, melhor.Value.A))
                 {
                     melhor = (r, a);
                 }
 
-                // Liberada para: outra tentativa não muda a emoção, que não foi avaliada.
-                if (a.Liberada || t == tentativas || !a.Falas.Any(f => f.Reprovada && f.Notas is not null))
+                // Liberada para: outra tentativa não muda a emoção, que não foi avaliada. Refeita que não avançou também
+                // para: na v22 do Malcolm a nota ficou em 8,71 / 8,73 / 8,72 e cada refeita custou 26 a 35 min.
+                if (a.Liberada || t == tentativas || !a.Falas.Any(f => f.Reprovada && f.Notas is not null) || !avancou)
                 {
                     break;
                 }
@@ -124,6 +127,27 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
         }
 
         return (a.Geral ?? double.MinValue) > (b.Geral ?? double.MinValue);
+    }
+
+    /// <summary>Menor ganho da nota geral, de uma tentativa para a melhor anterior, que conta como avanço.</summary>
+    internal const double AvancoMinimoGeral = 0.1;
+
+    /// <summary>
+    /// A tentativa refeita avançou sobre a melhor anterior: liberou, teve menos falas com problema grave ou subiu a nota
+    /// geral em pelo menos <see cref="AvancoMinimoGeral"/>. Sem avanço, outra tentativa com as mesmas correções não ajuda.
+    /// </summary>
+    internal static bool Avancou(ResultadoAvaliacao a, ResultadoAvaliacao melhor)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(melhor);
+        if (a.Liberada && !melhor.Liberada)
+        {
+            return true;
+        }
+
+        var graves = a.Falas.Count(f => f.Notas?.ProblemaGrave != false);
+        var gravesMelhor = melhor.Falas.Count(f => f.Notas?.ProblemaGrave != false);
+        return graves < gravesMelhor || (a.Geral ?? double.MinValue) >= (melhor.Geral ?? double.MinValue) + AvancoMinimoGeral;
     }
 
     /// <summary>"filme.dublado.pt.mkv" → "filme.dublado.pt.revisar.mkv": a dublagem que não passou na avaliação.</summary>

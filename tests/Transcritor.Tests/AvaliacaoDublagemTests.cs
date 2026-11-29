@@ -458,12 +458,27 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [Fact]
     public async Task Nunca_passa_de_3_tentativas_mesmo_configurado_com_mais()
     {
-        var avaliacao = new FakeAvaliacao(Enumerable.Repeat<Func<PedidoAvaliacao, NotasFala?[]>>(_ => [Ruim(5), Ruim(5)], 5).ToArray());
+        // A nota sobe a cada tentativa (avança), mas para na 3ª.
+        var avaliacao = new FakeAvaliacao(Enumerable.Range(3, 5).Select(n => (Func<PedidoAvaliacao, NotasFala?[]>)(_ => [Ruim(n), Ruim(n)])).ToArray());
         var (dublador, interno, saida) = Criar(avaliacao, o => o.Tentativas = 5);
 
         await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);
 
         Assert.Equal(3, interno.Pedidos.Count);
+    }
+
+    [Fact]
+    public async Task Refeita_que_nao_avancou_nao_tenta_a_terceira()
+    {
+        // Como na v22 do Malcolm: as mesmas falas graves e a nota geral quase igual na 2ª tentativa.
+        var avaliacao = new FakeAvaliacao(_ => [Nota(9), Ruim(5)], _ => [Nota(9), Ruim(5)], _ => [Nota(9), Nota(9)]);
+        var (dublador, interno, saida) = Criar(avaliacao);
+
+        var r = await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);
+
+        Assert.Equal(2, interno.Pedidos.Count);
+        Assert.Equal(SituacaoAvaliacao.PrecisaRevisao, r.Avaliacao!.Situacao);
+        Assert.Equal(2, r.Avaliacao.GeralPorTentativa.Count);
     }
 
     [Fact]
