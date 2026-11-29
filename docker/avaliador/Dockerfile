@@ -5,8 +5,10 @@
 # que entende áudio e texto (thinker), em 4 bits.
 FROM transcritor/separador:demucs-4.0.1
 
-# transformers 5.3.0: a mesma do dublador (roda com o torch 2.5.1) e já tem o Qwen2.5-Omni; bitsandbytes para os 4 bits.
-RUN pip install transformers==5.3.0 accelerate==1.10.1 bitsandbytes==0.45.5
+# transformers 5.3.0: a mesma do dublador (roda com o torch 2.5.1) e já tem o Qwen2.5-Omni; bitsandbytes para os 4 bits
+# (o transformers 5.3 exige >= 0.46.1). O processador do Qwen2.5-Omni carrega também os de imagem e vídeo, que pedem
+# pillow e torchvision (0.20.1 é a do torch 2.5.1).
+RUN pip install transformers==5.3.0 accelerate==1.10.1 bitsandbytes==0.46.1 pillow  && pip install torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
 
 WORKDIR /app
 COPY servidor.py ./

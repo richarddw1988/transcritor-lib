@@ -16,6 +16,7 @@ API (porta 8005):
                        Resposta JSON: {"resposta": "<texto do modelo>", "segundos": ..., "vram_mib": ...}
   POST /descarregar -> tira o modelo da GPU.
 
+O thinker quantizado é gravado no volume na primeira vez (pasta AVALIADOR_QUANTIZADOS) e lido de lá depois.
 O modelo é carregado no primeiro pedido e fica na GPU até /descarregar. Só a parte que entende áudio e texto (o
 "thinker") é carregada, com o modelo de linguagem em 4 bits (nf4) e o codificador de áudio em bf16: a parte que fala
 (talker) não serve para avaliar. Um pedido por vez.
@@ -39,6 +40,12 @@ PORTA = int(os.environ.get("AVALIADOR_PORTA", "8005"))
 QUATRO_BITS = os.environ.get("AVALIADOR_4BITS", "1") != "0"
 TAXA = 16000
 
+# Pasta do thinker já quantizado (no volume do cache do Hugging Face): quantizar ao carregar passa os pesos pela GPU em
+# bf16 e o pico chega a ~15 GB (transborda para a memória comum no Windows; com o limite de 11 GB, falta memória). O
+# 1º carregamento quantiza e grava aqui; os seguintes leem os 4 bits direto (pico = o que fica, ~7,8 GB, em ~17 s).
+QUANTIZADOS = os.environ.get("AVALIADOR_QUANTIZADOS", "/root/.cache/huggingface/avaliador")
+LIMITE_GPU = 11 / 12  # fração da GPU de 12 GB (o resto fica para a área de trabalho e os outros serviços)
+
 _trava = threading.Lock()
 _carregado: dict = {}
 
@@ -57,10 +64,20 @@ def _carregar(nome: str):
         args["quantization_config"] = BitsAndBytesConfig(
             load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True,
             llm_int8_skip_modules=["audio_tower", "visual", "lm_head"])
+    pronto = os.path.join(QUANTIZADOS, nome.replace("/", "--") + "-thinker-nf4")
     try:
         from transformers import Qwen2_5OmniThinkerForConditionalGeneration
 
-        modelo = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(nome, **args)
+        if "quantization_config" in args and os.path.isfile(os.path.join(pronto, "config.json")):
+            torch.cuda.set_per_process_memory_fraction(LIMITE_GPU)
+            args.pop("quantization_config")
+            modelo = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(pronto, **args)
+            print(f"thinker em 4 bits lido de {pronto}", flush=True)
+        else:
+            modelo = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(nome, **args)
+            if "quantization_config" in args:
+                print(f"thinker quantizado; gravando em {pronto} para os próximos carregamentos", flush=True)
+                modelo.save_pretrained(pronto)
     except Exception as erro:  # noqa: BLE001 - versão do transformers que não carrega o thinker sozinho
         print(f"thinker sozinho não carregou ({type(erro).__name__}: {erro}); carregando o modelo inteiro sem a fala",
               flush=True)
@@ -70,6 +87,10 @@ def _carregar(nome: str):
         inteiro.disable_talker()
         modelo = inteiro.thinker
     modelo.eval()
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()  # devolve o que sobrou da quantização
+        torch.cuda.set_per_process_memory_fraction(LIMITE_GPU)
     _carregado.update(nome=nome, modelo=modelo, processador=processador)
     return modelo, processador
 
@@ -122,7 +143,13 @@ def ouvir(pedido: dict) -> dict:
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
         t0 = time.perf_counter()
-        geracao = {"max_new_tokens": int(pedido.get("max_tokens") or 400), "do_sample": amostrar}
+        # O thinker sozinho vem sem generation_config (vazio no repositório): sem o fim de turno como parada, gerava até
+        # max_tokens inventando novos turnos ("Human: ...") e levava ~40 s por fala.
+        tokenizador = processador.tokenizer
+        fins = [i for i in {tokenizador.convert_tokens_to_ids("<|im_end|>"), tokenizador.eos_token_id}
+                if isinstance(i, int) and i >= 0]
+        geracao = {"max_new_tokens": int(pedido.get("max_tokens") or 400), "do_sample": amostrar,
+                   "eos_token_id": fins, "pad_token_id": tokenizador.pad_token_id or fins[0]}
         if amostrar:
             geracao.update(temperature=0.7, top_p=0.9)
         saida = modelo.generate(**entradas, **geracao)

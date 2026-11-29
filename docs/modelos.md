@@ -22,7 +22,7 @@ dublagem: o usuário escolheu o modelo local em vez da API do Gemini em 2026-11-
 | Separação da voz (filmes: faixa 5.1/7.1) | Demucs `htdemucs_ft` | separador (imagem do projeto, `docker/separador`) | `Transcritor:Arquivo:SepararVoz` | ~320 MB; ~1,3 GB na GPU | filme de 2 h: erro 11,1% → 9,7–10,7%, nomes 86% → 88%; ~15 min a mais (1.367–1.425 s no total contra 520 s); com a 2ª passada nas lacunas, 9,5% e 91% (2.059 s) |
 
 | Voz da dublagem (`dublar`) | OmniVoice + fine-tune pt-BR `edwixx/omnivoice-brpt-v15`, sem clonar ninguém: amostra gerada pela instrução `male, portuguese accent` (`male, american accent` para inglês) e clonada em todas as falas | dublador (imagem do projeto, `docker/dublador`) | `Transcritor:Dublagem:Modelo`, `Voz`, `InstrucaoVoz` | 3,27 + 2,46 GB em disco; ~2,2 GB na GPU | escolhida por escuta (sem sotaque americano); 30 frases do curso: erro 3,5% no Whisper, 0,31 s de geração por segundo de fala; ver "Dublagem" |
-| Avaliação automática da dublagem: ouve a fala original e a dublada e dá notas de 0 a 10; só a dublagem aprovada é liberada (`dublar`, `avaliar-dublagem`) | `Qwen/Qwen2.5-Omni-7B` (Apache-2.0), só a parte que ouve e entende (thinker), modelo de linguagem em 4 bits (nf4) | avaliador (imagem do projeto, `docker/avaliador`) | `Transcritor:Dublagem:Avaliacao` (`Modelo`, `NotaMinima`, `Tentativas`) | ~22 GB em disco (o repositório inteiro, com a parte que fala); VRAM não medida (estimativa 6–7 GB) | **não calibrado contra a escuta** (2026-11-29): concordância com as notas do usuário, tempo por fala e VRAM não medidos; na literatura, ver "Avaliação automática da dublagem" |
+| Avaliação automática da dublagem: ouve a fala original e a dublada e dá notas de 0 a 10; só a dublagem aprovada é liberada (`dublar`, `avaliar-dublagem`) | `Qwen/Qwen2.5-Omni-7B` (Apache-2.0), só a parte que ouve e entende (thinker), modelo de linguagem em 4 bits (nf4) | avaliador (imagem do projeto, `docker/avaliador`) | `Transcritor:Dublagem:Avaliacao` (`Modelo`, `NotaMinima`, `Tentativas`) | ~22 GB em disco (o repositório inteiro, com a parte que fala) + 7,6 GB do thinker já quantizado; 7,8 GB na GPU (medido, 2026-11-29) | **não calibrado contra a escuta** (2026-11-29): concordância com as notas do usuário, tempo por fala e VRAM não medidos; na literatura, ver "Avaliação automática da dublagem" |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
 | Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido |
@@ -31,7 +31,9 @@ Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.
 com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
 `transcritor/whisperlivekit:0.2.27` (construída do repositório oficial, tag `v0.2.27`, CUDA 12.9, com o arquivo da
 detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)). Avaliador da dublagem: `transcritor/avaliador:qwen2.5-omni-7b` (sobre a do separador, `transformers==5.3.0`,
-`bitsandbytes==0.45.5`; ver [docker/avaliador](../docker/avaliador/servidor.py)), pesos no volume `transcritor-avaliador-hf`.
+`bitsandbytes==0.46.1`, `pillow` e `torchvision==0.20.1`, que o processador do Qwen2.5-Omni exige; ver
+[docker/avaliador](../docker/avaliador/servidor.py)), pesos no volume `transcritor-avaliador-hf`, onde o 1º carregamento
+grava também o thinker já quantizado (`avaliador/Qwen--Qwen2.5-Omni-7B-thinker-nf4`, 7,6 GB).
 
 ### Dublagem
 
@@ -2100,7 +2102,11 @@ Os serviços dividem a mesma GPU. Medido em 2026-11-21:
   OmniVoice + ECAPA) pico de 5,02 GB; treino LoRA com gradient checkpointing, 3,27 GB (sem ele, passou de 11 GB);
 - sincronia labial (LatentSync 1.5, experimento não adotado, serviço `sincronia`): pico de 6,8 GiB do serviço sincronizando
   (2026-11-28; ~11 GiB com o avaliador SyncNet carregado junto); precisa da GPU sem os modelos 12b;
-- avaliador da dublagem (Qwen2.5-Omni 7B, thinker em 4 bits, serviço `avaliador`): não medido (estimativa 6–7 GB); a lib
+- avaliador da dublagem (Qwen2.5-Omni 7B, thinker em 4 bits, serviço `avaliador`; medido em 2026-11-29): 7,8 GB com o
+  modelo carregado, pico de 8,0 GB (`max_memory_allocated`) ouvindo dois trechos de 3 s, 8,5 GB no `nvidia-smi` com a
+  área de trabalho; carrega em ~30 s lendo o thinker já quantizado. Quantizar ao carregar (só no 1º carregamento, que
+  grava o resultado no volume) passa os pesos pela GPU em bf16: pico de 15,3 GB, que transborda para a memória comum
+  (~2 min); com o limite de 11 GB do serviço isso faltava memória e o thinker caía para o modelo inteiro. A lib
   o liga só depois da dublagem gravada, com a voz já fora da GPU, e o descarrega no fim de cada avaliação;
 - separador de voz (Demucs `htdemucs_ft`): ~1,3 GB com o modelo carregado; a lib o tira da GPU antes do Whisper. No
   filme de 2 h, o pico da GPU inteira foi 6,7 GB (2026-11-25);
