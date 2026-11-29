@@ -338,7 +338,7 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         "different, asks a different question, inverts the meaning or loses the main point. " +
         "Reply only JSON: {\"same_meaning\": true|false, \"reason\": \"<a few words>\"}.";
 
-    private static readonly JsonElement EsquemaSentido = JsonDocument.Parse("""
+    private static readonly JsonElement EsquemaConferirSentido = JsonDocument.Parse("""
         {"type":"object","properties":{"same_meaning":{"type":"boolean"},"reason":{"type":"string"}},"required":["same_meaning","reason"]}
         """).RootElement.Clone();
 
@@ -350,7 +350,7 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         var resposta = await ollama.ConversarAsync(
             _opcoes.ModeloDublagem,
             [new MensagemChat("system", InstrucaoSentido), new MensagemChat("user", usuario)],
-            EsquemaSentido,
+            EsquemaConferirSentido,
             maxTokens: 80,
             cancellationToken).ConfigureAwait(false);
         return LerSentido(resposta);
