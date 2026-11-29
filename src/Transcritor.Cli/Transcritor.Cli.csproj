@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Transcritor.TempoReal\Transcritor.TempoReal.csproj" />
     <ProjectReference Include="..\Transcritor.Captura\Transcritor.Captura.csproj" />
     <ProjectReference Include="..\Transcritor.Dicionario\Transcritor.Dicionario.csproj" />
+    <ProjectReference Include="..\Transcritor.Dublagem\Transcritor.Dublagem.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />

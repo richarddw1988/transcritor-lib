@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Transcritor.Tests" />
+    <InternalsVisibleTo Include="Transcritor.Dublagem" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,277 @@
+namespace Transcritor.Dublagem;
+
+/// <summary>De onde vem a voz clonada quando o pedido não traz uma referência.</summary>
+public enum ModoVoz
+{
+    /// <summary>
+    /// <see cref="PorFalante"/> em faixa com canal central (filmes 5.1/7.1, vários personagens) e
+    /// <see cref="Desenhada"/> nas outras (curso, aula: um falante).
+    /// </summary>
+    Automatica,
+
+    /// <summary>
+    /// Separa as falas por quem fala (impressão da voz, ECAPA) e cria uma voz para cada personagem pela instrução, com
+    /// gênero e idade pelo tom dele (homem, mulher, criança) e semente própria, sem clonar ninguém. No AMI: 11 grupos
+    /// para 11 pessoas, 99,5% das falas na pessoa certa, gênero certo nas 11.
+    /// </summary>
+    PorFalante,
+
+    /// <summary>
+    /// Voz criada pelo modelo em cada fala só pela <see cref="OpcoesDublagem.InstrucaoVoz"/>, sem referência e sem clonar
+    /// ninguém, com semente fixa. Escolhida pelo usuário por escuta (2026-11-26): sem sotaque americano.
+    /// </summary>
+    Instrucao,
+
+    /// <summary>
+    /// Voz criada pelo modelo a partir de <see cref="OpcoesDublagem.InstrucaoVoz"/> (sem clonar ninguém): uma fala de
+    /// amostra é gerada uma vez e serve de referência para todas, para a voz não mudar de uma fala para outra. Clonar o
+    /// falante inglês deixa sotaque americano no português (avaliação do usuário, 2026-11-26).
+    /// </summary>
+    Desenhada,
+
+    /// <summary>Um trecho do próprio áudio (a primeira frase de 4 a 10 s) para todas as falas: um falante só (curso, aula).</summary>
+    Fixa,
+
+    /// <summary>Cada fala clona a voz do próprio trecho original (filmes com vários falantes, sem saber quem fala).</summary>
+    PorFrase,
+}
+
+/// <summary>Quando a dublagem mantém o fundo (música e efeitos) separado da voz original.</summary>
+public enum ModoFundo
+{
+    /// <summary>
+    /// Só em faixa com canal central (filmes 5.1/7.1), onde há música e efeitos para manter. Em fala com pouco fundo
+    /// (curso, aula) o que o separador devolve é quase só resto da voz original: o usuário ouviu "o inglês no fundo"
+    /// mesmo limpo, e ele sumiu sem o fundo (2026-11-26).
+    /// </summary>
+    Filmes,
+
+    /// <summary>Sempre separa e mantém o fundo.</summary>
+    Sempre,
+
+    /// <summary>Nunca: só a dublagem (com <see cref="OpcoesDublagem.VolumeOriginal"/> acima de 0, o original por baixo).</summary>
+    Nunca,
+}
+
+/// <summary>Configuração da dublagem. Seção sugerida: "Transcritor:Dublagem".</summary>
+public sealed class OpcoesDublagem
+{
+    /// <summary>URL base do serviço de voz (docker/dublador).</summary>
+    public Uri DubladorUrl { get; set; } = new("http://localhost:8003");
+
+    /// <summary>Contêiner do serviço de voz, ligado sob demanda. Vazio: a lib não liga nem desliga, só chama.</summary>
+    public string ConteinerDublador { get; set; } = "dublador";
+
+    /// <summary>Modelo do OmniVoice no Hugging Face (o fine-tune pt-BR também fala inglês).</summary>
+    public string Modelo { get; set; } = "edwixx/omnivoice-brpt-v15";
+
+    /// <summary>Tempo limite de cada fala gerada.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>De onde vem a voz clonada sem <c>PedidoDublagem.ReferenciaVoz</c>.</summary>
+    public ModoVoz Voz { get; set; } = ModoVoz.Automatica;
+
+    /// <summary>
+    /// Como a voz <see cref="ModoVoz.Instrucao"/> ou <see cref="ModoVoz.Desenhada"/> soa, nos atributos do OmniVoice
+    /// (gênero, idade, tom, sotaque); nulo = "male, portuguese accent" na dublagem para português e "male, american
+    /// accent" para inglês. No modo <see cref="ModoVoz.PorFalante"/> o gênero e a idade vêm do tom de cada personagem.
+    /// </summary>
+    public string? InstrucaoVoz { get; set; }
+
+    /// <summary>Quanto a fala pode ser acelerada sem reescrever a tradução (1,15 = 15% mais rápida).</summary>
+    public double AceleracaoMaxima { get; set; } = 1.15;
+
+    /// <summary>
+    /// Quanto a fala pode ficar mais lenta para terminar junto com a boca (0,9 = 10% mais lenta; 1 não desacelera).
+    /// Erro de palavras da voz em português (40 falas, 330 palavras, pelo Whisper): 2,1% no ritmo natural, 2,4% a
+    /// 0,85×, 3,6% a 0,8×, 3,0% a 0,75× e a 0,7×. Com 0,75 a clareza não caía, mas o usuário ouviu "a voz mais lenta" em
+    /// falas a 0,75× e a 0,85× (Malcolm, 1:27 e 2:10); a fala que não preenche a boca a 0,9× é alongada pelo texto
+    /// (<see cref="Alongar"/>).
+    /// </summary>
+    public double DesaceleracaoMaxima { get; set; } = 0.9;
+
+    /// <summary>
+    /// Quanto a fala dublada pode passar do fim da fala original (segundos), se a seguinte ainda não começou. Na dublagem
+    /// profissional brasileira do Malcolm (S01E01, contra a voz original em inglês) a fala termina 0,09 s depois da
+    /// original (mediana) e dura 1,03 vez a original; a da lib terminava 0,15 s antes e durava 0,88.
+    /// </summary>
+    public double FolgaFim { get; set; } = 0.1;
+
+    /// <summary>Aceleração máxima depois de encurtar a tradução; o que ainda não couber é cortado no fim.</summary>
+    public double AceleracaoLimite { get; set; } = 1.3;
+
+    /// <summary>
+    /// Quanto a fala pode começar antes do original quando não cabe (segundos). 0: no Malcolm, com 0,2 s, 58 de 234 falas
+    /// começavam antes da boca; sem antecipação, começo a menos de 0,1 s em 51% das falas (antes 45%), p90 0,22 s (antes
+    /// 0,30 s), e o que não cabe é encurtado ou acelerado.
+    /// </summary>
+    public double Antecipacao { get; set; }
+
+    /// <summary>Quanto uma fala pode invadir o início da seguinte (segundos). O atraso nunca passa disso nem se acumula.</summary>
+    public double AtrasoMaximo { get; set; } = 0.5;
+
+    /// <summary>
+    /// Frase mais longa que isto (segundos) é dublada em partes, cortadas nas vírgulas e pausas do original, cada uma
+    /// no seu tempo (a tradução é cortada nas mesmas partes pelo modelo). 0 não divide.
+    /// </summary>
+    public double DividirFrasesAcima { get; set; } = 6;
+
+    /// <summary>
+    /// Pausa da boca (segundos, achada na energia do áudio original) que divide a fala em partes, cada uma no seu tempo,
+    /// mesmo em frase curta. 0 não divide. No Malcolm, 49 de 215 frases tinham pausa de 0,25 s ou mais.
+    /// </summary>
+    public double DividirNasPausas { get; set; } = 0.3;
+
+    /// <summary>
+    /// Põe o começo de cada fala onde a voz abre no áudio original (subida da energia, até 0,4 s do começo da 1ª
+    /// palavra). A dublagem profissional do Malcolm começa 0,06 s depois dessa subida (50% a menos de 0,1 s) e 0,18 s
+    /// depois do começo da 1ª palavra do Whisper (22%).
+    /// </summary>
+    public bool AjustarPelaVoz { get; set; } = true;
+
+    /// <summary>
+    /// Quanto a voz dublada começa depois de a voz original abrir (segundos): a dublagem profissional começa 0,06 s
+    /// depois (mediana).
+    /// </summary>
+    public double AtrasoComeco { get; set; } = 0.05;
+
+    /// <summary>
+    /// Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha). Medido contra a própria
+    /// energia (sem referência independente para o fim): no Malcolm, fim a menos de 0,1 s em 60% das falas com o ajuste
+    /// e 43% sem ele.
+    /// </summary>
+    public bool AjustarFimPelaVoz { get; set; } = true;
+
+    /// <summary>Tamanho buscado de cada parte de uma frase dividida (segundos).</summary>
+    public double TamanhoParte { get; set; } = 3;
+
+    /// <summary>Reescreve mais curta (pelo modelo) a tradução que não cabe com <see cref="AceleracaoMaxima"/>.</summary>
+    public bool Encurtar { get; set; } = true;
+
+    /// <summary>
+    /// Reescreve mais longa (pelo modelo, com o mesmo sentido) a tradução que, mesmo com
+    /// <see cref="DesaceleracaoMaxima"/>, termina antes de a boca fechar. No Malcolm (en → pt), 62 de 222 falas estavam
+    /// assim, e 15 falas da legenda ficavam com menos de metade do tempo de boca coberto pela voz.
+    /// </summary>
+    public bool Alongar { get; set; } = true;
+
+    /// <summary>
+    /// Passa a tradução para o jeito falado da dublagem antes de gerar a voz ("Olá" → "Oi", "está" → "tá", "nós vamos" →
+    /// "a gente vai"), por cena e mexendo o mínimo, pelo modelo do adaptador; a fala que mudar demais fica como estava. Só
+    /// para português. No Malcolm a tradução tinha 42 marcas de escrita e 2 de fala; a dublagem profissional, 13 e 43.
+    /// </summary>
+    public bool Coloquial { get; set; } = true;
+
+    /// <summary>Quando manter o fundo, tirando a voz original pelo separador (Demucs).</summary>
+    public ModoFundo Fundo { get; set; } = ModoFundo.Filmes;
+
+    /// <summary>
+    /// Volume do áudio original sob a dublagem quando o fundo não é separado (0 = só a dublagem). Acima de 0 a voz
+    /// original fica audível por baixo.
+    /// </summary>
+    public double VolumeOriginal { get; set; }
+
+    /// <summary>
+    /// Abaixa um pouco o fundo enquanto a dublagem fala (compressor disparado pela voz dublada), como a mixagem da
+    /// dublagem profissional, que abaixa o fundo 1,9 dB (mediana) nas falas do Malcolm. O compressor antigo (ratio 8)
+    /// abaixava 10 a 24 dB e tirava a música das falas; o de agora (limiar 0,05, ratio 2) abaixa 1,6 dB (mediana) no
+    /// fundo do Malcolm sob a voz da v14.
+    /// </summary>
+    public bool AbaixarFundoNaFala { get; set; } = true;
+
+    /// <summary>
+    /// Quanto o fundo separado abaixa durante cada palavra do original (dB; 0 desliga), para sumir o resto da voz original
+    /// que o Demucs deixa (ver <see cref="LimpezaFundo"/>).
+    /// </summary>
+    public double ReduzirFundoNasPalavras { get; set; } = 20;
+
+    /// <summary>Fundo separado abaixo disto (dBFS) vira silêncio: sobra só música e efeitos. Nulo desliga.</summary>
+    public double? PisoFundo { get; set; } = -50;
+
+    /// <summary>
+    /// Com o fundo separado, fora das falas mantém o som original inteiro: grito, risada, canto e outros sons de voz que
+    /// não têm tradução (o separador os tira junto da voz). Nas palavras, o fundo só abaixa
+    /// (<see cref="ReduzirFundoNasPalavras"/>) onde é fraco perto da voz, quase só resto dela; onde há música, fica
+    /// (<see cref="LimpezaFundo"/>). No Malcolm, a abertura (gritos, imitação de macaco) e o canto do tema ficavam mudos.
+    /// </summary>
+    public bool ManterSomSemFala { get; set; } = true;
+
+    /// <summary>
+    /// Com o fundo separado, põe a voz dublada no volume da voz original (a mistura menos o fundo, nas palavras), para a
+    /// voz ficar acima do fundo como no original. No Malcolm a voz dublada saía 10 dB acima da original e 30 dB acima do
+    /// fundo (original 15, dublagem profissional 17): "como se estivesse sendo gravado no microfone".
+    /// </summary>
+    public bool VolumeDaVozOriginal { get; set; } = true;
+
+    /// <summary>
+    /// Com <see cref="VolumeDaVozOriginal"/>, quanto a voz dublada fica acima do volume da voz original (dB). No volume da
+    /// original (0), a voz do Malcolm ficou 9,4 dB mais baixa que antes e o usuário ouviu que ela "perdeu a emoção" que
+    /// tinha; 4 é o meio-termo entre isso e a voz 10 dB acima que soava gravada no microfone.
+    /// </summary>
+    public double VolumeVozAcimaDaOriginal { get; set; } = 4;
+
+    /// <summary>
+    /// Com o fundo separado, põe a voz dublada numa sala curta (<see cref="Sala"/>): a voz gerada é seca e, no Malcolm,
+    /// caía 5 a 6 dB mais rápido que a original depois do fim de cada fala ("como se estivesse sendo gravado no
+    /// microfone").
+    /// </summary>
+    public bool SalaNaVoz { get; set; } = true;
+
+    /// <summary>
+    /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),
+    /// em até ±<see cref="VariacaoIntensidade"/> dB da mediana.
+    /// </summary>
+    public bool SeguirIntensidade { get; set; } = true;
+
+    /// <summary>Quanto o volume de uma fala pode se afastar da mediana das falas para seguir a original (dB).</summary>
+    public double VariacaoIntensidade { get; set; } = 9;
+
+    /// <summary>
+    /// Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0
+    /// deixa todas iguais. A dublagem profissional do Malcolm segue a original com inclinação 0,40; a lib, copiando tudo,
+    /// ficava em 0,85, e o usuário ouvia o volume cair quando a câmera mudava de personagem.
+    /// </summary>
+    public double ProporcaoIntensidade { get; set; } = 0.4;
+
+    /// <summary>
+    /// Com voz por personagem, cria a voz de cada um no tom da voz original dele: a amostra é gerada com o nível de tom do
+    /// OmniVoice ("very low pitch" a "very high pitch") que mais se aproxima do tom mediano do ator, conferido na própria
+    /// amostra. Sem processar o áudio depois (o deslocamento fala a fala, <see cref="SeguirTom"/>, soou artificial).
+    /// </summary>
+    public bool TomDoOriginal { get; set; } = true;
+
+    /// <summary>
+    /// Desloca o tom de cada fala dublada para seguir a entonação da original (<see cref="Entonacao"/>): o tom da fala
+    /// em relação ao normal do personagem vira <see cref="ProporcaoTom"/> do tom da original em relação ao normal dele.
+    /// Precisa do filtro <c>rubberband</c> do ffmpeg (as builds completas têm); sem ele, a lib segue sem mexer no tom.
+    /// Desligado por padrão: no Malcolm a correlação do tom com o original foi de −0,05 a 0,63, mas o usuário ouviu a voz
+    /// "mudando para agudo, grave e desacelerando um pouco" de uma fala para outra.
+    /// </summary>
+    public bool SeguirTom { get; set; }
+
+    /// <summary>
+    /// Fração do tom relativo da fala original que a dublada segue. A dublagem profissional do Malcolm segue a original
+    /// com inclinação 0,62 (correlação 0,72).
+    /// </summary>
+    public double ProporcaoTom { get; set; } = 0.6;
+
+    /// <summary>Maior deslocamento de tom de uma fala (semitons).</summary>
+    public double DeslocamentoTomMaximo { get; set; } = 4;
+
+    /// <summary>
+    /// Iguala o timbre da voz dublada ao da voz original nas faixas com canal central (filmes): equalização por bandas até
+    /// 3 kHz, de até ±6 dB (ver <see cref="Timbre"/>). A voz gerada tinha grave de mais e presença de menos ("parece
+    /// falando no microfone").
+    /// </summary>
+    public bool IgualarTimbre { get; set; } = true;
+
+    /// <summary>
+    /// Maior pausa que a voz gerada pode fazer no meio de uma fala (segundos; 0 = não mexe). A fala já é dividida onde a
+    /// boca original para (<see cref="DividirNasPausas"/>); pausa maior que esta, que o gerador faz depois de ponto ou
+    /// vírgula, deixava a boca mexendo sem som.
+    /// </summary>
+    public double PausaMaxima { get; set; } = 0.15;
+
+    /// <summary>Pasta do cache das vozes geradas; nula = pasta temporária do sistema.</summary>
+    public string? PastaCache { get; set; }
+}

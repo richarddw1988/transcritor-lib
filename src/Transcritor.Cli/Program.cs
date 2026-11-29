@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Transcritor.Arquivo;
 using Transcritor.Core;
+using Transcritor.Core.Legendas;
 using Transcritor.Core.Contratos;
 using Transcritor.Captura;
 using Transcritor.TempoReal;
@@ -13,6 +14,7 @@ using Transcritor.Traducao;
 using Transcritor.Core.Erros;
 using Transcritor.Core.Modelos;
 using Transcritor.Dicionario;
+using Transcritor.Dublagem;
 
 Console.OutputEncoding = Encoding.UTF8;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -156,6 +158,135 @@ cmdArquivo.SetAction(async (resultado, ct) =>
     });
 });
 
+// ---- dublar ----------------------------------------------------------------
+var argMidiaDublar = new Argument<FileInfo>("midia") { Description = "Vídeo ou áudio a dublar." };
+var optParaDublar = new Option<string>("--para") { Description = "Idioma da dublagem: pt ou en (o outro idioma do falado).", Required = true };
+var optJsonDublar = new Option<FileInfo?>("--json")
+{
+    Description = "JSON da lib já gerado para a mídia (padrão: o que está ao lado dela; sem ele, transcreve e traduz antes).",
+};
+var optVoz = new Option<FileInfo?>("--voz") { Description = "WAV com 3 a 10 s de uma voz a clonar (padrão: voz criada pelo modelo, ver --instrucao-voz)." };
+var optTextoVoz = new Option<string?>("--texto-voz") { Description = "O que se diz no WAV de --voz (opcional)." };
+var optVozPorFrase = new Option<bool>("--voz-por-frase")
+{
+    Description = "Cada fala clona a voz do próprio trecho original (filmes com vários falantes; leva o sotaque do original).",
+};
+var optVozPersonagem = new Option<bool>("--voz-por-personagem")
+{
+    Description = "Separa as falas por quem fala e dá a cada personagem uma voz do gênero dele (padrão em filmes 5.1/7.1).",
+};
+var optUmaVoz = new Option<bool>("--uma-voz") { Description = "Uma voz só para todas as falas (padrão em estéreo: curso, aula)." };
+var optVozOriginal = new Option<bool>("--voz-original")
+{
+    Description = "Clona a voz do falante de um trecho do próprio áudio (leva o sotaque do original). Padrão: voz criada pelo modelo.",
+};
+var optInstrucaoVoz = new Option<string?>("--instrucao-voz")
+{
+    Description = "Como a voz criada soa, em inglês (padrão: \"male, portuguese accent\" ou \"male, american accent\"). Ex.: \"female, portuguese accent\".",
+};
+var optSemFundo = new Option<bool>("--sem-fundo")
+{
+    Description = "Nunca mantém o fundo: só a dublagem, sem o som original (padrão: fundo só em faixa 5.1/7.1, os filmes).",
+};
+var optComFundo = new Option<bool>("--com-fundo")
+{
+    Description = "Sempre separa e mantém a música e os efeitos, também em estéreo (em curso, sobra um resto da voz original).",
+};
+var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
+var optSaidaDublar = new Option<FileInfo?>("--saida") { Description = "Mídia de saída (padrão: ao lado da original, com .dublado.<idioma>)." };
+var optIdiomaDublar = new Option<string?>("--idioma") { Description = "Idioma falado, se precisar transcrever: pt ou en (padrão: detecção)." };
+var optVocabularioDublar = new Option<FileInfo?>("--vocabulario") { Description = "Nomes e termos do assunto, se precisar transcrever." };
+var cmdDublar = new Command(
+    "dublar",
+    "Dubla a mídia para o outro idioma, com a voz encaixada no tempo das falas originais, e grava a faixa nova " +
+    "(padrão) junto com as originais.")
+{
+    argMidiaDublar, optParaDublar, optJsonDublar, optVoz, optTextoVoz, optVozPersonagem, optUmaVoz, optVozOriginal, optVozPorFrase, optInstrucaoVoz, optSemFundo, optComFundo,
+    optSemEncurtar, optSaidaDublar,
+    optIdiomaDublar, optVocabularioDublar,
+};
+cmdDublar.SetAction(async (resultado, ct) =>
+{
+    var midia = resultado.GetValue(argMidiaDublar)!;
+    var para = Idiomas.Normalizar(resultado.GetValue(optParaDublar)!);
+    var json = resultado.GetValue(optJsonDublar);
+    var voz = resultado.GetValue(optVoz);
+    var textoVoz = resultado.GetValue(optTextoVoz);
+    var vozPorFrase = resultado.GetValue(optVozPorFrase);
+    var vozOriginal = resultado.GetValue(optVozOriginal);
+    var vozPersonagem = resultado.GetValue(optVozPersonagem);
+    var umaVoz = resultado.GetValue(optUmaVoz);
+    var instrucaoVoz = resultado.GetValue(optInstrucaoVoz);
+    var semFundo = resultado.GetValue(optSemFundo);
+    var comFundo = resultado.GetValue(optComFundo);
+    var semEncurtar = resultado.GetValue(optSemEncurtar);
+    var saidaMidia = resultado.GetValue(optSaidaDublar);
+    var idioma = resultado.GetValue(optIdiomaDublar);
+    var vocabulario = resultado.GetValue(optVocabularioDublar);
+    if (para is not (Idiomas.Portugues or Idiomas.Ingles))
+    {
+        await Console.Error.WriteLineAsync("--para precisa ser pt ou en.");
+        return 2;
+    }
+
+    if (vocabulario is { Exists: false })
+    {
+        await Console.Error.WriteLineAsync($"Arquivo de vocabulário não encontrado: {vocabulario.FullName}");
+        return 1;
+    }
+
+    var textoVocabulario = vocabulario is null ? null : await File.ReadAllTextAsync(vocabulario.FullName, ct);
+    using var sp = CriarServicos(
+        o =>
+        {
+            if (!string.IsNullOrWhiteSpace(idioma)) o.Idioma = idioma;
+            if (textoVocabulario is not null) o.Vocabulario = textoVocabulario;
+        },
+        ajustarDublagem: d =>
+        {
+            if (vozPersonagem) d.Voz = ModoVoz.PorFalante;
+            if (umaVoz) d.Voz = ModoVoz.Desenhada;
+            if (vozOriginal) d.Voz = ModoVoz.Fixa;
+            if (vozPorFrase) d.Voz = ModoVoz.PorFrase;
+            if (!string.IsNullOrWhiteSpace(instrucaoVoz)) d.InstrucaoVoz = instrucaoVoz;
+            if (comFundo) d.Fundo = ModoFundo.Sempre;
+            if (semFundo) d.Fundo = ModoFundo.Nunca;
+            if (semEncurtar) d.Encurtar = false;
+        });
+
+    return await Executar(async () =>
+    {
+        var relogio = Stopwatch.StartNew();
+        var progresso = new ProgressoConsole();
+        var caminhoJson = json?.FullName ?? OpcoesArquivo.CaminhoJsonAoLado(midia.FullName);
+        var transcricao = File.Exists(caminhoJson)
+            ? await JsonTranscricao.LerAsync(caminhoJson, ct)
+            : await sp.GetRequiredService<ITranscritorArquivo>().ProcessarAsync(
+                midia.FullName, para == Idiomas.Portugues ? Saida.Portugues : Saida.Ingles, progresso, ct);
+
+        var r = await sp.GetRequiredService<IDublador>().DublarAsync(
+            new PedidoDublagem(midia.FullName, transcricao, para, saidaMidia?.FullName, voz?.FullName, textoVoz), progresso, ct);
+        relogio.Stop();
+
+        var atrasos = r.Falas.Select(f => f.Atraso).DefaultIfEmpty(0).ToList();
+        Console.WriteLine();
+        Console.WriteLine($"Falas:      {r.Falas.Count}  |  aceleradas {r.Falas.Count(f => f.Aceleracao > 1.03)}, encurtadas " +
+            $"{r.Falas.Count(f => f.Encurtada)}, alongadas {r.Falas.Count(f => f.Alongada)}, cortadas {r.Falas.Count(f => f.Cortada)}, revisadas {r.Falas.Count(f => f.Revisao is not null)}");
+        Console.WriteLine($"Atraso:     médio {atrasos.Average():F2} s, máximo {atrasos.Max():F2} s");
+        var personagens = r.Falas.Where(f => f.Falante is not null).GroupBy(f => f.Falante).OrderBy(g => g.Key).ToList();
+        if (personagens.Count > 0)
+        {
+            Console.WriteLine($"Personagens: {personagens.Count} ({string.Join(", ", personagens.Select(g => $"{g.Key}: {g.Count()} falas{(g.First().Voz is { } v ? $" {v}" : string.Empty)}"))})");
+        }
+
+        Console.WriteLine($"Tempo:      {relogio.Elapsed.TotalMinutes:F1} min");
+        Console.WriteLine($"Mídia:      {r.Midia}");
+        Console.WriteLine($"Relatório:  {r.Relatorio}");
+        return 0;
+    });
+});
+
+
 // ---- traduzir --------------------------------------------------------------
 var argTexto = new Argument<string>("texto") { Description = "Frase a traduzir." };
 var optDe = new Option<string>("--de") { Description = "Idioma de origem: pt ou en.", Required = true };
@@ -214,8 +345,36 @@ cmdPalavra.SetAction(async (resultado, ct) =>
     });
 });
 
+// ---- legenda ---------------------------------------------------------------
+var argJsonLegenda = new Argument<string>("json") { Description = "JSON da transcrição (.transcricao.json)." };
+var optTraducaoLegenda = new Option<bool>("--traducao") { Description = "Legenda da tradução (padrão: o texto falado)." };
+var optSaidaLegenda = new Option<string?>("--saida") { Description = "Arquivo .srt (padrão: ao lado do JSON, .pt.srt ou .en.srt)." };
+var cmdLegenda = new Command("legenda", "Gera a legenda .srt (00:01:18,579 --> 00:01:21,207) a partir do JSON da transcrição.")
+{
+    argJsonLegenda, optTraducaoLegenda, optSaidaLegenda,
+};
+cmdLegenda.SetAction(async (resultado, ct) => await Executar(async () =>
+{
+    var json = resultado.GetValue(argJsonLegenda)!;
+    var traducao = resultado.GetValue(optTraducaoLegenda);
+    var transcricao = await JsonTranscricao.LerAsync(json, ct);
+    var idioma = traducao ? (transcricao.Arquivo.Idioma == "pt" ? "en" : "pt") : transcricao.Arquivo.Idioma;
+    var saida = resultado.GetValue(optSaidaLegenda)
+        ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(json))!, Path.GetFileName(json).Replace(".transcricao.json", string.Empty, StringComparison.OrdinalIgnoreCase) + $".{idioma}.srt");
+    var itens = LegendaSrt.Montar(transcricao, traducao);
+    if (itens.Count == 0)
+    {
+        Console.Error.WriteLine(traducao ? "O JSON não tem tradução." : "O JSON não tem frases.");
+        return 1;
+    }
+
+    await File.WriteAllTextAsync(saida, LegendaSrt.Srt(itens), new UTF8Encoding(false), ct);
+    Console.WriteLine($"{itens.Count} legendas: {saida}");
+    return 0;
+}));
+
 // ---- servicos --------------------------------------------------------------
-var cmdServicos = new Command("servicos", "Verifica ffmpeg, Speaches, Ollama (com os modelos) e WhisperLiveKit.");
+var cmdServicos = new Command("servicos", "Verifica ffmpeg, Speaches, Ollama (com os modelos), WhisperLiveKit, separador e dublador.");
 cmdServicos.SetAction(async (_, ct) =>
 {
     using var sp = CriarServicos(null);
@@ -234,6 +393,15 @@ cmdServicos.SetAction(async (_, ct) =>
                 && await sp.GetRequiredService<GerenciadorTempoReal>().ConteinerNoArAsync(ct) == false)
             {
                 Console.WriteLine($"[ OK  ] {servico.NomeServico}: parado; liga sozinho quando uma sessão de tempo real abrir");
+                continue;
+            }
+
+            // A dublagem é opcional (preparar-ambiente.ps1 -SemDublagem): sem o contêiner, só avisa.
+            if (servico is ClienteDublador
+                && await sp.GetRequiredService<Transcritor.Core.Processos.GerenciadorConteineres>().NoArAsync(
+                    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OpcoesDublagem>>().Value.ConteinerDublador, ct) is null)
+            {
+                Console.WriteLine($"[ OK  ] {servico.NomeServico}: não instalado (só a dublagem precisa; preparar-ambiente.ps1 sem -SemDublagem)");
                 continue;
             }
 
@@ -862,7 +1030,7 @@ cmdAvaliarHomofonos.SetAction(async (resultado, ct) => await Executar(async () =
 
 var raiz = new RootCommand("Cli de teste da Transcritor lib.")
 {
-    cmdArquivo, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
+    cmdArquivo, cmdDublar, cmdLegenda, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
     cmdAvaliarHomofonos,
 };
 return await raiz.Parse(args).InvokeAsync();
@@ -997,7 +1165,9 @@ static int LarguraConsole()
 }
 
 // ---- apoio -----------------------------------------------------------------
-static ServiceProvider CriarServicos(Action<OpcoesArquivo>? ajustar, Action<OpcoesTraducao>? ajustarTraducao = null)
+static ServiceProvider CriarServicos(
+    Action<OpcoesArquivo>? ajustar, Action<OpcoesTraducao>? ajustarTraducao = null,
+    Action<OpcoesDublagem>? ajustarDublagem = null)
 {
     var config = new ConfigurationBuilder()
         .SetBasePath(AppContext.BaseDirectory)
@@ -1010,7 +1180,9 @@ static ServiceProvider CriarServicos(Action<OpcoesArquivo>? ajustar, Action<Opco
     services.AddTranscritorTraducao();
     services.AddTranscritorTempoReal();
     services.AddTranscritorCaptura();
+    services.AddTranscritorDublagem();
     services.Configure<OpcoesArquivo>(config.GetSection("Transcritor:Arquivo"));
+    services.Configure<OpcoesDublagem>(config.GetSection("Transcritor:Dublagem"));
     services.Configure<OpcoesTraducao>(config.GetSection("Transcritor:Traducao"));
     services.Configure<OpcoesTempoReal>(config.GetSection("Transcritor:TempoReal"));
     services.Configure<Transcritor.Core.Processos.OpcoesConteineres>(config.GetSection("Transcritor:Conteineres"));
@@ -1022,6 +1194,11 @@ static ServiceProvider CriarServicos(Action<OpcoesArquivo>? ajustar, Action<Opco
     if (ajustarTraducao is not null)
     {
         services.PostConfigure(ajustarTraducao);
+    }
+
+    if (ajustarDublagem is not null)
+    {
+        services.PostConfigure(ajustarDublagem);
     }
 
     return services.BuildServiceProvider();

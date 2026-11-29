@@ -73,6 +73,39 @@ public sealed class ConversorFfmpeg(IExecutorProcesso executor, IOptions<OpcoesA
         }
     }
 
+    public async Task ConverterMisturaAsync(string caminhoArquivo, string caminhoWav, int faixa, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(faixa);
+        string[] argumentos =
+        [
+            "-hide_banner", "-nostdin", "-y", "-i", caminhoArquivo, "-map", $"0:a:{faixa.ToString(CultureInfo.InvariantCulture)}", "-vn",
+            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", caminhoWav,
+        ];
+        var resultado = await executor.ExecutarAsync(_opcoes.CaminhoFfmpeg, argumentos, null, cancellationToken).ConfigureAwait(false);
+        if (resultado.CodigoSaida != 0)
+        {
+            throw new FerramentaExternaException($"O ffmpeg falhou ao converter '{caminhoArquivo}': {Resumir(resultado.Erro)}");
+        }
+    }
+
+    public async Task<bool> ExtrairLegendaAsync(string caminhoArquivo, int legenda, string caminhoSrt, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(legenda);
+        string[] argumentos =
+        [
+            "-hide_banner", "-nostdin", "-y", "-i", caminhoArquivo, "-map", $"0:s:{legenda.ToString(CultureInfo.InvariantCulture)}",
+            "-c:s", "srt", "-f", "srt", caminhoSrt,
+        ];
+        var resultado = await executor.ExecutarAsync(_opcoes.CaminhoFfmpeg, argumentos, null, cancellationToken).ConfigureAwait(false);
+        return resultado.CodigoSaida == 0 && File.Exists(caminhoSrt);
+    }
+
+    /// <summary>Codecs de legenda em texto, que o ffmpeg converte para SRT.</summary>
+    private static readonly HashSet<string> LegendasTexto = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text",
+    };
+
     internal static bool TemCanalCentral(string? layout) => CanaisAudio.TemCanalCentral(layout);
 
     /// <summary>Layout de canais da faixa ("5.1", "stereo"…); nulo se o ffprobe não diz.</summary>
@@ -119,10 +152,17 @@ public sealed class ConversorFfmpeg(IExecutorProcesso executor, IOptions<OpcoesA
         var faixasAudio = 0;
         var idiomas = new List<string>();
         var layouts = new List<string>();
+        var legendas = new List<FaixaLegenda>();
         if (raiz.TryGetProperty("streams", out var streams) && streams.ValueKind == JsonValueKind.Array)
         {
             foreach (var stream in streams.EnumerateArray())
             {
+                if (stream.TryGetProperty("codec_type", out var tipoLegenda) && tipoLegenda.GetString() == "subtitle")
+                {
+                    legendas.Add(LerLegenda(stream, legendas.Count));
+                    continue;
+                }
+
                 if (!stream.TryGetProperty("codec_type", out var tipo) || tipo.GetString() != "audio")
                 {
                     continue;
@@ -149,7 +189,20 @@ public sealed class ConversorFfmpeg(IExecutorProcesso executor, IOptions<OpcoesA
             }
         }
 
-        return new InfoMidia(duracao, formato, faixasAudio, idiomas, layouts);
+        return new InfoMidia(duracao, formato, faixasAudio, idiomas, layouts) { Legendas = legendas };
+    }
+
+    private static FaixaLegenda LerLegenda(JsonElement stream, int indice)
+    {
+        string Tag(string nome) => stream.TryGetProperty("tags", out var tags) && tags.TryGetProperty(nome, out var v)
+            && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
+        var idioma = Tag("language") is { Length: > 0 } l && l != "und" ? Idiomas.Normalizar(l) : string.Empty;
+        var titulo = Tag("title");
+        var forcada = (stream.TryGetProperty("disposition", out var d) && d.TryGetProperty("forced", out var f) && f.ValueKind == JsonValueKind.Number
+                && f.GetInt32() == 1)
+            || titulo.Contains("forced", StringComparison.OrdinalIgnoreCase) || titulo.Contains("forçad", StringComparison.OrdinalIgnoreCase);
+        var codec = stream.TryGetProperty("codec_name", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? string.Empty : string.Empty;
+        return new FaixaLegenda(indice, idioma, titulo, forcada, LegendasTexto.Contains(codec));
     }
 
     /// <summary>Lê "out_time_us=..." da saída de -progress.</summary>

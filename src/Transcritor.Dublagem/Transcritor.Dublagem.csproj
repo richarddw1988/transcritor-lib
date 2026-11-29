@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Dublagem português ↔ inglês: voz clonada (OmniVoice) encaixada no tempo das falas, sobre o fundo sem a voz original.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Transcritor.Core\Transcritor.Core.csproj" />
+    <ProjectReference Include="..\Transcritor.Arquivo\Transcritor.Arquivo.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Transcritor.Tests" />
+  </ItemGroup>
+</Project>

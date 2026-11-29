@@ -10,6 +10,9 @@ namespace Transcritor.Arquivo;
 /// <item>Termina em pontuação final (. ? ! …), exceto depois de abreviações (Mr., Mrs., St., Sr., Dra. ...),
 /// iniciais (J.) e quando a próxima palavra começa com minúscula.</item>
 /// <item>Termina também numa pausa longa (<see cref="PausaQueFechaFrase"/>), para fala sem pontuação.</item>
+/// <item>Termina onde muda a origem das palavras: as do reconhecimento têm confiança, as que vieram do texto de uma
+/// legenda (<c>OpcoesArquivo.UsarLegenda</c>) não; a legenda é outra fala ("I think so he put in for a leave" + "Towel!"
+/// saía como uma frase só).</item>
 /// <item>Título de capítulo ("Chapter Three", "Capítulo 2") fica junto e sozinho numa frase, mesmo quando o narrador
 /// pausa entre a palavra e o número ou o Whisper não pontua o fim do título.</item>
 /// <item>Pedaço que o Whisper devolve colado à palavra anterior (sem espaço antes) e começando com sinal ("Super" + "-G.",
@@ -22,7 +25,7 @@ namespace Transcritor.Arquivo;
 internal static class MontadorFrases
 {
     /// <summary>Muda quando a regra de montagem muda; entra na chave do cache.</summary>
-    public const int Versao = 6;
+    public const int Versao = 8;
 
     public static readonly TimeSpan PausaQueFechaFrase = TimeSpan.FromSeconds(1.5);
     public static readonly TimeSpan DuracaoMaxima = TimeSpan.FromSeconds(30);
@@ -111,7 +114,8 @@ internal static class MontadorFrases
 
             var fecha = proxima is null
                 || TerminaSentenca(palavra.Texto, proxima.Texto)
-                || proxima.Inicio - palavra.Fim >= PausaQueFechaFrase.TotalSeconds;
+                || proxima.Inicio - palavra.Fim >= PausaQueFechaFrase.TotalSeconds
+                || (palavra.Confianca is null) != (proxima.Confianca is null);
 
             // "Chapter" [pausa] "Three It was...": o número fica com o título, e o título fecha a frase.
             if (proxima is not null && atual.Count == 1 && EPalavraTitulo(palavra.Texto) && ENumero(proxima.Texto))
@@ -239,12 +243,15 @@ internal static class MontadorFrases
         }
     }
 
-    private static Frase CriarFrase(List<Palavra> palavras) => new(
-        Arredondar(palavras[0].Inicio),
-        Arredondar(palavras[^1].Fim),
-        string.Join(' ', palavras.Select(p => p.Texto)),
-        null,
-        palavras.Select(p => p with { Inicio = Arredondar(p.Inicio), Fim = Arredondar(p.Fim) }).ToList());
+    /// <summary>Começo da 1ª palavra da frase (ver <see cref="TempoFala.InicioPalavra"/>).</summary>
+    internal static double InicioFrase(Palavra primeira) => TempoFala.InicioPalavra(primeira);
+
+    private static Frase CriarFrase(List<Palavra> palavras)
+    {
+        var lista = palavras.Select(p => p with { Inicio = Arredondar(p.Inicio), Fim = Arredondar(p.Fim) }).ToList();
+        lista[0] = lista[0] with { Inicio = Arredondar(InicioFrase(lista[0])) };
+        return new(lista[0].Inicio, lista[^1].Fim, string.Join(' ', palavras.Select(p => p.Texto)), null, lista);
+    }
 
     private static List<Frase> FrasesDosSegmentos(IReadOnlyList<SegmentoBruto> segmentos) =>
         segmentos

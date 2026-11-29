@@ -1,0 +1,113 @@
+# Lições das rodadas de dublagem (Malcolm S01E01, 10 min, en → pt)
+
+Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita repetir erro.
+
+## Réguas
+
+- **Gênero e personagem se conferem no vídeo.** O modelo de idade e gênero (audeering) deu "mulher" 0,85–0,99 a 7 falas
+  do Malcolm (adulto de voz clara, 120–184 Hz, e gritos a 400+ Hz) e "homem" à Lois gritando. Contar "voz concorda com o
+  modelo" mede o modelo contra ele mesmo. Use `quadros.py` e conte certo/errado por personagem.
+- **A dublagem profissional da própria mídia é a melhor régua de texto e de mistura.** Transcrita pela lib, mostrou que
+  "não soou natural" era registro formal ("Olá, Dewey." contra "Oi, e aí?") e piada traduzida ao pé da letra.
+- **chrF sozinho engana:** a reescrita livre ficou mais natural e caiu de 46 para 37. Leia as falas mudadas uma a uma.
+- **Timbre se mede na voz separada ou na mistura inteira, nunca no canal central contra a mistura estéreo** (o central
+  tem pouca música; a mistura dublada tem o fundo inteiro).
+- **"Sem expressão" não é falta de variação dentro da fala** (igual nas três faixas): é a fala não seguir o tom do ator
+  de uma fala para outra. Régua: `tom (r com a original)` no `medir.py` (profissional 0,72).
+- **"Voz de microfone" tem três causas medidas:** timbre (v8, equalização), volume (v15, voz 30 dB acima do fundo) e
+  sala (v18: a cauda da voz depois do fim de cada fala caía 5 a 6 dB mais rápido que a original, medida em ~200 fins
+  de fala na voz separada). Uma medida antiga, em poucas falas, dizia que a sala estava certa: meça com muitas falas.
+- **Erro de palavras da voz:** transcreva 3 min da faixa dublada com `transcritor arquivo` e compare com os textos do
+  relatório; mudança de áudio (tom, ritmo, filtro) não pode piorar a clareza.
+- **"Tirou a música" se mede no fundo, não na voz:** fundo = mistura menos voz separada, nas janelas com palavra,
+  contra o da original (`medir.py`, "fundo nas falas"). A v14 ficava em −21 dB e a profissional em −1,9.
+- **Som de voz sem palavra (grito, risada, canto) sai com a voz no separador:** procure janelas com voz original e sem
+  palavra e compare a voz separada da dublada; antes de devolver o som original, confira que nenhuma linha da legenda
+  fica fora das falas (seria fala em inglês que faltou dublar).
+- **"Voz de microfone" pode ser volume:** compare o nível absoluto da voz separada da dublada com o da original (e a
+  régua "voz acima do fundo"). A v15 tinha a voz 10 dB acima da original e 30 dB acima do fundo; o timbre e a sala
+  estavam certos.
+- **Volume da voz também é expressão:** no volume exato da voz original (9,4 dB abaixo da v15, mesmo áudio gerado),
+  o usuário ouviu que a voz "perdeu a emoção". Ficou +4 dB (`VolumeVozAcimaDaOriginal`). Antes de concluir que a
+  expressão mudou, compare o envelope das mesmas falas entre as versões.
+- **Portão de ruído come o ambiente:** no filme, o fundo de uma cena sem música fica quase todo entre −50 e −60 dBFS
+  (64% dos quadros nos 3 min). Um portão de −50 tirava esse ambiente só dentro das falas e a voz ficava seca.
+- **Furo ≠ legenda sem voz:** a regra do usuário é conferir com a legenda; fala na legenda sem voz no original (música,
+  fora do canal central) não é furo.
+
+## Armadilhas da lib
+
+- O `transcritor.exe` lê o `appsettings.json` da pasta de saída (`bin/.../`): mudou um padrão no appsettings do Cli,
+  compile antes de dublar, senão a rodada usa o valor antigo (a v12 saiu com o tom ligado por isso).
+- Voz curta numa fala com hesitação cai na pausa se começar junto com a boca: `Dublador.InicioNaBoca` escolhe o
+  trecho de boca que ela cobre; `BocaOriginal.Pausas` exige margem nas pontas só para dividir.
+- **A impressão de voz se mede nas palavras, não no trecho da fala:** `AjustarPelaVoz` apara a fala ao tamanho da voz
+  gerada, e falas curtas da Kelly viravam recortes de 0,2–0,3 s (ruído para o ECAPA). `Dublador.TrechoDaImpressao`
+  usa do começo da 1ª palavra ao fim da última. Antes de mexer em regra de agrupamento, confira o recorte.
+- Para testar regra de agrupamento sem dublar 16 min: grave as impressões (vetor, F0, gênero, ligação pela legenda)
+  num JSON com um trecho temporário em `FalantesAsync` e rode `Falantes.Agrupar` num teste temporário sobre ele
+  (reproduz a dublagem exatamente). Apague os dois antes do commit.
+- Personagem de poucas falas longas (menos de 5% das longas) não vira grupo grande, e a regra das sobras só junta a
+  grande: `Falantes.JuntarPequenos` junta pequenos do mesmo gênero e da mesma cena com semelhança ≥ 0,15.
+- `dublar` reaproveita `<mídia>.transcricao.json`; para retranscrever apague-o e passe `--idioma en` (sem ele escolheu a
+  faixa já dublada em pt).
+- Fala curta (< 1 s) tem impressão de voz fraca (semelhança 0,12–0,30): personagem dela vem da legenda (mesma legenda
+  sem travessão = mesma pessoa) ou do modelo só quando a voz está em dúvida.
+- Regra que junta pela legenda precisa exigir que a fala longa tenha metade das palavras da legenda: palavras soltas
+  ("it", "was", "the") levavam falas da Lois para o Hal.
+- Cada parte de fala dividida é gerada sozinha e termina com entonação de fim de frase; pausa curta sem pontuação no meio
+  da oração soa como palavra comida. Parte que termina em palavra de ligação ("pra", "de") soa solta: ela vai para a
+  parte seguinte, e o encurtamento não pode tirá-la de lá (`DivisaoFrase`).
+- Boca que para no meio da fala e voz curta: o Whisper estica a palavra por cima da pausa e a frase não se divide.
+  A pausa entra na pausa da própria voz (`VozGerada.ComPausa`), só com o silêncio que falta para voltar com a boca;
+  a pausa inteira deixava a voz 0,5 s atrás do ator.
+- O encurtamento recusado (muleta nova, curta demais) deixa a fala completa cortada no fim: confira no relatório as
+  falas `cortada` e o que o modelo devolveu. Recusada, a lib pede de novo dizendo o que recusou. Mudar o pedido
+  de todas as falas para isso mudou 11 de 30 encurtamentos bons, alguns para pior ("compras logo" → "compras tarde"):
+  mudança no prompt muda tudo o que ele já fazia; confira as falas que mudaram de texto entre as versões.
+- `separar_voz.py` precisa do serviço `separador` ligado (`docker start separador`): a lib o desliga no fim.
+- O gemma3 ignora proibição de muleta em frase curta ("Eles realmente querem vir?"): proibir + exemplos de como fazer +
+  recusar na lib (`RevisaoTraducao.MuletasNovas`), no alongamento, no encurtamento e no jeito falado.
+- Toda reescrita do modelo precisa de trava de tamanho (a fala tem de caber na boca): 0,65–1,35× no jeito falado; com
+  0,55× apareceu furo.
+- O tradutor não sabe quem fala nem com quem: "tê-lo(a)", "Obrigado" — a concordância vem dos personagens
+  (`RevisaoTraducao.Generos`).
+
+## Tentado e não adotado (não repita sem fato novo)
+
+- Deslocar o tom de cada fala pelo rubberband para seguir o ator (`SeguirTom`): a medida melhorou (r −0,05 → 0,63),
+  mas o usuário ouviu "mudando para agudo, grave e desacelerando". Medida boa não basta: mande ouvir antes de dar por
+  resolvido. Ficou como opção desligada.
+
+- Abaixar o fundo 20 dB em toda palavra e compressor ratio 8 (calibrados num curso): tiravam a música das falas do
+  filme. A limpeza agora só age onde o fundo é quase só resto da voz (`LimpezaFundo`).
+- Desacelerar até 0,75× para a fala preencher a boca: a clareza não caía, mas o usuário ouviu "a voz mais lenta" a 0,75×
+  e a 0,85×. Limite agora 0,9×.
+- Banco de referências com emoção tirado da própria voz do personagem (caminho A da pesquisa de 2026-11-28): o
+  emotion2vec+ deu 12 de 16 falas alegres com a referência alegre contra 4 com a neutra, mas o usuário "não sentiu
+  muita diferença". Raiva não sai da voz neutra (0 de 54). Em voz sintética o emotion2vec não confere com o ouvido:
+  serve para contar falas neutras da original/profissional, não para julgar a dublada.
+- Pedir de novo ao modelo citando a resposta recusada faz o `gemma3:12b` repeti-la (3 de 3 no alongamento); pedir de
+  novo com uma palavra a menos, sem citar, resolve. Teste o pedido direto no Ollama (um teste xUnit temporário com o
+  `AdaptadorDublagemOllama` real) antes de dublar 10 min para ver o efeito.
+- Pausa da boca aberta na voz sem pontuação na tradução: em 0:35 uma respiração do ator virou 0,8 s de silêncio no
+  meio da frase. A regra (`VozGerada.ComPausa`) agora exige pontuação no meio da tradução e limita o silêncio à pausa.
+- Impressão de voz na voz separada em vez do canal central: não junta melhor a Kelly e espalha outras falas.
+- "Fala de personagem avulso entre duas falas do mesmo personagem é dele": 1 de 4 erradas (diálogo A-B-A é comum).
+- "Personagem da cena" por semelhança com margem 0,1: levou "I'm happy." do Malcolm para a estagiária.
+- Reescrita livre da tradução "como um estúdio de dublagem": muda sentido, encurta e põe muleta.
+
+## Ainda em aberto (atualize quando resolver)
+
+- Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
+  "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
+- Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (plano em docs/dublagem.md).
+- Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional): o usuário
+  ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
+- O Whisper corta "It was lovely." em "It." + "Was lovely.".
+- Encurtamento cortando demais ("Será que o Jamie vai conseguir?" → "Jamie vai dar?", "Crise evitada." → "Evitada.").
+- Boca aberta sem voz: 24% na v15, 17% na v17 e 20% na v18 sem a voz mudar de lugar (a régua mudou junto com o volume e o
+  ambiente; investigue antes de usá-la); "…and take out this baby." e "Already got it." terminam antes da boca.
+- Volume da voz: v15 30,5 dB acima do fundo ("microfone"), v17 20,7 ("perdeu a emoção"), v18 25,0 (escuta pendente).
+- "Oportunidade" ouvida como "oportunidae" (0:52, 1,14×): o Whisper ouve inteiro; sem causa medida.
+- Resto da voz em inglês sob a música: com a limpeza só onde o fundo é resto (limiar 30 dB), confira de ouvido.

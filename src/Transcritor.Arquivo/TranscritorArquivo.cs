@@ -4,6 +4,7 @@ using Transcritor.Arquivo.Midia;
 using Transcritor.Core;
 using Transcritor.Core.Contratos;
 using Transcritor.Core.Erros;
+using Transcritor.Core.Legendas;
 using Transcritor.Core.Modelos;
 
 namespace Transcritor.Arquivo;
@@ -305,10 +306,11 @@ public sealed class TranscritorArquivo(
             ? $".p{PedacosAudio.Versao}-{_opcoes.SegundosPorPedaco.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             : string.Empty;
         var central = _opcoes.UsarCanalCentral ? ".fc" : string.Empty;
+        var legenda = _opcoes.UsarLegenda ? $".lg{LacunasLegenda.Versao}" : string.Empty;
         var separacao = separador is not null && _opcoes.SepararVoz != ModoSeparacaoVoz.Nunca
             ? $".sv-{_opcoes.SepararVoz}-{separador.Identificador}{(_opcoes.PreencherLacunas ? $"-l{Lacunas.Versao}" : string.Empty)}"
             : string.Empty;
-        return $"{hash}.{motor.Identificador}.{idioma}.m{MontadorFrases.Versao}{reparo}{dica}{pedacos}{central}{separacao}".Replace('/', '_');
+        return $"{hash}.{motor.Identificador}.{idioma}.m{MontadorFrases.Versao}{reparo}{dica}{pedacos}{central}{separacao}{legenda}".Replace('/', '_');
     }
 
     /// <summary>
@@ -584,6 +586,78 @@ public sealed class TranscritorArquivo(
         return Lacunas.Juntar(bruta, novas);
     }
 
+    /// <summary>
+    /// Falas da legenda embutida sem palavra na transcrição (<see cref="LacunasLegenda"/>), transcritas de novo na faixa
+    /// inteira misturada.
+    /// </summary>
+    private async Task<TranscricaoBruta> PreencherPelaLegendaAsync(
+        string caminho, int faixa, FaixaLegenda legenda, TranscricaoBruta bruta, string pastaTemporaria, string? vocabulario,
+        CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var srt = Path.Combine(pastaTemporaria, id + ".legenda.srt");
+        var mistura = Path.Combine(pastaTemporaria, id + ".mistura.wav");
+        var recorte = Path.Combine(pastaTemporaria, id + ".lacuna.wav");
+        try
+        {
+            if (!await conversor.ExtrairLegendaAsync(caminho, legenda.Indice, srt, cancellationToken).ConfigureAwait(false))
+            {
+                return bruta;
+            }
+
+            var itens = LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false));
+            bruta = bruta with { Palavras = LacunasLegenda.Pontuar(itens, bruta.Palavras) };
+            var lacunas = LacunasLegenda.Detectar(itens, bruta.Palavras);
+            if (lacunas.Count == 0)
+            {
+                return bruta with { Palavras = LacunasLegenda.Corrigir(itens, bruta.Palavras) };
+            }
+
+            await conversor.ConverterMisturaAsync(caminho, mistura, faixa, cancellationToken).ConfigureAwait(false);
+            var bytes = await File.ReadAllBytesAsync(mistura, cancellationToken).ConfigureAwait(false);
+            var duracao = PedacosAudio.Energia(bytes).Length * PedacosAudio.PassoEnergia;
+            var novas = new List<TranscricaoBruta>();
+            var ocupado = new List<(double Inicio, double Fim)>();
+            foreach (var lacuna in lacunas)
+            {
+                var de = Math.Max(0, lacuna.Inicio - LacunasLegenda.Folga);
+                var ate = Math.Min(duracao, lacuna.Fim + LacunasLegenda.Folga);
+                if (ate - de < 0.3)
+                {
+                    continue;
+                }
+
+                await RecorteWav.RecortarAsync(bytes, recorte, de, ate, cancellationToken).ConfigureAwait(false);
+                var nova = await motor.TranscreverAsync(recorte, bruta.Idioma, vocabulario, cancellationToken).ConfigureAwait(false);
+                var voz = LacunasLegenda.Voz(await PedacosAudio.EnergiaAsync(recorte, cancellationToken).ConfigureAwait(false), de);
+                // Legendas seguidas não podem pôr palavras uma por cima da outra.
+                if (LacunasLegenda.Aceitar(lacuna, nova, de, voz) is { } aceita
+                    && !ocupado.Any(o => o.Inicio < aceita.Palavras[^1].Fim && aceita.Palavras[0].Inicio < o.Fim))
+                {
+                    novas.Add(aceita);
+                    ocupado.Add((aceita.Palavras[0].Inicio, aceita.Palavras[^1].Fim));
+                }
+            }
+
+            var juntas = Lacunas.Juntar(bruta, novas);
+            return juntas with { Palavras = LacunasLegenda.Corrigir(itens, juntas.Palavras) };
+        }
+        catch (InvalidDataException)
+        {
+            return bruta;
+        }
+        finally
+        {
+            foreach (var arquivo in new[] { srt, mistura, recorte })
+            {
+                if (File.Exists(arquivo))
+                {
+                    File.Delete(arquivo);
+                }
+            }
+        }
+    }
+
     /// <summary>Se a faixa escolhida passa pelo separador de voz (<see cref="OpcoesArquivo.SepararVoz"/>).</summary>
     private bool SepararVoz(InfoMidia info, int faixa) => _opcoes.SepararVoz switch
     {
@@ -649,6 +723,12 @@ public sealed class TranscritorArquivo(
             if (separou && _opcoes.PreencherLacunas)
             {
                 bruta = await PreencherLacunasAsync(wav, bruta, pastaTemporaria, vocabulario, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (_opcoes.UsarLegenda && LacunasLegenda.Escolher(info.Legendas, bruta.Idioma) is { } legenda)
+            {
+                bruta = await PreencherPelaLegendaAsync(caminho, faixa, legenda, bruta, pastaTemporaria, vocabulario, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             progresso?.Report(new(EtapaProcessamento.MontandoFrases));

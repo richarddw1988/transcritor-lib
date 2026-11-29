@@ -27,6 +27,7 @@ Sumário:
 | Tradução | Português ↔ inglês pelo sentido: frase com as vizinhas como contexto; palavra solta com a frase | Ollama |
 | Homófonos (com o dicionário e os modelos BERT) | Troca a grafia de palavras que soam igual pela que o sentido pede ("a cela do cavalo" → "a sela do cavalo"), antes de traduzir | BERT na CPU + dicionário |
 | Correção da transcrição (ligada por padrão) | Troca palavras que o reconhecimento ouviu errado por outra de som parecido, pelo sentido da frase ("night" → "knight"), antes de traduzir | Ollama + dicionário |
+| Dublagem | Grava a mídia com uma faixa dublada no outro idioma (inglês → português ou português → inglês): a voz do falante clonada, encaixada no tempo das falas originais, sobre a música e os efeitos originais | OmniVoice (serviço `dublador`) + Ollama + separador |
 | Dicionário local | Sentidos reais de uma palavra ou expressão, inglês ↔ português, com a forma base das flexões ("gave" → "give") | SQLite gerado do Wiktionary |
 
 Nos três modos você escolhe a saída: `Portugues`, `Ingles` ou `Ambos`. O texto sai sempre no idioma falado; a
@@ -88,19 +89,20 @@ Precisa de Windows 10/11 com GPU NVIDIA (12 GB recomendado; ver [modelos.md](mod
 O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
 1. confere .NET 10, ffmpeg/ffprobe, GPU e driver, Docker, espaço do disco do Docker e memória do WSL;
 2. constrói a imagem do Speaches (a oficial 0.8.3 com uma correção, ver seção 8), a do WhisperLiveKit (não há
-   imagem publicada; ~22 GB, 20+ min na 1ª vez) e a do separador de voz (PyTorch + Demucs, ~3 GB) e sobe os serviços;
+   imagem publicada; ~22 GB, 20+ min na 1ª vez), a do separador de voz (PyTorch + Demucs, ~3 GB) e a da voz da
+   dublagem (OmniVoice, sobre a do separador) e sobe os serviços;
 3. espera cada serviço responder, confere se os contêineres enxergam a GPU e se o Speaches no ar é a imagem do
    projeto (aviso, se não for: a lib não consegue tirar o Whisper da GPU entre as etapas); depois para o WhisperLiveKit,
    que a lib liga sozinha quando uma sessão de tempo real abre (seção 8). Com `-SoConferir`, o WhisperLiveKit parado
    conta como certo, e Speaches, Ollama e separador parados são ligados só para a conferência;
-4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção, gemma3
-   12b no Ollama);
+4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
+   dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`);
 5. compila a solução e roda `transcritor servicos`;
 6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario.db`; `-SemDicionario` pula);
 7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/bert`;
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
-No fim, Speaches, Ollama e separador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
+No fim, Speaches, Ollama, separador e dublador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
 desliga depois de 5 min sem uso (seção 8).
 
 A pasta `dados/` fica dentro do clone: um clone novo precisa dos passos 6 e 7 de novo (o resto fica no Docker).
@@ -114,6 +116,7 @@ Opções do script:
 | `-SoConferir` | Só confere; não constrói, não baixa (liga os serviços parados só para conferir) |
 | `-SemTempoReal` | Não constrói nem sobe o WhisperLiveKit (economiza ~22 GB); arquivo e tradução continuam |
 | `-SemSeparadorVoz` | Não constrói nem sobe o separador de voz (economiza ~3 GB). Ponha `"SepararVoz": "Nunca"` no `appsettings.json`, senão filmes 5.1/7.1 falham |
+| `-SemDublagem` | Não constrói a imagem da voz da dublagem nem baixa os pesos do OmniVoice (~5,7 GB, huggingface.co) e o `gemma3:12b` que encurta a tradução (~8 GB). Só o comando `dublar` (4.10) precisa deles; o `servicos` mostra o dublador como não instalado |
 | `-ComAnaliseDeSentido` | Também baixa o `gemma3:12b` (análise de sentido, ~8 GB) |
 | `-ComCorrecao` | Também baixa o `gemma3:12b` da correção de palavras ouvidas errado (~8 GB; o mesmo da análise) e confere os serviços com ela. A correção vem desligada desde 2026-11-24; para usá-la, ligue `CorrigirTranscricao` e `ConfirmarHomofonoComModelo` no `appsettings.json` (seção 6) ou passe `--corrigir` ao `arquivo` |
 | `-ModeloTranscricao`, `-ModeloFrases`, `-ModeloFrasesTempoReal`, `-ModeloPalavras`, `-ModeloAnalise`, `-ModeloCorrecao` | Usa outros modelos (ponha os mesmos no `appsettings.json` do seu app) |
@@ -167,6 +170,16 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   nenhuma palavra (gritos, falas curtas) são transcritos de novo, sozinhos (`PreencherLacunas`). No filme de 2 h o erro
   foi de 15,5% para 11,1% com o canal central, ~10,7% com a separação e 9,5% com a 2ª passada (nomes certos: 81% → 91%);
   a separação soma ~15 min e a 2ª passada ~11 min por 2 h de filme. Estéreo e mono não mudam.
+- **Mídia com legenda embutida no idioma falado** (SRT, ASS, WebVTT; a forçada não conta): a lib confere a transcrição
+  contra ela. Cada fala da legenda sem palavra na transcrição (fala fora do canal central, como a de uma TV ou de
+  alguém fora de quadro, ou curta no meio de barulho) é transcrita de novo na faixa inteira misturada; se o Whisper
+  ouvir o que a legenda diz, ficam as palavras dele, senão entra o texto da legenda, com o tempo tirado da voz e sem
+  `confianca` (`UsarLegenda`, seção 6). Onde a legenda termina uma sentença (ponto, interrogação, exclamação) e o
+  Whisper não pontuou a mesma palavra (ou pôs vírgula), a pontuação da legenda entra, e a fala corrida vira frases. As
+  palavras são alinhadas com as da legenda e, entre duas que casam, o que o Whisper ouviu diferente vira o que a legenda
+  diz (até 3 palavras; o tempo é o do Whisper e `ouvida` guarda o que ele ouviu): "problem" → "No problem", "instal" →
+  "install"; palavra que só o Whisper tem sai se a confiança dele for abaixo de 0,3 ("You" antes de "Well,"), e várias
+  viram menos só se soarem parecido com a legenda ("want to" → "wanna"). Legenda de imagem (PGS, VobSub) não é lida.
 - **Nomes e termos do assunto** (pessoas, lugares, siglas, jargão): ponha um por linha (ou separados por vírgula) em
   `C:\videos\aula.mp4.vocabulario.txt`, ao lado da mídia, ou passe `--vocabulario termos.txt` para todos os arquivos
   da execução (os dois somam; linhas com `#` são comentário). A lista vai ao Whisper como dica. No FLEURS, com ~15
@@ -386,6 +399,134 @@ antes e depois (pelo `nvidia-smi`, contando outros programas). O tempo real liga
 - `--conteiner` troca o nome do contêiner do WhisperLiveKit (padrão `whisperlivekit`).
 - Os serviços não precisam de nada para voltar: o Ollama e o Speaches carregam o modelo de novo na próxima chamada.
 
+### 4.11 Legenda (.srt)
+```powershell
+dotnet run --project src/Transcritor.Cli -- legenda C:\videos\curso.mp4.transcricao.json
+dotnet run --project src/Transcritor.Cli -- legenda C:\videos\curso.mp4.transcricao.json --traducao
+```
+- Grava `curso.mp4.en.srt` (o texto falado) ou, com `--traducao`, `curso.mp4.pt.srt`; `--saida` escolhe outro caminho.
+- Formato SRT com milissegundos (`00:01:18,579 --> 00:01:21,207`): até 2 linhas de 42 caracteres, de 0,833 s a 7 s na
+  tela e 0,083 s entre uma legenda e a seguinte; fica 0,3 s depois de a fala acabar e pelo menos o tempo de ler (20
+  caracteres por segundo), como a legenda profissional. A legenda do texto falado segue o tempo daquela faixa de áudio:
+  num filme dublado, escolha no player a faixa do idioma da legenda. A frase longa é cortada pelo tempo das palavras (de preferência depois
+  de pontuação); a tradução, que não tem tempo por palavra, é cortada nos mesmos tempos.
+- O JSON já tem tudo o que a legenda precisa: início e fim de cada frase e de cada palavra, em segundos com 3 casas
+  (milissegundos). O começo vem da 1ª palavra corrigida (ver 5.1), também em JSON gravado antes disso. Malcolm E01
+  contra a legenda profissional em inglês: começo da legenda com mediana de +0,00 s (antes −0,16 s), erro típico 0,11 s
+  (antes 0,19 s), 46% a menos de 0,1 s.
+
+### 4.10 Dublar
+```powershell
+dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
+```
+- Grava `C:\videos\curso.dublado.pt.mp4` (mkv continua mkv; áudio vira m4a): o vídeo copiado, a faixa dublada como
+  padrão ("Português (dublado)") e as faixas originais depois. Ao lado, `curso.dublado.pt.mp4.dublagem.json` com cada
+  fala: texto original e falado, início e fim na trilha, aceleração, atraso, se foi encurtada, alongada, cortada ou revisada.
+- Usa o JSON da lib ao lado da mídia (`curso.mp4.transcricao.json`) ou `--json`; sem ele, transcreve e traduz antes
+  (4.2; `--idioma` e `--vocabulario` valem para isso).
+- `--para en` dubla português → inglês, do mesmo jeito.
+- Como funciona (detalhes em [dublagem.md](dublagem.md)):
+  1. **Revisão da tradução**, sem modelo: frase repetida inventada pelo reconhecimento (igual à anterior, colada nela
+     e com menos de 0,35 s, como o "Okay. Okay." do 1º minuto do curso, que tem um "okay" só) sai; tradução em loop (a mesma frase repetida), muito curta ou longa (em frase curta, mais que o dobro de
+     palavras + 4: o "I" de uma música virou 13 palavras), resposta do modelo no lugar da tradução ("Please provide the
+     text you would like me to translate"; se traduzir de novo não resolver, a fala fica sem dublagem), ou que
+     copiou a frase seguinte. A que copiou a seguinte vira uma fala só com as duas; as outras são traduzidas de novo,
+     sem as vizinhas. Depois, para português, o `gemma3:12b` passa cada cena (falas seguidas, até 12, cortadas em pausa
+     de 4 s) para o jeito falado da dublagem, mexendo o mínimo ("Olá, Dewey." → "Oi, Dewey.", "Como está a escola?" →
+     "E a escola?", "nós vamos" → "a gente vai"); a fala que ficar fora de 0,65× a 1,35× do tamanho, ganhar muleta,
+     número novo ou perder termo técnico fica como estava (`Coloquial`).
+  2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
+     são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
+     criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
+     pelo modelo com o gênero dele (homem, mulher ou criança, pela média das falas de 1 s ou mais; sem o modelo de
+     idade e gênero, pelo quartil de baixo do tom, que não detecta criança), a mesma em todas as falas dele, no tom do ator (`TomDoOriginal`: o nível de tom da
+     instrução sobe ou desce até a amostra ficar a 1 semitom do tom mediano das falas originais dele) (fala de
+     menos de 1 s vai para o personagem de voz mais parecida; para o do gênero que o modelo der, se ele estiver claro e
+     a voz estiver em dúvida entre os dois). Um grupo só vira dois (homem e mulher) quando o modelo separa as falas
+     longas e as vozes dos dois lados também diferem: o modelo erra a mesma pessoa (no Malcolm deu mulher a 7 falas
+     dele) e, sozinho, trocava a voz no meio de um monólogo. Com legenda embutida no idioma falado (`UsarLegenda`), a fala
+     curta escrita na mesma legenda que uma longa, sem travessão de diálogo, fica com o personagem da longa ("I'm
+     happy," junto de "I'm successful,"); sem longa, as curtas da mesma legenda ficam juntas ("Trauma averted. Thank
+     you."). Com os personagens, o gênero da tradução concorda: a forma dos dois gêneros ("tê-lo(a)", "Ele/Ela") vira a
+     de quem ouve (o personagem da fala vizinha de outro personagem) e "obrigado" vira o de quem fala. O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
+     personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
+     precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
+     falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. **Estéreo (curso,
+     aula):** uma voz criada pelo modelo, sem clonar
+     ninguém ("male, portuguese accent" para português, "male, american accent" para inglês; `--instrucao-voz` troca,
+     ex.: `"female, portuguese accent"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
+     voz ser a mesma do começo ao fim (`Voz = Instrucao` gera cada fala só pela instrução, mas aí a voz pode mudar de uma
+     fala para outra, como o usuário ouviu). Clonar o narrador em inglês deixou sotaque americano no português, por isso
+     não é o padrão. `--voz-original` clona um trecho de 4 a 10 s do próprio áudio, `--voz trecho.wav` (e
+     `--texto-voz`) clona outro, e `--voz-por-frase` clona cada fala do próprio trecho original (filmes com vários
+     falantes, sem saber quem fala).
+  3. **Frases longas em partes**: toda frase é cortada primeiro onde a boca para (item 4); a parte que ainda passa de
+     6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
+     se ele mudar alguma palavra, ou der a uma parte texto demais ou de menos para o tempo de boca dela, a lib reparte
+     a tradução entre as partes na proporção do tempo de cada uma). Sem isso a voz segue o próprio ritmo e, no 1º
+     minuto do curso, a 1ª frase (10 s) terminou 1,4 s antes do original. Frase de mais de 6 s cuja tradução saiu com
+     menos de 40% do tamanho do original (o reconhecimento juntou várias falas sem pontuação e o tradutor só traduziu
+     o começo) é cortada nas maiores pausas e traduzida pedaço por pedaço, e cada pedaço pode ser de um personagem.
+  4. **Encaixe no tempo**: o começo de cada fala é onde a voz abre no áudio original (subida da energia perto da 1ª
+     palavra), mais 0,05 s, como na dublagem profissional (a legenda usa outro começo, o da 1ª palavra, porque
+     legenda entra um pouco antes da fala); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
+     dividida ali e cada parte entra no seu tempo (pausa de menos de 1 s no meio da oração, sem pontuação antes, só
+     divide se a fala inteira passar de 6 s, e aí sem silêncio entre as partes: cada parte gerada sozinha termina com
+     entonação de fim de frase e soava como palavra comida) (o `gemma3:12b` corta a tradução nas mesmas palavras, e a
+     palavra de ligação que ficar no fim de uma parte, como "pra" ou "de", passa para o começo da seguinte); a frase de
+     mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
+     boca; a pausa que ela faz no meio da fala (depois de ponto ou vírgula) fica com no máximo 0,15 s (`PausaMaxima`),
+     porque dentro de uma parte a boca não para; áudio vazio ou quase mudo do gerador (acontece em texto curto com voz clonada) é pedido de
+     novo, até 6 vezes, depois até 3 vezes com a voz do personagem criada direto pela instrução dele (sem clonar), e não
+     vai para o cache; a fala tenta terminar junto com a boca também (a última palavra), ficando até 10% mais lenta ou 1,15×
+     mais rápida. O ritmo muda no ffmpeg (`atempo`, sem mudar o tom), não no modelo de voz: pedir a duração ao
+     OmniVoice errava mais palavras. O que se encaixa é a parte da voz que se ouve: o começo e o fim quase mudos da voz
+     gerada (ataque e cauda) ficam para fora, e a fala pode passar 0,1 s do fim da original (`FolgaFim`). Os parâmetros
+     vêm da dublagem brasileira profissional do Malcolm, medida contra a voz original: ela termina 0,09 s depois e
+     dura 1,03 vez a original. Se não couber nem a 1,3× no tempo da boca mais até 0,4 s
+     depois (se a fala seguinte ainda não começou), a tradução é reescrita mais curta pelo `gemma3:12b` (entre 1,15× e
+     1,3× ela fica inteira, acelerada: tirar palavras soa como fala comida; e a curta com menos de 60% do tamanho pedido
+     é recusada) (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
+     entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
+     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Se a voz não preencher
+     a fala nem 10% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), a pausa da boca entra
+     na pausa que a própria voz faz no mesmo ponto da fala, se a tradução tem pontuação no meio ("Mas, ei, | tudo em
+     mim mudou."; sem ela, uma respiração do ator virava silêncio no meio da frase), com no máximo o tamanho da pausa; sem ela, a voz começa no
+     trecho de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
+     se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
+     (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
+     estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
+     boca, no máximo o dobro do tamanho; a versão recusada é pedida de novo com uma palavra nova a menos, até 2 vezes) e
+     fica a versão que muda menos o ritmo (`Alongar`). A versão curta também é
+     recusada se trouxer muleta nova ("Posso te retornar depois, sabia?"); aí o modelo tenta de novo, sabendo o que foi
+     recusado e sem etiqueta no fim ("sabia?", "né?"). Sem personagens, a forma dos dois gêneros
+     ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
+     não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
+  5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
+     música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
+     separado é quase só resto da voz original: mesmo limpo, o usuário ouviu "o inglês no fundo", que sumiu sem o
+     fundo. `--com-fundo` separa também em estéreo; `--sem-fundo` nunca separa. Com o fundo, ele cai 20 dB nas
+     palavras do original onde é quase só resto da voz (mais de 30 dB abaixo dela; onde há música, ela fica;
+     `ReduzirFundoNasPalavras`), o resto da voz abaixo de −50 dBFS dentro das falas vira silêncio (`PisoFundo`; o ambiente da cena fica), ele abaixa
+     ~2 dB enquanto a dublagem fala, como na dublagem profissional (`AbaixarFundoNaFala`), e fora das falas volta o som
+     original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`). A voz dublada vai para o volume da
+     voz original (a mistura menos o fundo, nas palavras) mais 4 dB, para ficar acima do fundo perto do original
+     (`VolumeDaVozOriginal`, `VolumeVozAcimaDaOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15
+     no original; no volume exato da original o usuário ouviu que ela perdeu a emoção), e numa sala curta (reverberação
+     de 0,35 s, 16 dB abaixo da voz; `SalaNaVoz`): a voz gerada é seca e caía 5 a 6 dB mais rápido que a original depois
+     de cada fala.
+  6. **Entonação, intensidade e timbre**: com `SeguirTom` (desligado por padrão: o usuário ouviu a voz "mudando para
+     agudo e grave"), o tom de cada fala dublada é deslocado pelo filtro `rubberband` do ffmpeg para ter 60% do tom da
+     fala original em relação ao normal do personagem, até ±4 semitons. O volume de cada fala segue 40% da diferença da original para a mediana (grito mais
+     alto, fala baixa mais baixa, como na dublagem profissional; `ProporcaoIntensidade`), em até ±9 dB
+     (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
+     espectro da voz original (a mistura menos o fundo separado, sem outra passada do separador), até 3 kHz e ±6 dB por
+     banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos.
+- Cada serviço sai da GPU antes do próximo entrar (Ollama → separador → dublador → Ollama → dublador). As vozes ficam em
+  cache: rodar de novo depois de mudar só o encaixe não gera tudo outra vez.
+- No fim mostra quantas falas foram aceleradas, encurtadas, alongadas, cortadas e revisadas, e o atraso médio e máximo.
+- Números medidos (tempo, qualidade, VRAM) em [modelos.md](modelos.md#dublagem).
+
 ## 5. Usar a lib no seu projeto
 
 Ainda não há pacote NuGet: referencie os projetos.
@@ -396,6 +537,8 @@ Ainda não há pacote NuGet: referencie os projetos.
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.Arquivo\Transcritor.Arquivo.csproj" />
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.Traducao\Transcritor.Traducao.csproj" />
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.TempoReal\Transcritor.TempoReal.csproj" />
+     <!-- Opcional: dublagem (seção 5.7): -->
+     <ProjectReference Include="..\transcritor-lib\src\Transcritor.Dublagem\Transcritor.Dublagem.csproj" />
      <!-- Opcional: dicionário inglês ↔ português local (seção 5.4): -->
      <ProjectReference Include="..\transcritor-lib\src\Transcritor.Dicionario\Transcritor.Dicionario.csproj" />
      <!-- Só no Windows (microfone/som do sistema); seu projeto precisa de net10.0-windows: -->
@@ -408,10 +551,12 @@ Ainda não há pacote NuGet: referencie os projetos.
    services.AddTranscritorTraducao();
    services.AddTranscritorTempoReal();
    services.AddTranscritorCaptura(); // Windows
+   services.AddTranscritorDublagem(); // opcional (5.7)
    services.Configure<OpcoesArquivo>(config.GetSection("Transcritor:Arquivo"));
    services.Configure<OpcoesTraducao>(config.GetSection("Transcritor:Traducao"));
    services.Configure<OpcoesTempoReal>(config.GetSection("Transcritor:TempoReal"));
    services.Configure<OpcoesConteineres>(config.GetSection("Transcritor:Conteineres"));
+   services.Configure<OpcoesDublagem>(config.GetSection("Transcritor:Dublagem"));
    ```
    Ou direto no código: `services.AddTranscritorTraducao(o => o.OllamaUrl = new Uri("http://outra-maquina:11434"));`
 3. Descarte o `ServiceProvider` ao fechar o programa (`using`/`DisposeAsync`): os contêineres que ele ligou e ninguém
@@ -483,6 +628,18 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   `ProcessarLoteAsync` tem implementação padrão no `ITranscritorArquivo` (um arquivo por vez), então quem implementa a
   interface não precisa escrever o lote.
 - Frase = sentença completa (não corta em "Mrs." nem no meio da sentença); `traducao` só quando a saída pede.
+- Tempos em segundos com 3 casas (milissegundos). O começo da frase não é o que o Whisper dá à 1ª palavra: ele a estica
+  para trás sobre o silêncio antes dela. Se a 1ª palavra dura mais que 0,05 s + 0,05 s por letra, o começo é o fim
+  dela menos isso. Contra a legenda profissional em inglês do Malcolm (4 episódios), o começo ficou a menos de 0,1 s
+  dela em 46–56% das frases (antes 20–30%), com erro típico de 0,09–0,11 s (antes 0,18–0,26 s).
+- `TempoFala.InicioPalavra(palavra)` (`Transcritor.Core.Modelos`) dá o começo corrigido de uma palavra que abre frase.
+- `LegendaSrt.Montar(resultado, traducao)` (`Transcritor.Core.Legendas`) monta as legendas (`ItemLegenda`: número,
+  início, fim, linhas) e `LegendaSrt.Srt(itens)` escreve o texto do .srt (seção 4.11). `LegendaSrt.Ler(texto)` lê um
+  .srt e `LegendaSrt.TextoFalado(item)` dá só o que é falado nele (sem "[door slams]", música e nome de quem fala).
+- `InfoMidia.Legendas` lista as faixas de legenda (`FaixaLegenda`: índice, idioma, título, se é forçada, se é texto).
+  `IConversorMidia` ganhou `ExtrairLegendaAsync(caminho, legenda, srt, ct)` e `ConverterMisturaAsync(caminho, wav,
+  faixa, ct)` (a faixa inteira em mono, mesmo com canal central); um conversor seu que não implementa não extrai
+  legenda (a transcrição fica como antes).
   Título de capítulo ("Chapter Three", "Capítulo 2", "Part IV") vira uma frase sozinha, mesmo com pausa entre a
   palavra e o número ou sem ponto depois do número.
 - Palavra que o Whisper devolve em dois pedaços, com o segundo colado e começando com sinal (" Super" + "-G.",
@@ -614,6 +771,26 @@ Todos herdam de `TranscritorException`:
 | `ModeloNaoInstaladoException` | O serviço respondeu, mas o modelo não está instalado; a mensagem traz o comando | rode o comando da mensagem ou o script |
 | `FerramentaExternaException` | ffmpeg/ffprobe ausente ou falhou | `winget install Gyan.FFmpeg`, terminal novo |
 
+### 5.7 Dublagem
+```csharp
+var transcritor = sp.GetRequiredService<ITranscritorArquivo>();
+var dublador = sp.GetRequiredService<IDublador>();
+ResultadoTranscricao r = await transcritor.ProcessarAsync(@"C:\videos\curso.mp4", Saida.Portugues, null, ct);
+ResultadoDublagem d = await dublador.DublarAsync(new PedidoDublagem(@"C:\videos\curso.mp4", r, "pt"), null, ct);
+foreach (var fala in d.Falas.Where(f => f.Cortada || f.Atraso > 0.3))
+    Console.WriteLine($"[{fala.Inicio:F1}] {fala.Texto} (aceleração {fala.Aceleracao:F2}, atraso {fala.Atraso:F2} s)");
+Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
+```
+- `PedidoDublagem` aceita também `Saida` (outro caminho), `ReferenciaVoz` (WAV de 3 a 10 s para clonar) e
+  `TextoReferencia` (o que se diz nele). Frases sem tradução são traduzidas antes.
+- `FalaDublada.Frases` aponta para as frases do JSON (duas, quando a revisão juntou uma tradução que copiou a seguinte).
+  `Aceleracao` abaixo de 1 é fala mais lenta para terminar com a boca; `Falante` é o personagem (voz por personagem);
+  `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
+  ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca.
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`),
+  `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
+- Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
+
 ## 6. Configuração
 
 Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcritor__Arquivo__SpeachesUrl` etc.).
@@ -638,6 +815,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `MaximoTrechosReparados` | `30` | Limite de trechos refeitos por arquivo (cada um é uma chamada a mais ao Speaches) |
 | `SegundosPorPedaco` | `30` | Transcreve em pedaços deste tamanho, cortados no ponto mais silencioso perto de cada marca; cada pedaço leva como dica as últimas palavras do anterior e o vocabulário, e frases inventadas em trecho sem fala ("Thanks for watching!") saem. Áudio de até 1,5 pedaço vai inteiro. `0` = arquivo inteiro de uma vez (no filme de 2 h: 55% de erro contra 15,6%) |
 | `SepararVoz` | `Filmes` | Separa a voz da música e dos efeitos antes de transcrever (serviço `separador`, Demucs). `Filmes`: só faixa com canal central (5.1/7.1); `Sempre`: tudo (não medido em fala limpa); `Nunca`. No filme de 2 h: 11,1% → 9,7–10,7% de erro, ~15 min a mais |
+| `UsarLegenda` | `true` | Com legenda embutida em texto no idioma falado, transcreve de novo, na faixa inteira, cada fala da legenda sem palavra na transcrição; se o Whisper não ouvir o que a legenda diz, entra o texto dela |
 | `PreencherLacunas` | `true` | Com a voz separada, transcreve de novo, sozinho, cada trecho em que a voz tem energia e não saiu palavra; só entra o que tiver chance de silêncio abaixo de 0,2 e não for frase inventada. No filme de 2 h: 10,7% → 9,5%, ~11 min a mais |
 | `SeparadorUrl` | `http://localhost:8002` | Separador de voz |
 | `ConteinerSeparador` | `separador` | Contêiner do separador de voz, ligado só quando um arquivo vai ser separado; vazio: a lib só chama |
@@ -678,6 +856,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ConfirmarCorrecaoComModelo` | `false` | 2ª chamada ao modelo por troca, comparando a frase com e sem ela. No arquivo a conferência no áudio mediu melhor; ligue ao usar `CorrigirAsync` em frase avulsa |
 | `AnalisarSentido` | `false` | Liga blocos e "o que quis dizer" no arquivo |
 | `ModeloAnalise` | `gemma3:12b` | Modelo da análise |
+| `ModeloDublagem` | `gemma3:12b` | Modelo que reescreve mais curta a tradução que não cabe no tempo da dublagem (4.10) |
 | `FrasesAntes` / `FrasesDepois` | `2` / `2` | Janela de contexto da tradução do arquivo |
 | `KeepAlive` | `10m` | Quanto o Ollama mantém o modelo na memória |
 | `Timeout` | `00:05:00` | Tempo máximo de uma chamada |
@@ -731,6 +910,51 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `DesligarAposOcioso` | `00:05:00` | Sem uso de nenhum programa por este tempo, desliga; `null` não desliga. Ao fechar o programa, o que ele usou e ninguém mais usa é desligado na hora |
 | `PastaUso` | `%LOCALAPPDATA%\Transcritor\conteineres` | Marcas de uso entre os programas da máquina |
 
+**`Transcritor:Dublagem`**
+
+| Chave | Padrão | O que é |
+|---|---|---|
+| `DubladorUrl` | `http://localhost:8003` | Serviço da voz (docker/dublador) |
+| `ConteinerDublador` | `dublador` | Contêiner da voz, ligado só ao dublar e desligado sem uso (`Transcritor:Conteineres`); vazio: a lib só chama |
+| `Modelo` | `edwixx/omnivoice-brpt-v15` | OmniVoice no Hugging Face (o fine-tune pt-BR; `k2-fsa/OmniVoice` é o base). Escolhido pelo usuário por escuta (`docs/modelos.md`) |
+| `Timeout` | `00:05:00` | Tempo máximo de cada fala gerada |
+| `Voz` | `Automatica` | Sem `--voz`: `Automatica` usa `PorFalante` em faixa com canal central (filmes) e `Desenhada` nas outras; `PorFalante` separa as falas por quem fala (impressão da voz) e cria uma voz por personagem pelo gênero (tom) dele; `Desenhada` gera uma amostra pela `InstrucaoVoz` (sem clonar ninguém) e a clona em todas as falas (mesma voz do começo ao fim); `Instrucao` cria a voz de cada fala só pela `InstrucaoVoz` (a voz pode mudar entre falas); `Fixa` clona um trecho de 4 a 10 s do próprio áudio (leva o sotaque do original); `PorFrase` clona cada fala do próprio trecho original (vários falantes) |
+| `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male, portuguese accent` (para pt) ou `male, american accent` (para en) |
+| `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
+| `DividirNasPausas` | `0.3` | Pausa da boca (s, na energia do áudio original) que divide a fala em partes, mesmo em frase curta; `0` não divide |
+| `AjustarFimPelaVoz` | `true` | Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha) |
+| `AjustarPelaVoz` | `true` | Põe o começo de cada fala onde a voz abre no áudio original (subida da energia, até 0,4 s do começo da 1ª palavra); é onde a dublagem profissional começa |
+| `AtrasoComeco` | `0.05` | Quanto a voz dublada começa depois de a voz original abrir (s); a dublagem profissional começa 0,06 s depois |
+| `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
+| `AceleracaoMaxima` | `1.15` | Quanto a fala pode acelerar antes de a tradução ser reescrita mais curta |
+| `DesaceleracaoMaxima` | `0.9` | Quanto a fala pode ficar mais lenta para terminar junto com a boca (`1` não desacelera). A 0,75× e a 0,85× o usuário ouviu "a voz mais lenta"; a fala que ainda não preenche a boca é alongada pelo texto (`Alongar`) |
+| `PausaMaxima` | `0.15` | Maior pausa que a voz gerada pode fazer no meio de uma fala (s); o que passa disso é tirado, porque a fala já é dividida onde a boca original para. `0` não mexe |
+| `FolgaFim` | `0.1` | Quanto a fala dublada pode passar do fim da fala original (s), se a seguinte ainda não começou; a dublagem profissional termina 0,09 s depois (mediana) |
+| `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
+| `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
+| `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
+| `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
+| `Coloquial` | `true` | Para português, passa a tradução de cada cena para o jeito falado da dublagem pelo `ModeloDublagem` ("Olá" → "Oi", "está" → "tá", "nós vamos" → "a gente vai"), mexendo o mínimo; a fala que mudar demais fica como estava |
+| `Alongar` | `true` | Reescreve mais longa, com o mesmo sentido (pelo `ModeloDublagem`), a tradução que termina antes de a boca fechar mesmo com `DesaceleracaoMaxima`; entre a original e a longa fica a que muda menos o ritmo |
+| `Fundo` | `Filmes` | Quando manter o fundo (música e efeitos) tirando a voz original pelo separador: `Filmes` só em faixa com canal central (5.1/7.1); `Sempre`; `Nunca` (só a dublagem) |
+| `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
+| `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
+| `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
+| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
+| `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
+| `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de 0,35 s, 16 dB abaixo da voz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
+| `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
+| `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
+| `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
+| `TomDoOriginal` | `true` | Com voz por personagem, cria a voz de cada um no tom do ator original: a amostra sai com o nível de tom do OmniVoice ("very low pitch" a "very high pitch") que fica mais perto do tom mediano das falas originais dele, conferido na própria amostra (até 5 tentativas, aceita a 1 semitom) |
+| `SeguirTom` | `false` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). Desligado: segue o ator na medida (correlação 0,63), mas o usuário ouviu a voz "mudando para agudo, grave e desacelerando" |
+| `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
+| `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
+| `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
+| `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
+| `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
+| `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas |
+
 ## 7. Cache
 
 - Resultados de arquivo: um JSON por chave em `%LOCALAPPDATA%\Transcritor\cache`. A chave junta o hash do arquivo, o
@@ -756,6 +980,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
   (`WHISPER__TTL`) por até `EsperaDescarregarTranscricao`.
 - Fora disso, os modelos descarregam sozinhos (Ollama: 10 min; Speaches: 5 min, `WHISPER__TTL`). A 1ª chamada depois
   disso é mais lenta (carga do modelo: ~5–9 s o Whisper, ~4 s um modelo de 4 GB do Ollama).
+- Na dublagem (4.10) a voz (`dublador`, OmniVoice) entra depois do Ollama e do separador saírem da GPU, e sai antes de
+  o Ollama voltar para encurtar a tradução; a VRAM dela ainda não foi medida (`docs/modelos.md`).
 - O WhisperLiveKit (tempo real) segura ~2 GB enquanto está de pé, com ou sem sessão: carrega o modelo ao subir e não
   solta mais (reiniciar não adianta, ele carrega de novo). Por isso ele fica parado e a lib o liga só quando uma
   sessão abre (`GerenciadorTempoReal`, abaixo). Para liberar tudo na hora: `liberar-gpu` (seção 4.9).

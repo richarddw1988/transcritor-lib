@@ -10,7 +10,19 @@ namespace Transcritor.Arquivo.Midia;
 /// </param>
 /// <param name="LayoutsFaixas">Layout de canais de cada faixa ("5.1", "stereo"…, ou vazio); nulo quando o conversor não informa.</param>
 public sealed record InfoMidia(
-    double Duracao, string Formato, int FaixasAudio, IReadOnlyList<string>? IdiomasFaixas = null, IReadOnlyList<string>? LayoutsFaixas = null);
+    double Duracao, string Formato, int FaixasAudio, IReadOnlyList<string>? IdiomasFaixas = null, IReadOnlyList<string>? LayoutsFaixas = null)
+{
+    /// <summary>Faixas de legenda da mídia (vazio se não tem ou o conversor não sabe ler).</summary>
+    public IReadOnlyList<FaixaLegenda> Legendas { get; init; } = [];
+}
+
+/// <summary>Uma faixa de legenda embutida na mídia.</summary>
+/// <param name="Indice">Índice entre as faixas de legenda (0 = a primeira).</param>
+/// <param name="Idioma">Idioma normalizado ("pt", "en", outro código ou vazio).</param>
+/// <param name="Titulo">Título da faixa (vazio se não tem).</param>
+/// <param name="Forcada">Legenda forçada (só placas e falas em outro idioma), marcada pela disposição ou pelo título.</param>
+/// <param name="Texto">Legenda em texto (SRT, ASS, WebVTT, mov_text); as de imagem (PGS, VobSub) não são lidas.</param>
+public sealed record FaixaLegenda(int Indice, string Idioma, string Titulo, bool Forcada, bool Texto);
 
 /// <summary>Lê dados da mídia e converte o áudio para WAV 16 kHz mono.</summary>
 public interface IConversorMidia
@@ -52,6 +64,25 @@ public interface IConversorMidia
         taxa == 16000
             ? ConverterParaWavAsync(caminhoArquivo, caminhoWav, faixa, aoAvancar, cancellationToken)
             : throw new NotSupportedException($"{GetType().Name} só converte para 16 kHz.");
+
+    /// <summary>
+    /// A faixa inteira misturada em mono, 16 kHz, mesmo quando ela tem canal central (fala fora do centro, como a de uma
+    /// TV ou de alguém fora de quadro, fica nos outros canais). A implementação padrão usa a conversão comum.
+    /// </summary>
+    /// <param name="caminhoArquivo">Mídia de entrada.</param>
+    /// <param name="caminhoWav">WAV de saída (sobrescrito).</param>
+    /// <param name="faixa">Índice da faixa entre as de áudio.</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    Task ConverterMisturaAsync(string caminhoArquivo, string caminhoWav, int faixa, CancellationToken cancellationToken) =>
+        ConverterParaWavAsync(caminhoArquivo, caminhoWav, faixa, null, cancellationToken);
+
+    /// <summary>Grava em SRT uma faixa de legenda em texto. A implementação padrão não sabe (false).</summary>
+    /// <param name="caminhoArquivo">Mídia de entrada.</param>
+    /// <param name="legenda">Índice entre as faixas de legenda (<see cref="FaixaLegenda.Indice"/>).</param>
+    /// <param name="caminhoSrt">SRT de saída (sobrescrito).</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    Task<bool> ExtrairLegendaAsync(string caminhoArquivo, int legenda, string caminhoSrt, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }
 
 /// <summary>Layouts de canais de áudio.</summary>

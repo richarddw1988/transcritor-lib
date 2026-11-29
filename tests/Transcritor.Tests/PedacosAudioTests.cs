@@ -93,7 +93,7 @@ public sealed class PedacosAudioTests : IDisposable
             o.RepararTrechosSuspeitos = false;
             o.SegundosPorPedaco = 15;
         });
-        var motor = new FakeMotorSequencia(new TranscricaoBruta("en", 15, [new SegmentoBruto(0, 1, "Hi.")], [new Palavra(" Hi.", 0.2, 0.8)]));
+        var motor = new FakeMotorSequencia(new TranscricaoBruta("en", 15, [new SegmentoBruto(0, 1, "Hi.")], [new Palavra(" Hi.", 0.2, 0.35)]));
         var conversor = new FakeConversor(new InfoMidia(40, "wav", 1), ReparadorTrechosTests.Wav(16000 * 40));
         var transcritor = new TranscritorArquivo(conversor, motor, new CacheEmDisco(opcoes), opcoes);
 

@@ -4,6 +4,8 @@ API (porta 8002):
   GET  /health      -> 200 "ok"
   POST /separar     -> corpo: WAV PCM 16 bits (mono ou estéreo, qualquer taxa; a lib manda 44,1 kHz mono em partes de
                        10 min). Resposta: WAV PCM 16 bits, 16 kHz, mono, só com a voz.
+  POST /fundo       -> mesmo corpo; resposta: WAV PCM 16 bits, 44,1 kHz, estéreo, com tudo menos a voz (música e efeitos,
+                       para a dublagem).
   POST /descarregar -> tira o modelo da GPU (a lib chama antes do Whisper entrar).
 
 O modelo é carregado na primeira separação e fica na GPU até /descarregar. Uma separação por vez.
@@ -16,6 +18,7 @@ import os
 import random
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 import soundfile
 import torch
@@ -47,7 +50,7 @@ def _descarregar():
         torch.cuda.empty_cache()
 
 
-def separar(wav_bytes: bytes) -> bytes:
+def separar(wav_bytes: bytes, fundo: bool = False, shifts: int = 1) -> bytes:
     dados, taxa = soundfile.read(io.BytesIO(wav_bytes), dtype="float32", always_2d=True)
     audio = torch.from_numpy(dados.T.copy())  # (canais, amostras)
     if audio.shape[0] == 1:
@@ -67,7 +70,14 @@ def separar(wav_bytes: bytes) -> bytes:
         ref = audio.mean(0)
         media, desvio = ref.mean(), ref.std() + 1e-8
         entrada = ((audio - media) / desvio)[None].to(dispositivo)
-        fontes = apply_model(modelo, entrada, split=True, overlap=0.25, shifts=1, progress=False)[0]
+        fontes = apply_model(modelo, entrada, split=True, overlap=0.25, shifts=shifts, progress=False)[0]
+        if fundo:
+            outras = [i for i, nome in enumerate(modelo.sources) if nome != "vocals"]
+            resto = fontes[outras].sum(0).cpu() * desvio + media
+            del entrada, fontes
+            saida = io.BytesIO()
+            soundfile.write(saida, resto.clamp(-1, 1).T.numpy(), modelo.samplerate, subtype="PCM_16", format="WAV")
+            return saida.getvalue()
         voz = fontes[modelo.sources.index("vocals")].cpu() * desvio + media
         del entrada, fontes
 
@@ -100,6 +110,10 @@ class Tratador(BaseHTTPRequestHandler):
         try:
             if self.path == "/separar":
                 self._responder(200, separar(corpo), "audio/wav")
+            elif self.path.startswith("/fundo"):
+                # ?shifts=N: o Demucs separa N vezes com deslocamentos e tira a média (menos voz sobrando, N vezes mais lento).
+                shifts = int(parse_qs(urlparse(self.path).query).get("shifts", ["1"])[0])
+                self._responder(200, separar(corpo, fundo=True, shifts=max(1, min(shifts, 10))), "audio/wav")
             elif self.path == "/descarregar":
                 with _trava:
                     _descarregar()

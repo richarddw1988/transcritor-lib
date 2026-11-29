@@ -94,6 +94,14 @@ public sealed class OpcoesArquivo
     /// </summary>
     public bool PreencherLacunas { get; set; } = true;
 
+    /// <summary>
+    /// Se a mídia tem legenda embutida em texto no idioma falado, transcreve de novo, na faixa inteira misturada, cada fala
+    /// da legenda que ficou sem palavra (fala fora do canal central, curta ou no meio de barulho); se o Whisper não ouvir o
+    /// que a legenda diz, entra o texto da legenda. No Malcolm S01E01 (10 min): 6 das 172 falas da legenda sumiam. Também
+    /// põe na transcrição o ponto final que a legenda tem e o Whisper não (frase corrida de várias falas vira frases).
+    /// </summary>
+    public bool UsarLegenda { get; set; } = true;
+
     /// <summary>URL do separador de voz.</summary>
     public Uri SeparadorUrl { get; set; } = new("http://localhost:8002");
 
