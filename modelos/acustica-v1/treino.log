@@ -1,0 +1,177 @@
+passo 200 perda 0.2453 min 0.4
+passo 400 perda 0.2101 min 0.7
+passo 600 perda 0.1983 min 1.0
+passo 800 perda 0.1903 min 1.3
+passo 1000 perda 0.1637 min 1.7
+passo 1200 perda 0.1886 min 2.0
+passo 1400 perda 0.1747 min 2.3
+passo 1600 perda 0.1637 min 2.6
+passo 1800 perda 0.1607 min 2.9
+passo 2000 perda 0.1606 min 3.2
+passo 2200 perda 0.163 min 3.5
+passo 2400 perda 0.1553 min 3.9
+passo 2600 perda 0.1474 min 4.2
+passo 2800 perda 0.1453 min 4.5
+passo 3000 perda 0.1458 min 4.8
+passo 3200 perda 0.1593 min 5.1
+passo 3400 perda 0.1455 min 5.4
+passo 3600 perda 0.1492 min 5.7
+passo 3800 perda 0.1325 min 6.0
+passo 4000 perda 0.1485 min 6.3
+passo 4200 perda 0.1349 min 6.5
+passo 4400 perda 0.1502 min 6.9
+passo 4600 perda 0.1396 min 7.1
+passo 4800 perda 0.1472 min 7.4
+passo 5000 perda 0.1422 min 7.7
+passo 5200 perda 0.1224 min 8.0
+passo 5400 perda 0.1385 min 8.4
+passo 5600 perda 0.1255 min 8.8
+passo 5800 perda 0.1229 min 9.1
+passo 6000 perda 0.1257 min 9.5
+passo 6200 perda 0.1324 min 9.9
+passo 6400 perda 0.1223 min 10.3
+passo 6600 perda 0.1188 min 10.6
+passo 6800 perda 0.1257 min 10.9
+passo 7000 perda 0.1116 min 11.2
+passo 7200 perda 0.13 min 11.5
+passo 7400 perda 0.1249 min 11.8
+passo 7600 perda 0.1162 min 12.1
+passo 7800 perda 0.1283 min 12.4
+passo 8000 perda 0.1117 min 12.7
+passo 8200 perda 0.1277 min 13.0
+passo 8400 perda 0.12 min 13.3
+passo 8600 perda 0.1077 min 13.6
+passo 8800 perda 0.1139 min 13.9
+passo 9000 perda 0.1106 min 14.2
+passo 9200 perda 0.1139 min 14.6
+passo 9400 perda 0.123 min 14.9
+passo 9600 perda 0.1159 min 15.3
+passo 9800 perda 0.1216 min 15.6
+passo 10000 perda 0.1089 min 16.0
+passo 10200 perda 0.1148 min 16.3
+passo 10400 perda 0.1089 min 16.6
+passo 10600 perda 0.1148 min 16.9
+passo 10800 perda 0.1324 min 17.2
+passo 11000 perda 0.1182 min 17.6
+passo 11200 perda 0.1098 min 18.0
+passo 11400 perda 0.1085 min 18.3
+passo 11600 perda 0.1087 min 18.6
+passo 11800 perda 0.1072 min 18.9
+passo 12000 perda 0.0947 min 19.2
+passo 12200 perda 0.1078 min 19.5
+passo 12400 perda 0.1145 min 19.8
+passo 12600 perda 0.1094 min 20.2
+passo 12800 perda 0.1164 min 20.5
+passo 13000 perda 0.1012 min 20.8
+passo 13200 perda 0.1076 min 21.1
+passo 13400 perda 0.1006 min 21.4
+passo 13600 perda 0.1043 min 21.7
+passo 13800 perda 0.0985 min 22.1
+passo 14000 perda 0.096 min 22.4
+passo 14200 perda 0.0973 min 22.7
+passo 14400 perda 0.1011 min 23.0
+passo 14600 perda 0.1048 min 23.3
+passo 14800 perda 0.1096 min 23.6
+passo 15000 perda 0.1008 min 23.9
+passo 15200 perda 0.1062 min 24.2
+passo 15400 perda 0.0919 min 24.5
+passo 15600 perda 0.0961 min 24.8
+passo 15800 perda 0.0946 min 25.1
+passo 16000 perda 0.106 min 25.4
+passo 16200 perda 0.0986 min 25.7
+passo 16400 perda 0.087 min 26.1
+passo 16600 perda 0.1032 min 26.4
+passo 16800 perda 0.083 min 26.7
+passo 17000 perda 0.102 min 27.0
+passo 17200 perda 0.0935 min 27.3
+passo 17400 perda 0.0891 min 27.6
+passo 17600 perda 0.0964 min 27.9
+passo 17800 perda 0.0968 min 28.2
+passo 18000 perda 0.0977 min 28.5
+passo 18200 perda 0.0904 min 28.8
+passo 18400 perda 0.0937 min 29.1
+passo 18600 perda 0.092 min 29.4
+passo 18800 perda 0.0909 min 29.7
+passo 19000 perda 0.0797 min 30.0
+passo 19200 perda 0.0982 min 30.4
+passo 19400 perda 0.0912 min 30.7
+passo 19600 perda 0.0827 min 31.0
+passo 19800 perda 0.0865 min 31.3
+passo 20000 perda 0.0871 min 31.6
+passo 20200 perda 0.0913 min 31.9
+passo 20400 perda 0.085 min 32.2
+passo 20600 perda 0.093 min 32.5
+passo 20800 perda 0.0968 min 32.8
+passo 21000 perda 0.0991 min 33.1
+passo 21200 perda 0.0829 min 33.5
+passo 21400 perda 0.0995 min 33.8
+passo 21600 perda 0.0793 min 34.1
+passo 21800 perda 0.0949 min 34.4
+passo 22000 perda 0.0952 min 34.8
+passo 22200 perda 0.0895 min 35.1
+passo 22400 perda 0.0856 min 35.4
+passo 22600 perda 0.0898 min 35.7
+passo 22800 perda 0.0931 min 36.0
+passo 23000 perda 0.0983 min 36.4
+passo 23200 perda 0.0795 min 36.7
+passo 23400 perda 0.0917 min 37.0
+passo 23600 perda 0.0949 min 37.3
+passo 23800 perda 0.0846 min 37.7
+passo 24000 perda 0.0854 min 38.0
+passo 24200 perda 0.0902 min 38.3
+passo 24400 perda 0.0834 min 38.6
+passo 24600 perda 0.0865 min 38.9
+passo 24800 perda 0.0837 min 39.2
+passo 25000 perda 0.0894 min 39.5
+passo 25200 perda 0.085 min 39.8
+passo 25400 perda 0.087 min 40.1
+passo 25600 perda 0.0802 min 40.4
+passo 25800 perda 0.073 min 40.6
+passo 26000 perda 0.0829 min 40.9
+passo 26200 perda 0.082 min 41.2
+passo 26400 perda 0.0793 min 41.5
+passo 26600 perda 0.0864 min 41.8
+passo 26800 perda 0.0847 min 42.1
+passo 27000 perda 0.0881 min 42.4
+passo 27200 perda 0.0737 min 42.7
+passo 27400 perda 0.0782 min 43.0
+passo 27600 perda 0.0923 min 43.3
+passo 27800 perda 0.0871 min 43.6
+passo 28000 perda 0.0737 min 43.9
+passo 28200 perda 0.087 min 44.2
+passo 28400 perda 0.0857 min 44.4
+passo 28600 perda 0.0787 min 44.7
+passo 28800 perda 0.0928 min 45.0
+passo 29000 perda 0.0818 min 45.3
+passo 29200 perda 0.0759 min 45.6
+passo 29400 perda 0.0819 min 45.9
+passo 29600 perda 0.0953 min 46.2
+passo 29800 perda 0.0832 min 46.5
+passo 30000 perda 0.0956 min 46.8
+{
+ "ganho_60_150_erro_mediano": 2.678,
+ "ganho_60_150_erro_p90": 8.193,
+ "ganho_150_300_erro_mediano": 1.943,
+ "ganho_150_300_erro_p90": 6.072,
+ "ganho_1k_3k_erro_mediano": 1.512,
+ "ganho_1k_3k_erro_p90": 4.318,
+ "ganho_3k_6k_erro_mediano": 1.947,
+ "ganho_3k_6k_erro_p90": 5.41,
+ "ganho_6k_10k_erro_mediano": 2.828,
+ "ganho_6k_10k_erro_p90": 7.727,
+ "corte_baixo_erro_oitavas_mediano": 0.032,
+ "corte_baixo_detecao_acerto": 0.881,
+ "corte_alto_erro_oitavas_mediano": 0.009,
+ "corte_alto_detecao_acerto": 0.972,
+ "rt60_erro_mediano": 0.014,
+ "rt60_erro_p90": 0.066,
+ "nivel_cauda_erro_mediano": 0.644,
+ "nivel_cauda_erro_p90": 2.403,
+ "parametros": 1245209,
+ "tamanho_mb": 4.92,
+ "passos": 30000,
+ "lote": 64,
+ "treino_min": 46.8,
+ "pico_vram_mib": 1675,
+ "cpu_ms_por_fala_de_4s": 8.4
+}

@@ -1,0 +1,34 @@
+{
+ "ganho_60_150_erro_mediano": 3.858,
+ "ganho_60_150_erro_p90": 9.02,
+ "ganho_150_300_erro_mediano": 2.688,
+ "ganho_150_300_erro_p90": 7.227,
+ "ganho_1k_3k_erro_mediano": 2.241,
+ "ganho_1k_3k_erro_p90": 5.19,
+ "ganho_3k_6k_erro_mediano": 2.973,
+ "ganho_3k_6k_erro_p90": 6.893,
+ "ganho_6k_10k_erro_mediano": 4.005,
+ "ganho_6k_10k_erro_p90": 9.603,
+ "corte_baixo_erro_oitavas_mediano": 0.354,
+ "corte_baixo_detecao_acerto": 0.83,
+ "corte_alto_erro_oitavas_mediano": 0.117,
+ "corte_alto_detecao_acerto": 0.79,
+ "rt60_erro_mediano": 0.152,
+ "rt60_erro_p90": 0.376,
+ "nivel_cauda_erro_mediano": 3.38,
+ "nivel_cauda_erro_p90": 9.165,
+ "parametros": 1245209,
+ "tamanho_mb": 4.92,
+ "passos": 300,
+ "lote": 64,
+ "treino_min": 0.5,
+ "pico_vram_mib": 1675,
+ "cpu_ms_por_fala_de_4s": 8.9,
+ "historico": [
+  [
+   200,
+   0.214,
+   24
+  ]
+ ]
+}

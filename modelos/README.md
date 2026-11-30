@@ -1,12 +1,16 @@
-# Pesos de modelos treinados aqui
+# Modelos treinados aqui
 
-Esta pasta guarda os pesos **adotados** que a lib usa e que não se baixam (cada subpasta com README, data e SHA-256):
+Pesos, métricas e logs dos modelos que a transcritor-lib treinou na própria máquina, adotados ou não: não se baixam de
+lugar nenhum. Cada pasta tem README com data, receita, resultado e SHA-256; `SHA256SUMS.txt` confere tudo
+(`sha256sum -c SHA256SUMS.txt` no Git Bash, dentro desta pasta). Cópia fora do Git: `F:\Projeto\backup-modelos`.
 
-| Pasta | O que é | Onde é usado |
+| Pasta | O que é | Situação |
 |---|---|---|
-| [emocao-v4](emocao-v4/README.md) | adaptador de emoção v4 do OmniVoice pt-BR (LoRA, 40 MB) | `dublar --emocao`; o `scripts/preparar-ambiente.ps1` copia para o volume do dublador |
+| [emocao-v4](emocao-v4/README.md) | adaptador de emoção v4 do OmniVoice pt-BR (LoRA, 40 MB) | **em uso**, experimental e desligado (`dublar --emocao`); o `scripts/preparar-ambiente.ps1` copia para o volume do dublador |
+| [acustica-v1](acustica-v1/README.md) | estimador de acústica v1: métricas, log e a medida na voz separada (os pesos em uso ficam em `docker/dublador/acustica`, dentro da imagem do dublador) | **em uso** (detecção de aparelho) |
+| [acustica-v2](acustica-v2/README.md) | estimador v2 (voz separada + concordância inglês × profissional), 4,9 MB | não adotado: achatou as bandas |
+| [acustica-v3-sala](acustica-v3-sala/README.md) | estimador v3 para sala e aparelho na mistura, 4,9 MB | não adotado: 7 de 110 falsos alarmes |
+| [acustica-v3-bandas](acustica-v3-bandas/README.md) | estimador v3 com contraste nas bandas, 4,9 MB | não adotado: perdeu a calibração |
 
-O estimador de acústica v1 (4,9 MB) fica em `docker/dublador/acustica`, porque vai dentro da imagem do dublador.
-
-Tudo o que foi treinado no projeto (inclusive o que não foi adotado), com dados, conjuntos de teste, resultados, onde
-ficam as cópias e como refazer: [docs/treino.md](../docs/treino.md).
+Os adaptadores de emoção v1–v3 e o LoRA do Whisper foram apagados antes desta pasta existir (refazem-se pelos scripts).
+Tudo o que foi treinado no projeto, com dados, conjuntos de teste, resultados e como refazer: [docs/treino.md](../docs/treino.md).

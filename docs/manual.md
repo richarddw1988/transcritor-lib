@@ -46,7 +46,7 @@ Precisa de Windows 10/11 com GPU NVIDIA (12 GB recomendado; ver [modelos.md](mod
 2. **Docker Desktop** com backend WSL2: <https://www.docker.com/products/docker-desktop/>.
    - Em *Settings › Resources › Advanced › Disk image location*, deixe o disco do Docker numa unidade com
      **60 GB livres** ou mais (a 1ª preparação baixa ~50 GB; ~58 GB com `-ComCorrecao`, ~48 GB com `-SemDicionario -SemHomofonos`).
-     O clone tem também ~45 MB de modelos treinados aqui (`modelos/` e `docker/dublador/acustica`), que não se baixam.
+     O clone tem também ~65 MB de modelos treinados aqui (`modelos/` e `docker/dublador/acustica`), que não se baixam.
 3. **Memória da VM do WSL**: se existir `%USERPROFILE%\.wslconfig` com `memory` abaixo de 10 GB, aumente (abaixo,
    16 GB + 4 GB de swap, para máquina com 32 GB de RAM; com menos, 12 GB) e rode `wsl --shutdown`; com 4 GB o Ollama
    trava ao trocar de modelo. Com 12 GB a VM fica no limite quando o `gemma3:12b` e o WhisperLiveKit estão no ar

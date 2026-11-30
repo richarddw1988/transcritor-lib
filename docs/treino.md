@@ -10,7 +10,7 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | IA treinada | Base | Para quê | Situação | Pesos no Git | Tamanho | Passo a passo |
 |---|---|---|---|---|---|---|
 | Estimador de acústica **v1** | nenhuma (treinado do zero) | achar o personagem que fala por aparelho (telefone, computador) | **em uso** na dublagem (`/acustica` do dublador) | `docker/dublador/acustica/modelo.pt` | 4,9 MB | [scripts/treino/acustica](../scripts/treino/acustica/README.md) |
-| Estimador de acústica v2, v3 sala, v3 bandas | v1 | bandas, sala e aparelho com voz separada / mistura | **não adotados** (ver 5) | não (só cópia de segurança) | 4,9 MB cada | idem |
+| Estimador de acústica v2, v3 sala, v3 bandas | v1 | bandas, sala e aparelho com voz separada / mistura | **não adotados** (ver 5) | `modelos/acustica-v2/`, `acustica-v3-sala/`, `acustica-v3-bandas/` | 4,9 MB cada | idem |
 | Adaptador de emoção **v4** (LoRA) | `edwixx/omnivoice-brpt-v15` | seguir etiqueta de emoção na voz da dublagem | **experimental, desligado** (`dublar --emocao`) | `modelos/emocao-v4/` | 40 MB | [scripts/treino/emocao](../scripts/treino/emocao/README.md), skill `treinar-voz-emocao` |
 | Adaptador de emoção v1, v2, v3 | idem | idem | **apagados** (trocados pelo seguinte) | não | 40 MB cada | idem |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
@@ -26,7 +26,7 @@ Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 30
 - **Conjuntos fixos de medida** (seção 3): validação e teste nunca entram no treino do modelo que eles medem.
 - **Medir antes de adotar** e registrar em [modelos.md](modelos.md): qualidade, tempo, pico de VRAM, tamanho. Número que
   não foi medido é "não medido". A decisão final de voz é pela escuta do usuário, não só pelas réguas.
-- **Nada se apaga sem decisão:** pesos não adotados ficam na cópia de segurança (seção 6) para comparar antes e depois.
+- **Nada se apaga sem decisão:** pesos não adotados ficam em `modelos/` (seção 7) para comparar antes e depois.
 - **VRAM:** o treino roda sozinho na GPU (Speaches, Ollama e dublador parados). Limitar a 11 GB: no Windows, passar
   disso transborda para a memória comum e fica 10× mais lento sem dar erro.
 - **Sem opção nova por cenário:** quando um caso falhar (telefone, sala, toalha), o exemplo vai para os dados de treino
@@ -74,7 +74,7 @@ Contagem por título e etiqueta do v4: `modelos/emocao-v4/lora.json` (campo `res
 
 **Onde está:** `modelos/emocao-v4/` (Git; SHA-256 no [README](../modelos/emocao-v4/README.md)) → copiado pelo
 `scripts/preparar-ambiente.ps1` para o volume Docker `transcritor-dublador-hf` (`emocao/v4`), que é onde o serviço lê
-(`DUBLADOR_LORA`). Cópia de segurança em `F:\Projeto\backup-modelos\emocao-v4`.
+(`DUBLADOR_LORA`).
 
 **O que sobra:** "surprised" sai demais nas etiquetas; "scared" tem poucos exemplos; a emoção não convence na escuta.
 Próxima tentativa proposta (aguarda aprovação): LoRA de **prosódia/expressão** com a dublagem profissional como alvo
@@ -97,9 +97,9 @@ aprende a devolver os parâmetros sorteados. Não precisa de rótulo nem de baix
 | Versão | Mudança | Treino | Resultado | Destino |
 |---|---|---|---|---|
 | **v1** | só sintético | 30 mil passos, 46,8 min, pico 1.675 MiB | retido: bandas 1,5–2,8 dB, cortes 88%/97%; videochamada 5 de 5 falas, 1 de 110 alarmes falsos | **em uso** (só a detecção de aparelho, na mistura original) |
-| v2 | metade passada pelo Demucs + concordância inglês × profissional (peso 0,5) | 15 mil passos, 41,0 min, 3.174 MiB | achatou: prevê quase o mesmo canal para todos | cópia de segurança |
-| v3 sala | sala e aparelho na mistura (90%) | 15 mil passos, 22,0 min, 1.675 MiB | 7 de 110 alarmes falsos; sala real não acompanha | cópia de segurança |
-| v3 bandas | contraste InfoNCE (0,1) | 8 mil passos, 23,1 min, 3.174 MiB | perdeu a calibração (até 15,7 dB de erro) | cópia de segurança |
+| v2 | metade passada pelo Demucs + concordância inglês × profissional (peso 0,5) | 15 mil passos, 41,0 min, 3.174 MiB | achatou: prevê quase o mesmo canal para todos | `modelos/acustica-v2` |
+| v3 sala | sala e aparelho na mistura (90%) | 15 mil passos, 22,0 min, 1.675 MiB | 7 de 110 alarmes falsos; sala real não acompanha | `modelos/acustica-v3-sala` |
+| v3 bandas | contraste InfoNCE (0,1) | 8 mil passos, 23,1 min, 3.174 MiB | perdeu a calibração (até 15,7 dB de erro) | `modelos/acustica-v3-bandas` |
 
 Uso: 8–9 ms por fala em CPU, sem VRAM. Números completos em [modelos.md](modelos.md), "Estimador de acústica (Fase 1)".
 
@@ -109,7 +109,8 @@ personagem continuam pela medida direta, não pelo estimador.
 
 **Onde está:** v1 em `docker/dublador/acustica/modelo.pt` (Git, 5.161.798 bytes, SHA-256
 `5d18373c7c60c62340f73d7c77b56e816a01fdffe74122937b55493528ce5b68`), entra na imagem do dublador. Pesos e métricas de
-todas as versões em `F:\Projeto\acustica-modelo\v1`, `v2`, `v3_sala`, `v3_bandas`, com cópia em `F:\Projeto\backup-modelos`.
+todas as versões em `modelos/acustica-v1`, `acustica-v2`, `acustica-v3-sala` e `acustica-v3-bandas` (Git; originais em
+`F:\Projeto\acustica-modelo` e cópia em `F:\Projeto\backup-modelos`).
 
 ## 6. Whisper com LoRA de legendas
 
@@ -128,16 +129,16 @@ original); o modelo convertido para o Speaches foi apagado e o adaptador não fo
 | O quê | Onde | No Git? | Se perder |
 |---|---|---|---|
 | Scripts de treino e medida | `scripts/treino/`, `scripts/medir/` | sim | — |
-| Pesos em uso (acústica v1, emoção v4) | `docker/dublador/acustica/`, `modelos/emocao-v4/` | sim (~45 MB) | — |
-| Pesos não adotados (acústica v2/v3) | `F:\Projeto\acustica-modelo`, `F:\Projeto\backup-modelos` | não | retreinar (seção 5) |
+| Pesos em uso (acústica v1, emoção v4) | `docker/dublador/acustica/`, `modelos/emocao-v4/` | sim |  — |
+| Pesos não adotados (acústica v2, v3 sala, v3 bandas) e métricas de todas | `modelos/acustica-*/` | sim | — |
 | Recortes e etiquetas da emoção | `F:\Projeto\transcritor-lib\dados\treino-emocao` | não (mídia) | refazer do `dados/videos` (~1 h de preparo, pico 5,02 GB) |
 | Recortes da acústica | `F:\Projeto\acustica-dados` | não (mídia) | `dados.py` |
 | Medidas de validação e teste | `F:\Projeto\referencias` | não | `scripts/medir`, `validar*.py` |
 | Bases baixadas (OmniVoice, Whisper) | volumes Docker `transcritor-dublador-hf`, `transcritor-treino-hf` | não | baixam de novo |
 | Títulos DUAL | `dados/videos` | não | **não se recriam: guardar fora** |
 
-Cópia de segurança: `F:\Projeto\backup-modelos` tem README e `SHA256SUMS.txt`. Recomendação: copiar essa pasta e os
-títulos DUAL para um HD externo ou nuvem; o que está no Git já está no GitHub.
+Todos os pesos treinados (~65 MB) estão em `modelos/` (README e `SHA256SUMS.txt`) e no `docker/dublador/acustica`, no
+Git e no GitHub; `F:\Projeto\backup-modelos` continua como cópia. Fora do Git, o que não se recria são só os títulos DUAL: copie `dados/videos` para um HD externo ou nuvem.
 
 **Restaurar num clone limpo:** `.\scripts\preparar-ambiente.ps1` constrói a imagem do dublador (com a acústica v1) e
 copia o adaptador de emoção para o volume. Conferir com `docker logs dublador` ("Adaptador de emoção …").
@@ -148,4 +149,4 @@ copia o adaptador de emoção para o volume. Conferir com `docker logs dublador`
 2. Durante: anotar passos, tempo, pico de VRAM; salvar métricas junto com os pesos.
 3. Depois: números em [modelos.md](modelos.md), linha na tabela da seção 1 e na seção 3 deste arquivo, SHA-256 dos pesos.
 4. Adotado: pesos pequenos no Git (`modelos/<nome>/` com README e SHA-256) e cópia no `preparar-ambiente.ps1`.
-   Não adotado: pesos na cópia de segurança, motivo registrado aqui.
+   Não adotado: pesos em `modelos/<nome>/` também (são pequenos), motivo registrado aqui.

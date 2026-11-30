@@ -1,0 +1,142 @@
+passo 200 perda 0.2271 min 0.4
+passo 400 perda 0.1779 min 0.7
+passo 600 perda 0.159 min 1.0
+passo 800 perda 0.1643 min 1.3
+passo 1000 perda 0.1733 min 1.5
+passo 1200 perda 0.1675 min 1.8
+passo 1400 perda 0.1691 min 2.1
+passo 1600 perda 0.1709 min 2.4
+passo 1800 perda 0.1652 min 2.7
+passo 2000 perda 0.151 min 3.0
+passo 2200 perda 0.1696 min 3.3
+passo 2400 perda 0.1633 min 3.5
+passo 2600 perda 0.1546 min 3.8
+passo 2800 perda 0.1505 min 4.1
+passo 3000 perda 0.1587 min 4.4
+passo 3200 perda 0.1585 min 4.7
+passo 3400 perda 0.1461 min 5.0
+passo 3600 perda 0.1633 min 5.3
+passo 3800 perda 0.164 min 5.5
+passo 4000 perda 0.1451 min 5.8
+passo 4200 perda 0.162 min 6.1
+passo 4400 perda 0.1694 min 6.4
+passo 4600 perda 0.155 min 6.7
+passo 4800 perda 0.1616 min 7.0
+passo 5000 perda 0.1619 min 7.3
+passo 5200 perda 0.163 min 7.5
+passo 5400 perda 0.1565 min 7.8
+passo 5600 perda 0.1467 min 8.1
+passo 5800 perda 0.1688 min 8.4
+passo 6000 perda 0.1505 min 8.7
+passo 6200 perda 0.1448 min 9.0
+passo 6400 perda 0.1537 min 9.3
+passo 6600 perda 0.155 min 9.5
+passo 6800 perda 0.1419 min 9.8
+passo 7000 perda 0.1573 min 10.1
+passo 7200 perda 0.1528 min 10.4
+passo 7400 perda 0.1691 min 10.7
+passo 7600 perda 0.1496 min 11.0
+passo 7800 perda 0.1336 min 11.3
+passo 8000 perda 0.1544 min 11.5
+passo 8200 perda 0.1537 min 11.8
+passo 8400 perda 0.1556 min 12.1
+passo 8600 perda 0.1441 min 12.4
+passo 8800 perda 0.1579 min 12.7
+passo 9000 perda 0.1371 min 13.0
+passo 9200 perda 0.1493 min 13.3
+passo 9400 perda 0.1425 min 13.5
+passo 9600 perda 0.1402 min 13.8
+passo 9800 perda 0.1417 min 14.1
+passo 10000 perda 0.1415 min 14.4
+passo 10200 perda 0.1543 min 14.7
+passo 10400 perda 0.1254 min 15.0
+passo 10600 perda 0.1418 min 15.3
+passo 10800 perda 0.1477 min 15.6
+passo 11000 perda 0.1572 min 15.8
+passo 11200 perda 0.1618 min 16.1
+passo 11400 perda 0.1531 min 16.4
+passo 11600 perda 0.1358 min 16.7
+passo 11800 perda 0.1528 min 17.0
+passo 12000 perda 0.1336 min 17.3
+passo 12200 perda 0.1458 min 17.6
+passo 12400 perda 0.1172 min 17.9
+passo 12600 perda 0.1445 min 18.2
+passo 12800 perda 0.1519 min 18.6
+passo 13000 perda 0.1574 min 18.9
+passo 13200 perda 0.1443 min 19.2
+passo 13400 perda 0.1402 min 19.5
+passo 13600 perda 0.1231 min 19.8
+passo 13800 perda 0.145 min 20.2
+passo 14000 perda 0.1377 min 20.5
+passo 14200 perda 0.1338 min 20.7
+passo 14400 perda 0.1368 min 21.0
+passo 14600 perda 0.1595 min 21.3
+passo 14800 perda 0.1322 min 21.6
+passo 15000 perda 0.1458 min 22.0
+{
+ "ganho_60_150_erro_mediano": 2.933,
+ "ganho_60_150_erro_p90": 8.356,
+ "ganho_150_300_erro_mediano": 2.14,
+ "ganho_150_300_erro_p90": 6.086,
+ "ganho_1k_3k_erro_mediano": 1.579,
+ "ganho_1k_3k_erro_p90": 4.445,
+ "ganho_3k_6k_erro_mediano": 1.931,
+ "ganho_3k_6k_erro_p90": 5.346,
+ "ganho_6k_10k_erro_mediano": 2.989,
+ "ganho_6k_10k_erro_p90": 7.77,
+ "corte_baixo_erro_oitavas_mediano": 0.058,
+ "corte_baixo_detecao_acerto": 0.88,
+ "corte_alto_erro_oitavas_mediano": 0.012,
+ "corte_alto_detecao_acerto": 0.962,
+ "rt60_erro_mediano": 0.025,
+ "rt60_erro_p90": 0.104,
+ "nivel_cauda_erro_mediano": 0.816,
+ "nivel_cauda_erro_p90": 3.201,
+ "misturado": {
+  "ganho_60_150_erro_mediano": 3.431,
+  "ganho_60_150_erro_p90": 9.28,
+  "ganho_150_300_erro_mediano": 2.515,
+  "ganho_150_300_erro_p90": 6.947,
+  "ganho_1k_3k_erro_mediano": 1.839,
+  "ganho_1k_3k_erro_p90": 4.906,
+  "ganho_3k_6k_erro_mediano": 2.104,
+  "ganho_3k_6k_erro_p90": 5.932,
+  "ganho_6k_10k_erro_mediano": 3.143,
+  "ganho_6k_10k_erro_p90": 8.564,
+  "corte_baixo_erro_oitavas_mediano": 0.064,
+  "corte_baixo_detecao_acerto": 0.816,
+  "corte_alto_erro_oitavas_mediano": 0.02,
+  "corte_alto_detecao_acerto": 0.891,
+  "rt60_erro_mediano": 0.08,
+  "rt60_erro_p90": 0.368,
+  "nivel_cauda_erro_mediano": 1.48,
+  "nivel_cauda_erro_p90": 7.206
+ },
+ "separado": {
+  "ganho_60_150_erro_mediano": 3.843,
+  "ganho_60_150_erro_p90": 10.162,
+  "ganho_150_300_erro_mediano": 2.863,
+  "ganho_150_300_erro_p90": 7.712,
+  "ganho_1k_3k_erro_mediano": 2.132,
+  "ganho_1k_3k_erro_p90": 5.989,
+  "ganho_3k_6k_erro_mediano": 2.73,
+  "ganho_3k_6k_erro_p90": 6.976,
+  "ganho_6k_10k_erro_mediano": 3.839,
+  "ganho_6k_10k_erro_p90": 10.42,
+  "corte_baixo_erro_oitavas_mediano": 0.038,
+  "corte_baixo_detecao_acerto": 0.726,
+  "corte_alto_erro_oitavas_mediano": 0.01,
+  "corte_alto_detecao_acerto": 0.835,
+  "rt60_erro_mediano": 0.211,
+  "rt60_erro_p90": 0.725,
+  "nivel_cauda_erro_mediano": 5.114,
+  "nivel_cauda_erro_p90": 20.078
+ },
+ "parametros": 1245209,
+ "tamanho_mb": 4.92,
+ "passos": 15000,
+ "lote": 64,
+ "treino_min": 22.0,
+ "pico_vram_mib": 1675,
+ "cpu_ms_por_fala_de_4s": 8.0
+}

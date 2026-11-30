@@ -5,3 +5,5 @@ Dockerfile text eol=lf
 *.py text eol=lf
 # Pesos e configuração de modelos treinados: bytes exatos (o SHA-256 dos README confere)
 modelos/** -text
+*.pt binary
+*.safetensors binary
