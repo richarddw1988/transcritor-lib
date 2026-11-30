@@ -1306,6 +1306,38 @@ Conclusão: a v2 não substitui a v1 nas bandas; nenhuma das duas mede a sala na
 - a sala e o aparelho devem ser estimados na mistura original da fala (canal central, onde a reverberação está), não na voz separada;
 - a concordância inglês × profissional deve entrar como contraste (a mesma cena mais perto que cenas diferentes), que não premia prever constante.
 
+**v3 (2026-11-30, dois modelos a partir da v1).** Sala e aparelho treinados na **mistura** (voz com o canal sorteado + fundo
+real dos títulos de treino, 90% dos exemplos; 15 mil passos, 22,0 min, pico de 1.675 MiB). Bandas na voz separada com
+**contraste** inglês × profissional (InfoNCE, peso 0,1; 8 mil passos, 23,1 min, pico de 3.174 MiB). Os dois têm 4,9 MB e
+8–9 ms por fala em CPU. Validação em `validar_v3.py` (cada modelo na voz separada e na mistura original) e em
+`falsos_cortes.py`.
+
+| Critério | v1 | v2 | v3 sala (mistura) | v3 bandas (contraste) |
+|---|---|---|---|---|
+| Retido limpo, erro mediano das bandas (dB) | 1,5–2,8 | 2,6–3,8 | 1,6–3,0 | 2,9–15,7 |
+| Retido limpo, RT60 / cauda | 0,014 s / 0,6 dB | 0,09 s / 6,4 dB | 0,025 s / 0,8 dB | 0,06 s / 2,3 dB |
+| Retido misturado, RT60 / cauda | — | — | 0,08 s / 1,5 dB | — |
+| Malcolm, por cena \|inglês − português\| 3–6 kHz (voz) | 1,6 | 0,3 | 4,2 | 2,3 |
+| Malcolm, desvio entre personagens 60–150 Hz: inglês / profissional | 2,1 / 1,5 | 0,3 / 0,8 | 3,4 / 1,7 | 4,4 / 3,0 |
+| RT60 por cena (mistura): r inglês × profissional, Malcolm / Derry / Superman | 0,04 / 0,51 / 0,57 | 0,47 / 0,35 / 0,81 | −0,03 / −0,55 / 0,34 | 0,44 / 0,74 / 0,41 |
+| RT60 mediano previsto nas cenas reais (mistura) | 0,29–0,35 s | 0,21–0,28 s | 0,04–0,20 s | 0,28–0,32 s |
+| Hal menos os outros (bandas, voz) | −1,5 a +2,6 dB | ±0,5 | −0,9 a +2,1 | −2,6 a +4,0 |
+| Videochamada: falas com corte (mistura) / outros personagens com corte | 5/5 / 1 de 110 | 4/5 / 2 de 110 | 5/5 / 7 de 110 | — |
+| Videochamada: grave 60–150 Hz menos os outros (mistura) | −4,8 dB | −0,4 | −10,8 | −15,9 |
+
+Leitura:
+- **Bandas**: só a v1 cumpre o retido limpo e mantém o desvio entre personagens no tamanho do da profissional (Malcolm
+  60–150 Hz: 2,1 contra 1,5). A v2 achata e o contraste da v3 destrói a calibração (60–150 Hz com 15,7 dB de erro).
+- **Sala**: nenhuma versão acompanha o RT60 da profissional nas cenas reais de forma estável (r de −0,55 a 0,81
+  conforme o título) e as medianas previstas (0,04–0,35 s) ficam longe das medidas no original (0,75–0,98 s pela cauda da
+  voz). A sala sintética do treino não cobre a das cenas reais.
+- **Aparelho**: a v1 na mistura original marca as 5 falas da videochamada e 1 de 110 falas dos outros personagens (a
+  v3 sala marca as 5, mas 7 dos outros; a v2, 4 e 2).
+
+Recomendação desta rodada: integrar só a **detecção de aparelho** (v1 na mistura original; corte baixo acima de 150 Hz
+ou alto abaixo de 9 kHz na maioria das falas do personagem), no lugar de `--alto-falante`, com o filtro feito dos cortes
+estimados para aquele personagem. Bandas, sala e volume continuam como estão até um estimador passar nos critérios.
+
 ### Reparo de trechos na transcrição de arquivo
 
 O Whisper, na transcrição longa, usa o texto anterior como contexto e às vezes se perde: no audiolivro "James and
