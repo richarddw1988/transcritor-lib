@@ -898,6 +898,9 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")] }`. A conversão de timbre
   (`ConverterTimbre`) usa `IConversorTimbre` (padrão: `ClienteDublador`, `POST /timbre`): `ConverterTimbreAsync(voz,
   referencia, forca, ct)` devolve a voz com o timbre da referência, em WAV de 24 kHz.
+  `IImpressaoVoz.ImpressaoAsync` devolve `ImpressaoVoz` com o vetor ECAPA, o tom mediano (`F0`), `Genero`, `Idade` e
+  `FaixaTom` (semitons entre os percentis 10 e 90 do tom, usada por `MelodiaDoAtor`); os três últimos são nulos se o
+  serviço não mede.
 
 ## 6. Configuração
 
