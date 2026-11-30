@@ -1270,6 +1270,25 @@ depressed apathy" (9:59) foram para a Kelly sem ser dela (semelhança 0,56 e 0,4
 - **Contorno final do tom** contra o do ator (2:01): a atriz sobe no fim (+4,0 st, ironia), a profissional fica reta
   (−0,1) e a v29 desce (−2,3), com um pico de +7,6 st no meio; seguir o fim da atriz deixaria a fala com cara de
   pergunta. Não adotado.
+- **Quem fala pelo vídeo, teste isolado (2026-11-30, aprovado pelo usuário, fora da lib):** YuNet
+  (`face_detection_yunet_2023mar.onnx`, OpenCV Zoo, MIT, 232.589 bytes, SHA-256
+  `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`) em 640×360 a 25 quadros/s, trilhas por
+  sobreposição dentro de cada cena, Light-ASD (github.com/Junhua-Liao/Light-ASD, MIT, `pretrain_AVA_CVPR.model`,
+  4.175.289 bytes, SHA-256 `d44bc3ea7baa8e0946fa3921311714a630ed8b90a1928fab0dbe30d918909317`) e facenet-pytorch 2.6.0
+  (MIT; `20180402-114759-vggface2.pt`, 111.898.327 bytes, SHA-256
+  `281cebca8662831adb987a874bdcb36e73f5b1c6dc5ee5878f305e985625d99b`) para agrupar os rostos (cosseno ≥ 0,55), num
+  contêiner à parte (`F:\Projeto\teste-asd`, imagem `teste-asd:1` sobre a do medidor). Nos 10 min do Malcolm: 15.000
+  quadros, 160 cenas, 484 trilhas de rosto, 64 grupos; 7,6 min no total (rostos 3,8 min na CPU, recortes 1,5 min,
+  Light-ASD 2,0 min, facenet 16 s); pico de VRAM 316 MiB no Light-ASD e 140 MiB no facenet (a GPU inteira foi de
+  1,1 a 3,1 GB com o contexto do CUDA). Em 140 das 195 falas um rosto na tela está falando (pontuação > 0); nas 137 cujo
+  grupo de rosto tem personagem, 130 concordam com a v29 (curtas: 45 de 48). Das 7 discordâncias conferidas no vídeo, o
+  vídeo erra pelo menos 3 ("Thank you, Craig." e "Hal, thank you." da Lois foram para o Hal, que estava de frente; um
+  rapaz foi para o grupo do Hal) e 2 ficam sem conferência. Os casos difíceis da escuta não se resolvem: "Towel!" (a
+  Kelly entra com a mão nos olhos, pontuação −2,1), "All right ×3" (fora da tela), "Stand up straight." a "Three…"
+  (5:52,9–5:55,7, cena de grupo, todas negativas), "Bop.", "Hal, please." (−0,01), "Just" (9:53) e 9:59 (sem rosto);
+  só 9:57 tem o rosto da menina falando (grupo próprio). **Não integrado:** os erros que sobram são justamente falas de
+  quem não está de frente ou está com a boca coberta. Amostra de 20 falas comuns conferidas no vídeo: não feita (a
+  concordância com a v29 vale como conferência cruzada, não como verdade).
 - **Próximo passo proposto, ainda não aprovado:** quem fala pelo vídeo, com detector de rosto YuNet (OpenCV, MIT,
   < 1 MB), Light-ASD (CVPR 2023, MIT, ~1 M de parâmetros, mAP 94,1 no AVA-ActiveSpeaker) e agrupamento dos rostos por
   identidade (ex.: facenet-pytorch, MIT), com a impressão de voz para fala fora da tela. VRAM e tempo não medidos
@@ -1397,6 +1416,23 @@ cobertura parcial, 5 com a fala dublada quase sem som de voz, 1 sem fala: "Bop."
 0,70 → 0,68, tom r 0,01 → 0,03, tom do personagem x ator 1,63 → 1,47 st, timbre 1-3k/3-6k/6-8k −8,8/−13,6/−16,2 →
 −8,8/−13,5/−16,1, voz acima do fundo 15,4 → 15,2 dB, cauda −13,6/−19,4/−25,4/−31,1 → −13,5/−19,3/−26,2/−31,1. Escuta: não
 feita.
+
+Escuta da v30 (2026-11-30): 2:01 resolvido ("resolvemos o erro da fala"; o texto é o mesmo, mudou a voz da 2ª/3ª
+tentativa: pico no meio da frase +7,6 → +5,6 st, fim −2,3 → −4,3 st, faixa de tom 12,8 → 11,8 st, perto da profissional
+11,2, e aceleração 1,18× → 1,10×). Sobra: "a risada do cara do início não bate com a voz" (o Malcolm, entre 0:49 e 1:46: as risadas de 1:22,6–1:23,3
+e 1:39,5–1:40,6, "[chuckles]" na legenda SDH, ficam fora das falas e `ManterSomSemFala` mantém o som original nelas;
+na v30 o nível da voz separada nessas janelas é igual ao do original, quadro a quadro: é a risada do ator, com o timbre
+dele, logo depois da voz dublada) e "as vozes
+parecem fechadas, como se fosse em um microfone gravado, acho que está ecoando". Medido: a voz gerada pelo OmniVoice
+pt-BR não tem nada acima de 8 kHz (8–10 e 10–12 kHz a −46 e −60 dB do 1–3 kHz na trilha da voz; o cache inteiro igual,
+então não é o conversor de timbre), contra −19 e −23 dB na voz original; na mistura da v30, 8–10 kHz a −28 dB contra −19
+do original e −11,5 da profissional; o médio-grave (150 Hz–1 kHz) da voz dublada fica 6 a 7 dB acima do da original nas
+falas de 14 a 44 s (contra 1–3 kHz); a cauda 20/50 ms fica 3 a 4 dB acima da original (sala com reflexões). Trechos de
+comparação montados como a lib mistura (`F:\Projeto\dublagem-versoes\v30\comparacao`, 14–44 s): atual, sem as
+reflexões, sem sala, com agudos (a faixa de 4–8 kHz da voz copiada 4 kHz acima, −6 dB: 8–10 kHz de −49 para −19 dB),
+agudos + médio-grave −5 dB, e isso sem reflexões; e para a risada (79–101 s), a v30 e a risada do ator passada pelo
+conversor de timbre do serviço (`POST /timbre`, OpenVoice V2) com a voz dublada do Malcolm como referência
+(`F:\Projeto\dublagem-versoes30isada`). Escuta: pendente.
 
 ### Reparo de trechos na transcrição de arquivo
 
