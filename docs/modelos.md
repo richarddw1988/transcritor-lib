@@ -1137,7 +1137,8 @@ Escuta da v24 (2026-11-29): "algumas expressões melhoraram, outras nem parece q
 `--mesmo-personagem` 7:23=0:07; imagem do dublador do 179b70b com o OpenVoice V2 no volume). `/timbre`: 5,1 s no 1º
 pedido (carga), 0,17 s depois, ~0,5 GB. 47,9 min; 12 personagens (o Hal falando, gritando e cantando com 58 falas;
 Kelly 22). Avaliador: 35 graves (v24: 25), geral 8,7 (8,9); naturalidade do UTMOS 5,0 na escala da nota (v24: 5,6),
-como na bancada. Pico de VRAM: geração + conversão 5.681 MiB, encurtar/alongar 11.654, avaliação 10.594. Escuta: pendente.
+como na bancada. Pico de VRAM: geração + conversão 5.681 MiB, encurtar/alongar 11.654, avaliação 10.594. Escuta (2:00–3:00): "algumas expressões até melhoraram"; os personagens expressivos o bastante, menos a Kelly e o
+homem da videochamada (126–167 s), "sem expressão".
 
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
