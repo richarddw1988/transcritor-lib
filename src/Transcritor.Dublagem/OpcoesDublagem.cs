@@ -217,6 +217,13 @@ public sealed class OpcoesDublagem
     public bool ManterSomSemFala { get; set; } = true;
 
     /// <summary>
+    /// Com <see cref="ManterSomSemFala"/> e a legenda embutida (<c>OpcoesArquivo.UsarLegenda</c>), a frase dentro de
+    /// legenda de canto (♪) não é dublada e fica a voz original, como na dublagem profissional. No Malcolm o Hal cantando
+    /// era traduzido e o usuário ouviu que canto não deveria ser.
+    /// </summary>
+    public bool ManterCanto { get; set; } = true;
+
+    /// <summary>
     /// Com o fundo separado, põe a voz dublada no volume da voz original (a mistura menos o fundo, nas palavras), para a
     /// voz ficar acima do fundo como no original. No Malcolm a voz dublada saía 10 dB acima da original e 30 dB acima do
     /// fundo (original 15, dublagem profissional 17): "como se estivesse sendo gravado no microfone".

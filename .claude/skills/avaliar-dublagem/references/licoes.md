@@ -126,6 +126,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   (mediana 16,7% contra 27,3% e 21,7%). Antes de mexer no ritmo, meça sílabas/s e o salto contra os dois; o que difere
   é a fala não seguir o ritmo do ator (r 0,24) e 53% delas no teto de 1,15×.
 
+- Canto: confira a legenda embutida (♪) antes de dublar; a profissional deixa o canto original (`ManterCanto`).
+- "Chiado" (v24) era a cauda da sala em ruído branco, mais forte com −13 dB; meça agudo da fala e da cauda separados.
+- Naturalidade: meça a faixa de tom por fala contra o ator e a profissional (v23: 5,9 contra 8,2 e 9,7 st); volume e
+  pausas já batem.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando e Kelly em 3. Medido na v23 (2026-11-29):

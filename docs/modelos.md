@@ -1116,6 +1116,23 @@ Avaliador: 25 graves (v23: 20), geral 8,9. Escuta: pendente. Pico de VRAM por et
 encurtar/alongar (`gemma3:12b`) 11.535; refeitas 5.490; mistura 3.232; avaliação 11.418. Os dois picos acima de 11 GB
 são o `gemma3:12b` (sozinho na adaptação e junto do avaliador e do Whisper na avaliação): menos de 1 GB de folga.
 
+Escuta da v24 (2026-11-29): "algumas expressões melhoraram, outras nem parece que teve efeito"; "chiado" e ainda
+"não parece natural"; o Hal cantando não deveria ser traduzido. Medido (só CPU):
+- **Canto:** a legenda em inglês embutida marca o canto com ♪ (27 legendas nos 10 min: a abertura, 1:45 e o bloco de
+  5:57 a 7:25); 23 falas da v24 caíam nelas. A profissional deixa o canto original (envelope da voz pt igual ao do
+  inglês, r 0,94; nos diálogos 0,32–0,45). Adotado: `ManterCanto` (frase com metade do tempo ou mais em legenda ♪ não é
+  dublada).
+- **Chiado:** não é agudo sobrando na fala (acima de 6 kHz contra 300–3000 Hz: original −19,4 dB, profissional −14,4,
+  v23 −22,5, v24 −24,2; acima de 10 kHz a lib não tem nada: o OmniVoice gera a 24 kHz). Voz crua, `atempo` e sala não
+  mudam o agudo da fala; a cauda da sala era ruído branco (agudo no nível do médio) e a sala da v24 a deixou 4 dB mais
+  forte. Adotado: passa-baixas de 4 kHz na cauda (`Sala.CorteCauda`; agudo da cauda −5,2 dB). Equalização e mistura
+  com o fundo: não medidas em separado.
+- **Naturalidade** (20 falas de voz clara, voz separada; dublada da v23): faixa de tom original 8,2 st, lib 5,9,
+  profissional 9,7; intensidade 21,4 / 20,9 / 20,1 dB; curva de tom contra a do ator (DTW): lib −0,08, profissional
+  0,16. O que falta é melodia: falas quase planas (2:01 com 3,6 st, ator 10,1; 5:40 com 4,4, ator 13,1). Copiar a
+  curva do inglês não é o caminho (a profissional também não segue); próximo passo: escolher entre as sementes a de
+  faixa de tom mais perto da do ator.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.

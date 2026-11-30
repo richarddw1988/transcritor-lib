@@ -1295,6 +1295,25 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Frase_dentro_de_legenda_de_canto_nao_e_dublada()
+    {
+        // Malcolm: o Hal canta de 5:57 a 7:25 (legendas com ♪); "GET YOUR STICK" (7:22,6) cai na legenda ♪ de 7:22,48.
+        var legenda = new List<ItemLegenda>
+        {
+            new(1, 357, 360, ["♪ Oh, yeah, yeah ♪"]),
+            new(2, 442.48, 445.15, ["♪ 'Cause your sex takes me to para-- ♪"]),
+            new(3, 446, 448, ["[mall worker screams]"]),
+            new(4, 450, 452, ["What are you looking at?"]),
+        };
+        var frases = new List<(double, double)> { (357.5, 359), (442.6, 444), (446, 448), (450, 452), (359.5, 361.5), (358, 358) };
+
+        var cantadas = Dublador.Cantadas(frases, legenda);
+
+        Assert.Equal([0, 1, 5], cantadas.Order());
+        Assert.Empty(Dublador.Cantadas(frases, [new(1, 357, 360, ["Oh, yeah, yeah"])]));
+    }
+
+    [Fact]
     public void Momento_sem_fala_perto_para_juntar_personagens_e_erro()
     {
         var trechos = new List<(double, double)> { (10, 12), (20, 21) };

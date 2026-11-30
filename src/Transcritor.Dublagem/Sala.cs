@@ -17,6 +17,14 @@ internal static class Sala
     /// <summary>Padrão de <see cref="OpcoesDublagem.NivelSala"/> (dB). Simulado: −12 já passava da original (−20 dB em 50 ms).</summary>
     internal const double Nivel = -16;
 
+    /// <summary>
+    /// Frequência de corte (Hz) do passa-baixas de 1ª ordem na cauda. Ruído branco puro deixava a cauda com o agudo no
+    /// nível do médio (−0,1 dB entre acima de 6 kHz e 300–3000 Hz), e com a sala mais forte (−13 dB) o usuário ouviu
+    /// "chiado"; numa sala de verdade o agudo morre antes (no Malcolm a cauda do original perde 20 dB de agudo). Com o
+    /// corte em 4 kHz o agudo da cauda cai 5,2 dB (medido numa fala do cache, v24).
+    /// </summary>
+    internal const double CorteCauda = 4000;
+
     /// <summary>Atraso da primeira reflexão (segundos).</summary>
     internal const double Atraso = 0.005;
 
@@ -45,6 +53,15 @@ internal static class Sala
             // Ruído gaussiano (Box-Muller) com decaimento de 60 dB em reverberacao segundos.
             var g = Math.Sqrt(-2 * Math.Log(1 - aleatorio.NextDouble())) * Math.Cos(2 * Math.PI * aleatorio.NextDouble());
             cauda[i] = g * Math.Exp(-6.9078 * i / taxa / reverberacao);
+        }
+
+        // Agudo amortecido: passa-baixas de 1ª ordem na cauda (o impulso direto fica intacto).
+        var alfa = 1 - Math.Exp(-2 * Math.PI * CorteCauda / taxa);
+        var filtrado = 0.0;
+        for (var i = 0; i < n; i++)
+        {
+            filtrado += alfa * (cauda[i] - filtrado);
+            cauda[i] = filtrado;
             energia += cauda[i] * cauda[i];
         }
 

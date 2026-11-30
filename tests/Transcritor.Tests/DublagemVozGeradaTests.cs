@@ -255,4 +255,17 @@ public sealed class DublagemVozGeradaTests
         Assert.Equal(-13, 10 * Math.Log10(cauda), 0);
         Assert.Throws<ArgumentOutOfRangeException>(() => Sala.Resposta(Taxa, 0));
     }
+
+    [Fact]
+    public void A_cauda_da_sala_tem_menos_agudo_que_medio()
+    {
+        // Ruído branco puro (autocorrelação ~0 entre amostras vizinhas) deixava o agudo da cauda no nível do médio
+        // ("chiado" na v24); com o passa-baixas as vizinhas se parecem.
+        const int taxa = 24000;
+        var (amostras, _) = VozGerada.Amostras(Sala.Resposta(taxa));
+        var cauda = amostras.Skip((int)(Sala.Atraso * taxa) + 1).Take(taxa / 10).Select(a => (double)a).ToArray();
+
+        var vizinhas = cauda.Zip(cauda.Skip(1), (a, b) => a * b).Sum() / cauda.Sum(a => a * a);
+        Assert.InRange(vizinhas, 0.2, 0.9);
+    }
 }

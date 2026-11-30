@@ -69,6 +69,13 @@ internal sealed partial class Dublador(
             var frases = await TraduzirFaltantesAsync(pedido.Transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
+
+            // Canto (legenda com ♪) fica na voz original, como na dublagem profissional; só com o fundo separado, que é
+            // o que deixa o som original fora das falas dubladas.
+            var cantadas = _opcoes.ManterCanto && _opcoes.ManterSomSemFala && ManterFundo(info, faixa)
+                ? await CantadasAsync(pedido.Midia, info, falado, frases, pasta, cancellationToken).ConfigureAwait(false)
+                : [];
+            unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
             var pcm = Path.Combine(pasta, "original.pcm");
             await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
@@ -90,8 +97,9 @@ internal sealed partial class Dublador(
                 AjustarPelaVoz(unidades, boca, _opcoes.AjustarPelaVoz, _opcoes.AjustarFimPelaVoz, _opcoes.AtrasoComeco);
             }
 
-            var palavras = frases.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
-            var falasFundo = frases.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
+            var faladas = frases.Where((_, i) => !cantadas.Contains(i)).ToList();
+            var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
+            var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
             var (partesFundo, espectroVoz, nivelVozOriginal) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken).ConfigureAwait(false)
                 : ([], null, null);
@@ -704,6 +712,53 @@ internal sealed partial class Dublador(
         var inicio = frase.Min(i => unidades[i].Inicio);
         var fim = frase.Max(i => unidades[i].Fim);
         return palavras.Count == 0 ? (inicio, fim) : (Math.Min(inicio, palavras.Min(p => p.Inicio)), Math.Max(fim, palavras.Max(p => p.Fim)));
+    }
+
+    /// <summary>
+    /// Frases cantadas pela legenda embutida no idioma falado (<see cref="Cantadas"/>); vazio sem legenda ou com
+    /// <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
+    /// </summary>
+    private async Task<HashSet<int>> CantadasAsync(
+        string midia, InfoMidia info, string falado, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not { } legenda)
+        {
+            return [];
+        }
+
+        var srt = Path.Combine(pasta, "canto.srt");
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? Cantadas(frases.Select(f => (f.Inicio, f.Fim)).ToList(), Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
+            : [];
+    }
+
+    /// <summary>Fração mínima da frase dentro de legenda de canto para ela não ser dublada.</summary>
+    internal const double FracaoCanto = 0.5;
+
+    /// <summary>
+    /// Frases (índices) com pelo menos <see cref="FracaoCanto"/> do tempo dentro de legendas de canto (linha com ♪ ou #).
+    /// No Malcolm S01E01, o Hal cantando de 5:57 a 7:25 e a abertura ("Life is unfair") eram dublados ("sua intimidade
+    /// me leva ao paraíso" 6 vezes, "PEGUE SEU PAU"); a dublagem profissional deixa o canto original (envelope da voz pt
+    /// igual ao do inglês, r 0,94 contra 0,32–0,45 nos diálogos), e o usuário ouviu que canto não deveria ser traduzido.
+    /// "GET YOUR STICK" (7:22,6) não está na legenda: é o Whisper ouvindo por cima da legenda ♪ de 7:22,48–7:25,15.
+    /// </summary>
+    internal static HashSet<int> Cantadas(IReadOnlyList<(double Inicio, double Fim)> frases, IReadOnlyList<Core.Legendas.ItemLegenda> legenda)
+    {
+        var canto = legenda.Where(l => l.Linhas.Any(t => t.Contains('♪', StringComparison.Ordinal) || t.Contains('#', StringComparison.Ordinal)))
+            .Select(l => (l.Inicio, l.Fim)).ToList();
+        var cantadas = new HashSet<int>();
+        for (var i = 0; i < frases.Count && canto.Count > 0; i++)
+        {
+            var (inicio, fim) = frases[i];
+            var dentro = canto.Sum(c => Math.Max(0, Math.Min(fim, c.Fim) - Math.Max(inicio, c.Inicio)));
+            var meio = (inicio + fim) / 2;
+            if (fim > inicio ? dentro >= FracaoCanto * (fim - inicio) : canto.Any(c => meio >= c.Inicio && meio <= c.Fim))
+            {
+                cantadas.Add(i);
+            }
+        }
+
+        return cantadas;
     }
 
     /// <summary>
