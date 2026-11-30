@@ -213,14 +213,15 @@ internal sealed partial class Dublador(
                         }
                     }
 
-                    if (altoFalante.Contains(i))
+                    if (falantes is { } fr && timbres.TryGetValue(fr.Rotulos[i], out var filtroPersonagem))
+                    {
+                        // A medida do personagem já traz o alto-falante do original e vale mais que a curva fixa: na v28 a
+                        // curva deixou a voz da chamada com 4 a 7 dB menos grave e 6 a 7 dB menos agudo que o original.
+                        wav = await ffmpeg.FiltrarAsync(wav, filtroPersonagem, pasta, cancellationToken).ConfigureAwait(false);
+                    }
+                    else if (altoFalante.Contains(i))
                     {
                         wav = await ffmpeg.FiltrarAsync(wav, FiltroAltoFalante, pasta, cancellationToken).ConfigureAwait(false);
-                    }
-                    else if (falantes is { } fr && timbres.TryGetValue(fr.Rotulos[i], out var filtroPersonagem))
-                    {
-                        // O alto-falante indicado vale mais que a medida: a curva dele já é a do original.
-                        wav = await ffmpeg.FiltrarAsync(wav, filtroPersonagem, pasta, cancellationToken).ConfigureAwait(false);
                     }
 
                     var ganho = niveis is null
@@ -784,22 +785,61 @@ internal sealed partial class Dublador(
     /// <summary>Folga (segundos) em volta da cena em que a correção vale (cobre o ataque e a cauda das falas).</summary>
     internal const double BordaCena = 0.5;
 
-    /// <summary>Cenas: falas seguidas sem pausa de <see cref="PausaCenaVolume"/> s ou mais, como (início, fim).</summary>
+    /// <summary>
+    /// Maior duração (segundos) de uma cena para o volume por cena. Na v28 do Malcolm, 2:01–3:26 (família, videochamada e
+    /// Kelly, sem pausa de 3 s) virou uma cena só: a família ficou 10 dB abaixo do original e a chamada seguiu 7 dB acima.
+    /// </summary>
+    internal const double CenaVolumeMaxima = 30;
+
+    /// <summary>Menor pausa (segundos) em que uma cena longa demais é cortada.</summary>
+    internal const double PausaCorteCena = 1;
+
+    /// <summary>
+    /// Cenas: falas seguidas sem pausa de <see cref="PausaCenaVolume"/> s ou mais, como (início, fim). Cena com mais de
+    /// <see cref="CenaVolumeMaxima"/> s é cortada na maior pausa dela (de <see cref="PausaCorteCena"/> s ou mais), até
+    /// caber ou não ter mais pausa assim.
+    /// </summary>
     internal static List<(double Inicio, double Fim)> Cenas(IReadOnlyList<(double Inicio, double Fim)> falas)
     {
-        var cenas = new List<(double Inicio, double Fim)>();
-        foreach (var (inicio, fim) in falas.OrderBy(f => f.Inicio))
+        var grupos = new List<List<(double Inicio, double Fim)>>();
+        foreach (var fala in falas.OrderBy(f => f.Inicio))
         {
-            if (cenas.Count > 0 && inicio - cenas[^1].Fim < PausaCenaVolume)
+            if (grupos.Count > 0 && fala.Inicio - grupos[^1].Max(f => f.Fim) < PausaCenaVolume)
             {
-                cenas[^1] = (cenas[^1].Inicio, Math.Max(cenas[^1].Fim, fim));
+                grupos[^1].Add(fala);
             }
             else
             {
-                cenas.Add((inicio, fim));
+                grupos.Add([fala]);
             }
         }
 
+        var cenas = new List<(double Inicio, double Fim)>();
+        void Dividir(List<(double Inicio, double Fim)> g)
+        {
+            var (inicio, fim) = (g[0].Inicio, g.Max(f => f.Fim));
+            var (corte, maiorPausa, fimAte) = (-1, 0.0, g[0].Fim);
+            for (var k = 1; fim - inicio > CenaVolumeMaxima && k < g.Count; k++)
+            {
+                if (g[k].Inicio - fimAte > maiorPausa)
+                {
+                    (corte, maiorPausa) = (k, g[k].Inicio - fimAte);
+                }
+
+                fimAte = Math.Max(fimAte, g[k].Fim);
+            }
+
+            if (corte < 0 || maiorPausa < PausaCorteCena)
+            {
+                cenas.Add((inicio, fim));
+                return;
+            }
+
+            Dividir(g[..corte]);
+            Dividir(g[corte..]);
+        }
+
+        grupos.ForEach(Dividir);
         return cenas;
     }
 

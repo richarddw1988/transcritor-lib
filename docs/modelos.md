@@ -1172,6 +1172,17 @@ só com 5 s de fala. Voz da chamada no original: −14 a −24 dB abaixo de 200 
 2 kHz (−15 dB em 4 kHz contra −8 do Hal), sem marca de codec nem compressão, sala seca (cauda −27 dB em 50 ms; a dublada
 −18,5). Escuta: pendente.
 
+**v28b: timbre por personagem** (2026-11-30, 5ee3d21, a v28 mais `TimbrePorPersonagem`). 16,4 min; avaliador 34 graves
+(v28: 36), geral 8,8. Diferença por personagem além do filme (mesmas bandas, v28 → v28b): Kelly +12,5 | +9,9 | … | −6,1 |
++0,2 → +8,4 | +3,9 | −0,2 | −0,5 | −5,1 | −6,0 (grave melhor; 6–8 kHz passou do ponto); Hal +3,3 | +2,8 | … | +4,7 | +5,1 →
+quase igual; estagiária +10,8 | +4,5 | … | +6,0 | +10,8 → +4,5 | +5,3 | … | +5,4 | +9,8; chamada (com `--alto-falante`) v27
+−4,5 | … | +2,0 → v28 +6,7 | +1,5 | … | +1,3 | +6,8 → v28b +4,3 | −0,1 | … | −1,3 | +6,4: a curva fixa passou do ponto
+(agora a medida do personagem vale mais que ela). Desvio entre personagens 4,9 | 3,7 | 0,1 | 0,8 | 3,9 | 4,1 → 3,0 | 2,5 |
+0,4 | 1,4 | 3,4 | 5,0; resíduo médio 2,8 → 2,5 dB. Voz acima do fundo por cena (original | v27 | v28 | v28b, dB): chamada
+29,9 | 37,0 | 37,0 | 36,5; família 32,7 | 36,2 | 22,9 | 24,4; Kelly 33,6 | 40,3 | 38,0 | 34,4; loja 24,0 | 30,2 | 28,0 |
+28,4; festa 32,4 | 36,3 | 33,2 | 34,6. A família passou do ponto porque 2:01–3:26 virou uma cena só no volume por cena;
+agora cena de mais de 30 s é cortada na maior pausa. Escuta: pendente.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.

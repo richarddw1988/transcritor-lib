@@ -1394,6 +1394,27 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Cena_longa_demais_e_cortada_na_maior_pausa()
+    {
+        // 50 s sem pausa de 3 s: falas de 2 s com 0,5 s entre elas e uma pausa de 1,5 s de 22 a 23,5 s.
+        var falas = new List<(double, double)>();
+        for (var t = 0.0; t < 50; t += 2.5)
+        {
+            falas.Add((t < 22 ? t : t + 1, (t < 22 ? t : t + 1) + 2));
+        }
+
+        var cenas = Dublador.Cenas(falas);
+
+        Assert.Equal(2, cenas.Count);
+        Assert.Equal(23.5, cenas[1].Inicio, 1);
+        Assert.All(cenas, c => Assert.True(c.Fim - c.Inicio <= Dublador.CenaVolumeMaxima));
+
+        // Sem pausa de 1 s para cortar, fica inteira.
+        var corridas = Enumerable.Range(0, 20).Select(k => (k * 2.5, (k * 2.5) + 2)).ToList();
+        Assert.Single(Dublador.Cenas(corridas));
+    }
+
+    [Fact]
     public void Momento_sem_fala_perto_para_juntar_personagens_e_erro()
     {
         var trechos = new List<(double, double)> { (10, 12), (20, 21) };

@@ -246,7 +246,8 @@ public sealed class OpcoesDublagem
     public double VolumeVozAcimaDaOriginal { get; set; } = 4;
 
     /// <summary>
-    /// Com <see cref="VolumeDaVozOriginal"/>, acerta também o volume de cada cena (falas sem pausa de 3 s): a voz dublada
+    /// Com <see cref="VolumeDaVozOriginal"/>, acerta também o volume de cada cena (falas sem pausa de 3 s, cortando a cena
+    /// de mais de 30 s na maior pausa): a voz dublada
     /// sobe ou desce o quanto a voz original da cena está acima ou abaixo do resto do filme (até ±6 dB). Na v27 do
     /// Malcolm a dublada ficava de 1,5 a 7 dB acima do ator conforme a cena, mais nas quietas e de perto (Kelly,
     /// videochamada): a voz "na frente", fora da cena. Efeito: não medido.
@@ -340,8 +341,10 @@ public sealed class OpcoesDublagem
     /// Com o fundo separado e as vozes por personagem, equaliza cada personagem pelo espectro da voz original dele (até
     /// ±9 dB por banda, com 5 s de fala ou mais; ver <see cref="Timbre.PorPersonagem"/>), antes da equalização do filme
     /// (<see cref="IgualarTimbre"/>). Na v27 do Malcolm, a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o
-    /// Hal 5 dB a menos de agudo, diferenças que a equalização única do filme não alcança. Fala indicada como de
-    /// alto-falante usa a curva dele no lugar desta. Efeito na escuta: não medido.
+    /// Hal 5 dB a menos de agudo, diferenças que a equalização única do filme não alcança. Na v28b o grave da Kelly
+    /// passou a faltar 4 a 8 dB (antes 10 a 12) e o resíduo médio entre personagens caiu de 2,8 para 2,5 dB; o agudo do Hal
+    /// quase não mudou. Personagem medido usa esta equalização também nas falas de alto-falante, no lugar da curva fixa.
+    /// Efeito na escuta: não medido.
     /// </summary>
     public bool TimbrePorPersonagem { get; set; }
 
