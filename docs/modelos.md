@@ -1,7 +1,7 @@
 # Especificação: modelos de IA usados e testados
 
 Última atualização: 2026-11-30. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
-configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)).
+configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
 dublagem: o usuário escolheu medidas locais, sem API paga e sem mandar áudio para fora, em 2026-11-29).

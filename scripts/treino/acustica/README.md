@@ -5,7 +5,7 @@ CNN pequena que estima, de 1 a 4 s de voz separada (24 kHz), os parâmetros do *
 - corte baixo e alto do aparelho (telefone, computador);
 - RT60 e nível da cauda da sala.
 
-Integrado desde 2026-11-30 só para a detecção de aparelho: a v1 vai na imagem do dublador (`docker/dublador/acustica`, `POST /acustica`). Índice de todos os treinos: [modelos/README.md](../../../modelos/README.md).
+Integrado desde 2026-11-30 só para a detecção de aparelho: a v1 vai na imagem do dublador (`docker/dublador/acustica`, `POST /acustica`). Índice de todos os treinos: [docs/treino.md](../../../docs/treino.md).
 
 | Arquivo | O que faz |
 |---|---|

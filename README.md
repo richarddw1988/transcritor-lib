@@ -22,7 +22,7 @@ ou lê o JSON gerado.
 |---|---|
 | [docs/manual.md](docs/manual.md) | **Manual passo a passo**: pré-requisitos, preparar o ambiente, usar pelo console e pela lib, configuração, problemas comuns |
 | [docs/modelos.md](docs/modelos.md) | **Especificação dos modelos de IA** usados e testados, números medidos, requisitos de hardware e software |
-| [modelos/README.md](modelos/README.md) | **Treinos de IA feitos aqui**: estimador de acústica, adaptador de emoção do OmniVoice e LoRA do Whisper; dados, código, pesos, resultado e decisão de cada um |
+| [docs/treino.md](docs/treino.md) | **Treino das IAs**: tudo o que foi treinado aqui (emoção, acústica, Whisper), dados, conjuntos de teste, onde ficam os pesos e as cópias, como refazer |
 | [docs/pesquisa-asr.md](docs/pesquisa-asr.md) | Pesquisa e medições de reconhecimento de fala (pt-BR e inglês) |
 | [docs/etapa-0.md](docs/etapa-0.md) … [docs/etapa-4.md](docs/etapa-4.md) | Histórico técnico de cada etapa: protocolos dos serviços, decisões e limites |
 

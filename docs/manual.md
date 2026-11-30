@@ -1,7 +1,7 @@
 # Manual da Transcritor lib
 
 Passo a passo para preparar a máquina, testar pelo console e usar a lib nos seus projetos.
-Modelos, números e requisitos testados: [modelos.md](modelos.md).
+Modelos, números e requisitos testados: [modelos.md](modelos.md). Modelos treinados aqui e como refazer: [treino.md](treino.md).
 
 Sumário:
 1. [O que a lib faz](#1-o-que-a-lib-faz)
