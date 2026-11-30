@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-29. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-11-30. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -1222,6 +1222,33 @@ para o timbre do ator (referência: voz original separada; tau 0,3): ECAPA com o
 Lois −4,7 st (abaixo da atriz), Malcolm 42 → 32 anos (ator 46). VRAM: pico de 475 MiB (cabe com o dublador);
 0,07–0,14 s por fala. Escuta: pendente. A medir: tau menor, converter só a amostra do personagem, corrigir o tom. Na lib atrás de `ConverterTimbre`
 (`Amostra` ou `Falas`, desligada por padrão; serviço `dublador`, `POST /timbre`, `DUBLADOR_OPENVOICE`). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
+
+### Linha de base da arquitetura de áudio (Fase 0, 2026-11-30)
+
+Antes de trocar o pós-processamento acústico por modelos (revisão da arquitetura de áudio, aprovada em 2026-11-30), a
+v28e (commit c81d553) foi medida em três conjuntos com as réguas de [scripts/medir](../scripts/medir/README.md), que
+medem voz e fundo **separados** (a razão voz/fundo engana com a sala ligada). Conjuntos: **Malcolm S01E01** (10 min,
+validação) e os testes nunca vistos **Welcome to Derry S00E01** (5:00–15:00) e **Superman 2025** (20:00–30:00), dublados
+com a configuração da v28e e sem dicas manuais. **Derry e Superman ficam fora de qualquer treino do pós-processamento
+acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treino-emocao` e entraram no
+treino do adaptador de emoção v4 (desligado por padrão). Cópias da v27, da v28e e dos três conjuntos (mídia, relatórios,
+medidas) em `F:\Projeto\referencias` (fora do repositório).
+
+| Régua (v28e) | Malcolm: original / profissional / lib | Derry | Superman |
+|---|---|---|---|
+| 3–6 kHz da voz no filme (dB contra 300–3000 Hz) | −15,7 / −12,9 / −19,0 | −14,2 / −12,2 / −15,5 | −17,4 / −17,1 / −18,6 |
+| 60–150 Hz | −12,2 / −17,2 / −8,7 | −1,6 / −6,9 / −3,6 | −13,7 / −14,0 / −12,2 |
+| cauda 50 e 150 ms (dB) | −23,1 e −29,2 / −24,2 e −34,3 / −19,1 e −30,1 | −27,1 e −34,8 / −24,7 e −34,9 / −21,9 e −32,3 | −20,1 e −28,0 / −20,2 e −28,3 / −19,9 e −32,2 |
+| RT60 estimado (s) | 0,98 / 0,60 / 0,55 | 0,78 / 0,59 / 0,58 | 0,75 / 0,74 / 0,49 |
+| começos secos por minuto | 23,8 / 25,5 / 17,7 | 20,7 / 26,5 / 14,8 | 3,8 / 13,8 / 11,2 |
+| voz por fala − original, mediana (p10 a p90), dB: profissional; lib | −0,1 (−3,4 a 4,7); 1,4 (−1,2 a 5,4) | −1,2 (−4,8 a 4,0); 1,1 (−1,8 a 6,9) | 2,6 (−1,4 a 7,3); 1,6 (−0,7 a 6,0) |
+| fundo fora das falas (dB) | −38,6 / −39,8 / −38,6 | −40,2 / −41,2 / −40,5 | −42,3 / −43,1 / −42,4 |
+| sincronia, início e fim a menos de 0,1 s: profissional; lib | 64% e 63%; 65% e 61% | 62% e 56%; 74% e 46% | 79% e 65%; 57% e 49% |
+
+Leitura: a lib fica mais escura que o original em 3–6 kHz nos três (1 a 3 dB; a profissional fica igual ou mais clara),
+com a cauda mais cheia em 20–50 ms e mais curta em 150 ms (a sala sintética é igual em todo filme: RT60 0,49–0,58 s
+contra 0,75–0,98 do original), e o fim das falas sai da boca com mais frequência nos títulos novos (46–49% a menos de
+0,1 s, a profissional 56–65%). O nível da voz por fala fica perto do da profissional.
 
 ### Reparo de trechos na transcrição de arquivo
 
