@@ -106,7 +106,7 @@ internal sealed partial class Dublador(
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
-                ? await FalantesAsync(pedido.Midia, info, faixa, falado, unidades, pasta, progresso, cancellationToken, pedido.MesmosPersonagens).ConfigureAwait(false)
+                ? await FalantesAsync(pedido.Midia, info, faixa, falado, unidades, pasta, progresso, cancellationToken, SemCanto(pedido.MesmosPersonagens, cantadas.Select(i => (frases[i].Inicio, frases[i].Fim)).ToList())).ConfigureAwait(false)
                 : null;
             if (_opcoes.Emocao && adaptador is not null)
             {
@@ -736,6 +736,20 @@ internal sealed partial class Dublador(
             ? Cantadas(frases.Select(f => (f.Inicio, f.Fim)).ToList(), Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
             : [];
     }
+
+    /// <summary>
+    /// Tira os <see cref="MesmoPersonagem"/> que apontam para canto mantido (<see cref="OpcoesDublagem.ManterCanto"/>): a
+    /// fala não é dublada e não tem personagem. Na v26, "7:23=0:07" (o Hal cantando) parava a dublagem com "nenhuma fala
+    /// perto".
+    /// </summary>
+    internal static IReadOnlyList<MesmoPersonagem>? SemCanto(IReadOnlyList<MesmoPersonagem>? pedidos, IReadOnlyList<(double Inicio, double Fim)> canto)
+    {
+        bool Cantado(double t) => canto.Any(c => t >= c.Inicio - MargemCanto && t <= c.Fim + MargemCanto);
+        return pedidos?.Where(p => !Cantado(p.Fala) && !Cantado(p.Com)).ToList();
+    }
+
+    /// <summary>Folga (segundos) em volta da frase cantada para um momento apontado contar como dela.</summary>
+    internal const double MargemCanto = 0.5;
 
     /// <summary>Fração mínima da frase dentro de legenda de canto para ela não ser dublada.</summary>
     internal const double FracaoCanto = 0.5;

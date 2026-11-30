@@ -1338,6 +1338,17 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Mesmo_personagem_no_canto_mantido_e_ignorado()
+    {
+        IReadOnlyList<MesmoPersonagem> pedidos = [new(443, 7), new(348, 7), new(10, 444.3)];
+
+        var restantes = Dublador.SemCanto(pedidos, [(442.6, 444)]);
+
+        Assert.Equal([new MesmoPersonagem(348, 7)], restantes!);
+        Assert.Null(Dublador.SemCanto(null, []));
+    }
+
+    [Fact]
     public void Momento_sem_fala_perto_para_juntar_personagens_e_erro()
     {
         var trechos = new List<(double, double)> { (10, 12), (20, 21) };
