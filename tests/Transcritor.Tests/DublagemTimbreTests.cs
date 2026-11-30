@@ -108,22 +108,24 @@ public sealed class DublagemTimbreTests
     }
 
     [Fact]
-    public void PorPersonagem_da_o_grave_que_falta_so_a_quem_tem_voz_suficiente()
+    public void PorPersonagem_corrige_so_o_que_difere_do_filme()
     {
-        // Personagem 0 como a Kelly: a dublada com 10 dB a menos de grave; o 1 já bate; o 2 tem só 3 s de fala.
+        // Personagem 0 como a Kelly: a dublada com 10 dB a menos de grave; o 1 bate com a original; o 2 tem só 3 s de fala.
         double[] atriz = [-6, -8, -4, -6, -12, -18];
         double[] kelly = [-16, -18, -4, -6, -6, -18];
         double[] igual = [-10, -8, -4, -6, -10, -14];
-        double[]?[] originais = [atriz, atriz, igual, igual, atriz, null];
-        double[]?[] dubladas = [kelly, kelly, igual, igual, kelly, kelly];
-        double[] duracoes = [3, 3, 4, 4, 3, 9];
-        int[] rotulos = [0, 0, 1, 1, 2, 2];
+        double[]?[] originais = [atriz, atriz, igual, igual, igual, igual, igual, igual, atriz];
+        double[]?[] dubladas = [kelly, kelly, igual, igual, igual, igual, igual, igual, kelly];
+        double[] duracoes = [3, 3, 4, 4, 4, 4, 4, 4, 3];
+        int[] rotulos = [0, 0, 1, 1, 1, 1, 1, 1, 2];
 
         var ganhos = Timbre.PorPersonagem(originais, dubladas, duracoes, rotulos);
 
-        Assert.Equal(0, Assert.Single(ganhos.Keys));
+        Assert.Equal(2, ganhos.Count);
         Assert.True(ganhos[0][0] > 6 && ganhos[0][1] > 6); // grave de volta
         Assert.True(ganhos[0][4] < -3); // agudo a mais tirado
-        Assert.All(ganhos[0], g => Assert.InRange(g, -Timbre.CorrecaoMaximaPersonagem, Timbre.CorrecaoMaximaPersonagem));
+        Assert.True(ganhos[1][0] < 0 && ganhos[1][4] > 0); // o 1 desfaz a parte da Kelly que a equalização do filme leva a todos
+        Assert.All(ganhos.Values, g => Assert.Equal(0, g[5])); // acima de 6 kHz fica com o filme
+        Assert.All(ganhos.Values, g => Assert.InRange(Math.Abs(g[2]) + Math.Abs(g[3]), 0, 0.5)); // o meio é a referência
     }
 }

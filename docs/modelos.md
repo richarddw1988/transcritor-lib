@@ -1191,8 +1191,16 @@ cena, a família segue 8 dB abaixo e a chamada 7 dB acima do original: as falas 
 então o corte não as separa (daí `VolumePorPersonagem`). Achados na voz guardada: o OpenVoice (`ConverterTimbre`) corta
 tudo acima de 8 kHz (8–10 kHz de −31 a −34 dB em relação a 300–3000 Hz no OmniVoice para −68 a −72 dB depois da
 conversão), o que nenhuma equalização devolve; no Hal a equalização do personagem tirou 2 dB de 3–6 kHz onde faltavam
-4,5 (causa em investigação, ver `<saída>.personagens.json`); em 1–3 kHz todos ficam 3 a 5 dB abaixo do original antes
+4,5 (causa em investigação, ver `<saída>.ajustes.json`); em 1–3 kHz todos ficam 3 a 5 dB abaixo do original antes
 da equalização do filme. Escuta: pendente.
+
+**v28d** (2026-11-30, 90ca5c2, a v28c mais `VolumePorPersonagem`). 16,0 min; avaliador 35 graves, geral 8,8. Volume
+dado: Kelly +3, Lois +0,8, estagiária −2,1, chamada −4,2, Craig +3,6 dB (Hal e Malcolm abaixo de 0,5). Voz acima do fundo
+(original | v28c | v28d, dB): chamada 29,9 | 36,7 | 34,7; família 32,7 | 24,7 | 22,4; Kelly 33,6 | 33,9 | 34,0; loja
+24,0 | 26,5 | 28,2; festa 32,4 | 34,0 | 35,1. Timbre calculado: quase todos com +2 a +3 dB em 1–3 kHz e −1,2 a −1,7 em
+3–6 kHz (o Hal −1,2 em 3–6 kHz, onde faltavam 4,4): viés de comparar cada personagem com a original sem tirar o filme e
+de normalizar com a banda acima de 6 kHz, vazia na voz convertida. Corrigido: o personagem passa a corrigir só o que
+difere do filme, normalizado em 300–3000 Hz e até 6 kHz. Escuta: pendente.
 
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma

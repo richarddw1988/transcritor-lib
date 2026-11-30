@@ -173,17 +173,17 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
             File.Move(r.Relatorio, relatorio, overwrite: true);
         }
 
-        // O ajuste de cada personagem (timbre e volume), quando houver, acompanha a mídia.
-        var personagens = r.Midia + ".personagens.json";
-        if (File.Exists(personagens))
+        // O ajuste de cada personagem e cena, quando houver, acompanha a mídia.
+        var ajustes = r.Midia + ".ajustes.json";
+        if (File.Exists(ajustes))
         {
-            File.Move(personagens, destino + ".personagens.json", overwrite: true);
+            File.Move(ajustes, destino + ".ajustes.json", overwrite: true);
         }
 
         await File.WriteAllTextAsync(JsonDublagem.CaminhoAvaliacao(destino), JsonDublagem.SerializarAvaliacao(a), cancellationToken).ConfigureAwait(false);
         if (a.Liberada)
         {
-            foreach (var velho in new[] { revisar, revisar + ".dublagem.json", revisar + ".personagens.json", JsonDublagem.CaminhoAvaliacao(revisar) })
+            foreach (var velho in new[] { revisar, revisar + ".dublagem.json", revisar + ".ajustes.json", JsonDublagem.CaminhoAvaliacao(revisar) })
             {
                 File.Delete(velho);
             }

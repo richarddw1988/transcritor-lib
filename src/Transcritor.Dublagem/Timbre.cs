@@ -174,12 +174,15 @@ internal static class Timbre
     internal const double CorrecaoMinimaPersonagem = 0.5;
 
     /// <summary>
-    /// Ganho de cada banda por personagem (<see cref="Correcao"/>, até ±<see cref="CorrecaoMaximaPersonagem"/>): o espectro
-    /// médio das falas originais dele (voz separada) contra o das falas dubladas. Na v27 do Malcolm, o meio (300 Hz a 3 kHz)
-    /// batia em todos, mas o grave e o agudo variavam de ±4 a 6 dB de um personagem para outro além da média do filme (a
-    /// Kelly dublada com 10 a 12 dB a menos de 60 a 300 Hz e 6 dB a mais de 3 a 6 kHz; o Hal com 5 dB a menos de agudo), o
-    /// que a equalização única do filme não alcança. Só entra personagem com <see cref="VozMinimaPersonagem"/> de fala
-    /// medida nas duas e alguma banda acima de <see cref="CorrecaoMinimaPersonagem"/>.
+    /// Ganho de cada banda por personagem, além da equalização do filme (<see cref="OpcoesDublagem.IgualarTimbre"/>): quanto
+    /// o espectro médio das falas originais dele (voz separada) difere do filme a mais que o das falas dubladas dele,
+    /// com os espectros normalizados em 300–3000 Hz (o meio, que bate em todos), até ±<see cref="CorrecaoMaximaPersonagem"/>.
+    /// Na v27 do Malcolm, grave e agudo variavam de ±4 a 6 dB de um personagem para outro além da média do filme (a Kelly
+    /// dublada com 10 a 12 dB a menos de 60 a 300 Hz; o Hal com 5 dB a menos de agudo). Comparando cada personagem com a
+    /// original sem tirar o filme e normalizando em todas as bandas, a v28d dava a quase todos o mesmo +2 a +3 dB em 1–3 kHz
+    /// e −1,2 a −1,7 em 3–6 kHz (ao Hal, −1,2 onde faltavam 4,4): um viés da medida, que a equalização do filme já corrige. A
+    /// banda acima de 6 kHz fica fora: a voz convertida pelo OpenVoice não tem nada acima de 8 kHz. Só entra personagem com
+    /// <see cref="VozMinimaPersonagem"/> de fala medida nas duas e alguma banda acima de <see cref="CorrecaoMinimaPersonagem"/>.
     /// </summary>
     /// <param name="originais">Espectro da voz original de cada fala (nulo quando não medido).</param>
     /// <param name="dubladas">Espectro da voz dublada de cada fala.</param>
@@ -188,7 +191,13 @@ internal static class Timbre
     internal static Dictionary<int, double[]> PorPersonagem(double[]?[] originais, double[]?[] dubladas, double[] duracoes, int[] rotulos)
     {
         var resultado = new Dictionary<int, double[]>();
-        var falas = Enumerable.Range(0, rotulos.Length).Where(i => originais[i] is not null && dubladas[i] is not null);
+        var falas = Enumerable.Range(0, rotulos.Length).Where(i => originais[i] is not null && dubladas[i] is not null).ToList();
+        if (Media([.. falas.Select(i => originais[i]!)]) is not { } filmeOriginal || Media([.. falas.Select(i => dubladas[i]!)]) is not { } filmeDublada)
+        {
+            return resultado;
+        }
+
+        var (fo, fd) = (PeloMeio(filmeOriginal), PeloMeio(filmeDublada));
         foreach (var grupo in falas.GroupBy(i => rotulos[i]))
         {
             if (grupo.Sum(i => duracoes[i]) < VozMinimaPersonagem
@@ -198,7 +207,11 @@ internal static class Timbre
                 continue;
             }
 
-            var ganhos = Correcao(original, dublada, CorrecaoMaximaPersonagem);
+            var (o, d) = (PeloMeio(original), PeloMeio(dublada));
+            var ganhos = Enumerable.Range(0, Bandas.Length).Select(b =>
+                Bandas[b].De >= 6000 || double.IsNaN(o[b] + d[b] + fo[b] + fd[b])
+                    ? 0
+                    : Math.Round(Math.Clamp(o[b] - fo[b] - (d[b] - fd[b]), -CorrecaoMaximaPersonagem, CorrecaoMaximaPersonagem), 1)).ToArray();
             if (ganhos.Any(g => Math.Abs(g) >= CorrecaoMinimaPersonagem))
             {
                 resultado[grupo.Key] = ganhos;
@@ -206,6 +219,13 @@ internal static class Timbre
         }
 
         return resultado;
+    }
+
+    /// <summary>Espectro (dB) relativo à energia das bandas entre 300 e 3000 Hz.</summary>
+    private static double[] PeloMeio(double[] espectro)
+    {
+        var meio = Enumerable.Range(0, Bandas.Length).Where(b => Bandas[b].De >= 300 && Bandas[b].Ate <= 3000).Sum(b => Math.Pow(10, espectro[b] / 10));
+        return [.. espectro.Select(e => e - (10 * Math.Log10(meio)))];
     }
 
     /// <summary>Média dos espectros (nas proporções de energia, não em dB); nulo sem nenhum.</summary>

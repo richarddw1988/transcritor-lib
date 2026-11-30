@@ -262,6 +262,7 @@ internal sealed partial class Dublador(
 
             await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
+            var ajustesCenas = new List<AjusteCena>();
             if (niveisCenas is not null && cenas.Count > 1)
             {
                 var bytesTrilha = await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false);
@@ -273,6 +274,7 @@ internal sealed partial class Dublador(
                     return VozGerada.NivelDosQuadros(q);
                 }).ToArray();
                 var ganhos = GanhosPorCena(niveisCenas, dubladas, VariacaoCenaMaxima);
+                ajustesCenas.AddRange(cenas.Select((c, k) => new AjusteCena(Math.Round(c.Inicio, 2), Math.Round(c.Fim, 2), ganhos[k])));
                 var trechos = cenas.Select((c, k) => (c.Inicio - BordaCena, c.Fim + BordaCena, ganhos[k])).Where(t => Math.Abs(t.Item3) >= 0.1).ToList();
                 if (trechos.Count > 0)
                 {
@@ -305,13 +307,14 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
-            if (ganhosTimbre.Count + volumes.Count > 0)
+            if (ganhosTimbre.Count + volumes.Count + ajustesCenas.Count > 0)
             {
-                // Para conferir na escuta e na medida o que cada personagem recebeu.
+                // Para conferir na escuta e na medida o que cada personagem e cada cena recebeu.
                 var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Order().ToDictionary(
                     r => r.ToString(CultureInfo.InvariantCulture),
                     r => new AjustePersonagem(ganhosTimbre.GetValueOrDefault(r), volumes.TryGetValue(r, out var v) ? v : null));
-                await File.WriteAllTextAsync(saida + ".personagens.json", JsonSerializer.Serialize(personagens, Json), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(
+                    saida + ".ajustes.json", JsonSerializer.Serialize(new Ajustes(personagens, ajustesCenas), Json), cancellationToken).ConfigureAwait(false);
             }
             string? soVoz = null;
             if (pedido.GuardarVoz)
@@ -1466,6 +1469,12 @@ internal sealed partial class Dublador(
 
     /// <summary>O que cada personagem recebeu: ganho por banda do timbre (dB, nulo sem) e de volume (dB, nulo sem).</summary>
     internal sealed record AjustePersonagem(double[]? Timbre, double? Volume);
+
+    /// <summary>Ganho de volume (dB) que uma cena recebeu (<see cref="OpcoesDublagem.VolumePorCena"/>).</summary>
+    internal sealed record AjusteCena(double Inicio, double Fim, double Ganho);
+
+    /// <summary>O que a dublagem ajustou por personagem e por cena (<c>&lt;saída&gt;.ajustes.json</c>).</summary>
+    internal sealed record Ajustes(Dictionary<string, AjustePersonagem> Personagens, List<AjusteCena> Cenas);
 
     /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
     internal const double VolumePersonagemMaximo = 6;
