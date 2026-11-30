@@ -1389,8 +1389,8 @@ public sealed class DublagemDubladorTests : IDisposable
 
         // Original: a 2ª cena 6 dB mais baixa que as outras; a dublada igual em todas; a 3ª sem medida da original.
         var ganhos = Dublador.GanhosPorCena([-30, -36, null], [-25, -25, -25], 6);
-        Assert.Equal([0, -6, 0], ganhos);
-        Assert.Equal([0, 0], Dublador.GanhosPorCena([null, null], [-25, -25], 6));
+        Assert.Equal([0.0, -6.0, 0.0], ganhos);
+        Assert.Equal([0.0, 0.0], Dublador.GanhosPorCena([null, null], [-25, -25], 6));
     }
 
     [Fact]
