@@ -121,7 +121,7 @@ public sealed class DublagemTimbreTests
 
         var ganhos = Timbre.PorPersonagem(originais, dubladas, duracoes, rotulos);
 
-        Assert.Equal(new[] { 0 }, ganhos.Keys);
+        Assert.Equal(0, Assert.Single(ganhos.Keys));
         Assert.True(ganhos[0][0] > 6 && ganhos[0][1] > 6); // grave de volta
         Assert.True(ganhos[0][4] < -3); // agudo a mais tirado
         Assert.All(ganhos[0], g => Assert.InRange(g, -Timbre.CorrecaoMaximaPersonagem, Timbre.CorrecaoMaximaPersonagem));
