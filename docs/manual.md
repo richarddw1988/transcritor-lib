@@ -46,6 +46,7 @@ Precisa de Windows 10/11 com GPU NVIDIA (12 GB recomendado; ver [modelos.md](mod
 2. **Docker Desktop** com backend WSL2: <https://www.docker.com/products/docker-desktop/>.
    - Em *Settings › Resources › Advanced › Disk image location*, deixe o disco do Docker numa unidade com
      **60 GB livres** ou mais (a 1ª preparação baixa ~50 GB; ~58 GB com `-ComCorrecao`, ~48 GB com `-SemDicionario -SemHomofonos`).
+     O clone tem também ~45 MB de modelos treinados aqui (`modelos/` e `docker/dublador/acustica`), que não se baixam.
 3. **Memória da VM do WSL**: se existir `%USERPROFILE%\.wslconfig` com `memory` abaixo de 10 GB, aumente (abaixo,
    16 GB + 4 GB de swap, para máquina com 32 GB de RAM; com menos, 12 GB) e rode `wsl --shutdown`; com 4 GB o Ollama
    trava ao trocar de modelo. Com 12 GB a VM fica no limite quando o `gemma3:12b` e o WhisperLiveKit estão no ar
@@ -140,6 +141,10 @@ O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta
 `openvoice` do repositório myshell-ai/OpenVoice) e `ckpt/` (`config.json` e `checkpoint.pth` do conversor V2,
 myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
 `DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
+
+**Modelos treinados aqui (vêm no repositório):** o adaptador de emoção v4 (`modelos/emocao-v4`, 40 MB, para
+`dublar --emocao`) o script copia para o volume do `dublador` (pasta `emocao/v4`) quando não está lá; nada a treinar.
+Os pesos, a data, o SHA-256 e como foi treinado estão no `README.md` da pasta.
 
 **Estimador de acústica (vem na imagem):** a imagem do `dublador` traz os pesos do estimador de acústica v1
 (`docker/dublador/acustica`, 4,9 MB, treinado aqui por `scripts/treino/acustica`; roda na CPU), que o `POST /acustica`
@@ -563,7 +568,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      se estiver ≥ 4 dB abaixo (o modelo marcava sussurro pelas palavras). A etiqueta vai no fim da instrução da fala
      (`portuguese accent, angry, shouting`) e o serviço `dublador` liga, só nessas falas, um adaptador do OmniVoice
      treinado com a dublagem brasileira de filmes e séries (`scripts/treino/emocao`, ver [dublagem.md](dublagem.md));
-     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). Sem o adaptador instalado no serviço
+     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v4) vem no repositório
+     (`modelos/emocao-v4`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
      configuração liga.

@@ -2,8 +2,8 @@
 
 Ensina o fine-tune pt-BR do OmniVoice (`edwixx/omnivoice-brpt-v15`, a voz da dublagem) a seguir uma etiqueta de emoção
 na instrução: `portuguese accent, angry, shouting`, `portuguese accent, sad`, `portuguese accent, whisper`... Os dados
-são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Nada disto vai para o Git além dos scripts
-(as falas ficam em `dados/treino-emocao/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
+são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Dos dados, só o adaptador adotado vai para o
+Git (`modelos/emocao-v4`; as falas ficam em `dados/treino-emocao/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
 [docs/modelos.md](../../../docs/modelos.md) e [docs/dublagem.md](../../../docs/dublagem.md).
 
 | Arquivo | O que faz |

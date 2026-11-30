@@ -1,0 +1,97 @@
+{
+  "r": 16,
+  "alpha": 32,
+  "alvos": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "modelo": "edwixx/omnivoice-brpt-v15",
+  "passos": 350,
+  "sotaque": "portuguese accent",
+  "resumo": {
+    "titulos": {
+      "derry_e00": {
+        "falas": 163,
+        "com_emocao": 33,
+        "neutras": 15,
+        "sem_fim_em_silencio": 17
+      },
+      "malcolm_e02": {
+        "falas": 317,
+        "com_emocao": 31,
+        "neutras": 12,
+        "sem_fim_em_silencio": 52
+      },
+      "malcolm_e03": {
+        "falas": 349,
+        "com_emocao": 35,
+        "neutras": 29,
+        "sem_fim_em_silencio": 71
+      },
+      "malcolm_e04": {
+        "falas": 378,
+        "com_emocao": 9,
+        "neutras": 5,
+        "sem_fim_em_silencio": 71
+      },
+      "mortal_kombat2": {
+        "falas": 580,
+        "com_emocao": 67,
+        "neutras": 50,
+        "sem_fim_em_silencio": 136
+      },
+      "quando_o_ceu": {
+        "falas": 1086,
+        "com_emocao": 301,
+        "neutras": 80,
+        "sem_fim_em_silencio": 177
+      },
+      "sorveteiro": {
+        "falas": 590,
+        "com_emocao": 33,
+        "neutras": 38,
+        "sem_fim_em_silencio": 56
+      },
+      "superman": {
+        "falas": 919,
+        "com_emocao": 102,
+        "neutras": 83,
+        "sem_fim_em_silencio": 166
+      },
+      "truque_de_mestre3": {
+        "falas": 1137,
+        "com_emocao": 160,
+        "neutras": 77,
+        "sem_fim_em_silencio": 256
+      }
+    },
+    "instrucoes": {
+      "portuguese accent, sad": 85,
+      "portuguese accent, angry": 323,
+      "portuguese accent, happy": 207,
+      "portuguese accent, shouting": 19,
+      "portuguese accent, scared": 20,
+      "portuguese accent, angry, shouting": 18,
+      "portuguese accent, surprised": 68,
+      "portuguese accent, whisper": 11,
+      "portuguese accent, sad, whisper": 2,
+      "portuguese accent, sad, shouting": 1,
+      "portuguese accent, happy, shouting": 13,
+      "portuguese accent, surprised, shouting": 2,
+      "portuguese accent, happy, whisper": 2,
+      "portuguese accent": 389
+    },
+    "rotulos": "audio",
+    "por_classe": 500
+  },
+  "rotulos": "audio",
+  "sem_condicao": 0.1,
+  "lr": 0.0002,
+  "tokens_lote": 6000,
+  "acumular": 2
+}

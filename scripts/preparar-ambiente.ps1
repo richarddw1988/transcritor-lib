@@ -415,6 +415,17 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
     }
+    # Adaptador de emoção v4 (dublar --emocao; 40 MB, treinado aqui): vem no repositório (modelos/emocao-v4) e é copiado
+    # para o volume, na pasta que o DUBLADOR_LORA do docker-compose.yml aponta, quando não está lá.
+    $null = & docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 -c 'test -f /root/.cache/huggingface/emocao/v4/lora.safetensors' 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de emoção v4' }
+    elseif ($SoConferir) { Escrever-Falha 'Dublagem sem o adaptador de emoção v4 no volume (rode o script sem -SoConferir).' }
+    else {
+        $origem = Join-Path $raiz 'modelos\emocao-v4'
+        Rodar-Programa { docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface -v "${origem}:/origem:ro" transcritor/dublador:omnivoice-0.2.4 -c 'mkdir -p /root/.cache/huggingface/emocao/v4 && cp /origem/lora.safetensors /origem/lora.json /root/.cache/huggingface/emocao/v4/' }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de emoção v4 copiado para o volume' }
+        else { Escrever-Falha 'Não consegui copiar o adaptador de emoção (modelos\emocao-v4) para o volume do dublador.' }
+    }
 }
 
 # Medidor da dublagem: os pesos do UTMOS (411 MB, github.com, conferidos pelo SHA-256; o código vem na imagem) vão para o volume transcritor-avaliador-cache,

@@ -1008,7 +1008,9 @@ das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", 
 **Decisão:** a emoção continua experimental e desligada. O v4 passa a ser o adaptador do serviço (`DUBLADOR_LORA` →
 `emocao/v4` no `docker-compose.yml`) no lugar do v1, que termina as falas secas (−18 dB) e foi apagado do volume e de
 `dados/treino-emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
-`dados/treino-emocao/falas-recorte1`).
+`dados/treino-emocao/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
+SHA-256 `46c73215e2559db5f1420214a8867223a60be6de38b5026b9b8ea7e83e054034`) e o `preparar-ambiente.ps1` o copia para o
+volume; os estimadores de acústica v2 e v3 (não usados) ficam fora do repositório, só na cópia de segurança.
 
 **Não medido ainda:** tempo de um curso inteiro; escuta da versão com voz única e fundo limpo.
 
