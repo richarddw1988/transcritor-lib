@@ -105,7 +105,7 @@ internal sealed partial class Dublador(
             var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(
                     pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas,
-                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null).ConfigureAwait(false)
+                    [.. unidades.Select(u => (u.Inicio, u.Fim))]).ConfigureAwait(false)
                 : ([], null, null, null, null);
 
             var modo = ModoEfetivo(info, faixa);
@@ -117,6 +117,15 @@ internal sealed partial class Dublador(
                 await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
                 await EmocoesAsync(unidades, pcm, falantes?.Rotulos, cancellationToken).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
+            }
+            else if (medidasFalas is not null)
+            {
+                // Sem a etiquetagem de emoção, o sussurro vem só da medida da voz original separada.
+                var sussurros = Sussurros(medidasFalas.Niveis, falantes?.Rotulos ?? new int[unidades.Count], [.. unidades.Select(u => u.Fim - u.Inicio)]);
+                foreach (var i in sussurros)
+                {
+                    unidades[i] = unidades[i] with { Emocao = "whisper" };
+                }
             }
 
             var referencias = falantes is not null
@@ -438,6 +447,43 @@ internal sealed partial class Dublador(
                 unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(EmocaoFalas.ConferirEntrega(etiquetas[k], pedido.Falas[k])) };
             }
         }
+    }
+
+    /// <summary>
+    /// A fala sussurrada fica pelo menos tanto abaixo do nível normal do personagem (dB), na voz original separada. No
+    /// Malcolm S01E01 (10 min, 195 falas) a Kelly sussurra "Okay, let's tidy up." (2:37,9) 16,6 dB abaixo do normal dela, e
+    /// a voz dublada saía em voz normal (a intensidade segue só 40% da diferença): o usuário ouviu a Kelly "estranha, não
+    /// parece sincronizado". Com 12 dB ficam 3 falas de 0,6 s ou mais nos 10 min (com 9 dB, 5; com 15, 2).
+    /// </summary>
+    internal const double SussurroAbaixoDb = 12;
+
+    /// <summary>
+    /// Mais que isso abaixo do normal não é sussurro: a voz separada sumiu na janela (erro do separador ou do tempo da
+    /// fala; no Malcolm, 9:59,8 ficou 52 dB abaixo, com a atriz falando normal).
+    /// </summary>
+    internal const double SussurroLimiteDb = 30;
+
+    /// <summary>
+    /// Fala mais curta que isso (s) não vira sussurro: o nível de 0,2–0,5 s ("I", "Just") é de uma sílaba solta e não diz
+    /// a entrega da fala.
+    /// </summary>
+    internal const double SussurroDuracaoMinima = 0.6;
+
+    /// <summary>
+    /// Falas que a voz deve sussurrar (instrução "whisper", que o OmniVoice entende sem o adaptador de emoção): a voz
+    /// original separada (<see cref="MedidasFalas.Niveis"/>) ficou de <see cref="SussurroAbaixoDb"/> a
+    /// <see cref="SussurroLimiteDb"/> dB abaixo da mediana do personagem (da mídia, se ele tem menos de
+    /// <see cref="EmocaoFalas.MinimoFalasPersonagem"/> falas medidas) e a fala tem <see cref="SussurroDuracaoMinima"/> s ou mais.
+    /// </summary>
+    internal static List<int> Sussurros(IReadOnlyList<double?> niveis, IReadOnlyList<int> personagens, IReadOnlyList<double> duracoes)
+    {
+        var midia = VozGerada.Mediana(niveis);
+        var normal = Enumerable.Range(0, niveis.Count).GroupBy(i => personagens[i]).ToDictionary(
+            g => g.Key,
+            g => g.Count(i => niveis[i] is not null) >= EmocaoFalas.MinimoFalasPersonagem ? VozGerada.Mediana(g.Select(i => niveis[i])) : midia);
+        return [.. Enumerable.Range(0, niveis.Count).Where(i =>
+            niveis[i] is { } n && duracoes[i] >= SussurroDuracaoMinima
+            && n - normal[personagens[i]] <= -SussurroAbaixoDb && n - normal[personagens[i]] >= -SussurroLimiteDb)];
     }
 
     /// <summary>Tom (<see cref="Entonacao.Tom"/>) de cada fala no PCM da original.</summary>

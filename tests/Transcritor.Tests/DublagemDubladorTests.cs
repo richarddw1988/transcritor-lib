@@ -1380,6 +1380,19 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("highpass=f=197:poles=2,lowpass=f=8993:poles=2,lowpass=f=8993:poles=2", Dublador.FiltroAparelho(197, 8993));
     }
 
+    [Fact]
+    public void Sussurro_pela_voz_original_bem_abaixo_do_normal_do_personagem()
+    {
+        // Kelly no Malcolm S01E01 (voz original separada, dB): "Okay, let's tidy up." (2:37,9, 1,21 s) 16,6 dB abaixo do
+        // normal dela vira sussurro; "I" (6:01,9, 0,22 s) também está 13,6 dB abaixo, mas é curta demais; 9:59,8 ficou 52 dB
+        // abaixo porque a voz separada sumiu na janela (ela fala normal). O personagem 2 tem só 3 falas: vale o normal da mídia.
+        double?[] niveis = [-30, -31, -29, -30, -32, -30, -46.6, -43.6, -82, -31, -44, null];
+        int[] personagens = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2];
+        double[] duracoes = [1.4, 2.3, 0.9, 1.5, 0.7, 2.0, 1.21, 0.22, 1.32, 1.0, 1.1, 1.0];
+
+        Assert.Equal([6, 10], Dublador.Sussurros(niveis, personagens, duracoes));
+    }
+
     [Theory]
     [InlineData(300, 12000, "highpass=f=300:poles=2")]
     [InlineData(40, 3400, "lowpass=f=3400:poles=2,lowpass=f=3400:poles=2")]

@@ -573,6 +573,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
      configuração liga.
+     Sem `--emocao`, a fala que o ator sussurra vai sussurrada (instrução `whisper`, que o OmniVoice entende sem o
+     adaptador): com o fundo separado, a voz original da fala fica de 12 a 30 dB abaixo do normal do personagem e a fala
+     tem 0,6 s ou mais (no Malcolm, 3 falas em 10 min, como "Okay, let's tidy up." da Kelly). O relatório traz `whisper`
+     em `emocao`.
   8. **Avaliação automática** (`Avaliacao`, ligada), só com ferramentas locais e sem mandar áudio para fora: depois de
      gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
      0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de
