@@ -100,9 +100,10 @@ internal sealed partial class Dublador(
             var faladas = frases.Where((_, i) => !cantadas.Contains(i)).ToList();
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
-            var (partesFundo, espectroVoz, nivelVozOriginal) = ManterFundo(info, faixa)
-                ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken).ConfigureAwait(false)
-                : ([], null, null);
+            var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
+            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas) = ManterFundo(info, faixa)
+                ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas).ConfigureAwait(false)
+                : ([], null, null, null);
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
@@ -241,6 +242,24 @@ internal sealed partial class Dublador(
 
             await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
+            if (niveisCenas is not null && cenas.Count > 1)
+            {
+                var bytesTrilha = await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false);
+                var (amostrasCena, taxaCena) = VozGerada.Amostras(bytesTrilha);
+                var dubladas = cenas.Select(c =>
+                {
+                    var q = new List<double>();
+                    VozGerada.QuadrosNosTrechos(amostrasCena, taxaCena, 0, falas.Where(f => f.Inicio < c.Fim && f.Fim > c.Inicio).Select(f => (f.Inicio, f.Fim)), q);
+                    return VozGerada.NivelDosQuadros(q);
+                }).ToArray();
+                var ganhos = GanhosPorCena(niveisCenas, dubladas, VariacaoCenaMaxima);
+                var trechos = cenas.Select((c, k) => (c.Inicio - BordaCena, c.Fim + BordaCena, ganhos[k])).Where(t => Math.Abs(t.Item3) >= 0.1).ToList();
+                if (trechos.Count > 0)
+                {
+                    await File.WriteAllBytesAsync(trilha, VozGerada.GanhoNosTrechos(bytesTrilha, trechos), cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             var filtroVoz = _opcoes.IgualarTimbre && Central(info, faixa)
                 ? await FiltroTimbreAsync(pcm, espectroVoz, trilha, unidades, falas, cancellationToken).ConfigureAwait(false)
                 : null;
@@ -746,11 +765,61 @@ internal sealed partial class Dublador(
             : [];
     }
 
+    /// <summary>Pausa (segundos) entre falas que separa duas cenas para o volume por cena.</summary>
+    internal const double PausaCena = 3;
+
+    /// <summary>Maior correção do volume de uma cena em relação ao do filme (dB).</summary>
+    internal const double VariacaoCenaMaxima = 6;
+
+    /// <summary>Folga (segundos) em volta da cena em que a correção vale (cobre o ataque e a cauda das falas).</summary>
+    internal const double BordaCena = 0.5;
+
+    /// <summary>Cenas: falas seguidas sem pausa de <see cref="PausaCena"/> s ou mais, como (início, fim).</summary>
+    internal static List<(double Inicio, double Fim)> Cenas(IReadOnlyList<(double Inicio, double Fim)> falas)
+    {
+        var cenas = new List<(double Inicio, double Fim)>();
+        foreach (var (inicio, fim) in falas.OrderBy(f => f.Inicio))
+        {
+            if (cenas.Count > 0 && inicio - cenas[^1].Fim < PausaCena)
+            {
+                cenas[^1] = (cenas[^1].Inicio, Math.Max(cenas[^1].Fim, fim));
+            }
+            else
+            {
+                cenas.Add((inicio, fim));
+            }
+        }
+
+        return cenas;
+    }
+
     /// <summary>
-    /// Som de alto-falante pequeno (tela, computador, telefone) para a fala de quem não está na cena: banda de 320 a 3400 Hz
-    /// (12 dB/oitava) e +4 dB em 1,5 kHz. Bancada na v27 do Malcolm, no homem da videochamada (em escuta).
+    /// Correção do volume de cada cena (dB): quanto a voz original da cena está acima ou abaixo do resto do filme a mais
+    /// que a dublada (diferença original − dublada menos a mediana dessas diferenças), até ±<paramref name="maximo"/>; 0
+    /// sem medida. O volume do filme todo continua com <see cref="OpcoesDublagem.VolumeDaVozOriginal"/>. Na v27 do
+    /// Malcolm a dublada ficava de 1,5 a 7 dB acima do ator conforme a cena (Kelly +6,7, videochamada +7,1, Malcolm em
+    /// casa +1,5): o volume único é a média do filme e sobra nas cenas quietas e de perto.
     /// </summary>
-    internal const string FiltroAltoFalante = "highpass=f=320:poles=2,lowpass=f=3400:poles=2,equalizer=f=1500:t=q:w=1:g=4";
+    internal static double[] GanhosPorCena(IReadOnlyList<double?> original, IReadOnlyList<double?> dublada, double maximo)
+    {
+        var diferencas = original.Zip(dublada, (o, d) => o is { } a && d is { } b ? a - b : (double?)null).ToArray();
+        var conhecidas = diferencas.OfType<double>().Order().ToArray();
+        if (conhecidas.Length == 0)
+        {
+            return new double[original.Count];
+        }
+
+        var mediana = conhecidas[conhecidas.Length / 2];
+        return [.. diferencas.Select(d => d is { } x ? Math.Round(Math.Clamp(x - mediana, -maximo, maximo), 1) : 0)];
+    }
+
+    /// <summary>
+    /// Som de alto-falante de computador para a fala de quem não está na cena: grave abaixo de 150 Hz e agudo acima de 5 kHz
+    /// atenuados, +2 dB em 2 kHz. Na videochamada do Malcolm o original é só um pouco mais estreito que as outras cenas
+    /// (6–8 kHz em −29 dB contra −23 a −26; o grave não é cortado); a banda de 320–3400 Hz da 1ª bancada era forte
+    /// demais e o usuário ouviu a voz "meio estranha". Efeito deste: não medido.
+    /// </summary>
+    internal const string FiltroAltoFalante = "highpass=f=150:poles=1,lowpass=f=5000:poles=2,equalizer=f=2000:t=q:w=1:g=2";
 
     /// <summary>
     /// Falas (índices) que soam por alto-falante (<see cref="PedidoDublagem.AltoFalante"/>): a de cada momento (dentro dela
@@ -1248,18 +1317,19 @@ internal sealed partial class Dublador(
     /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
     /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
-    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz)> SepararFundoAsync(
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
-        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, IReadOnlyList<(double Inicio, double Fim)>? cenas = null)
     {
         if (separador is null)
         {
-            return ([], null, null);
+            return ([], null, null, null);
         }
 
         var espectros = new List<double[]>();
         var quadrosVoz = new List<double>();
+        var quadrosCenas = (cenas ?? []).Select(_ => new List<double>()).ToArray();
         progresso?.Report(new(EtapaProcessamento.SeparandoFundo, 0));
         var parte = opcoesArquivo.Value.SegundosPorParteSeparacao > 0 ? opcoesArquivo.Value.SegundosPorParteSeparacao : 600;
         var partes = new List<string>();
@@ -1281,6 +1351,11 @@ internal sealed partial class Dublador(
                 if (_opcoes.VolumeDaVozOriginal)
                 {
                     VozGerada.QuadrosNosTrechos(vozOriginal, taxaVoz, inicio, naParte, quadrosVoz);
+                    for (var k = 0; k < quadrosCenas.Length; k++)
+                    {
+                        var c = cenas![k];
+                        VozGerada.QuadrosNosTrechos(vozOriginal, taxaVoz, inicio, naParte.Where(p => p.Inicio < c.Fim && p.Fim > c.Inicio), quadrosCenas[k]);
+                    }
                 }
             }
 
@@ -1297,7 +1372,8 @@ internal sealed partial class Dublador(
         }
 
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
-        return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz));
+        return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz),
+            quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null);
     }
 
     /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>

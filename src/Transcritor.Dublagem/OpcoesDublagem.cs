@@ -246,6 +246,14 @@ public sealed class OpcoesDublagem
     public double VolumeVozAcimaDaOriginal { get; set; } = 4;
 
     /// <summary>
+    /// Com <see cref="VolumeDaVozOriginal"/>, acerta também o volume de cada cena (falas sem pausa de 3 s): a voz dublada
+    /// sobe ou desce o quanto a voz original da cena está acima ou abaixo do resto do filme (até ±6 dB). Na v27 do
+    /// Malcolm a dublada ficava de 1,5 a 7 dB acima do ator conforme a cena, mais nas quietas e de perto (Kelly,
+    /// videochamada): a voz "na frente", fora da cena. Efeito: não medido.
+    /// </summary>
+    public bool VolumePorCena { get; set; }
+
+    /// <summary>
     /// Com o fundo separado, põe a voz dublada numa sala curta (<see cref="Sala"/>): a voz gerada é seca e, no Malcolm,
     /// caía 5 a 6 dB mais rápido que a original depois do fim de cada fala ("como se estivesse sendo gravado no
     /// microfone").

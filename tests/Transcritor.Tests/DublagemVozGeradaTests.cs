@@ -282,4 +282,18 @@ public sealed class DublagemVozGeradaTests
             Assert.Equal(Math.Pow(10, db / 20) * 32767, com[k] - sem[k], 2.0); // a mesma cauda, mais o impulso da parede
         }
     }
+
+    [Fact]
+    public void Ganho_so_no_trecho_com_rampa()
+    {
+        const int taxa = 1000;
+        var wav = VozGerada.Escrever(Enumerable.Repeat((short)1000, 3 * taxa).ToArray(), taxa);
+
+        var (a, _) = VozGerada.Amostras(VozGerada.GanhoNosTrechos(wav, [(1.0, 2.0, -6.0)]));
+
+        Assert.Equal(1000, a[500]);
+        Assert.Equal(501, a[1500], 2.0); // −6 dB no meio
+        Assert.Equal(1000, a[2500]);
+        Assert.InRange(a[1010], 600, 1000); // na rampa
+    }
 }

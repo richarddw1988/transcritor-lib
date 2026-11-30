@@ -48,7 +48,7 @@ public sealed record PedidoDublagem(
     /// <summary>
     /// Momentos (segundos na mídia original) de falas de quem fala por um alto-falante: tela, computador, telefone. A fala
     /// do momento (a até 2 s) e, com uma voz por personagem, todas as do personagem dela soam como saindo de um
-    /// alto-falante pequeno (300–3400 Hz). No Malcolm o homem da videochamada saía com voz de quem está na sala.
+    /// alto-falante de computador. No Malcolm o homem da videochamada saía com voz de quem está na sala.
     /// </summary>
     public IReadOnlyList<double>? AltoFalante { get; init; }
 }

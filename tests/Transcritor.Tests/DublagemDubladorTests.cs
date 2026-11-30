@@ -1382,6 +1382,18 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Volume_por_cena_segue_a_diferenca_da_original()
+    {
+        var cenas = Dublador.Cenas([(0, 2), (3, 5), (10, 12), (12.5, 14), (30, 31)]);
+        Assert.Equal([(0.0, 5.0), (10.0, 14.0), (30.0, 31.0)], cenas);
+
+        // Original: a 2ª cena 6 dB mais baixa que as outras; a dublada igual em todas; a 3ª sem medida da original.
+        var ganhos = Dublador.GanhosPorCena([-30, -36, null], [-25, -25, -25], 6);
+        Assert.Equal([0, -6, 0], ganhos);
+        Assert.Equal([0, 0], Dublador.GanhosPorCena([null, null], [-25, -25], 6));
+    }
+
+    [Fact]
     public void Momento_sem_fala_perto_para_juntar_personagens_e_erro()
     {
         var trechos = new List<(double, double)> { (10, 12), (20, 21) };

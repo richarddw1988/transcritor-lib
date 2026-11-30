@@ -474,7 +474,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      numa fala que já é desse personagem, vale a mais perto de outro; num canto mantido, `ManterCanto`, é ignorado).
      Quem fala por tela, computador ou telefone (no Malcolm, o homem da videochamada) sai com voz de quem está na sala:
      `--alto-falante 2:06` (pode repetir) faz a fala desse tempo e todas as do personagem dela soarem como um
-     alto-falante pequeno (320–3400 Hz, +4 dB em 1,5 kHz). **Estéreo (curso,
+     alto-falante de computador (grave abaixo de 150 Hz e agudo acima de 5 kHz atenuados). **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
      `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
@@ -1065,6 +1065,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `CorteCaudaSala` | `4000` | Corte (Hz) do passa-baixas na cauda da sala: a cauda de ruído branco soava como chiado |
 | `ReflexoesSala` | `false` | Soma à sala as reflexões iniciais das paredes (7, 13, 21 e 34 ms, de −9 a −15 dB). Na bancada da v27 (com `NivelSala` −14, `CorteCaudaSala` 3000 e a voz 2 dB mais baixa) os começos de fala secos caíram de 44 para 21 por minuto, como na dublagem profissional. Em escuta |
 | `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
+| `VolumePorCena` | `false` | Com `VolumeDaVozOriginal`, acerta também o volume de cada cena (falas sem pausa de 3 s): a voz dublada sobe ou desce o quanto a voz original da cena está acima ou abaixo do resto do filme (até ±6 dB). Na v27 do Malcolm a dublada ficava de 1,5 a 7 dB acima do ator conforme a cena. Efeito não medido; em teste |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |
 | `TomDoOriginal` | `true` | Com voz por personagem, cria a voz de cada um no tom do ator original: a amostra sai com o nível de tom do OmniVoice ("very low pitch" a "very high pitch") que fica mais perto do tom mediano das falas originais dele, conferido na própria amostra (até 5 tentativas, aceita a 1 semitom) |

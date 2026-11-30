@@ -434,6 +434,33 @@ internal static class VozGerada
         return Nivel(amostras, taxa);
     }
 
+    /// <summary>Rampa (segundos) nas pontas de um trecho com ganho próprio (<see cref="GanhoNosTrechos"/>).</summary>
+    internal const double RampaGanho = 0.05;
+
+    /// <summary>
+    /// Aplica a cada trecho (segundos, sem sobreposição) o seu ganho em dB, com rampa de <see cref="RampaGanho"/> s nas
+    /// pontas; fora dos trechos, nada muda. Amostra que passaria do limite fica no limite.
+    /// </summary>
+    internal static byte[] GanhoNosTrechos(byte[] wav, IReadOnlyList<(double Inicio, double Fim, double Db)> trechos)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var rampa = Math.Max(1, (int)(RampaGanho * taxa));
+        foreach (var (inicio, fim, db) in trechos)
+        {
+            var a = Math.Clamp((int)(inicio * taxa), 0, amostras.Length);
+            var b = Math.Clamp((int)(fim * taxa), a, amostras.Length);
+            var alvo = Math.Pow(10, db / 20);
+            for (var i = a; i < b; i++)
+            {
+                var borda = Math.Min(1.0, Math.Min(i - a, b - 1 - i) / (double)rampa);
+                var g = 1 + ((alvo - 1) * borda);
+                amostras[i] = (short)Math.Clamp(Math.Round(amostras[i] * g), short.MinValue, short.MaxValue);
+            }
+        }
+
+        return Escrever(amostras, taxa);
+    }
+
     /// <summary>Aplica <paramref name="db"/> de ganho, sem deixar o pico passar de −1 dBFS.</summary>
     internal static byte[] Ganho(byte[] wav, double db)
     {
