@@ -101,10 +101,10 @@ internal sealed partial class Dublador(
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
             var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
-            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, espectrosFalas) = ManterFundo(info, faixa)
+            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(
                     pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas,
-                    _opcoes.TimbrePorPersonagem ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null).ConfigureAwait(false)
+                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null).ConfigureAwait(false)
                 : ([], null, null, null, null);
 
             var modo = ModoEfetivo(info, faixa);
@@ -181,9 +181,14 @@ internal sealed partial class Dublador(
             var mudarTom = _opcoes.SeguirTom;
             var altoFalante = FalasNoAltoFalante(
                 unidades.Select(u => (u.Inicio, u.Fim)).ToList(), falantes?.Rotulos, pedido.AltoFalante);
-            var timbres = espectrosFalas is not null && falantes is { } comRotulos
-                ? FiltrosPorPersonagem(espectrosFalas, vozes, unidades, comRotulos.Rotulos)
-                : new Dictionary<int, string>();
+            var ganhosTimbre = _opcoes.TimbrePorPersonagem && medidasFalas is not null && falantes is { } comRotulos
+                ? TimbresPorPersonagem(medidasFalas.Espectros, vozes, unidades, comRotulos.Rotulos)
+                : new Dictionary<int, double[]>();
+            var timbres = ganhosTimbre.ToDictionary(p => p.Key, p => Timbre.Filtro(p.Value));
+            var volumes = _opcoes.VolumePorPersonagem && medidasFalas is not null && falantes is { } comRotulosVolume
+                ? VolumesPorPersonagem(
+                    medidasFalas.Niveis, [.. vozes.Select(v => VozGerada.Nivel(v))], [.. unidades.Select(u => u.Fim - u.Inicio)], comRotulosVolume.Rotulos)
+                : new Dictionary<int, double>();
             var trilha = Path.Combine(pasta, "voz.wav");
             var falas = new List<FalaDublada>(unidades.Count);
             using (var t = new TrilhaVoz(trilha, TaxaVoz))
@@ -228,6 +233,10 @@ internal sealed partial class Dublador(
                         ? 0
                         : VozGerada.GanhoIntensidade(
                             niveis[i], medianaOriginal, VozGerada.Nivel(wav), medianaDublada, _opcoes.VariacaoIntensidade, _opcoes.ProporcaoIntensidade);
+                    if (falantes is { } fv && volumes.TryGetValue(fv.Rotulos[i], out var ganhoPersonagem))
+                    {
+                        ganho += ganhoPersonagem;
+                    }
                     // O encaixe é da parte que se ouve: a voz entra antes pelo ataque e a cauda fica depois do fim (as
                     // pontas quase mudas podem se misturar com as das falas vizinhas).
                     var (ataque, cauda) = VozGerada.Bordas(wav);
@@ -296,6 +305,14 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
+            if (ganhosTimbre.Count + volumes.Count > 0)
+            {
+                // Para conferir na escuta e na medida o que cada personagem recebeu.
+                var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Order().ToDictionary(
+                    r => r.ToString(CultureInfo.InvariantCulture),
+                    r => new AjustePersonagem(ganhosTimbre.GetValueOrDefault(r), volumes.TryGetValue(r, out var v) ? v : null));
+                await File.WriteAllTextAsync(saida + ".personagens.json", JsonSerializer.Serialize(personagens, Json), cancellationToken).ConfigureAwait(false);
+            }
             string? soVoz = null;
             if (pedido.GuardarVoz)
             {
@@ -1368,7 +1385,7 @@ internal sealed partial class Dublador(
     /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
     /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
-    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, double[]?[]? EspectrosFalas)> SepararFundoAsync(
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, MedidasFalas? Falas)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, List<(double Inicio, double Fim)>? cenas = null,
@@ -1380,6 +1397,7 @@ internal sealed partial class Dublador(
         }
 
         var espectrosFalas = falasDubladas is null ? null : new double[]?[falasDubladas.Count];
+        var quadrosFalas = (falasDubladas ?? []).Select(_ => new List<double>()).ToArray();
 
         var espectros = new List<double[]>();
         var quadrosVoz = new List<double>();
@@ -1408,8 +1426,9 @@ internal sealed partial class Dublador(
                     var f = falasDubladas![k];
                     if (f.Inicio >= inicio && f.Inicio < inicio + tamanho)
                     {
-                        espectrosFalas[k] = Timbre.Espectro(
-                            vozOriginal, taxaVoz, naParte.Where(p => p.Inicio < f.Fim && p.Fim > f.Inicio).Select(p => (p.Inicio - inicio, p.Fim - inicio)));
+                        var daFala = naParte.Where(p => p.Inicio < f.Fim && p.Fim > f.Inicio).ToList();
+                        espectrosFalas[k] = Timbre.Espectro(vozOriginal, taxaVoz, daFala.Select(p => (p.Inicio - inicio, p.Fim - inicio)));
+                        VozGerada.QuadrosNosTrechos(vozOriginal, taxaVoz, inicio, daFala, quadrosFalas[k]);
                     }
                 }
 
@@ -1438,7 +1457,40 @@ internal sealed partial class Dublador(
 
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
         return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz),
-            quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null, espectrosFalas);
+            quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null,
+            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)]));
+    }
+
+    /// <summary>Medidas da voz original separada em cada fala dublada: espectro (<see cref="Timbre.Espectro"/>) e nível (dB).</summary>
+    internal sealed record MedidasFalas(double[]?[] Espectros, double?[] Niveis);
+
+    /// <summary>O que cada personagem recebeu: ganho por banda do timbre (dB, nulo sem) e de volume (dB, nulo sem).</summary>
+    internal sealed record AjustePersonagem(double[]? Timbre, double? Volume);
+
+    /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
+    internal const double VolumePersonagemMaximo = 6;
+
+    /// <summary>
+    /// Ganho de volume de cada personagem (<see cref="OpcoesDublagem.VolumePorPersonagem"/>): a mediana da diferença
+    /// original − dublada nas falas dele menos a mediana do filme, até ±<see cref="VolumePersonagemMaximo"/> dB, só com
+    /// <see cref="Timbre.VozMinimaPersonagem"/> s de fala medida. Na v28c, com o volume por cena, o homem da videochamada
+    /// seguia 7 dB acima do original e a família 8 dB abaixo, na mesma cena (as falas se alternam sem pausa de 1 s).
+    /// </summary>
+    internal static Dictionary<int, double> VolumesPorPersonagem(double?[] originais, double?[] dubladas, double[] duracoes, int[] rotulos)
+    {
+        var diferencas = originais.Zip(dubladas, (o, d) => o is { } a && d is { } b ? a - b : (double?)null).ToArray();
+        var medidas = Enumerable.Range(0, rotulos.Length).Where(i => diferencas[i] is not null).ToList();
+        if (medidas.Count == 0)
+        {
+            return new Dictionary<int, double>();
+        }
+
+        var filme = VozGerada.Mediana(medidas.Select(i => diferencas[i]));
+        return medidas.GroupBy(i => rotulos[i])
+            .Where(g => g.Sum(i => duracoes[i]) >= Timbre.VozMinimaPersonagem)
+            .Select(g => (g.Key, Ganho: Math.Round(Math.Clamp(VozGerada.Mediana(g.Select(i => diferencas[i])) - filme, -VolumePersonagemMaximo, VolumePersonagemMaximo), 1)))
+            .Where(p => Math.Abs(p.Ganho) >= 0.5)
+            .ToDictionary(p => p.Key, p => p.Ganho);
     }
 
     /// <summary>
@@ -1446,15 +1498,14 @@ internal sealed partial class Dublador(
     /// original separada de cada fala contra a voz gerada dela, antes do ritmo e do tom. A equalização do filme
     /// (<see cref="OpcoesDublagem.IgualarTimbre"/>) mede a trilha depois disto e corrige só o que sobrar na média.
     /// </summary>
-    internal static Dictionary<int, string> FiltrosPorPersonagem(double[]?[] espectrosOriginais, byte[][] vozes, List<Unidade> unidades, int[] rotulos)
+    internal static Dictionary<int, double[]> TimbresPorPersonagem(double[]?[] espectrosOriginais, byte[][] vozes, List<Unidade> unidades, int[] rotulos)
     {
         var dubladas = vozes.Select(v =>
         {
             var (amostras, taxa) = VozGerada.Amostras(v);
             return Timbre.Espectro(amostras, taxa, [(0, amostras.Length / (double)taxa)]);
         }).ToArray();
-        return Timbre.PorPersonagem(espectrosOriginais, dubladas, [.. unidades.Select(u => u.Fim - u.Inicio)], rotulos)
-            .ToDictionary(p => p.Key, p => Timbre.Filtro(p.Value));
+        return Timbre.PorPersonagem(espectrosOriginais, dubladas, [.. unidades.Select(u => u.Fim - u.Inicio)], rotulos);
     }
 
     /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>

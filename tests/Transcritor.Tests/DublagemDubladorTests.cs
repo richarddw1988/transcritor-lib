@@ -1394,6 +1394,22 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Volume_por_personagem_baixa_quem_esta_alto_demais_em_relacao_ao_original()
+    {
+        // Personagem 0 no volume certo; o 1 (videochamada) 7 dB acima do original; o 2 com só 2 s de fala.
+        double?[] originais = [-30, -30, -30, -30, -30, -40, -40, -30];
+        double?[] dubladas = [-25, -25, -25, -25, -25, -28, -28, -20];
+        double[] duracoes = [3, 3, 3, 3, 3, 3, 3, 2];
+        int[] rotulos = [0, 0, 0, 0, 0, 1, 1, 2];
+
+        var ganhos = Dublador.VolumesPorPersonagem(originais, dubladas, duracoes, rotulos);
+
+        Assert.Equal(1, Assert.Single(ganhos.Keys));
+        Assert.Equal(-6.0, ganhos[1]); // 7 dB acima, limitado a 6
+        Assert.Empty(Dublador.VolumesPorPersonagem([null, null], [-25, -25], [5, 5], [0, 1]));
+    }
+
+    [Fact]
     public void Cena_longa_demais_e_cortada_na_maior_pausa()
     {
         // 50 s sem pausa de 3 s: falas de 2 s com 0,5 s entre elas e uma pausa de 1,5 s de 22 a 23,5 s.

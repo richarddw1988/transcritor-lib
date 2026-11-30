@@ -255,6 +255,14 @@ public sealed class OpcoesDublagem
     public bool VolumePorCena { get; set; }
 
     /// <summary>
+    /// Com o fundo separado e as vozes por personagem, acerta o volume de cada personagem pela voz original dele: a
+    /// mediana de original − dublada nas falas dele menos a do filme, até ±6 dB, com 5 s de fala ou mais. Na v28c do
+    /// Malcolm, o homem da videochamada seguia 7 dB acima do original e a família 8 dB abaixo, na mesma cena (falas
+    /// alternadas sem pausa de 1 s), o que o <see cref="VolumePorCena"/> não separa. Efeito: não medido.
+    /// </summary>
+    public bool VolumePorPersonagem { get; set; }
+
+    /// <summary>
     /// Com o fundo separado, põe a voz dublada numa sala curta (<see cref="Sala"/>): a voz gerada é seca e, no Malcolm,
     /// caía 5 a 6 dB mais rápido que a original depois do fim de cada fala ("como se estivesse sendo gravado no
     /// microfone").
