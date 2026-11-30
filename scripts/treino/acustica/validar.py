@@ -95,6 +95,25 @@ def main():
                             "direta_original": [round(float(x), 1) for x in np.nanmedian(dir_["original"][idx], 0)],
                             "direta_profissional": [round(float(x), 1) for x in np.nanmedian(dir_["profissional"][idx], 0)]}
     r["personagens"] = porp
+    # por cena (falas sem pausa de 3 s): o canal é da cena, e a mediana tira a variação de fala a fala
+    cenas, atual = [], [0]
+    for i in range(1, len(falas)):
+        if falas[i]["inicio"] - falas[atual[-1]]["fim"] >= 3:
+            cenas.append(atual); atual = [i]
+        else:
+            atual.append(i)
+    cenas.append(atual)
+    cenas = [c for c in cenas if len(c) >= 3]
+    def dif_cenas(fonte, k, log=False):
+        a = np.array([np.nanmedian(fonte["original"][c, k]) for c in cenas])
+        b = np.array([np.nanmedian(fonte["profissional"][c, k]) for c in cenas])
+        if log:
+            a, b = np.log2(a), np.log2(b)
+        ok = np.isfinite(a) & np.isfinite(b)
+        return round(float(np.median(np.abs(a[ok] - b[ok]))), 2) if ok.any() else None
+    r["cenas"] = {"n": len(cenas),
+                  "estimador": {n: dif_cenas(est, k, n.startswith("corte")) for k, n in enumerate(NOMES)},
+                  "direta": {n: dif_cenas(dir_, k) for k, n in enumerate(NOMES[:5] + ["cauda_100ms"])}}
     # casos fixos
     def caso(p, colunas):
         idx = [i for i, f in enumerate(falas) if f["falante"] == p]

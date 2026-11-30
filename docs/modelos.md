@@ -1286,6 +1286,26 @@ separada (resto de música no Demucs, voz que muda de esforço). Próximo passo 
 passada pelo separador e com o par inglês × português dos títulos de treino como sinal de concordância, e usar a mediana
 por cena ou personagem em vez da fala sozinha.
 
+**v2 (2026-11-30, a partir da v1; 15 mil passos, lote 64, lr 5e-4, 41,0 min, pico de 3.174 MiB, 8,3 ms por fala em CPU).**
+Três mudanças:
+- metade dos exemplos já passados pelo separador: 4 mil sintéticos misturados a fundo real dos títulos de treino (voz/fundo de −5 a 15 dB) e separados pelo Demucs, mais mil retidos;
+- concordância inglês × profissional como perda (peso 0,5), com 1.174 pares de falas dos 6 títulos de treino (20 min de cada);
+- mediana por cena na validação.
+
+Sintético retido (erro mediano, v1 → v2):
+- voz limpa: bandas 1,4–3,2 → 2,6–3,8 dB; cauda 0,8 → 6,4 dB; RT60 0,016 → 0,09 s;
+- voz separada pelo Demucs: bandas 2,4–4,5 → 3,1–4,8 dB; RT60 0,27 → 0,19 s; cauda 10,1 → 9,1 dB; corte alto detectado 72 → 85%.
+
+Na voz separada, nem a v1 nem a v2 recuperam a sala: o Demucs tira a reverberação da voz, e o RT60 previsto por personagem fica constante nos títulos reais (desvio 0,0 s).
+
+DUAL: a diferença inglês × português caiu muito (Malcolm por cena, 3–6 kHz: 1,64 → 0,31 dB; Superman 3,69 → 0,85), mas a correlação por fala não subiu (r de −0,13 a 0,47). O desvio das bandas entre personagens também caiu (Malcolm, 60–150 Hz: 2,2 → 0,3 dB; 3–6 kHz: 1,7 → 0,4). Ou seja: a concordância veio de a v2 prever quase o mesmo canal para todos (perda de pares forte demais), não de medir melhor.
+- Hal: dentro de ±0,5 dB dos outros. Seria o comportamento certo, mas está explicado pelo mesmo achatamento.
+- Videochamada: corte alto detectado nas 5 falas (6,1–10,3 kHz) e corte baixo em 4 (137–273 Hz). Melhor que a v1 nos cortes, mas as bandas perderam o grave cortado (−0,1 dB contra −4,6 na v1).
+
+Conclusão: a v2 não substitui a v1 nas bandas; nenhuma das duas mede a sala na voz separada. Para uma v3:
+- a sala e o aparelho devem ser estimados na mistura original da fala (canal central, onde a reverberação está), não na voz separada;
+- a concordância inglês × profissional deve entrar como contraste (a mesma cena mais perto que cenas diferentes), que não premia prever constante.
+
 ### Reparo de trechos na transcrição de arquivo
 
 O Whisper, na transcrição longa, usa o texto anterior como contexto e às vezes se perde: no audiolivro "James and

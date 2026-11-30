@@ -41,16 +41,60 @@ def exemplo(x, meta, rng):
     return out, p
 
 
+N_AMOSTRAS = int(DUR_MAX * TAXA + 0.3 * TAXA)
+
+
+def fixo(y):
+    out = np.zeros(N_AMOSTRAS, np.float32)
+    out[:min(N_AMOSTRAS, len(y))] = y[:N_AMOSTRAS]
+    return out
+
+
 class Treino(IterableDataset):
-    def __init__(self, pasta):
-        self.pasta = pasta
+    """Canal sorteado na hora (voz limpa) ou, com probabilidade `sep`, um exemplo já separado pelo Demucs (v2)."""
+
+    def __init__(self, pasta, sep=0.0):
+        self.pasta, self.sep = pasta, sep
 
     def __iter__(self):
         info = torch.utils.data.get_worker_info()
         rng = np.random.default_rng(1000 + (info.id if info else 0) + int(time.time()))
         x, metas = carregar(self.pasta, "treino")
+        xs, ms = carregar(self.pasta, "sep_treino") if self.sep > 0 else (None, None)
         while True:
-            yield exemplo(x, metas[int(rng.integers(len(metas)))], rng)
+            if xs is not None and rng.random() < self.sep:
+                m = ms[int(rng.integers(len(ms)))]
+                yield fixo(np.asarray(xs[m["a"]:m["b"]], np.float32)), np.array(m["parametros"], np.float32)
+            else:
+                yield exemplo(x, metas[int(rng.integers(len(metas)))], rng)
+
+
+class Pares(IterableDataset):
+    """A mesma fala no inglês e na dublagem profissional (títulos de treino): sem rótulo, o canal deve coincidir."""
+
+    def __init__(self, pasta):
+        self.pasta = pasta
+
+    def __iter__(self):
+        info = torch.utils.data.get_worker_info()
+        rng = np.random.default_rng(500 + (info.id if info else 0) + int(time.time()))
+        x = np.load(os.path.join(self.pasta, "pares.npy"), mmap_mode="r")
+        metas = json.load(open(os.path.join(self.pasta, "pares.json"), encoding="utf-8"))
+        while True:
+            m = metas[int(rng.integers(len(metas)))]
+            yield fixo(np.asarray(x[0, m["a"]:m["b"]], np.float32)), fixo(np.asarray(x[1, m["a"]:m["b"]], np.float32))
+
+
+class RetidoSep(Dataset):
+    def __init__(self, pasta):
+        self.x, self.metas = carregar(pasta, "sep_retido")
+
+    def __len__(self):
+        return len(self.metas)
+
+    def __getitem__(self, i):
+        m = self.metas[i]
+        return fixo(np.asarray(self.x[m["a"]:m["b"]], np.float32)), np.array(m["parametros"], np.float32)
 
 
 class Retido(Dataset):
@@ -98,21 +142,32 @@ def main():
     ap.add_argument("--passos", type=int, default=20000)
     ap.add_argument("--lote", type=int, default=64)
     ap.add_argument("--teste", type=int, default=0, help="só N passos, para medir memória e tempo")
+    ap.add_argument("--inicial", help="pesos de partida (ex.: a v1)")
+    ap.add_argument("--sep", type=float, default=0.0, help="fração dos exemplos já separados pelo Demucs (v2: 0,5)")
+    ap.add_argument("--pares", type=float, default=0.0, help="peso da concordância inglês × profissional (v2: 0,5)")
+    ap.add_argument("--lr", type=float, default=1e-3)
     a = ap.parse_args()
     os.makedirs(a.saida, exist_ok=True)
     disp = "cuda" if torch.cuda.is_available() else "cpu"
     if disp == "cuda":
         torch.cuda.set_per_process_memory_fraction(11 / 12)
     modelo = Estimador().to(disp)
-    opt = torch.optim.AdamW(modelo.parameters(), lr=1e-3, weight_decay=1e-4)
+    if a.inicial:
+        modelo.load_state_dict(torch.load(a.inicial, map_location=disp, weights_only=True))
+    opt = torch.optim.AdamW(modelo.parameters(), lr=a.lr, weight_decay=1e-4)
     passos = a.teste or a.passos
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=1e-3, total_steps=passos, pct_start=0.05)
-    dl = DataLoader(Treino(a.dados), batch_size=a.lote, num_workers=6, persistent_workers=True)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=passos, pct_start=0.05)
+    dl = DataLoader(Treino(a.dados, a.sep), batch_size=a.lote, num_workers=6, persistent_workers=True)
+    pares = iter(DataLoader(Pares(a.dados), batch_size=a.lote // 2, num_workers=2)) if a.pares > 0 else None
     ret = DataLoader(Retido(a.dados, 200 if a.teste else 2000), batch_size=64, num_workers=4)
     t0, historico = time.time(), []
     for passo, (xb, pb) in enumerate(dl, 1):
         alvo = normalizar_alvo(pb.to(disp))
         perda = torch.nn.functional.smooth_l1_loss(modelo(xb.to(disp)), alvo, beta=0.05)
+        if pares is not None:
+            en, pt = next(pares)
+            ye, yp = modelo(en.to(disp)), modelo(pt.to(disp))
+            perda = perda + a.pares * torch.nn.functional.smooth_l1_loss(ye, yp, beta=0.05)
         opt.zero_grad(); perda.backward(); opt.step(); sched.step()
         if passo % 200 == 0:
             historico.append((passo, round(float(perda), 4), round(time.time() - t0)))
@@ -123,6 +178,8 @@ def main():
             break
     treino_s = time.time() - t0
     met = avaliar(modelo, ret, disp)
+    if os.path.exists(os.path.join(a.dados, "sep_retido.npy")):
+        met["separado"] = avaliar(modelo, DataLoader(RetidoSep(a.dados), batch_size=64, num_workers=2), disp)
     pico = torch.cuda.max_memory_allocated() / 2 ** 20 if disp == "cuda" else None
     cpu = Estimador().eval()
     cpu.load_state_dict({k: v.cpu() for k, v in modelo.state_dict().items()})

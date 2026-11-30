@@ -24,3 +24,8 @@ docker run --rm --gpus all -v F:\Projeto\acustica-dados:/dados:ro -v <saida>:/sa
 ```
 
 Pesos treinados (v1, 2026-11-30): `F:\Projeto\acustica-modelo\v1\modelo.pt` (4,9 MB, fora do Git), com `metricas.json`; números em docs/modelos.md, "Estimador de acústica (Fase 1)". A validação gera `validacao_estimador_v1.json` (Malcolm E01) e `teste_estimador_v1.json` (Derry, Superman) nas pastas de medida de `F:\Projeto\referencias`.
+
+v2 (`preparar_v2.py` com o separador ligado, depois `treinar.py --inicial v1/modelo.pt --sep 0.5 --pares 0.5 --passos 15000 --lr 5e-4`):
+exemplos sintéticos misturados a fundo real e separados pelo Demucs, e pares inglês × profissional dos títulos de treino.
+Pesos em `F:\Projeto\acustica-modelo\v2`. Resultado e limites em docs/modelos.md: a perda de pares a 0,5 achatou as bandas,
+e a sala não se mede na voz separada.
