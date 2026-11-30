@@ -1250,6 +1250,42 @@ com a cauda mais cheia em 20–50 ms e mais curta em 150 ms (a sala sintética �
 contra 0,75–0,98 do original), e o fim das falas sai da boca com mais frequência nos títulos novos (46–49% a menos de
 0,1 s, a profissional 56–65%). O nível da voz por fala fica perto do da profissional.
 
+### Estimador de acústica (Fase 1, 2026-11-30): treinado, ainda não integrado
+
+CNN pequena ([scripts/treino/acustica](../scripts/treino/acustica/README.md)): log-mel de 1 a 4 s de voz separada (24 kHz)
+→ parâmetros do **canal**, e não de quem fala: ganho em 60–150, 150–300, 1–3k, 3–6k e 6–10k Hz (relativo a 300–1000 Hz),
+corte baixo e alto (telefone/computador), RT60 e nível da cauda. Treino autossupervisionado, sem baixar nada: 4,55 h de
+voz (4.821 vozes secas do cache do OmniVoice + 3.011 falas da dublagem profissional de Malcolm E02–E04, Mortal Kombat 2,
+Quando o Céu se Engana e Sorveteiro) passam por canais sorteados (equalização, telefone, alto-falante, sala com
+reflexões, codec, ruído). 1,25 mi de parâmetros, 4,9 MB; 30 mil passos (lote 64) em 46,8 min na RTX 3060, pico de 1.675 MiB;
+8,4 ms por fala de 4 s em CPU. Imagem do avaliador (torch, torchaudio, scipy), nada novo.
+
+**Sintético retido** (vozes que o treino não viu: Truque de Mestre 3 + 10% do cache; 2.000 canais sorteados): erro mediano
+(p90) por banda 2,7 (8,2), 1,9 (6,1), 1,5 (4,3), 1,9 (5,4) e 2,8 (7,7) dB; corte baixo detectado em 88% e corte alto em
+97% (erro mediano 0,03 e 0,01 oitava); RT60 0,014 s (p90 0,066); nível da cauda 0,6 dB (p90 2,4).
+
+**DUAL, sem rótulo** (a mesma fala no original e na dublagem profissional, que o estúdio casou na acústica; voz separada
+nos dois): a diferença inglês × português por personagem (mediana das falas dele) fica menor no estimador que na medida
+direta do espectro na maior parte das bandas, porque a medida direta carrega o timbre de quem fala. Por fala, a
+concordância das bandas é fraca (r 0,0 a 0,44), e o RT60 (r 0,29–0,49) e os cortes (r até 0,79) concordam melhor.
+
+| Diferença inglês × português por personagem (mediana) | 60–150 | 150–300 | 1–3k | 3–6k | 6–10k | RT60 / cauda |
+|---|---|---|---|---|---|---|
+| Malcolm E01 (validação, 9 personagens): estimador · direta | 1,1 · 3,9 | 0,7 · 1,7 | 1,4 · 1,7 | 2,5 · 5,2 | 2,9 · 5,4 | 0,1 s · cauda 2,3 contra 2,5 dB |
+| Welcome to Derry (teste, 5) | 0,8 · 4,2 | 2,5 · 2,7 | 1,5 · 1,2 | 2,3 · 2,1 | 0,6 · 1,4 | 0,1 s · 3,8 contra 4,2 dB |
+| Superman (teste, 4) | 1,5 · 2,3 | 3,5 · 1,7 | 1,4 · 2,0 | 3,1 · 2,7 | 5,9 · 5,9 | 0,2 s · 2,5 contra 1,5 dB |
+
+Casos fixos (Malcolm E01, personagem menos os outros): **Hal**: a medida direta vê +8,3 dB em 60–150 Hz (a voz dele); o
+estimador vê o canal dele como o dos outros (−1,1 a +2,6 dB em todas as bandas), que é o esperado: o brilho e o grave são do
+ator, não da sala. **Videochamada**: corte baixo detectado em 4 das 5 falas (163–206 Hz) e corte alto em 1 (8,1 kHz); grave
+−4,6 dB e 3–6 kHz −2,4 dB contra os outros (a medida direta: −13,5 e −6,3, com a voz dele junto). Ganhos de timbre da v28e
+por personagem contra o estimador: r −0,34 a 0,57 por banda (a v28e mede voz e canal juntos).
+
+Leitura: aprendeu bem o sintético e transfere a sala e os cortes, mas as bandas ainda variam fala a fala na voz real
+separada (resto de música no Demucs, voz que muda de esforço). Próximo passo antes de integrar: treinar também com a voz
+passada pelo separador e com o par inglês × português dos títulos de treino como sinal de concordância, e usar a mediana
+por cena ou personagem em vez da fala sozinha.
+
 ### Reparo de trechos na transcrição de arquivo
 
 O Whisper, na transcrição longa, usa o texto anterior como contexto e às vezes se perde: no audiolivro "James and
