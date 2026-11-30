@@ -1347,6 +1347,17 @@ lugar da equalização por personagem. O `--alto-falante` e a curva fixa de note
 videochamada deram cortes 157/11648, 40/8993, 240/8543 e 197/11559 Hz (iguais aos da validação offline) e uma do Hal
 ~40/11900 Hz (probabilidade de aparelho ~0,06).
 
+v29 do Malcolm (2026-11-30; configuração da v28e sem `--alto-falante`, commit bcb3a1c; 19 min): só o personagem da
+videochamada (5) saiu com aparelho, cortes 239 Hz / 10228 Hz (só o passa-altas entra: o agudo fica acima de 9 kHz). Por
+fala, na mistura original (falas de 1 s ou mais): 4 de 5 da videochamada marcadas ("It's fine, but I'm really sorry"
+deu 40/9188 Hz, por pouco) e 1 de 110 dos outros personagens (9:59,8, do personagem 1, que não chega à maioria das 6 dele: nenhum
+personagem marcado por engano). Banda da voz da videochamada além do filme (60–150 | 150–300 | 300–1k | 1–3k | 3–6k |
+6–8k, dB): original −11,7 −4,3 +0,5 −1,3 −4,8 −8,7; v28e (curva fixa) −9,2 −4,6 −0,2 +0,5 +0,0 −8,8; v29 −16,9 −4,3 +0,5
+−2,6 −0,2 −8,4. Diferença média para o original: v28e 1,7 dB, v29 1,9 dB: acerta 150 Hz–1 kHz, corta grave demais
+(−5,2 dB em 60–150) e, como a v28e, não tem a queda de 3–6 kHz do original. Os outros personagens, cauda (RT60 0,51 s
+contra 0,55), nível da voz (+1,3 dB contra +1,4), sincronia e furos (0 contra a legenda) ficaram como na v28e. Avaliação
+automática: 35 graves (v28e: 36), geral 8,8. Escuta: não feita.
+
 ### Reparo de trechos na transcrição de arquivo
 
 O Whisper, na transcrição longa, usa o texto anterior como contexto e às vezes se perde: no audiolivro "James and
