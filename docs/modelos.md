@@ -1140,6 +1140,17 @@ Kelly 22). Avaliador: 35 graves (v24: 25), geral 8,7 (8,9); naturalidade do UTMO
 como na bancada. Pico de VRAM: geração + conversão 5.681 MiB, encurtar/alongar 11.654, avaliação 10.594. Escuta (2:00–3:00): "algumas expressões até melhoraram"; os personagens expressivos o bastante, menos a Kelly e o
 homem da videochamada (126–167 s), "sem expressão".
 
+**v26: canto mantido, cauda sem chiado e melodia do ator** (2026-11-30, cb2ef03, como a v25 mais `MelodiaDoAtor`;
+sem 7:23=0:07, que apontava para o canto). 220 → 195 falas: as 25 em legenda ♪ ficaram com a voz original (a abertura e
+o bloco de 5:57–7:25; sobram "I" de 6:01,9 e "Bop." de 6:48,3, entre legendas ♪). Agudo da cauda na mistura (300 ms
+depois das falas, acima de 6 kHz contra 300–3000 Hz da fala): original −31,6, v24 −40,8, v26 −40,5 dB (a janela é quase
+toda fundo; isolado, o passa-baixas tira 5,2 dB). Faixa de tom (dublada / ator): todas as falas v24 8,70 / 8,72, v26
+8,80 / 8,73; as 20 falas de voz clara v24 8,48 / 9,13, v26 9,91 / 9,36. Kelly e videochamada, os dois que o usuário
+achou sem expressão na v25: a faixa de tom não está abaixo da do ator (v26: 10,5 / 5,3 e 8,0 / 8,0 st), mas são falas
+de 0,3–0,8 s de boca ("Hi Kelly" 0,45 s, "It's Elizabeth" 0,30), aceleradas no teto e passando do fim da boca (+0,10
+a +0,69 s); o Hal e a Lois têm falas longas. 26,1 min (vozes quase todas do cache); avaliador 27 graves, geral 8,9.
+Escuta: pendente.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.
