@@ -1157,6 +1157,10 @@ boa ("Será que o Jamie vai dar?" → "Jamie vai dar?", "É o seu tom de voz." �
 da boca; errou em "Não tenho medo seu.", "Debaixo." (de "Beneath me") e "Apatia depressiva, eu sinto."; falas de
 0,3–0,5 s quase não mudam ("Como está a escola?" segue +0,54 s). Escuta: pendente; padrão segue desligado.
 
+**v28: ambiente** (2026-11-30, 1069f3a, a v27 mais sala com reflexões a −14 dB, 0,40 s e cauda até 3 kHz, voz 1 dB
+mais baixa, `VolumePorCena` e o homem da chamada com `--alto-falante`, curva medida no original). 18,5 min; avaliador
+36 graves (v27: 35), geral 8,8. Escuta: pendente.
+
 **Timbre por personagem** (2026-11-30, voz separada da v27 dos dois lados, cada lado normalizado em 300–3000 Hz;
 diferença original − dublada em dB nas bandas 60–150 | 150–300 | 300–1k | 1–3k | 3–6k | 6–8k Hz). Filme todo: −1,3 |
 +0,2 | −0,4 | +1,3 | +3,0 | +1,4 (o que o `IgualarTimbre` já corrige). Por personagem, além do filme: Kelly +12,5 | +9,9
