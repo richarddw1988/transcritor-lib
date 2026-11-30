@@ -1151,6 +1151,12 @@ de 0,3–0,8 s de boca ("Hi Kelly" 0,45 s, "It's Elizabeth" 0,30), aceleradas no
 a +0,69 s); o Hal e a Lois têm falas longas. 26,1 min (vozes quase todas do cache); avaliador 27 graves, geral 8,9.
 Escuta: pendente.
 
+**v27: `FalaCurta` 1,0 s** (2026-11-30, 5ed9f25, a v26 mais a fala curta encurtada na boca). Encurtadas 21 → 54 de
+195; no teto de 1,15× 99 → 84; avaliador 35 graves (v26: 27), geral 8,8; 24,4 min. Onde o `gemma3:12b` achou forma curta
+boa ("Será que o Jamie vai dar?" → "Jamie vai dar?", "É o seu tom de voz." → "É seu tom.") a fala passa 0,1–0,4 s menos
+da boca; errou em "Não tenho medo seu.", "Debaixo." (de "Beneath me") e "Apatia depressiva, eu sinto."; falas de
+0,3–0,5 s quase não mudam ("Como está a escola?" segue +0,54 s). Escuta: pendente; padrão segue desligado.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.
