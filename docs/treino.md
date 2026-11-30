@@ -1,0 +1,151 @@
+# Treino das IAs: tudo o que foi treinado no projeto
+
+Última atualização: 2026-11-30. Este é o índice de **todo treino de modelo** feito na transcritor-lib: o que foi treinado,
+com que dados, o que ficou de fora para medir, quanto custou, onde estão os pesos e as cópias, o que foi adotado e como
+refazer. Os números detalhados continuam em [modelos.md](modelos.md) e o passo a passo em cada `scripts/treino/*/README.md`;
+aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for adotado) entra aqui no mesmo commit.
+
+## 1. Resumo
+
+| IA treinada | Base | Para quê | Situação | Pesos no Git | Tamanho | Passo a passo |
+|---|---|---|---|---|---|---|
+| Estimador de acústica **v1** | nenhuma (treinado do zero) | achar o personagem que fala por aparelho (telefone, computador) | **em uso** na dublagem (`/acustica` do dublador) | `docker/dublador/acustica/modelo.pt` | 4,9 MB | [scripts/treino/acustica](../scripts/treino/acustica/README.md) |
+| Estimador de acústica v2, v3 sala, v3 bandas | v1 | bandas, sala e aparelho com voz separada / mistura | **não adotados** (ver 5) | não (só cópia de segurança) | 4,9 MB cada | idem |
+| Adaptador de emoção **v4** (LoRA) | `edwixx/omnivoice-brpt-v15` | seguir etiqueta de emoção na voz da dublagem | **experimental, desligado** (`dublar --emocao`) | `modelos/emocao-v4/` | 40 MB | [scripts/treino/emocao](../scripts/treino/emocao/README.md), skill `treinar-voz-emocao` |
+| Adaptador de emoção v1, v2, v3 | idem | idem | **apagados** (trocados pelo seguinte) | não | 40 MB cada | idem |
+| Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
+
+Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
+`gpu-compartilhada`), e nenhum usou `dados/gravacoes` (voz do usuário).
+
+## 2. Regras de todo treino
+
+- **Treinar antes de baixar:** antes de trazer um modelo novo, ver se dá para ajustar um que já usamos (CLAUDE.md).
+- **Dados:** os títulos DUAL de `dados/videos` (original em inglês + dublagem brasileira profissional). A dublagem
+  profissional é a referência do que é "natural"; o original é a entrada. Mídias e recortes nunca vão para o Git.
+- **Conjuntos fixos de medida** (seção 3): validação e teste nunca entram no treino do modelo que eles medem.
+- **Medir antes de adotar** e registrar em [modelos.md](modelos.md): qualidade, tempo, pico de VRAM, tamanho. Número que
+  não foi medido é "não medido". A decisão final de voz é pela escuta do usuário, não só pelas réguas.
+- **Nada se apaga sem decisão:** pesos não adotados ficam na cópia de segurança (seção 6) para comparar antes e depois.
+- **VRAM:** o treino roda sozinho na GPU (Speaches, Ollama e dublador parados). Limitar a 11 GB: no Windows, passar
+  disso transborda para a memória comum e fica 10× mais lento sem dar erro.
+- **Sem opção nova por cenário:** quando um caso falhar (telefone, sala, toalha), o exemplo vai para os dados de treino
+  ou de validação, não para uma flag nova.
+
+## 3. Títulos e para que cada um serve
+
+| Título (DUAL) | Emoção v4 | Acústica v1–v3 | Whisper LoRA | Medidas da dublagem |
+|---|---|---|---|---|
+| Malcolm S01E01 | fora | **validação** | treino | mídia de teste da dublagem (10 min) |
+| Malcolm S01E02–E04 | treino | treino | treino (E02–E03) / **teste** (E04) | — |
+| Mortal Kombat 2 | treino | treino | treino (1ª metade) / **teste** (2ª) | — |
+| Quando o Céu se Engana | treino | treino | — | — |
+| O Sorveteiro | treino | treino | — | — |
+| Truque de Mestre 3 | treino | **teste sintético retido** | — | — |
+| Welcome to Derry S00E01 | **treino** (título inteiro) | **teste** (5:00–15:00) | — | teste "nunca visto" |
+| Superman (2025) | **treino** (título inteiro) | **teste** (20:00–30:00) | — | teste "nunca visto" |
+
+**Atenção:** Derry e Superman são "nunca vistos" para o estimador de acústica e para as réguas de áudio, mas **o
+adaptador de emoção v4 treinou com os dois títulos inteiros**. Medidas de emoção ou prosódia com `--emocao` nesses dois
+trechos não valem como teste; para isso, use o Malcolm S01E01 ou separe um título novo antes do próximo treino de emoção.
+
+## 4. Adaptador de emoção (LoRA do OmniVoice pt-BR)
+
+**Problema:** o OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vinha só da amostra
+clonada, que é neutra. Escuta de 2026-11-26: "as vozes não têm expressão".
+
+**Como funciona:** LoRA (r 16, alpha 32) nas projeções de atenção e MLP do Qwen3 dentro do OmniVoice, treinado com o
+código do próprio pacote (`omnivoice.training`). Cada exemplo imita o pedido da dublagem: referência neutra de outra
+fala da mesma voz (ECAPA ≥ 0,6) → fala alvo, com a etiqueta no fim da instrução (`portuguese accent, angry, shouting`).
+Perda só no alvo. O serviço carrega o adaptador sem `peft` (`docker/dublador/lora.py`) e liga só nas falas com
+etiqueta (`DUBLADOR_LORA_MODO=emocao`).
+
+**Dados:** faixa PT-BR dos títulos da seção 3, transcrita pela lib, canal central separado pelo Demucs `htdemucs_ft` a
+24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55). Ficam em `dados/treino-emocao/` do clone principal
+(`F:\Projeto\transcritor-lib\dados\treino-emocao`), fora do Git.
+
+| Rodada | Data | Etiquetas | Pares / passos | Tempo / pico de VRAM | Resultado | Destino |
+|---|---|---|---|---|---|---|
+| v1 | 2026-11-28 | `gemma3:12b` pelo texto + volume e tom medidos | 2.305 / 214 (4 épocas, lr 1e-4) | 17,5 min / 3,27 GB | r do tom 0,63 → 0,67; escuta: "as vozes ficaram estranhas"; fim das falas seco (−18 dB) | apagado |
+| v2, v3 | 2026-11-28 | emotion2vec+ large pelo áudio (até 500 por classe); v3 com 10% sem condição (CFG) | 1.000 passos, lr 2e-4 | 90 min / 3,30 GB | tom r 0,06 → 0,10; escuta: "nenhum convence" | apagados |
+| **v4** | 2026-11-28 | como v3, só recortes que terminam em silêncio; + Derry e Sorveteiro | 1.140 / 350 | 53 min / 3,15 GB | fim da fala −41 dB (sem adaptador −42); erro de palavras na bancada 6,5% → 4,8%; escuta: "cortes sumiram", emoção "melhorou um pouco" mas "ainda não convence" | **em `modelos/emocao-v4/`**, desligado por padrão |
+
+Contagem por título e etiqueta do v4: `modelos/emocao-v4/lora.json` (campo `resumo`).
+
+**Onde está:** `modelos/emocao-v4/` (Git; SHA-256 no [README](../modelos/emocao-v4/README.md)) → copiado pelo
+`scripts/preparar-ambiente.ps1` para o volume Docker `transcritor-dublador-hf` (`emocao/v4`), que é onde o serviço lê
+(`DUBLADOR_LORA`). Cópia de segurança em `F:\Projeto\backup-modelos\emocao-v4`.
+
+**O que sobra:** "surprised" sai demais nas etiquetas; "scared" tem poucos exemplos; a emoção não convence na escuta.
+Próxima tentativa proposta (aguarda aprovação): LoRA de **prosódia/expressão** com a dublagem profissional como alvo
+fala a fala (não só uma etiqueta), separando um título de teste que o treino não veja.
+
+## 5. Estimador de acústica
+
+**Problema:** a voz dublada sai "seca e igual" mesmo quando o personagem fala por telefone ou numa sala com eco. A
+solução antiga eram opções manuais (`--alto-falante`, `FiltroAltoFalante`); a proposta da auditoria de 2026-11-30 foi
+trocar por um modelo que **estima o canal** da fala original.
+
+**Como funciona:** CNN+GRU pequena (log-mel de 80 bandas a 24 kHz → 9 saídas; 1,25 M parâmetros): ganho em 5 bandas
+(relativo a 300–1000 Hz), corte baixo e alto do aparelho, RT60 e nível da cauda da sala. Treino **autossupervisionado**:
+vozes secas passam por canais sorteados (`canal.py`: equalização, telefone, alto-falante, sala, codec, ruído) e o modelo
+aprende a devolver os parâmetros sorteados. Não precisa de rótulo nem de baixar nada (imagem do avaliador).
+
+**Dados:** 4.821 vozes secas do cache do OmniVoice + 3.011 falas da dublagem profissional (4,55 h), preparadas por
+`dados.py` em `F:\Projeto\acustica-dados` (fora do Git). Pares inglês × profissional e fundos reais da v2/v3: `preparar_v2.py` e `fundos_v3.py`.
+
+| Versão | Mudança | Treino | Resultado | Destino |
+|---|---|---|---|---|
+| **v1** | só sintético | 30 mil passos, 46,8 min, pico 1.675 MiB | retido: bandas 1,5–2,8 dB, cortes 88%/97%; videochamada 5 de 5 falas, 1 de 110 alarmes falsos | **em uso** (só a detecção de aparelho, na mistura original) |
+| v2 | metade passada pelo Demucs + concordância inglês × profissional (peso 0,5) | 15 mil passos, 41,0 min, 3.174 MiB | achatou: prevê quase o mesmo canal para todos | cópia de segurança |
+| v3 sala | sala e aparelho na mistura (90%) | 15 mil passos, 22,0 min, 1.675 MiB | 7 de 110 alarmes falsos; sala real não acompanha | cópia de segurança |
+| v3 bandas | contraste InfoNCE (0,1) | 8 mil passos, 23,1 min, 3.174 MiB | perdeu a calibração (até 15,7 dB de erro) | cópia de segurança |
+
+Uso: 8–9 ms por fala em CPU, sem VRAM. Números completos em [modelos.md](modelos.md), "Estimador de acústica (Fase 1)".
+
+**Lição:** o Demucs tira a reverberação junto com o fundo, então a sala não se mede na voz separada; e nenhuma versão
+acompanhou o RT60 das cenas reais (0,75–0,98 s medidos no original contra 0,04–0,35 s previstos). Sala e bandas por
+personagem continuam pela medida direta, não pelo estimador.
+
+**Onde está:** v1 em `docker/dublador/acustica/modelo.pt` (Git, 5.161.798 bytes, SHA-256
+`5d18373c7c60c62340f73d7c77b56e816a01fdffe74122937b55493528ce5b68`), entra na imagem do dublador. Pesos e métricas de
+todas as versões em `F:\Projeto\acustica-modelo\v1`, `v2`, `v3_sala`, `v3_bandas`, com cópia em `F:\Projeto\backup-modelos`.
+
+## 6. Whisper com LoRA de legendas
+
+**Problema:** lacunas da transcrição em filmes. **Treino** (2026-11-26): LoRA r 32 (57,7 M pesos) com as legendas SDH
+da 1ª metade de Mortal Kombat 2 + Malcolm E01–E03 (551 trechos, 83 min, 2 épocas, 24 min; pico de 4,05 GB).
+
+**Resultado:** nos trechos com fala melhorou (episódio de fora 6,65% → 5,69%), mas **na lib inteira piorou** (episódio
+8,79% → 9,99%, filme 9,49% → 15,38%), porque escreve interjeições nos trechos sem fala: no treino só viu trechos com
+fala. Não adotado. Ficaram a imagem `transcritor/treino:whisper-lora` e o volume `transcritor-treino-hf` (large-v3
+original); o modelo convertido para o Speaches foi apagado e o adaptador não foi guardado (refazer pelo README).
+
+**Para tentar de novo:** trechos sem fala com texto vazio, 10–20 títulos, medir sempre na lib inteira.
+
+## 7. Onde fica cada coisa
+
+| O quê | Onde | No Git? | Se perder |
+|---|---|---|---|
+| Scripts de treino e medida | `scripts/treino/`, `scripts/medir/` | sim | — |
+| Pesos em uso (acústica v1, emoção v4) | `docker/dublador/acustica/`, `modelos/emocao-v4/` | sim (~45 MB) | — |
+| Pesos não adotados (acústica v2/v3) | `F:\Projeto\acustica-modelo`, `F:\Projeto\backup-modelos` | não | retreinar (seção 5) |
+| Recortes e etiquetas da emoção | `F:\Projeto\transcritor-lib\dados\treino-emocao` | não (mídia) | refazer do `dados/videos` (~1 h de preparo, pico 5,02 GB) |
+| Recortes da acústica | `F:\Projeto\acustica-dados` | não (mídia) | `dados.py` |
+| Medidas de validação e teste | `F:\Projeto\referencias` | não | `scripts/medir`, `validar*.py` |
+| Bases baixadas (OmniVoice, Whisper) | volumes Docker `transcritor-dublador-hf`, `transcritor-treino-hf` | não | baixam de novo |
+| Títulos DUAL | `dados/videos` | não | **não se recriam: guardar fora** |
+
+Cópia de segurança: `F:\Projeto\backup-modelos` tem README e `SHA256SUMS.txt`. Recomendação: copiar essa pasta e os
+títulos DUAL para um HD externo ou nuvem; o que está no Git já está no GitHub.
+
+**Restaurar num clone limpo:** `.\scripts\preparar-ambiente.ps1` constrói a imagem do dublador (com a acústica v1) e
+copia o adaptador de emoção para o volume. Conferir com `docker logs dublador` ("Adaptador de emoção …").
+
+## 8. Registrar um treino novo
+
+1. Antes: dizer o problema, a base, os dados, o conjunto de teste que fica de fora e se cabe nos 12 GB.
+2. Durante: anotar passos, tempo, pico de VRAM; salvar métricas junto com os pesos.
+3. Depois: números em [modelos.md](modelos.md), linha na tabela da seção 1 e na seção 3 deste arquivo, SHA-256 dos pesos.
+4. Adotado: pesos pequenos no Git (`modelos/<nome>/` com README e SHA-256) e cópia no `preparar-ambiente.ps1`.
+   Não adotado: pesos na cópia de segurança, motivo registrado aqui.
