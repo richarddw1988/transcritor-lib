@@ -268,4 +268,18 @@ public sealed class DublagemVozGeradaTests
         var vizinhas = cauda.Zip(cauda.Skip(1), (a, b) => a * b).Sum() / cauda.Sum(a => a * a);
         Assert.InRange(vizinhas, 0.2, 0.9);
     }
+
+    [Fact]
+    public void A_sala_com_reflexoes_tem_as_paredes_perto()
+    {
+        const int taxa = 24000;
+        var (sem, _) = VozGerada.Amostras(Sala.Resposta(taxa));
+        var (com, _) = VozGerada.Amostras(Sala.Resposta(taxa, reflexoes: true));
+
+        foreach (var (atraso, db) in Sala.Reflexoes)
+        {
+            var k = (int)(atraso * taxa);
+            Assert.Equal(Math.Pow(10, db / 20) * 32767, com[k] - sem[k], 2.0); // a mesma cauda, mais o impulso da parede
+        }
+    }
 }

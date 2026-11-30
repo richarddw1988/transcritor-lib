@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Microsoft.Extensions.Options;
 using Transcritor.Arquivo.Midia;
 using Transcritor.Arquivo.Separacao;
+using Transcritor.Core;
 using Transcritor.Core.Contratos;
 using Transcritor.Core.Erros;
 using Transcritor.Core.Legendas;
@@ -1356,6 +1357,28 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal([new MesmoPersonagem(348, 7)], restantes!);
         Assert.Null(Dublador.SemCanto(null, []));
+    }
+
+    [Fact]
+    public void Fala_no_alto_falante_leva_as_do_mesmo_personagem()
+    {
+        var falas = new List<(double, double)> { (126, 127), (128, 129), (130, 131), (150, 151) };
+
+        Assert.Equal([0, 3], Dublador.FalasNoAltoFalante(falas, [2, 0, 1, 2], [126.5]).Order());
+        Assert.Equal([1], Dublador.FalasNoAltoFalante(falas, null, [129.5]));
+        Assert.Empty(Dublador.FalasNoAltoFalante(falas, null, null));
+        Assert.Throws<TranscritorException>(() => Dublador.FalasNoAltoFalante(falas, null, [200]));
+    }
+
+    [Theory]
+    [InlineData("348", 348)]
+    [InlineData("5:48.5", 348.5)]
+    [InlineData("1:00:02", 3602)]
+    public void Tempo_escrito_e_lido(string texto, double segundos)
+    {
+        Assert.Equal(segundos, TempoTexto.Ler(texto));
+        Assert.Null(TempoTexto.Tentar("1:2:3:4"));
+        Assert.Throws<FormatException>(() => TempoTexto.Ler("x"));
     }
 
     [Fact]

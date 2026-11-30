@@ -44,6 +44,13 @@ public sealed record PedidoDublagem(
     /// pares de pessoas diferentes (0,25 e 0,26), e nenhuma medida do áudio (idade, tom, cena, diálogo) separou os dois casos.
     /// </summary>
     public IReadOnlyList<MesmoPersonagem>? MesmosPersonagens { get; init; }
+
+    /// <summary>
+    /// Momentos (segundos na mídia original) de falas de quem fala por um alto-falante: tela, computador, telefone. A fala
+    /// do momento (a até 2 s) e, com uma voz por personagem, todas as do personagem dela soam como saindo de um
+    /// alto-falante pequeno (300–3400 Hz). No Malcolm o homem da videochamada saía com voz de quem está na sala.
+    /// </summary>
+    public IReadOnlyList<double>? AltoFalante { get; init; }
 }
 
 /// <summary>A fala que toca em <paramref name="Fala"/> é do mesmo personagem que a fala que toca em <paramref name="Com"/>.</summary>
@@ -59,28 +66,12 @@ public sealed record MesmoPersonagem(double Fala, double Com)
     {
         ArgumentNullException.ThrowIfNull(texto);
         var partes = texto.Split('=');
-        if (partes.Length != 2 || Tempo(partes[0]) is not { } fala || Tempo(partes[1]) is not { } com)
+        if (partes.Length != 2 || TempoTexto.Tentar(partes[0]) is not { } fala || TempoTexto.Tentar(partes[1]) is not { } com)
         {
             throw new FormatException($"Esperado \"tempo=tempo\" (ex.: 5:48=0:07), veio \"{texto}\".");
         }
 
         return new MesmoPersonagem(fala, com);
-    }
-
-    private static double? Tempo(string texto)
-    {
-        var segundos = 0.0;
-        foreach (var parte in texto.Trim().Split(':'))
-        {
-            if (!double.TryParse(parte, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v))
-            {
-                return null;
-            }
-
-            segundos = (segundos * 60) + v;
-        }
-
-        return texto.Split(':').Length <= 3 ? segundos : null;
     }
 }
 

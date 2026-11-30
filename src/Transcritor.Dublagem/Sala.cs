@@ -25,6 +25,14 @@ internal static class Sala
     /// </summary>
     internal const double CorteCauda = 4000;
 
+    /// <summary>
+    /// Reflexões iniciais (atraso em segundos, nível em dB contra a voz direta), as paredes perto de quem fala. Bancada na
+    /// v27 do Malcolm (2:00–3:00, 2026-11-30): com elas, cauda com corte de 3 kHz a −14 dB e a voz 2 dB mais baixa, os
+    /// começos de fala que saem do silêncio de golpe caíram de 44 para 21 por minuto (o ator 33, a profissional 22) e o
+    /// nível ficou o do ator; a cauda já era mais longa que a do ator, e alongá-la não mudava isso.
+    /// </summary>
+    internal static readonly (double Atraso, double Nivel)[] Reflexoes = [(0.007, -9), (0.013, -11), (0.021, -13), (0.034, -15)];
+
     /// <summary>Atraso da primeira reflexão (segundos).</summary>
     internal const double Atraso = 0.005;
 
@@ -37,7 +45,7 @@ internal static class Sala
     /// segundos, com energia <paramref name="nivel"/> dB em relação a ele.
     /// Para o filtro <c>afir</c> do ffmpeg, sem normalizar (<c>gtype=none:irnorm=-1</c>).
     /// </summary>
-    internal static byte[] Resposta(int taxa, double reverberacao = Reverberacao, double nivel = Nivel)
+    internal static byte[] Resposta(int taxa, double reverberacao = Reverberacao, double nivel = Nivel, double corte = CorteCauda, bool reflexoes = false)
     {
         if (reverberacao <= 0 || reverberacao > Duracao)
         {
@@ -56,7 +64,7 @@ internal static class Sala
         }
 
         // Agudo amortecido: passa-baixas de 1ª ordem na cauda (o impulso direto fica intacto).
-        var alfa = 1 - Math.Exp(-2 * Math.PI * CorteCauda / taxa);
+        var alfa = 1 - Math.Exp(-2 * Math.PI * corte / taxa);
         var filtrado = 0.0;
         for (var i = 0; i < n; i++)
         {
@@ -66,6 +74,16 @@ internal static class Sala
         }
 
         var escala = Math.Pow(10, nivel / 20) / Math.Sqrt(energia);
+        for (var i = 0; i < n; i++)
+        {
+            cauda[i] *= escala;
+        }
+
+        foreach (var (atraso, db) in reflexoes ? Reflexoes : [])
+        {
+            cauda[(int)(atraso * taxa)] += Math.Pow(10, db / 20);
+        }
+
         var dados = n * 2;
         var c = new byte[44 + dados];
         "RIFF"u8.CopyTo(c);
@@ -82,7 +100,7 @@ internal static class Sala
         BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), dados);
         for (var i = 0; i < n; i++)
         {
-            var v = i == 0 ? 1.0 : cauda[i] * escala;
+            var v = i == 0 ? 1.0 : cauda[i];
             BinaryPrimitives.WriteInt16LittleEndian(c.AsSpan(44 + (i * 2)), (short)Math.Clamp(Math.Round(v * 32767), short.MinValue, short.MaxValue));
         }
 

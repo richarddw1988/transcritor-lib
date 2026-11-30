@@ -471,7 +471,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      gritando, cantando ou sussurrando pode virar outro personagem (no Malcolm, o Hal gritando; nenhuma medida do áudio
      separa isso de pessoas diferentes): `--mesmo-personagem 5:48=0:07` (pode repetir) diz que a fala que toca em 5:48 é
      do personagem da fala de 0:07, que fica com a voz dele; o tempo pode cair dentro da fala ou a até 2 s dela (se cair
-     numa fala que já é desse personagem, vale a mais perto de outro; num canto mantido, `ManterCanto`, é ignorado). **Estéreo (curso,
+     numa fala que já é desse personagem, vale a mais perto de outro; num canto mantido, `ManterCanto`, é ignorado).
+     Quem fala por tela, computador ou telefone (no Malcolm, o homem da videochamada) sai com voz de quem está na sala:
+     `--alto-falante 2:06` (pode repetir) faz a fala desse tempo e todas as do personagem dela soarem como um
+     alto-falante pequeno (320–3400 Hz, +4 dB em 1,5 kHz). **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
      `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
@@ -894,8 +897,9 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   pessoas). `PedidoDublagem.Correcoes` (`CorrecaoFala`) dubla de novo com correções suas para falas específicas, e
   `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`).
   `PedidoDublagem.MesmosPersonagens` (`MesmoPersonagem(fala, com)`, em segundos; `MesmoPersonagem.Ler("5:48=0:07")` lê
-  o formato do Cli) junta personagens que a impressão de voz separou:
-  `new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")] }`. A conversão de timbre
+  o formato do Cli) junta personagens que a impressão de voz separou, e `PedidoDublagem.AltoFalante` (momentos em
+  segundos; `TempoTexto.Ler("2:06")` lê "348", "5:48" ou "1:05:48") põe falas no som de alto-falante:
+  `new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")], AltoFalante = [TempoTexto.Ler("2:06")] }`. A conversão de timbre
   (`ConverterTimbre`) usa `IConversorTimbre` (padrão: `ClienteDublador`, `POST /timbre`): `ConverterTimbreAsync(voz,
   referencia, forca, ct)` devolve a voz com o timbre da referência, em WAV de 24 kHz.
   `IImpressaoVoz.ImpressaoAsync` devolve `ImpressaoVoz` com o vetor ECAPA, o tom mediano (`F0`), `Genero`, `Idade` e
@@ -1058,6 +1062,8 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, com o agudo da cauda amortecido acima de 4 kHz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
 | `ReverberacaoSala` | `0.35` | Tempo (s, de 0 a 0,6) para a reverberação da sala cair 60 dB. Em escuta: `0.40` com `NivelSala` `-13` e `VolumeVozAcimaDaOriginal` `1` deixou cauda e volume da voz perto do original no Malcolm (2:00–3:00), onde o usuário ainda ouvia "falando no microfone" |
 | `NivelSala` | `-16` | Energia da reverberação da sala em relação à voz direta (dB); ver `ReverberacaoSala` |
+| `CorteCaudaSala` | `4000` | Corte (Hz) do passa-baixas na cauda da sala: a cauda de ruído branco soava como chiado |
+| `ReflexoesSala` | `false` | Soma à sala as reflexões iniciais das paredes (7, 13, 21 e 34 ms, de −9 a −15 dB). Na bancada da v27 (com `NivelSala` −14, `CorteCaudaSala` 3000 e a voz 2 dB mais baixa) os começos de fala secos caíram de 44 para 21 por minuto, como na dublagem profissional. Em escuta |
 | `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
 | `SeguirIntensidade` | `true` | Acerta o volume de cada fala para seguir a intensidade da original (canal central nos filmes) |
 | `VariacaoIntensidade` | `9` | Quanto o volume de uma fala pode se afastar da mediana das falas (dB) |

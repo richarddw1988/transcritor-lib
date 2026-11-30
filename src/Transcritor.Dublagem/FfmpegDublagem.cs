@@ -52,6 +52,27 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     /// acima de 1 acelera, abaixo desacelera. Medido em 30 falas do Malcolm (WER pelo Whisper): 1,2% na natural e de 0,4%
     /// a 1,2% de 0,85× a 1,5×; pedir a duração ao OmniVoice dava 7,5–8,7% mais lenta e 19% a 1,15× (e não saía na duração).
     /// </summary>
+    /// <summary>Passa o WAV pelo filtro de áudio <paramref name="filtro"/> do ffmpeg (mesma taxa, 16 bits).</summary>
+    internal async Task<byte[]> FiltrarAsync(byte[] wav, string filtro, string pasta, CancellationToken cancellationToken)
+    {
+        var entrada = Path.Combine(pasta, "filtro-entrada.wav");
+        var saida = Path.Combine(pasta, "filtro-saida.wav");
+        await File.WriteAllBytesAsync(entrada, wav, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RodarAsync(
+                ["-hide_banner", "-nostdin", "-y", "-i", entrada, "-af", filtro, "-c:a", "pcm_s16le", "-f", "wav", saida],
+                "filtrar a voz",
+                cancellationToken).ConfigureAwait(false);
+            return await File.ReadAllBytesAsync(saida, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            File.Delete(entrada);
+            File.Delete(saida);
+        }
+    }
+
     internal async Task<byte[]> MudarRitmoAsync(byte[] wav, double fator, string pasta, CancellationToken cancellationToken)
     {
         var entrada = Path.Combine(pasta, "ritmo-entrada.wav");

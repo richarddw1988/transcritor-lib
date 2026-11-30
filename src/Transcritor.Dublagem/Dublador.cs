@@ -176,6 +176,8 @@ internal sealed partial class Dublador(
                 ? await DeslocamentosTomAsync(pcm, unidades, vozes, falantes?.Rotulos, cancellationToken).ConfigureAwait(false)
                 : new double?[unidades.Count];
             var mudarTom = _opcoes.SeguirTom;
+            var altoFalante = FalasNoAltoFalante(
+                unidades.Select(u => (u.Inicio, u.Fim)).ToList(), falantes?.Rotulos, pedido.AltoFalante);
             var trilha = Path.Combine(pasta, "voz.wav");
             var falas = new List<FalaDublada>(unidades.Count);
             using (var t = new TrilhaVoz(trilha, TaxaVoz))
@@ -203,6 +205,11 @@ internal sealed partial class Dublador(
                             // ffmpeg sem o filtro rubberband: segue sem mexer no tom.
                             mudarTom = false;
                         }
+                    }
+
+                    if (altoFalante.Contains(i))
+                    {
+                        wav = await ffmpeg.FiltrarAsync(wav, FiltroAltoFalante, pasta, cancellationToken).ConfigureAwait(false);
                     }
 
                     var ganho = niveis is null
@@ -251,7 +258,7 @@ internal sealed partial class Dublador(
             if (_opcoes.SalaNaVoz && partesFundo.Count > 0)
             {
                 sala = Path.Combine(pasta, "sala.wav");
-                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz, _opcoes.ReverberacaoSala, _opcoes.NivelSala), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz, _opcoes.ReverberacaoSala, _opcoes.NivelSala, _opcoes.CorteCaudaSala, _opcoes.ReflexoesSala), cancellationToken).ConfigureAwait(false);
             }
 
             await ffmpeg.MixarAsync(
@@ -737,6 +744,46 @@ internal sealed partial class Dublador(
         return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
             ? Cantadas(frases.Select(f => (f.Inicio, f.Fim)).ToList(), Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
             : [];
+    }
+
+    /// <summary>
+    /// Som de alto-falante pequeno (tela, computador, telefone) para a fala de quem não está na cena: banda de 320 a 3400 Hz
+    /// (12 dB/oitava) e +4 dB em 1,5 kHz. Bancada na v27 do Malcolm, no homem da videochamada (em escuta).
+    /// </summary>
+    internal const string FiltroAltoFalante = "highpass=f=320:poles=2,lowpass=f=3400:poles=2,equalizer=f=1500:t=q:w=1:g=4";
+
+    /// <summary>
+    /// Falas (índices) que soam por alto-falante (<see cref="PedidoDublagem.AltoFalante"/>): a de cada momento (dentro dela
+    /// ou a até <see cref="Falantes.ToleranciaMomento"/> s) e, com personagens, todas as do personagem dela.
+    /// </summary>
+    /// <exception cref="TranscritorException">Momento sem fala perto.</exception>
+    internal static HashSet<int> FalasNoAltoFalante(IReadOnlyList<(double Inicio, double Fim)> falas, IReadOnlyList<int>? rotulos, IReadOnlyList<double>? momentos)
+    {
+        var lista = new HashSet<int>();
+        if (momentos is not { Count: > 0 })
+        {
+            return lista;
+        }
+
+        foreach (var (candidatas, _) in Falantes.Ligacoes(falas, [.. momentos.Select(m => new MesmoPersonagem(m, m))]))
+        {
+            var fala = candidatas[0];
+            if (rotulos is null)
+            {
+                lista.Add(fala);
+                continue;
+            }
+
+            for (var i = 0; i < falas.Count; i++)
+            {
+                if (rotulos[i] == rotulos[fala])
+                {
+                    lista.Add(i);
+                }
+            }
+        }
+
+        return lista;
     }
 
     /// <summary>
