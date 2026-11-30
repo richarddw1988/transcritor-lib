@@ -1157,6 +1157,17 @@ boa ("Será que o Jamie vai dar?" → "Jamie vai dar?", "É o seu tom de voz." �
 da boca; errou em "Não tenho medo seu.", "Debaixo." (de "Beneath me") e "Apatia depressiva, eu sinto."; falas de
 0,3–0,5 s quase não mudam ("Como está a escola?" segue +0,54 s). Escuta: pendente; padrão segue desligado.
 
+**Timbre por personagem** (2026-11-30, voz separada da v27 dos dois lados, cada lado normalizado em 300–3000 Hz;
+diferença original − dublada em dB nas bandas 60–150 | 150–300 | 300–1k | 1–3k | 3–6k | 6–8k Hz). Filme todo: −1,3 |
++0,2 | −0,4 | +1,3 | +3,0 | +1,4 (o que o `IgualarTimbre` já corrige). Por personagem, além do filme: Kelly +12,5 | +9,9
+| 0,0 | −0,8 | −6,1 | +0,2 (falta grave e sobra agudo); Hal +3,2 | +2,7 | −0,1 | +0,3 | +5,2 | +4,5 (abafado); estagiária
++10,8 | +4,5 | −0,3 | +0,5 | +6,0 | +10,8; Craig +4,0 | +0,7 | −0,1 | +0,5 | +3,3 | +3,3; chamada −4,5 | −0,6 | 0,0 | +1,2 |
+−2,2 | +2,0; Lois +0,6 | −2,7 | −0,4 | +1,8 | −0,7 | −2,9; Malcolm já bate (até 1,9). O meio bate em todos (desvio entre
+personagens 0,2–0,8 dB); grave e agudo variam 3,9–5,8 dB. Na lib atrás de `TimbrePorPersonagem` (desligado), até ±9 dB,
+só com 5 s de fala. Voz da chamada no original: −14 a −24 dB abaixo de 200 Hz (o Hal −6 a −13), agudo caindo desde
+2 kHz (−15 dB em 4 kHz contra −8 do Hal), sem marca de codec nem compressão, sala seca (cauda −27 dB em 50 ms; a dublada
+−18,5). Escuta: pendente.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.

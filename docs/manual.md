@@ -546,7 +546,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      alto, fala baixa mais baixa, como na dublagem profissional; `ProporcaoIntensidade`), em até ±9 dB
      (`SeguirIntensidade`); o relatório traz o ajuste (`ganho`, em dB). Nos filmes, a voz dublada é equalizada pelo
      espectro da voz original (a mistura menos o fundo separado, sem outra passada do separador), até 3 kHz e ±6 dB por
-     banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos.
+     banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos. Com `TimbrePorPersonagem` (desligado até a
+     escuta), cada personagem com 5 s de fala ou mais ganha antes disso a própria equalização, até ±9 dB por banda, pela
+     voz original dele: na v27 a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo.
   7. **Emoção** (`--emocao`; experimental, desligada por padrão: na escuta as vozes soaram estranhas): antes de gerar as vozes, o `gemma3:12b`
      etiqueta cada fala com uma emoção (neutral, happy, sad, angry, scared, surprised) e uma entrega (normal, shouting,
      whisper) pela tradução, por 3 falas vizinhas de cada lado e pelo volume e tom da fala original em relação ao normal
@@ -1083,6 +1085,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `ForcaTimbre` | `0.3` | Quanto o conversor muda o timbre (`tau` do OpenVoice; menor muda menos) |
 | `SotaqueNaInstrucao` | `false` | Põe `portuguese accent` na instrução das vozes da dublagem para português. Os sotaques do OmniVoice são para texto em inglês e o usuário ouviu o sotaque oscilar; sem ele, a semelhança entre falas da mesma voz subiu de 0,54 para 0,58 na bancada. Com `Emocao` ligada, o sotaque continua (o adaptador foi treinado com ele) |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
+| `TimbrePorPersonagem` | `false` | Com o fundo separado e vozes por personagem, equaliza cada personagem pelo espectro da voz original dele (até ±9 dB por banda, só com 5 s de fala ou mais), antes da equalização do filme: a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo. Fala de `--alto-falante` usa a curva do alto-falante no lugar desta |
 | `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
 | `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas (e, em `avaliacao/`, das medidas da avaliação e da voz do ator separada) |
 

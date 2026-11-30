@@ -106,4 +106,24 @@ public sealed class DublagemTimbreTests
             "entry(1000,3.1);entry(2999,3.1);entry(3000,-2.5);entry(5999,-2.5);entry(6000,-4);entry(9999,-4);entry(12000,0)'",
             filtro);
     }
+
+    [Fact]
+    public void PorPersonagem_da_o_grave_que_falta_so_a_quem_tem_voz_suficiente()
+    {
+        // Personagem 0 como a Kelly: a dublada com 10 dB a menos de grave; o 1 já bate; o 2 tem só 3 s de fala.
+        double[] atriz = [-6, -8, -4, -6, -12, -18];
+        double[] kelly = [-16, -18, -4, -6, -6, -18];
+        double[] igual = [-10, -8, -4, -6, -10, -14];
+        double[]?[] originais = [atriz, atriz, igual, igual, atriz, null];
+        double[]?[] dubladas = [kelly, kelly, igual, igual, kelly, kelly];
+        double[] duracoes = [3, 3, 4, 4, 3, 9];
+        int[] rotulos = [0, 0, 1, 1, 2, 2];
+
+        var ganhos = Timbre.PorPersonagem(originais, dubladas, duracoes, rotulos);
+
+        Assert.Equal(new[] { 0 }, ganhos.Keys);
+        Assert.True(ganhos[0][0] > 6 && ganhos[0][1] > 6); // grave de volta
+        Assert.True(ganhos[0][4] < -3); // agudo a mais tirado
+        Assert.All(ganhos[0], g => Assert.InRange(g, -Timbre.CorrecaoMaximaPersonagem, Timbre.CorrecaoMaximaPersonagem));
+    }
 }

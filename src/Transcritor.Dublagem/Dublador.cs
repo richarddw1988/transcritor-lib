@@ -74,7 +74,7 @@ internal sealed partial class Dublador(
             // o que deixa o som original fora das falas dubladas.
             var cantadas = _opcoes.ManterCanto && _opcoes.ManterSomSemFala && ManterFundo(info, faixa)
                 ? await CantadasAsync(pedido.Midia, info, falado, frases, pasta, cancellationToken).ConfigureAwait(false)
-                : [];
+                : new Dictionary<int, string>();
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
             var pcm = Path.Combine(pasta, "original.pcm");
@@ -101,9 +101,11 @@ internal sealed partial class Dublador(
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
             var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
-            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas) = ManterFundo(info, faixa)
-                ? await SepararFundoAsync(pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas).ConfigureAwait(false)
-                : ([], null, null, null);
+            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, espectrosFalas) = ManterFundo(info, faixa)
+                ? await SepararFundoAsync(
+                    pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas,
+                    _opcoes.TimbrePorPersonagem ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null).ConfigureAwait(false)
+                : ([], null, null, null, null);
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
@@ -179,6 +181,9 @@ internal sealed partial class Dublador(
             var mudarTom = _opcoes.SeguirTom;
             var altoFalante = FalasNoAltoFalante(
                 unidades.Select(u => (u.Inicio, u.Fim)).ToList(), falantes?.Rotulos, pedido.AltoFalante);
+            var timbres = espectrosFalas is not null && falantes is { } comRotulos
+                ? FiltrosPorPersonagem(espectrosFalas, vozes, unidades, comRotulos.Rotulos)
+                : new Dictionary<int, string>();
             var trilha = Path.Combine(pasta, "voz.wav");
             var falas = new List<FalaDublada>(unidades.Count);
             using (var t = new TrilhaVoz(trilha, TaxaVoz))
@@ -211,6 +216,11 @@ internal sealed partial class Dublador(
                     if (altoFalante.Contains(i))
                     {
                         wav = await ffmpeg.FiltrarAsync(wav, FiltroAltoFalante, pasta, cancellationToken).ConfigureAwait(false);
+                    }
+                    else if (falantes is { } fr && timbres.TryGetValue(fr.Rotulos[i], out var filtroPersonagem))
+                    {
+                        // O alto-falante indicado vale mais que a medida: a curva dele já é a do original.
+                        wav = await ffmpeg.FiltrarAsync(wav, filtroPersonagem, pasta, cancellationToken).ConfigureAwait(false);
                     }
 
                     var ganho = niveis is null
@@ -1318,15 +1328,18 @@ internal sealed partial class Dublador(
     /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
     /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
-    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas)> SepararFundoAsync(
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, double[]?[]? EspectrosFalas)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
-        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, List<(double Inicio, double Fim)>? cenas = null)
+        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, List<(double Inicio, double Fim)>? cenas = null,
+        List<(double Inicio, double Fim)>? falasDubladas = null)
     {
         if (separador is null)
         {
-            return ([], null, null, null);
+            return ([], null, null, null, null);
         }
+
+        var espectrosFalas = falasDubladas is null ? null : new double[]?[falasDubladas.Count];
 
         var espectros = new List<double[]>();
         var quadrosVoz = new List<double>();
@@ -1340,13 +1353,24 @@ internal sealed partial class Dublador(
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
             var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
-            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal)
+            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal || espectrosFalas is not null)
             {
                 var (vozOriginal, taxaVoz) = Timbre.Diferenca(wav, fundo);
                 var naParte = palavras.Where(p => p.Fim > inicio && p.Inicio < inicio + tamanho).ToList();
                 if (_opcoes.IgualarTimbre && Timbre.Espectro(vozOriginal, taxaVoz, naParte.Select(p => (p.Inicio - inicio, p.Fim - inicio))) is { } espectro)
                 {
                     espectros.Add(espectro);
+                }
+
+                // Cada fala é medida na parte em que começa, só nas palavras dela.
+                for (var k = 0; espectrosFalas is not null && k < espectrosFalas.Length; k++)
+                {
+                    var f = falasDubladas![k];
+                    if (f.Inicio >= inicio && f.Inicio < inicio + tamanho)
+                    {
+                        espectrosFalas[k] = Timbre.Espectro(
+                            vozOriginal, taxaVoz, naParte.Where(p => p.Inicio < f.Fim && p.Fim > f.Inicio).Select(p => (p.Inicio - inicio, p.Fim - inicio)));
+                    }
                 }
 
                 if (_opcoes.VolumeDaVozOriginal)
@@ -1374,7 +1398,23 @@ internal sealed partial class Dublador(
 
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
         return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz),
-            quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null);
+            quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null, espectrosFalas);
+    }
+
+    /// <summary>
+    /// Filtro de cada personagem (<see cref="OpcoesDublagem.TimbrePorPersonagem"/>, <see cref="Timbre.PorPersonagem"/>): a voz
+    /// original separada de cada fala contra a voz gerada dela, antes do ritmo e do tom. A equalização do filme
+    /// (<see cref="OpcoesDublagem.IgualarTimbre"/>) mede a trilha depois disto e corrige só o que sobrar na média.
+    /// </summary>
+    internal static Dictionary<int, string> FiltrosPorPersonagem(double[]?[] espectrosOriginais, byte[][] vozes, List<Unidade> unidades, int[] rotulos)
+    {
+        var dubladas = vozes.Select(v =>
+        {
+            var (amostras, taxa) = VozGerada.Amostras(v);
+            return Timbre.Espectro(amostras, taxa, [(0, amostras.Length / (double)taxa)]);
+        }).ToArray();
+        return Timbre.PorPersonagem(espectrosOriginais, dubladas, [.. unidades.Select(u => u.Fim - u.Inicio)], rotulos)
+            .ToDictionary(p => p.Key, p => Timbre.Filtro(p.Value));
     }
 
     /// <summary>Referência de voz de cada fala (WAV 24 kHz mono e o que se diz nela).</summary>

@@ -97,7 +97,7 @@ internal static class Timbre
     /// e acertado para não mudar a energia total da voz (de novo limitado, então nos extremos a energia muda um pouco). Só
     /// as bandas medidas nas duas contam (as duas são renormalizadas nelas); as outras ficam com 0.
     /// </summary>
-    internal static double[] Correcao(double[] original, double[] dublada)
+    internal static double[] Correcao(double[] original, double[] dublada, double maximo = CorrecaoMaxima)
     {
         var comuns = Enumerable.Range(0, original.Length).Where(b => !double.IsNaN(original[b]) && !double.IsNaN(dublada[b])).ToList();
         double[] Relativo(double[] e)
@@ -107,10 +107,10 @@ internal static class Timbre
         }
 
         var (o, d) = (Relativo(original), Relativo(dublada));
-        var ganhos = o.Select((v, b) => comuns.Contains(b) ? Math.Clamp(v - d[b], -CorrecaoMaxima, CorrecaoMaxima) : 0).ToArray();
+        var ganhos = o.Select((v, b) => comuns.Contains(b) ? Math.Clamp(v - d[b], -maximo, maximo) : 0).ToArray();
         var energia = comuns.Sum(b => Math.Pow(10, (d[b] + ganhos[b]) / 10));
         var ajuste = -10 * Math.Log10(energia);
-        return [.. ganhos.Select((g, b) => comuns.Contains(b) ? Math.Round(Math.Clamp(g + ajuste, -CorrecaoMaxima, CorrecaoMaxima), 1) : 0)];
+        return [.. ganhos.Select((g, b) => comuns.Contains(b) ? Math.Round(Math.Clamp(g + ajuste, -maximo, maximo), 1) : 0)];
     }
 
     /// <summary>
@@ -162,6 +162,50 @@ internal static class Timbre
         }
 
         return (saida, taxa);
+    }
+
+    /// <summary>Maior correção por banda de um personagem (dB): levantar mais o grave da voz gerada levanta o ruído dela.</summary>
+    internal const double CorrecaoMaximaPersonagem = 9;
+
+    /// <summary>Voz mínima (segundos, nas duas vozes) para um personagem ter equalização própria.</summary>
+    internal const double VozMinimaPersonagem = 5;
+
+    /// <summary>Correção menor que isto (dB) em todas as bandas não vira filtro.</summary>
+    internal const double CorrecaoMinimaPersonagem = 0.5;
+
+    /// <summary>
+    /// Ganho de cada banda por personagem (<see cref="Correcao"/>, até ±<see cref="CorrecaoMaximaPersonagem"/>): o espectro
+    /// médio das falas originais dele (voz separada) contra o das falas dubladas. Na v27 do Malcolm, o meio (300 Hz a 3 kHz)
+    /// batia em todos, mas o grave e o agudo variavam de ±4 a 6 dB de um personagem para outro além da média do filme (a
+    /// Kelly dublada com 10 a 12 dB a menos de 60 a 300 Hz e 6 dB a mais de 3 a 6 kHz; o Hal com 5 dB a menos de agudo), o
+    /// que a equalização única do filme não alcança. Só entra personagem com <see cref="VozMinimaPersonagem"/> de fala
+    /// medida nas duas e alguma banda acima de <see cref="CorrecaoMinimaPersonagem"/>.
+    /// </summary>
+    /// <param name="originais">Espectro da voz original de cada fala (nulo quando não medido).</param>
+    /// <param name="dubladas">Espectro da voz dublada de cada fala.</param>
+    /// <param name="duracoes">Duração de cada fala (segundos).</param>
+    /// <param name="rotulos">Personagem de cada fala.</param>
+    internal static Dictionary<int, double[]> PorPersonagem(double[]?[] originais, double[]?[] dubladas, double[] duracoes, int[] rotulos)
+    {
+        var resultado = new Dictionary<int, double[]>();
+        var falas = Enumerable.Range(0, rotulos.Length).Where(i => originais[i] is not null && dubladas[i] is not null);
+        foreach (var grupo in falas.GroupBy(i => rotulos[i]))
+        {
+            if (grupo.Sum(i => duracoes[i]) < VozMinimaPersonagem
+                || Media([.. grupo.Select(i => originais[i]!)]) is not { } original
+                || Media([.. grupo.Select(i => dubladas[i]!)]) is not { } dublada)
+            {
+                continue;
+            }
+
+            var ganhos = Correcao(original, dublada, CorrecaoMaximaPersonagem);
+            if (ganhos.Any(g => Math.Abs(g) >= CorrecaoMinimaPersonagem))
+            {
+                resultado[grupo.Key] = ganhos;
+            }
+        }
+
+        return resultado;
     }
 
     /// <summary>Média dos espectros (nas proporções de energia, não em dB); nulo sem nenhum.</summary>

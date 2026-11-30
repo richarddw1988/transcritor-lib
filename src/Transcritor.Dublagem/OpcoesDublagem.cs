@@ -337,6 +337,15 @@ public sealed class OpcoesDublagem
     public bool IgualarTimbre { get; set; } = true;
 
     /// <summary>
+    /// Com o fundo separado e as vozes por personagem, equaliza cada personagem pelo espectro da voz original dele (até
+    /// ±9 dB por banda, com 5 s de fala ou mais; ver <see cref="Timbre.PorPersonagem"/>), antes da equalização do filme
+    /// (<see cref="IgualarTimbre"/>). Na v27 do Malcolm, a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o
+    /// Hal 5 dB a menos de agudo, diferenças que a equalização única do filme não alcança. Fala indicada como de
+    /// alto-falante usa a curva dele no lugar desta. Efeito na escuta: não medido.
+    /// </summary>
+    public bool TimbrePorPersonagem { get; set; }
+
+    /// <summary>
     /// Quantas vezes gerar cada fala clonada (sementes 0, 1, ...), ficando com a de timbre mais perto da amostra do
     /// personagem (impressão ECAPA do serviço). O usuário ouviu o timbre do mesmo personagem mudar entre as falas. Na
     /// bancada (19 falas do Malcolm, 2026-11-29), a semelhança média entre falas da mesma voz foi 0,58 com 1 e 0,62 com 4
