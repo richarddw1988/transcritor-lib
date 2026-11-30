@@ -186,6 +186,9 @@ public sealed record ImpressaoVoz(IReadOnlyList<float> Vetor, double? F0)
 
     /// <summary>Idade estimada (anos); nulo se o serviço não estima.</summary>
     public double? Idade { get; init; }
+
+    /// <summary>Faixa de tom da fala (semitons entre os percentis 10 e 90 do tom): a melodia; nula sem tom medido.</summary>
+    public double? FaixaTom { get; init; }
 }
 
 /// <summary>Chances de uma voz ser de mulher, de homem e de criança (somam 1).</summary>

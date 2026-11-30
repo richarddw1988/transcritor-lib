@@ -123,6 +123,7 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         {
             Genero = r.Genero is { } g ? new GeneroVoz(g.Mulher, g.Homem, g.Crianca) : null,
             Idade = r.Idade,
+            FaixaTom = r.FaixaTom,
         };
     }
 
@@ -152,7 +153,8 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         [property: JsonPropertyName("vetor")] float[]? Vetor,
         [property: JsonPropertyName("f0")] double? F0,
         [property: JsonPropertyName("genero")] RespostaGenero? Genero = null,
-        [property: JsonPropertyName("idade")] double? Idade = null);
+        [property: JsonPropertyName("idade")] double? Idade = null,
+        [property: JsonPropertyName("faixa_tom")] double? FaixaTom = null);
 
     private sealed record RespostaGenero(
         [property: JsonPropertyName("mulher")] double Mulher,

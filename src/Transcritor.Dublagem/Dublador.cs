@@ -674,6 +674,11 @@ internal sealed partial class Dublador(
 
             var r = await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false);
             impressoes.Add(new Impressao([.. r.Vetor], r.F0, inicio, r.Genero, r.Idade));
+            foreach (var i in frases[k])
+            {
+                unidades[i] = unidades[i] with { FaixaTomAtor = r.FaixaTom };
+            }
+
             duracoes.Add(fim - inicio);
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
@@ -1311,7 +1316,8 @@ internal sealed partial class Dublador(
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
                 ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
                 : null;
-            vozes[i] = await FalarMelhorTimbreAsync(unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente)
+            vozes[i] = await FalarMelhorTimbreAsync(
+                    unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente, unidades[i].FaixaTomAtor)
                 .ConfigureAwait(false);
             if (referencia?.VozAtor is { } ator && vozes[i].Length > 0)
             {
@@ -1582,8 +1588,10 @@ internal sealed partial class Dublador(
     /// de cache de antes; uma correção do avaliador pede outra) e as seguintes, as próximas.
     /// </summary>
     internal async Task<byte[]> FalarMelhorTimbreAsync(
-        string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken, int? semente = null)
+        string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken, int? semente = null,
+        double? faixaAtor = null)
     {
+        var melodia = _opcoes.MelodiaDoAtor && faixaAtor is > 0 ? faixaAtor : null;
         if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 })
         {
             return await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
@@ -1593,7 +1601,8 @@ internal sealed partial class Dublador(
         // a fala sai direto da semente vencedora, sem gerar nem medir as outras de novo. Na v22 do Malcolm cada refeita
         // levou 26 a 35 min.
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
-        var chave = Chave(voz.Identificador, idioma, texto, referencia, null, $"{instrucao}#melhor{_opcoes.SementesPorFala}#{semente}");
+        var chave = Chave(voz.Identificador, idioma, texto, referencia, null, $"{instrucao}#melhor{_opcoes.SementesPorFala}#{semente}"
+            + (melodia is { } alvoMelodia ? string.Create(CultureInfo.InvariantCulture, $"#melodia{alvoMelodia:F1}/{_opcoes.EscalaMelodia}") : string.Empty));
         var escolha = Path.Combine(pastaCache, chave[..2], chave + ".semente");
         if (File.Exists(escolha)
             && int.TryParse(await File.ReadAllTextAsync(escolha, cancellationToken).ConfigureAwait(false), NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)
@@ -1620,7 +1629,9 @@ internal sealed partial class Dublador(
             _vetoresReferencia.AddOrUpdate(referencia, alvo);
         }
 
-        var (melhor, nota, vencedora) = (primeira, Semelhanca((await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)).Vetor, alvo), 0);
+        double Nota(ImpressaoVoz v) =>
+            Semelhanca(v.Vetor, alvo) - (melodia is { } alvoTom && v.FaixaTom is { } faixaTom ? Math.Abs(faixaTom - alvoTom) / _opcoes.EscalaMelodia : 0);
+        var (melhor, nota, vencedora) = (primeira, Nota(await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)), 0);
         for (var i = 1; i < _opcoes.SementesPorFala; i++)
         {
             var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(i)).ConfigureAwait(false);
@@ -1629,7 +1640,7 @@ internal sealed partial class Dublador(
                 continue;
             }
 
-            var n = Semelhanca((await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Vetor, alvo);
+            var n = Nota(await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false));
             if (n > nota)
             {
                 (melhor, nota, vencedora) = (wav, n, i);
@@ -1995,6 +2006,9 @@ internal sealed partial class Dublador(
 
         /// <summary>Semente da voz pedida por uma correção do avaliador (<see cref="CorrecaoFala.Semente"/>); nula = a de sempre.</summary>
         public int? Semente { get; init; }
+
+        /// <summary>Faixa de tom da fala original (semitons; ver <see cref="ImpressaoVoz.FaixaTom"/>); nula sem medida.</summary>
+        public double? FaixaTomAtor { get; init; }
 
         /// <summary>Fala que não é encurtada nem alongada pelo modelo (<see cref="CorrecaoFala.SemAdaptar"/>).</summary>
         public bool SemAdaptar { get; init; }

@@ -320,6 +320,17 @@ public sealed class OpcoesDublagem
     public int SementesPorFala { get; set; } = 4;
 
     /// <summary>
+    /// Com <see cref="SementesPorFala"/> acima de 1, a escolha da semente pesa também a melodia: fica a fala de faixa de tom
+    /// mais perto da fala do ator (modo de uma voz por personagem), descontando <see cref="EscalaMelodia"/> semitons de
+    /// diferença por ponto de timbre. Na v23 a faixa de tom da lib foi 5,9 st, a do ator 8,2 e a da profissional 9,7, com
+    /// falas quase planas (2:01 com 3,6 st, ator 10,1); o usuário ouve a fala "não natural". Efeito: não medido.
+    /// </summary>
+    public bool MelodiaDoAtor { get; set; }
+
+    /// <summary>Com <see cref="MelodiaDoAtor"/>, quantos semitons de diferença de faixa de tom valem 1 de semelhança de timbre.</summary>
+    public double EscalaMelodia { get; set; } = 30;
+
+    /// <summary>
     /// Com voz por personagem, põe na instrução a faixa de idade do ator ("young adult", "middle-aged", "elderly"),
     /// pela idade mediana que o modelo de idade e gênero do serviço estima nas falas dele. Sem ela, a voz criada só pelo
     /// gênero saiu jovem para o Hal (ator estimado em 62 anos) e velha para a estagiária (24) na v22 do Malcolm

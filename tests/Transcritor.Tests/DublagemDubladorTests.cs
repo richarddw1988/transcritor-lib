@@ -435,7 +435,7 @@ public sealed class DublagemDubladorTests : IDisposable
         }
     }
 
-    private Dublador DubladorComImpressao(IVozDublagem voz, IImpressaoVoz impressao, int sementes)
+    private Dublador DubladorComImpressao(IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false)
     {
         var executor = new FakeExecutorProcesso((_, args, _) =>
         {
@@ -447,8 +447,32 @@ public sealed class DublagemDubladorTests : IDisposable
             Options.Create(new OpcoesDublagem
             {
                 PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = sementes,
+                MelodiaDoAtor = melodia,
             }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+    }
+
+    /// <summary>Impressão falsa: todas com o mesmo timbre; faixa de tom 2 st na semente padrão, 9 na 1 e 5 na 2.</summary>
+    private sealed class ImpressaoMelodia : IImpressaoVoz
+    {
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken) =>
+            Task.FromResult(new ImpressaoVoz([1, 0], null)
+            {
+                FaixaTom = Math.Round(TrilhaVoz.Duracao(wav), 1) switch { 2.1 => 9, 2.2 => 5, _ => 2 },
+            });
+    }
+
+    [Theory]
+    [InlineData(false, 2.0)] // pelo timbre (empate): a 1ª
+    [InlineData(true, 2.1)] // pela melodia: a de faixa de tom mais perto da do ator (8 st)
+    public async Task Com_melodia_do_ator_fica_a_semente_de_faixa_de_tom_mais_perto(bool melodia, double duracao)
+    {
+        var dublador = DubladorComImpressao(new VozPorSemente(), new ImpressaoMelodia(), sementes: 3, melodia);
+
+        var wav = await dublador.FalarMelhorTimbreAsync("Olá, pessoal.", "pt", new Dublador.Referencia(Wav(1), "Amostra."), null,
+            CancellationToken.None, faixaAtor: 8);
+
+        Assert.Equal(duracao, TrilhaVoz.Duracao(wav), 1);
     }
 
     [Fact]

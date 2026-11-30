@@ -24,6 +24,7 @@ API (porta 8003):
                          f0     tom mediano em Hz (pYIN, 60-500 Hz) ou null sem trecho vozeado
                          genero probabilidades {"mulher", "homem", "crianca"} (audeering wav2vec2 age-gender, 24 camadas)
                          idade  idade estimada em anos
+                         faixa_tom  semitons entre os percentis 10 e 90 do tom (a melodia) ou null com menos de 5 quadros
   POST /timbre      -> corpo JSON: voz (WAV em base64), referencia (WAV em base64, 3-10 s da voz cujo timbre se quer),
                        tau (padrão 0,3; menor muda menos). Troca o timbre da voz pelo da referência com o conversor do
                        OpenVoice V2 (MIT), mantendo o que se diz e o sotaque. Resposta: WAV PCM 16 bits, 24 kHz, mono.
@@ -229,6 +230,8 @@ def impressao(wav_bytes: bytes) -> dict:
         "f0": round(float(np.median(f0)), 1) if len(f0) else None,
         "genero": {"mulher": round(float(genero[0]), 4), "homem": round(float(genero[1]), 4), "crianca": round(float(genero[2]), 4)},
         "idade": round(float(idade[0, 0]) * 100, 1),
+        # Melodia da fala: semitons entre os percentis 10 e 90 do tom (com 5 quadros vozeados ou mais).
+        "faixa_tom": round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 2) if len(f0) >= 5 else None,
     }
 
 
