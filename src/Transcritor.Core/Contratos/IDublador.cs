@@ -44,13 +44,6 @@ public sealed record PedidoDublagem(
     /// pares de pessoas diferentes (0,25 e 0,26), e nenhuma medida do áudio (idade, tom, cena, diálogo) separou os dois casos.
     /// </summary>
     public IReadOnlyList<MesmoPersonagem>? MesmosPersonagens { get; init; }
-
-    /// <summary>
-    /// Momentos (segundos na mídia original) de falas de quem fala por um alto-falante: tela, computador, telefone. A fala
-    /// do momento (a até 2 s) e, com uma voz por personagem, todas as do personagem dela soam como saindo de um
-    /// alto-falante de computador. No Malcolm o homem da videochamada saía com voz de quem está na sala.
-    /// </summary>
-    public IReadOnlyList<double>? AltoFalante { get; init; }
 }
 
 /// <summary>A fala que toca em <paramref name="Fala"/> é do mesmo personagem que a fala que toca em <paramref name="Com"/>.</summary>
@@ -347,6 +340,25 @@ public interface IAdaptadorDublagem
         ArgumentNullException.ThrowIfNull(pedido);
         return Task.FromResult<bool?>(null);
     }
+}
+
+/// <summary>Aparelho por onde passa a voz de uma fala na mistura original (telefone, computador), estimado pelo modelo.</summary>
+/// <param name="CorteBaixo">Corte de graves (Hz; 40 = sem corte).</param>
+/// <param name="CorteAlto">Corte de agudos (Hz; 12000 = sem corte).</param>
+/// <param name="Aparelho">Escore de 0 a 1 (passa de 0,5 com corte baixo acima de 150 Hz ou alto abaixo de 9 kHz); não é probabilidade calibrada.</param>
+public sealed record AcusticaFala(double CorteBaixo, double CorteAlto, double Aparelho);
+
+/// <summary>
+/// Estimador de acústica (serviço <c>dublador</c>, <c>POST /acustica</c>; scripts/treino/acustica, v1): de 1 a 4 s da mistura
+/// original de uma fala (canal central), estima os cortes do aparelho por onde a voz passa, sem confundir o timbre de quem
+/// fala com o do canal. No Malcolm S01E01 marcou as 5 falas do homem da videochamada e 1 de 110 falas dos outros.
+/// </summary>
+public interface IEstimadorAcustica
+{
+    /// <summary>Os cortes estimados na mistura da fala (WAV, qualquer taxa); nulo se o serviço não tem o estimador.</summary>
+    /// <param name="mistura">Mistura original da fala, em WAV.</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    Task<AcusticaFala?> EstimarAsync(byte[] mistura, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -8,9 +8,9 @@ using Transcritor.Core.Processos;
 
 namespace Transcritor.Dublagem;
 
-/// <summary>Cliente do serviço <c>dublador</c> (docker/dublador: OmniVoice): POST /falar, /impressao, /timbre, /descarregar, GET /health.</summary>
+/// <summary>Cliente do serviço <c>dublador</c> (docker/dublador: OmniVoice): POST /falar, /impressao, /timbre, /acustica, /descarregar, GET /health.</summary>
 public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> opcoes)
-    : IVozDublagem, IImpressaoVoz, IServicoVerificavel, IDescarregavel, IConversorTimbre
+    : IVozDublagem, IImpressaoVoz, IServicoVerificavel, IDescarregavel, IConversorTimbre, IEstimadorAcustica
 {
     internal const string Nome = "Dublador (voz)";
 
@@ -126,6 +126,38 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             FaixaTom = r.FaixaTom,
         };
     }
+
+    /// <summary>
+    /// <c>POST /acustica</c>. Serviço sem o estimador (501, ou 404 numa imagem antiga): nulo, e a dublagem segue sem o filtro
+    /// de aparelho.
+    /// </summary>
+    public async Task<AcusticaFala?> EstimarAsync(byte[] mistura, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mistura);
+        using var conteudo = new ByteArrayContent(mistura);
+        conteudo.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        using var resposta = await EnviarAsync(
+            () => http.PostAsync(new Uri("acustica", UriKind.Relative), conteudo, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var texto = await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (resposta.StatusCode is System.Net.HttpStatusCode.NotImplemented or System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (!resposta.IsSuccessStatusCode)
+        {
+            throw new TranscritorException($"O {Nome} em {Base} falhou no estimador de acústica ({(int)resposta.StatusCode}): {texto.Trim()}");
+        }
+
+        var r = JsonSerializer.Deserialize<RespostaAcustica>(texto)
+            ?? throw new TranscritorException($"O {Nome} em {Base} devolveu uma estimativa de acústica vazia.");
+        return new AcusticaFala(r.CorteBaixo, r.CorteAlto, r.Aparelho);
+    }
+
+    private sealed record RespostaAcustica(
+        [property: JsonPropertyName("corte_baixo")] double CorteBaixo,
+        [property: JsonPropertyName("corte_alto")] double CorteAlto,
+        [property: JsonPropertyName("aparelho")] double Aparelho);
 
     public async Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken)
     {

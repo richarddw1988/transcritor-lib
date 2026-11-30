@@ -1360,14 +1360,47 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
-    public void Fala_no_alto_falante_leva_as_do_mesmo_personagem()
+    public void Aparelho_vale_para_o_personagem_com_a_maioria_das_falas_cortadas()
     {
-        var falas = new List<(double, double)> { (126, 127), (128, 129), (130, 131), (150, 151) };
+        // Os cortes da videochamada do Malcolm S01E01 pelo estimador v1 na mistura (personagem 5), uma fala do Hal (0) e
+        // um personagem com uma fala só cortada (8, como "Welcome to Huge Mart"): só o 5 ganha o filtro.
+        var medidas = new List<(int, AcusticaFala)>
+        {
+            (5, new AcusticaFala(157, 11648, 0.61)), (5, new AcusticaFala(40, 8993, 0.50)), (5, new AcusticaFala(240, 8543, 0.99)),
+            (5, new AcusticaFala(197, 11560, 0.93)), (5, new AcusticaFala(244, 8654, 0.99)),
+            (0, new AcusticaFala(41, 11910, 0.06)), (0, new AcusticaFala(43, 11982, 0.06)), (0, new AcusticaFala(190, 11950, 0.8)),
+            (8, new AcusticaFala(300, 7000, 1.0)),
+        };
 
-        Assert.Equal([0, 3], Dublador.FalasNoAltoFalante(falas, [2, 0, 1, 2], [126.5]).Order());
-        Assert.Equal([1], Dublador.FalasNoAltoFalante(falas, null, [129.2]));
-        Assert.Empty(Dublador.FalasNoAltoFalante(falas, null, null));
-        Assert.Throws<TranscritorException>(() => Dublador.FalasNoAltoFalante(falas, null, [200]));
+        var aparelhos = Dublador.Aparelhos(medidas);
+
+        Assert.Equal([5], aparelhos.Keys);
+        Assert.Equal(197, aparelhos[5].Baixo); // mediana de 157, 40, 240, 197, 244
+        Assert.Equal(8993, aparelhos[5].Alto); // mediana de 11648, 8993, 8543, 11560, 8654
+        Assert.Equal("highpass=f=197:poles=2,lowpass=f=8993:poles=2,lowpass=f=8993:poles=2", Dublador.FiltroAparelho(197, 8993));
+    }
+
+    [Theory]
+    [InlineData(300, 12000, "highpass=f=300:poles=2")]
+    [InlineData(40, 3400, "lowpass=f=3400:poles=2,lowpass=f=3400:poles=2")]
+    [InlineData(150, 9000, null)]
+    public void Filtro_do_aparelho_so_com_o_corte_que_passa_do_limite(double baixo, double alto, string? filtro) =>
+        Assert.Equal(filtro, Dublador.FiltroAparelho(baixo, alto));
+
+    [Fact]
+    public void Sem_maioria_de_falas_cortadas_nao_ha_aparelho()
+    {
+        var medidas = new List<(int, AcusticaFala)>
+        {
+            (1, new AcusticaFala(200, 12000, 0.9)), (1, new AcusticaFala(40, 12000, 0.1)),
+            (2, new AcusticaFala(200, 12000, 0.9)), (2, new AcusticaFala(210, 12000, 0.9)), (2, new AcusticaFala(40, 12000, 0.1)),
+        };
+
+        var aparelhos = Dublador.Aparelhos(medidas);
+
+        Assert.Equal([2], aparelhos.Keys); // 1 de 2 não é maioria; 2 de 3 é
+        Assert.Equal(205, aparelhos[2].Baixo);
+        Assert.Equal(12000, aparelhos[2].Alto);
     }
 
     [Theory]

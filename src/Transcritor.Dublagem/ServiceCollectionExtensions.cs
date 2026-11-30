@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
         services.TryAddTransient<IVozDublagem>(sp => sp.GetRequiredService<ClienteDublador>());
         services.TryAddTransient<IImpressaoVoz>(sp => sp.GetRequiredService<ClienteDublador>());
         services.TryAddTransient<IConversorTimbre>(sp => sp.GetRequiredService<ClienteDublador>());
+        services.TryAddTransient<IEstimadorAcustica>(sp => sp.GetRequiredService<ClienteDublador>());
         services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<ClienteDublador>());
         services.AddHttpClient<ClienteAvaliador>((sp, http) =>
         {
@@ -68,7 +69,8 @@ public static class ServiceCollectionExtensions
             sp.GetService<IAdaptadorDublagem>(),
             sp.GetService<ISeparadorFundo>(),
             sp.GetService<IImpressaoVoz>(),
-            sp.GetService<IConversorTimbre>()),
+            sp.GetService<IConversorTimbre>(),
+            sp.GetService<IEstimadorAcustica>()),
             sp.GetRequiredService<IOptions<OpcoesDublagem>>(),
             sp.GetService<IAvaliacaoDublagem>()));
         return services;

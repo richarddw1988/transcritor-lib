@@ -351,7 +351,8 @@ public sealed class OpcoesDublagem
     /// somado à equalização do filme (<see cref="IgualarTimbre"/>). Na v27 do Malcolm, a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o
     /// Hal 5 dB a menos de agudo, diferenças que a equalização única do filme não alcança. Na v28b o grave da Kelly
     /// passou a faltar 4 a 8 dB (antes 10 a 12) e o resíduo médio entre personagens caiu de 2,8 para 2,5 dB; o agudo do Hal
-    /// quase não mudou. Personagem medido usa esta equalização também nas falas de alto-falante, no lugar da curva fixa.
+    /// quase não mudou. Personagem que fala por um aparelho (detectado pelo estimador de acústica do serviço) leva o filtro do
+    /// aparelho no lugar desta equalização.
     /// Efeito na escuta: não medido.
     /// </summary>
     public bool TimbrePorPersonagem { get; set; }

@@ -31,7 +31,8 @@ internal sealed partial class Dublador(
     IAdaptadorDublagem? adaptador = null,
     ISeparadorFundo? separador = null,
     IImpressaoVoz? impressao = null,
-    IConversorTimbre? conversorTimbre = null) : IDublador
+    IConversorTimbre? conversorTimbre = null,
+    IEstimadorAcustica? estimadorAcustica = null) : IDublador
 {
     /// <summary>Taxa da voz gerada (OmniVoice: 24 kHz).</summary>
     internal const int TaxaVoz = 24000;
@@ -179,11 +180,20 @@ internal sealed partial class Dublador(
                 ? await DeslocamentosTomAsync(pcm, unidades, vozes, falantes?.Rotulos, cancellationToken).ConfigureAwait(false)
                 : new double?[unidades.Count];
             var mudarTom = _opcoes.SeguirTom;
-            var altoFalante = FalasNoAltoFalante(
-                unidades.Select(u => (u.Inicio, u.Fim)).ToList(), falantes?.Rotulos, pedido.AltoFalante);
+            // Quem fala por telefone ou computador: o estimador de acústica mede o aparelho na mistura original de cada fala.
+            var aparelhos = falantes is { } comRotulosAparelho && estimadorAcustica is not null
+                ? await AparelhosAsync(pedido.Midia, faixa, Central(info, faixa), unidades, comRotulosAparelho.Rotulos, pasta, cancellationToken)
+                    .ConfigureAwait(false)
+                : new Dictionary<int, (double Baixo, double Alto)>();
             var ganhosTimbre = _opcoes.TimbrePorPersonagem && medidasFalas is not null && falantes is { } comRotulos
                 ? TimbresPorPersonagem(medidasFalas.Espectros, vozes, unidades, comRotulos.Rotulos)
                 : new Dictionary<int, double[]>();
+            foreach (var r in aparelhos.Keys)
+            {
+                // O filtro do aparelho já faz o som do personagem: a equalização dele somaria duas vezes.
+                ganhosTimbre.Remove(r);
+            }
+
             var timbres = ganhosTimbre.ToDictionary(p => p.Key, p => Timbre.Filtro(p.Value));
             var volumes = _opcoes.VolumePorPersonagem && medidasFalas is not null && falantes is { } comRotulosVolume
                 ? VolumesPorPersonagem(
@@ -218,15 +228,13 @@ internal sealed partial class Dublador(
                         }
                     }
 
-                    if (falantes is { } fr && timbres.TryGetValue(fr.Rotulos[i], out var filtroPersonagem))
+                    if (falantes is { } fa && aparelhos.TryGetValue(fa.Rotulos[i], out var cortes) && FiltroAparelho(cortes.Baixo, cortes.Alto) is { } filtroAparelho)
                     {
-                        // A medida do personagem já traz o alto-falante do original e vale mais que a curva fixa: na v28 a
-                        // curva deixou a voz da chamada com 4 a 7 dB menos grave e 6 a 7 dB menos agudo que o original.
-                        wav = await ffmpeg.FiltrarAsync(wav, filtroPersonagem, pasta, cancellationToken).ConfigureAwait(false);
+                        wav = await ffmpeg.FiltrarAsync(wav, filtroAparelho, pasta, cancellationToken).ConfigureAwait(false);
                     }
-                    else if (altoFalante.Contains(i))
+                    else if (falantes is { } fr && timbres.TryGetValue(fr.Rotulos[i], out var filtroPersonagem))
                     {
-                        wav = await ffmpeg.FiltrarAsync(wav, FiltroAltoFalante, pasta, cancellationToken).ConfigureAwait(false);
+                        wav = await ffmpeg.FiltrarAsync(wav, filtroPersonagem, pasta, cancellationToken).ConfigureAwait(false);
                     }
 
                     var ganho = niveis is null
@@ -307,12 +315,15 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
-            if (ganhosTimbre.Count + volumes.Count + ajustesCenas.Count > 0)
+            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count > 0)
             {
                 // Para conferir na escuta e na medida o que cada personagem e cada cena recebeu.
-                var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Order().ToDictionary(
+                var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Union(aparelhos.Keys).Order().ToDictionary(
                     r => r.ToString(CultureInfo.InvariantCulture),
-                    r => new AjustePersonagem(ganhosTimbre.GetValueOrDefault(r), volumes.TryGetValue(r, out var v) ? v : null));
+                    r => new AjustePersonagem(ganhosTimbre.GetValueOrDefault(r), volumes.TryGetValue(r, out var v) ? v : null)
+                    {
+                        Aparelho = aparelhos.TryGetValue(r, out var c) ? new AparelhoPersonagem(Math.Round(c.Baixo), Math.Round(c.Alto)) : null,
+                    });
                 await File.WriteAllTextAsync(
                     saida + ".ajustes.json", JsonSerializer.Serialize(new Ajustes(personagens, ajustesCenas), Json), cancellationToken).ConfigureAwait(false);
             }
@@ -884,46 +895,104 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>
-    /// Som de alto-falante de notebook para a fala de quem não está na cena, medido no Malcolm (canal central, terços de
-    /// oitava, o homem da videochamada contra Hal, Malcolm e Craig na sala): −12 dB em 125–160 Hz, médio igual, agudo
-    /// caindo de 3 kHz (−5 dB em 4 kHz, −7 em 6,3 kHz, −9 em 10 kHz). A banda de 320–3400 Hz da 1ª bancada era forte
-    /// demais e o usuário ouviu a voz "meio estranha".
+    /// Corte de graves (Hz) acima do qual a fala soa por um aparelho (telefone, computador). Com este limite e
+    /// <see cref="CorteAltoAparelho"/>, o estimador de acústica v1, na mistura original do Malcolm S01E01, marcou as 5 falas do
+    /// homem da videochamada e 1 de 110 falas dos outros personagens (docs/modelos.md, "Estimador de acústica").
     /// </summary>
-    internal const string FiltroAltoFalante =
-        "firequalizer=gain_entry='entry(100,-14);entry(160,-12);entry(200,-2);entry(250,0);entry(3000,0);entry(4000,-5);entry(6300,-7);entry(10000,-9);entry(16000,-9)'";
+    internal const double CorteBaixoAparelho = 150;
+
+    /// <summary>Corte de agudos (Hz) abaixo do qual a fala soa por um aparelho. Ver <see cref="CorteBaixoAparelho"/>.</summary>
+    internal const double CorteAltoAparelho = 9000;
 
     /// <summary>
-    /// Falas (índices) que soam por alto-falante (<see cref="PedidoDublagem.AltoFalante"/>): a de cada momento (dentro dela
-    /// ou a até <see cref="Falantes.ToleranciaMomento"/> s) e, com personagens, todas as do personagem dela.
+    /// Falas medidas (de <see cref="DuracaoMinimaAcustica"/> s ou mais) que um personagem precisa ter para ganhar o filtro
+    /// de aparelho: com uma fala só, um falso alarme mudaria a voz dele no filme todo.
     /// </summary>
-    /// <exception cref="TranscritorException">Momento sem fala perto.</exception>
-    internal static HashSet<int> FalasNoAltoFalante(IReadOnlyList<(double Inicio, double Fim)> falas, IReadOnlyList<int>? rotulos, IReadOnlyList<double>? momentos)
-    {
-        var lista = new HashSet<int>();
-        if (momentos is not { Count: > 0 })
-        {
-            return lista;
-        }
+    internal const int FalasMinimasAparelho = 2;
 
-        foreach (var (candidatas, _) in Falantes.Ligacoes(falas, [.. momentos.Select(m => new MesmoPersonagem(m, m))]))
+    /// <summary>Menor fala (segundos) medida pelo estimador de acústica: ele foi treinado e validado com 1 a 4 s.</summary>
+    internal const double DuracaoMinimaAcustica = 1.0;
+
+    /// <summary>Quanto da fala vai ao estimador: até 4 s e mais 0,3 s depois (a cauda), como no treino.</summary>
+    internal const double DuracaoMaximaAcustica = 4.0;
+
+    /// <summary>
+    /// Aparelho de cada personagem pela mistura original das falas dele (<see cref="IEstimadorAcustica"/>); vazio se o
+    /// serviço não tem o estimador. Ver <see cref="Aparelhos"/>.
+    /// </summary>
+    private async Task<Dictionary<int, (double Baixo, double Alto)>> AparelhosAsync(
+        string midia, int faixa, bool central, List<Unidade> unidades, int[] rotulos, string pasta, CancellationToken cancellationToken)
+    {
+        var medidas = new List<(int Rotulo, AcusticaFala Medida)>();
+        var temporario = Path.Combine(pasta, "acustica.wav");
+        for (var i = 0; i < unidades.Count; i++)
         {
-            var fala = candidatas[0];
-            if (rotulos is null)
+            var u = unidades[i];
+            if (u.Fim - u.Inicio < DuracaoMinimaAcustica)
             {
-                lista.Add(fala);
                 continue;
             }
 
-            for (var i = 0; i < falas.Count; i++)
+            var dur = Math.Min(u.Fim - u.Inicio, DuracaoMaximaAcustica) + 0.3;
+            var wav = await ffmpeg.RecortarAsync(midia, faixa, u.Inicio, dur, TaxaVoz, 1, temporario, cancellationToken, central).ConfigureAwait(false);
+            if (await estimadorAcustica!.EstimarAsync(wav, cancellationToken).ConfigureAwait(false) is not { } medida)
             {
-                if (rotulos[i] == rotulos[fala])
-                {
-                    lista.Add(i);
-                }
+                return []; // serviço sem o estimador: segue sem filtro de aparelho
+            }
+
+            medidas.Add((rotulos[i], medida));
+        }
+
+        return Aparelhos(medidas);
+    }
+
+    /// <summary>
+    /// Personagens que falam por um aparelho: a maioria das falas medidas dele (e pelo menos <see cref="FalasMinimasAparelho"/>)
+    /// tem corte de graves acima de <see cref="CorteBaixoAparelho"/> ou de agudos abaixo de <see cref="CorteAltoAparelho"/>.
+    /// Os cortes do personagem são a mediana dos estimados nas falas marcadas.
+    /// </summary>
+    internal static Dictionary<int, (double Baixo, double Alto)> Aparelhos(IReadOnlyList<(int Rotulo, AcusticaFala Medida)> medidas)
+    {
+        var res = new Dictionary<int, (double Baixo, double Alto)>();
+        foreach (var grupo in medidas.GroupBy(m => m.Rotulo))
+        {
+            var todas = grupo.Select(m => m.Medida).ToList();
+            var marcadas = todas.Where(m => m.CorteBaixo > CorteBaixoAparelho || m.CorteAlto < CorteAltoAparelho).ToList();
+            if (todas.Count >= FalasMinimasAparelho && marcadas.Count * 2 > todas.Count)
+            {
+                res[grupo.Key] = (Mediana(marcadas.Select(m => m.CorteBaixo)), Mediana(marcadas.Select(m => m.CorteAlto)));
             }
         }
 
-        return lista;
+        return res;
+
+        static double Mediana(IEnumerable<double> valores)
+        {
+            var v = valores.Order().ToList();
+            return v.Count % 2 == 1 ? v[v.Count / 2] : (v[(v.Count / 2) - 1] + v[v.Count / 2]) / 2;
+        }
+    }
+
+    /// <summary>
+    /// Filtro do ffmpeg com os cortes do aparelho: passa-altas de 2ª ordem e passa-baixas de 4ª ordem (duas seções de 2ª),
+    /// como os cortes do canal com que o estimador foi treinado (scripts/treino/acustica/canal.py). Só o corte que passa do
+    /// limite entra; nulo se nenhum passa.
+    /// </summary>
+    internal static string? FiltroAparelho(double baixo, double alto)
+    {
+        var partes = new List<string>();
+        if (baixo > CorteBaixoAparelho)
+        {
+            partes.Add(FormattableString.Invariant($"highpass=f={Math.Round(baixo)}:poles=2"));
+        }
+
+        if (alto < CorteAltoAparelho)
+        {
+            var f = Math.Round(alto).ToString(CultureInfo.InvariantCulture);
+            partes.Add($"lowpass=f={f}:poles=2,lowpass=f={f}:poles=2");
+        }
+
+        return partes.Count == 0 ? null : string.Join(',', partes);
     }
 
     /// <summary>
@@ -1468,7 +1537,14 @@ internal sealed partial class Dublador(
     internal sealed record MedidasFalas(double[]?[] Espectros, double?[] Niveis);
 
     /// <summary>O que cada personagem recebeu: ganho por banda do timbre (dB, nulo sem) e de volume (dB, nulo sem).</summary>
-    internal sealed record AjustePersonagem(double[]? Timbre, double? Volume);
+    internal sealed record AjustePersonagem(double[]? Timbre, double? Volume)
+    {
+        /// <summary>Cortes do aparelho (telefone, computador) aplicados na voz dele; nulo sem aparelho.</summary>
+        public AparelhoPersonagem? Aparelho { get; init; }
+    }
+
+    /// <summary>Cortes (Hz) do filtro de aparelho de um personagem: a mediana dos estimados nas falas dele.</summary>
+    internal sealed record AparelhoPersonagem(double CorteBaixo, double CorteAlto);
 
     /// <summary>Ganho de volume (dB) que uma cena recebeu (<see cref="OpcoesDublagem.VolumePorCena"/>).</summary>
     internal sealed record AjusteCena(double Inicio, double Fim, double Ganho);

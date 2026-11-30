@@ -29,6 +29,11 @@ API (porta 8003):
                        tau (padrão 0,3; menor muda menos). Troca o timbre da voz pelo da referência com o conversor do
                        OpenVoice V2 (MIT), mantendo o que se diz e o sotaque. Resposta: WAV PCM 16 bits, 24 kHz, mono.
                        Precisa de DUBLADOR_OPENVOICE (abaixo); sem ele, 501.
+  POST /acustica    -> corpo: WAV da MISTURA original de uma fala (canal central do filme; qualquer taxa; usa até 4,3 s).
+                       Resposta JSON: corte_baixo e corte_alto (Hz) estimados do aparelho por onde a voz passa (40 e
+                       12000 = sem corte) e aparelho (0 a 1: passa de 0,5 quando o corte baixo fica acima de 150 Hz ou o
+                       alto abaixo de 9 kHz; escore pela margem em oitavas, não é probabilidade calibrada). Estimador de
+                       acústica v1 (scripts/treino/acustica, 4,9 MB, em CPU, ~9 ms por fala); sem acustica/modelo.pt, 501.
   POST /descarregar -> tira os modelos da GPU.
 
 Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. Uma geração por vez.
@@ -235,6 +240,49 @@ def impressao(wav_bytes: bytes) -> dict:
     }
 
 
+ACUSTICA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "acustica")
+CORTE_BAIXO_APARELHO, CORTE_ALTO_APARELHO = 150.0, 9000.0
+_acustica = None
+
+
+def _carregar_acustica():
+    """Estimador de acústica (CNN de 1,25 mi de parâmetros), sempre em CPU: não disputa a GPU com o OmniVoice."""
+    global _acustica
+    if _acustica is None:
+        pesos = os.path.join(ACUSTICA, "modelo.pt")
+        if not os.path.isfile(pesos):
+            raise NaoInstalado("estimador de acústica não instalado (acustica/modelo.pt)")
+        import sys
+
+        if ACUSTICA not in sys.path:
+            sys.path.insert(0, ACUSTICA)
+        from modelo import Estimador
+
+        m = Estimador().eval()
+        m.load_state_dict(torch.load(pesos, map_location="cpu", weights_only=True))
+        _acustica = m
+    return _acustica
+
+
+def acustica(wav_bytes: bytes) -> dict:
+    import librosa
+
+    m = _carregar_acustica()
+    from modelo import desnormalizar as desn  # o caminho de acustica/ entra no sys.path ao carregar o modelo
+
+    dados, taxa = soundfile.read(io.BytesIO(wav_bytes), dtype="float32", always_2d=True)
+    mono = dados.mean(axis=1)
+    if taxa != 24000:
+        mono = librosa.resample(mono, orig_sr=taxa, target_sr=24000)
+    mono = mono[: int(4.3 * 24000)]
+    with torch.no_grad():
+        p = desn(m(torch.from_numpy(np.ascontiguousarray(mono))[None]))[0].numpy()
+    baixo, alto = float(p[5]), float(p[6])
+    margem = max(np.log2(baixo / CORTE_BAIXO_APARELHO), np.log2(CORTE_ALTO_APARELHO / alto))
+    return {"corte_baixo": round(baixo, 1), "corte_alto": round(alto, 1),
+            "aparelho": round(float(1 / (1 + np.exp(-margem / 0.15))), 3)}
+
+
 OPENVOICE = os.environ.get("DUBLADOR_OPENVOICE", "")
 _conversor = None
 
@@ -414,6 +462,8 @@ class Tratador(BaseHTTPRequestHandler):
                 self._responder(200, json.dumps(impressao(corpo)).encode("utf-8"), "application/json")
             elif self.path == "/timbre":
                 self._responder(200, timbre(json.loads(corpo)), "audio/wav")
+            elif self.path == "/acustica":
+                self._responder(200, json.dumps(acustica(corpo)).encode("utf-8"), "application/json")
             elif self.path == "/descarregar":
                 with _trava:
                     _descarregar()

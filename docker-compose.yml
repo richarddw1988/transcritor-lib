@@ -120,6 +120,8 @@ services:
       # Conversor de timbre (OpcoesDublagem.ConverterTimbre, desligado por padrão): código e pesos do OpenVoice V2 copiados
       # para o volume (docs/manual.md, seção 3); sem a pasta, /timbre responde 501 e o resto funciona.
       DUBLADOR_OPENVOICE: /root/.cache/huggingface/openvoice
+      # /acustica (personagem que fala por telefone ou computador) usa os pesos do estimador de acústica v1 (4,9 MB, CPU),
+      # treinados aqui (scripts/treino/acustica) e copiados na imagem de docker/dublador/acustica.
     container_name: dublador
     restart: unless-stopped
     ports:

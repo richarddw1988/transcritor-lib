@@ -141,6 +141,11 @@ O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta
 myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
 `DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
 
+**Estimador de acústica (vem na imagem):** a imagem do `dublador` traz os pesos do estimador de acústica v1
+(`docker/dublador/acustica`, 4,9 MB, treinado aqui por `scripts/treino/acustica`; roda na CPU), que o `POST /acustica`
+usa para achar quem fala por telefone ou computador. Imagem construída antes de 2026-11-30 não o tem: o script a
+constrói de novo; à mão, `docker compose build dublador` e `docker compose up -d dublador`.
+
 O serviço `sincronia` do compose (porta 8004, LatentSync 1.5: redesenha a boca para seguir a voz dublada) foi um
 experimento não adotado; fica no perfil `experimento`, que o `docker compose up -d` não sobe, e não faz parte da lib nem
 do script. Detalhes, números e como montar de novo em `docs/modelos.md`, "Sincronia labial".
@@ -472,9 +477,11 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      separa isso de pessoas diferentes): `--mesmo-personagem 5:48=0:07` (pode repetir) diz que a fala que toca em 5:48 é
      do personagem da fala de 0:07, que fica com a voz dele; o tempo pode cair dentro da fala ou a até 2 s dela (se cair
      numa fala que já é desse personagem, vale a mais perto de outro; num canto mantido, `ManterCanto`, é ignorado).
-     Quem fala por tela, computador ou telefone (no Malcolm, o homem da videochamada) sai com voz de quem está na sala:
-     `--alto-falante 2:06` (pode repetir) faz a fala desse tempo e todas as do personagem dela soarem como um
-     alto-falante de notebook (curva medida no original: −12 dB em 125–160 Hz e agudo caindo de 3 kHz até −9 dB em 10 kHz). Com `TimbrePorPersonagem`, o personagem medido usa a equalização dele no lugar desta curva. **Estéreo (curso,
+     Quem fala por tela, computador ou telefone (no Malcolm, o homem da videochamada) é achado sozinho: o serviço
+     estima na mistura original de cada fala (1 s ou mais) os cortes de grave e de agudo; o personagem com a maioria das
+     falas cortadas (grave acima de 150 Hz ou agudo abaixo de 9 kHz, pelo menos 2 falas) leva em todas as falas um filtro
+     feito dos cortes medianos dele, no lugar da equalização por personagem (`TimbrePorPersonagem`), e o `ajustes.json`
+     traz os cortes (`aparelho`). Sem o estimador no serviço, nenhuma fala leva esse filtro. **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
      `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a
@@ -899,9 +906,11 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   pessoas). `PedidoDublagem.Correcoes` (`CorrecaoFala`) dubla de novo com correções suas para falas específicas, e
   `PedidoDublagem.GuardarVoz` grava também a trilha só da voz (`ResultadoDublagem.Voz`).
   `PedidoDublagem.MesmosPersonagens` (`MesmoPersonagem(fala, com)`, em segundos; `MesmoPersonagem.Ler("5:48=0:07")` lê
-  o formato do Cli) junta personagens que a impressão de voz separou, e `PedidoDublagem.AltoFalante` (momentos em
-  segundos; `TempoTexto.Ler("2:06")` lê "348", "5:48" ou "1:05:48") põe falas no som de alto-falante:
-  `new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")], AltoFalante = [TempoTexto.Ler("2:06")] }`. A conversão de timbre
+  o formato do Cli) junta personagens que a impressão de voz separou:
+  `new PedidoDublagem(midia, r, "pt") { MesmosPersonagens = [MesmoPersonagem.Ler("5:48=0:07")] }`. Quem fala por
+  aparelho vem de `IEstimadorAcustica` (padrão: `ClienteDublador`, `POST /acustica`): `EstimarAsync(wav, ct)` devolve
+  `AcusticaFala(CorteBaixo, CorteAlto, Aparelho)` da mistura de uma fala, ou nulo se o serviço não tem o estimador
+  (aí nenhuma fala leva filtro de aparelho). A conversão de timbre
   (`ConverterTimbre`) usa `IConversorTimbre` (padrão: `ClienteDublador`, `POST /timbre`): `ConverterTimbreAsync(voz,
   referencia, forca, ct)` devolve a voz com o timbre da referência, em WAV de 24 kHz.
   `IImpressaoVoz.ImpressaoAsync` devolve `ImpressaoVoz` com o vetor ECAPA, o tom mediano (`F0`), `Genero`, `Idade` e
@@ -1086,7 +1095,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `ForcaTimbre` | `0.3` | Quanto o conversor muda o timbre (`tau` do OpenVoice; menor muda menos) |
 | `SotaqueNaInstrucao` | `false` | Põe `portuguese accent` na instrução das vozes da dublagem para português. Os sotaques do OmniVoice são para texto em inglês e o usuário ouviu o sotaque oscilar; sem ele, a semelhança entre falas da mesma voz subiu de 0,54 para 0,58 na bancada. Com `Emocao` ligada, o sotaque continua (o adaptador foi treinado com ele) |
 | `IgualarTimbre` | `true` | Em faixa com canal central (filmes), equaliza a voz dublada pelo espectro da voz original (bandas até 3 kHz, até ±6 dB): a voz gerada tinha grave de mais e presença de menos ("parece falando no microfone") |
-| `TimbrePorPersonagem` | `false` | Com o fundo separado e vozes por personagem, equaliza cada personagem pelo que a voz original dele difere do filme a mais que a dublada (espectros normalizados em 300–3000 Hz, bandas até 6 kHz, até ±9 dB, só com 5 s de fala ou mais), somado à equalização do filme: a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo. Personagem medido usa esta equalização também nas falas de `--alto-falante`, no lugar da curva fixa (a medida dele já traz o alto-falante do original) |
+| `TimbrePorPersonagem` | `false` | Com o fundo separado e vozes por personagem, equaliza cada personagem pelo que a voz original dele difere do filme a mais que a dublada (espectros normalizados em 300–3000 Hz, bandas até 6 kHz, até ±9 dB, só com 5 s de fala ou mais), somado à equalização do filme: a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo. Personagem que fala por aparelho (seção 4.10) leva o filtro do aparelho no lugar desta equalização |
 | `AbaixarFundoNaFala` | `true` | Abaixa um pouco o fundo enquanto a dublagem fala (compressor leve disparado pela voz: ~2 dB, como a dublagem profissional) |
 | `PastaCache` | nulo (pasta temporária) | Cache das vozes geradas (e, em `avaliacao/`, das medidas da avaliação e da voz do ator separada) |
 
@@ -1176,6 +1185,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 |---|---|---|
 | `[FALHA] … não respondeu em http://localhost:…` | Docker Desktop fechado ou contêiner parado | Abra o Docker Desktop; `docker compose up -d` |
 | `dublar` com `ConverterTimbre` falha com "conversor de timbre não instalado" (501) | Pasta do OpenVoice fora do volume do `dublador` | Seção 3, "Conversor de timbre", ou `ConverterTimbre: Desligada` |
+| Personagem de telefone ou videochamada dublado com voz de quem está na sala (`ajustes.json` sem `aparelho`) | Imagem do `dublador` anterior ao estimador de acústica (`POST /acustica` responde 404) | `docker compose build dublador`; `docker compose up -d dublador` (seção 3) |
 | `ModeloNaoInstaladoException` | Modelo não baixado | Rode o comando da mensagem ou `.\scripts\preparar-ambiente.ps1` |
 | Chamadas ao Ollama travam por minutos ao trocar de modelo | VM do WSL com pouca memória | `.wslconfig` com `memory=16GB` (12GB com menos de 32 GB de RAM) e `swap=4GB`; `wsl --shutdown` |
 | Docker Desktop para de responder ("no route to host") num processamento longo com o WhisperLiveKit no ar | Provável: VM do WSL no limite de memória (não confirmado; aconteceu uma vez com 12 GB) | `memory=16GB` no `.wslconfig`; a lib já para o WhisperLiveKit ocioso antes de cada etapa; reinicie o Docker Desktop |

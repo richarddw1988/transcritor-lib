@@ -11,6 +11,8 @@ RUN pip install speechbrain==1.1.2
 
 WORKDIR /app
 COPY servidor.py lora.py ./
+# Estimador de acústica v1 (scripts/treino/acustica): pesos (4,9 MB) e o código do modelo, para POST /acustica em CPU.
+COPY acustica/ ./acustica/
 
 EXPOSE 8003
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \

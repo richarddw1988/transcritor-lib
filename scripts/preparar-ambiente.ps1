@@ -269,6 +269,11 @@ if (-not $SoConferir -and $dockerOk) {
             if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Falhou o build do separador de voz, base da dublagem (veja o log acima).'; exit 1 }
         }
         $imagem = & docker images -q 'transcritor/dublador:omnivoice-0.2.4'
+        if ($imagem) {
+            # Imagem anterior ao estimador de acústica (POST /acustica) não traz os pesos: constrói de novo.
+            $null = & docker run --rm --entrypoint python transcritor/dublador:omnivoice-0.2.4 -c "import os,sys; sys.exit(0 if os.path.exists('/app/acustica/modelo.pt') else 1)" 2>$null
+            if ($LASTEXITCODE -ne 0) { $imagem = $null; Write-Host '  A imagem da voz da dublagem não tem o estimador de acústica.' }
+        }
         if ($imagem) { Escrever-Ok 'Imagem da voz da dublagem já existe' }
         else {
             Write-Host '  Construindo a imagem da voz da dublagem (OmniVoice sobre a do separador)...'
