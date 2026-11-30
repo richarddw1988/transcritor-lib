@@ -252,6 +252,13 @@ def _carregar_conversor():
         codigo = os.path.join(OPENVOICE, "src")
         if codigo not in sys.path:
             sys.path.insert(0, codigo)
+        # O api.py importa openvoice.text, que só o TTS base usa e puxa inflect, eng_to_ipa, pypinyin, jieba e cn2an (fora
+        # da imagem): um módulo vazio no lugar, como na bancada.
+        import types
+
+        texto = types.ModuleType("openvoice.text")
+        texto.text_to_sequence = None
+        sys.modules.setdefault("openvoice.text", texto)
         from openvoice import api
 
         dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
@@ -259,7 +266,9 @@ def _carregar_conversor():
         api.OpenVoiceBaseClass.__init__(conversor, os.path.join(OPENVOICE, "ckpt", "config.json"), device=dispositivo)
         conversor.watermark_model = None
         conversor.version = getattr(conversor.hps, "_version_", "v1")
-        conversor.load_ckpt(os.path.join(OPENVOICE, "ckpt", "checkpoint.pth"))
+        # Só os tensores (weights_only): o load_ckpt do OpenVoice lê o arquivo sem essa trava.
+        pesos = torch.load(os.path.join(OPENVOICE, "ckpt", "checkpoint.pth"), map_location=dispositivo, weights_only=True)
+        conversor.model.load_state_dict(pesos["model"], strict=False)
         _conversor = conversor
     return _conversor
 
