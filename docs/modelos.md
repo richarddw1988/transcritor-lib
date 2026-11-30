@@ -1202,6 +1202,14 @@ dado: Kelly +3, Lois +0,8, estagiária −2,1, chamada −4,2, Craig +3,6 dB (Ha
 de normalizar com a banda acima de 6 kHz, vazia na voz convertida. Corrigido: o personagem passa a corrigir só o que
 difere do filme, normalizado em 300–3000 Hz e até 6 kHz. Escuta: pendente.
 
+**v28e** (2026-11-30, e7bd046, a v28d com o timbre por personagem relativo ao filme). 16,1 min; avaliador 36 graves,
+geral 8,8. Kelly além do filme: 6–8 kHz −5,4 → −0,3 (corrigido), grave +10,5 (a lib dá +9, no limite); Hal igual (+4,8 em
+3–6 kHz pela voz separada; pela medida da lib ele já bate com o filme, então recebe ~0); resíduo médio 2,3 dB. Ganho das
+cenas em 2:01–3:26 entre −3,6 e +0,5 dB. A "família 10 dB abaixo" das v28–v28d era da régua "voz acima do fundo": com as
+reflexões da sala, o Demucs leva a parte molhada da voz para o fundo (fundo da cena quieta −56 a −61 dB contra −64 a −72
+no original), enquanto a voz da Lois fica em −35 a −37 dB (original −35 a −40) e a do filme em −31,0 (original −31,1).
+Essa régua só compara bem até a v27. Escuta: pendente.
+
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
 amostra), Lois 62 → 28 → 29, estagiária 23 → 29 → 27, Malcolm 46 → 42 → 42, chamada 44 → 36 → 33, Kelly 36 → 27 → 29.
