@@ -1253,6 +1253,29 @@ com a cauda mais cheia em 20–50 ms e mais curta em 150 ms (a sala sintética �
 contra 0,75–0,98 do original), e o fim das falas sai da boca com mais frequência nos títulos novos (46–49% a menos de
 0,1 s, a profissional 56–65%). O nível da voz por fala fica perto do da profissional.
 
+### Personagem e sentido pela cena (2026-11-30): medido, não adotado
+
+Escuta da v29 do Malcolm: "toalha" (2:32) com voz de ninguém, a Kelly estranha e 2:01 ("…começando a entender") estranha.
+Conferido no vídeo (`quadros.py`): "Towel!" é da Kelly, mas foi para um personagem de 4 falas de 3 pessoas (a Kelly em
+2:32, o Hal em 5:54–5:55 e uma menina em 9:57), cuja voz veio da fala da menina; "All right ×3" (2:32,8) e "And I also do
+depressed apathy" (9:59) foram para a Kelly sem ser dela (semelhança 0,56 e 0,45 com ela). 2:01 é tradução errada
+("thin out" → "entender") que a avaliação marcou, mas a nova tentativa não retraduz.
+
+- **Falas curtas para o personagem mais parecido da cena** (simulado com a impressão de cada fala, sem dublar): 10
+  falas de menos de 1 s em grupos pequenos espalhados mudariam; 2 certas ("Towel!" → Kelly, "No, no." → Hal), 1
+  provável, 4 erradas ("Three…" e "Bop." → Kelly, "Hal, please." e "I am stood straight." → Hal) e 3 sem conferência.
+  Em fala de menos de 1 s a impressão de voz não decide quem fala. Não adotado.
+- **Traduzir de novo com o `gemma3:12b`** (com e sem a imagem): ver a tabela de tradução em "Modelos testados". Não
+  adotado.
+- **Contorno final do tom** contra o do ator (2:01): a atriz sobe no fim (+4,0 st, ironia), a profissional fica reta
+  (−0,1) e a v29 desce (−2,3), com um pico de +7,6 st no meio; seguir o fim da atriz deixaria a fala com cara de
+  pergunta. Não adotado.
+- **Próximo passo proposto, ainda não aprovado:** quem fala pelo vídeo, com detector de rosto YuNet (OpenCV, MIT,
+  < 1 MB), Light-ASD (CVPR 2023, MIT, ~1 M de parâmetros, mAP 94,1 no AVA-ActiveSpeaker) e agrupamento dos rostos por
+  identidade (ex.: facenet-pytorch, MIT), com a impressão de voz para fala fora da tela. VRAM e tempo não medidos
+  (estimativa da pesquisa: < 0,5 GB com o YuNet, sozinho na GPU; 3 a 6 min para 10 min de vídeo). Detalhes em
+  [dublagem.md](dublagem.md), "Próximo passo: quem fala pelo vídeo".
+
 ### Estimador de acústica (Fase 1, 2026-11-30): treinado, ainda não integrado
 
 CNN pequena ([scripts/treino/acustica](../scripts/treino/acustica/README.md)): log-mel de 1 a 4 s de voz separada (24 kHz)
@@ -1358,7 +1381,22 @@ personagem marcado por engano). Banda da voz da videochamada além do filme (60�
 −2,6 −0,2 −8,4. Diferença média para o original: v28e 1,7 dB, v29 1,9 dB: acerta 150 Hz–1 kHz, corta grave demais
 (−5,2 dB em 60–150) e, como a v28e, não tem a queda de 3–6 kHz do original. Os outros personagens, cauda (RT60 0,51 s
 contra 0,55), nível da voz (+1,3 dB contra +1,4), sincronia e furos (0 contra a legenda) ficaram como na v28e. Avaliação
-automática: 35 graves (v28e: 36), geral 8,8. Escuta: não feita.
+automática: 35 graves (v28e: 36), geral 8,8. Escuta (2026-11-30): 2:01 ("…começando a entender") "segue estranha",
+"toalha" com voz de nenhum personagem e a Kelly "estranha, não parece sincronizado" (causas em "Personagem e sentido
+pela cena").
+
+v30 do Malcolm (2026-11-30; v29 + sussurro pela medida da voz original, commit d7ed969, com as 3 tentativas padrão; 59
+min): a avaliação passou de 35 falas graves (v29, 1 tentativa) para 19 (geral 8,8 → 8,8 → 8,9 nas tentativas); 15 falas
+mudaram de texto nas tentativas (encurtadas que voltaram a completas: "O que você vê?" → "Que que você tá olhando?",
+"Jamie vai dar?" → "Será que o Jamie vai dar?"); 2:01 continua grave (tradução). Sussurro: 2 falas (2:37,9 "Okay, let's
+tidy up." da Kelly e 4:08,2 do personagem 4; a "Three…" de 5:55,7 não, porque o personagem 6 tem só 4 falas e vale o
+normal da mídia). Efeito medido pequeno: a fração vozeada da voz dublada em 2:37,9 caiu de 0,88 para 0,81 (original
+0,65; sussurro de verdade fica abaixo de 0,3) e o nível ficou igual (−2,0 dB do normal contra −2,2; original −17,9),
+porque o ganho de intensidade compensa a voz gerada mais baixa. Réguas v29 → v30 (`medir.py`): furos 13 → 12 (6 de
+cobertura parcial, 5 com a fala dublada quase sem som de voz, 1 sem fala: "Bop." em 6:47,9), chrF 45,4 → 45,5, volume
+0,70 → 0,68, tom r 0,01 → 0,03, tom do personagem x ator 1,63 → 1,47 st, timbre 1-3k/3-6k/6-8k −8,8/−13,6/−16,2 →
+−8,8/−13,5/−16,1, voz acima do fundo 15,4 → 15,2 dB, cauda −13,6/−19,4/−25,4/−31,1 → −13,5/−19,3/−26,2/−31,1. Escuta: não
+feita.
 
 ### Reparo de trechos na transcrição de arquivo
 
@@ -1780,6 +1818,7 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
 | `gemma3:4b` | correção da transcrição | mesmo WER que o 12b na fala do usuário (8,0% → 7,1%), mas repetiu palavra ("quite quite") | não usado | abaixo |
 | `gemma3:12b` | correção da transcrição | ver [Correção de palavras ouvidas errado](#correção-de-palavras-ouvidas-errado) | **opcional** (ligada por padrão de 2026-11-23 a 2026-11-24; desligada depois da 4ª rodada) | abaixo |
 | `gemma3:12b` | análise de sentido | 72/72 blocos e traduções certos no teste; expressões com nota | **em uso (opcional)** | [etapa-4.md](etapa-4.md) |
+| `gemma3:12b` com imagem (quadro do meio da fala) | revisar a tradução da dublagem com a cena (2026-11-30, Malcolm S01E01: o pedido do jeito falado da lib + "corrija a tradução que não tem o sentido do original nesta cena"); e sem imagem, traduzir de novo com as falas vizinhas | com imagem, 2 vezes cada: "beginning to thin out" (a Lois raspa os pelos das costas do Hal; profissional "ficar ralos") → "começando a emagrecer" (sem imagem: "…a entender a real", "…a clarear"); "Beneath me" → "Debaixo de mim" (sem imagem: "Ah, moleza."); "Não tenho medo seu" → "…medo de você"; em 11 falas boas, 7 iguais, 3 com o mesmo sentido, 1 duvidosa ("não zoa dele") e 1 estragada ("Isso não é que eu tiro boas notas."); 2,6–6 s por fala; GPU inteira 10,4–10,6 GB (~9,3 GB do Ollama com a imagem) | **não adotado**: não acerta os casos e estraga falas boas | abaixo, "Personagem e sentido pela cena" |
 | `google-bert/bert-base-cased` | homófonos e conferência da correção (inglês) | 0 trocas indevidas no audiolivro; barrou "leave" → "live" | **em uso** | abaixo |
 | `neuralmind/bert-base-portuguese-cased` (BERTimbau base) | homófonos e conferência da correção (português) | "cela" → "sela"; erra "concerto"; 6 trocas indevidas em 320 palavras de exemplos do Wiktionary | **em uso** | abaixo |
 | `neuralmind/bert-large-portuguese-cased` (BERTimbau large) | homófonos (português) | também erra "concerto", perde "sessão" → "seção" no limite; 4 trocas indevidas; 2,7× mais lento | não usado | abaixo |

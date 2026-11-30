@@ -131,6 +131,15 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Naturalidade: meça a faixa de tom por fala contra o ator e a profissional (v23: 5,9 contra 8,2 e 9,7 st); volume e
   pausas já batem.
 
+- Fala curta (< 1 s) para o personagem mais parecido da cena (2026-11-30, simulado com `POST /impressao` em cada fala,
+  sem dublar): 10 mudariam, 2 certas, 4 erradas. A impressão de voz não decide quem fala em fala curta; o caminho
+  proposto é o vídeo (rosto que mexe a boca, docs/dublagem.md).
+- Traduzir de novo com o `gemma3:12b` (com as vizinhas, avisando do erro, ou com o quadro da cena): não acerta
+  "thin out" (pelos das costas do Hal) nem "Beneath me" sempre, e estraga falas boas ("I'm not afraid of you" → "Eu
+  não vou ceder pra você"). Teste o pedido direto no Ollama (script curto com `/api/chat`) antes de mexer na lib.
+- O "whisper" do OmniVoice com a voz clonada quase não sussurra (fração vozeada 0,88 → 0,81; sussurro real < 0,3) e o
+  ganho de intensidade devolve o volume normal: o sussurro pela medida (v30) mexe pouco no que se ouve.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando e Kelly em 3. Medido na v23 (2026-11-29):
@@ -138,8 +147,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   gritando parece 20 anos mais novo); diálogo e mesma cena não separam. Pelo áudio não dá. Agora quem ouve aponta:
   `--mesmo-personagem 5:48=0:07`. Falta pista automática fora do áudio (rosto/boca, legenda). Quem fala na videochamada com a
   família não é o Malcolm (o usuário corrigiu um diagnóstico pelos quadros): confirme quem é com ele antes de juntar.
-- Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
-  "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
+- Kelly: "Okay, let's tidy up." é sussurrada (16,6 dB abaixo do normal dela); "Towel!" é dela (conferido no
+  vídeo, 2026-11-30), mas foi para um grupo de 3 pessoas; "All right ×3" e a fala de 9:59 foram para ela sem ser dela.
+  Proposta: quem fala pelo vídeo (YuNet + Light-ASD + agrupamento de rostos).
+- 2:01 "thin out" → "entender": tradução errada que nem o `gemma3:12b` com a imagem acerta ("emagrecer").
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (skill `treinar-voz-emocao`).
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional): o usuário
   ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
