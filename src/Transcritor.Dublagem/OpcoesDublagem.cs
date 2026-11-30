@@ -121,6 +121,14 @@ public sealed class OpcoesDublagem
     public double AceleracaoLimite { get; set; } = 1.3;
 
     /// <summary>
+    /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
+    /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
+    /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's
+    /// Elizabeth"), aceleradas no teto e passando do fim da boca em 0,1 a 0,7 s. Efeito: não medido.
+    /// </summary>
+    public double? FalaCurta { get; set; }
+
+    /// <summary>
     /// Quanto a fala pode começar antes do original quando não cabe (segundos). 0: no Malcolm, com 0,2 s, 58 de 234 falas
     /// começavam antes da boca; sem antecipação, começo a menos de 0,1 s em 51% das falas (antes 45%), p90 0,22 s (antes
     /// 0,30 s), e o que não cabe é encurtado ou acelerado.

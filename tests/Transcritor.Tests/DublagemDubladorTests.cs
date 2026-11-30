@@ -790,6 +790,16 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(longa, r.Falas[0].Texto);
     }
 
+    [Theory]
+    [InlineData(1.2, 1.0, true)] // fala curta: passa de 1,15 na boca, a curta entra
+    [InlineData(1.1, 0.9, false)] // cabe a 1,15: fica a completa
+    public void Na_fala_curta_a_curta_entra_acima_da_aceleracao_maxima(double completa, double curta, bool usarCurta)
+    {
+        var opcoes = new OpcoesDublagem();
+        Assert.Equal(usarCurta, Dublador.UsarCurta(completa, curta, opcoes, opcoes.AceleracaoMaxima));
+        Assert.False(Dublador.UsarCurta(completa, curta, opcoes)); // sem o limite da fala curta, só acima de 1,3
+    }
+
     [Fact]
     public async Task Traducao_que_copiou_a_seguinte_vira_uma_fala_so()
     {

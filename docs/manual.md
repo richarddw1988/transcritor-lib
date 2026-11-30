@@ -1042,6 +1042,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `PausaMaxima` | `0.15` | Maior pausa que a voz gerada pode fazer no meio de uma fala (s); o que passa disso é tirado, porque a fala já é dividida onde a boca original para. `0` não mexe |
 | `FolgaFim` | `0.1` | Quanto a fala dublada pode passar do fim da fala original (s), se a seguinte ainda não começou; a dublagem profissional termina 0,09 s depois (mediana) |
 | `AceleracaoLimite` | `1.3` | Aceleração máxima depois de encurtar; o que ainda não couber é cortado no fim (com fade) |
+| `FalaCurta` | `null` | Fala com boca original até isto (s) é encurtada quando não cabe na boca a `AceleracaoMaxima`, em vez de acelerar até `AceleracaoLimite` e passar da boca. No Malcolm, a Kelly e o homem da videochamada (falas de 0,3–0,8 s, aceleradas no teto) soavam sem expressão. Efeito não medido; em teste |
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
 | `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |

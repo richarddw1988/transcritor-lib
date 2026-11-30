@@ -141,8 +141,10 @@ internal sealed partial class Dublador(
                 foreach (var i in adaptadas)
                 {
                     // A curta é comparada no tempo que a completa pode usar sem ser encurtada; a alongada, no da boca.
-                    var tempo = unidades[i].Encurtada ? TempoSemEncurtar(unidades, i, info.Duracao) : Boca(unidades, i, info.Duracao);
-                    if (!UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempo, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes))
+                    var curtaNaBoca = unidades[i].Encurtada && Curta(unidades[i]);
+                    var tempo = unidades[i].Encurtada && !curtaNaBoca ? TempoSemEncurtar(unidades, i, info.Duracao) : Boca(unidades, i, info.Duracao);
+                    if (!UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempo, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
+                            curtaNaBoca ? _opcoes.AceleracaoMaxima : null))
                     {
                         vozes[i] = completas[i];
                         unidades[i] = unidades[i] with { Texto = unidades[i].Completa ?? unidades[i].Texto, Encurtada = false, Alongada = false };
@@ -1365,7 +1367,10 @@ internal sealed partial class Dublador(
                 continue;
             }
 
-            var excesso = VozGerada.DuracaoAudivel(vozes[i]) / (TempoSemEncurtar(unidades, i, duracaoTotal) * _opcoes.AceleracaoLimite);
+            // Fala curta (Kelly e a videochamada no Malcolm): na boca, sem passar de AceleracaoMaxima.
+            var excesso = Curta(unidades[i])
+                ? VozGerada.DuracaoAudivel(vozes[i]) / (Boca(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima)
+                : VozGerada.DuracaoAudivel(vozes[i]) / (TempoSemEncurtar(unidades, i, duracaoTotal) * _opcoes.AceleracaoLimite);
             if (excesso > 1)
             {
                 unidades[i] = unidades[i] with { Excesso = excesso };
@@ -1393,6 +1398,9 @@ internal sealed partial class Dublador(
         var seguinte = i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim);
         return Math.Max(Boca(unidades, i, duracaoTotal), Math.Min(seguinte, unidades[i].Fim + _opcoes.FolgaFim + PassarDaBocaSemEncurtar) - unidades[i].Inicio);
     }
+
+    /// <summary>A fala tem boca original curta (<see cref="OpcoesDublagem.FalaCurta"/>) e não pode passar dela correndo.</summary>
+    private bool Curta(Unidade u) => _opcoes.FalaCurta is { } curta && u.Fim - u.Inicio <= curta;
 
     private double Boca(List<Unidade> unidades, int i, double duracaoTotal) =>
         Math.Max(0.3, Math.Min(unidades[i].Fim + _opcoes.FolgaFim, i + 1 < unidades.Count ? unidades[i + 1].Inicio : Math.Max(duracaoTotal, unidades[i].Fim))
@@ -1512,13 +1520,14 @@ internal sealed partial class Dublador(
     /// <see cref="OpcoesDublagem.AceleracaoLimite"/>; a alongada quando precisa mudar menos o ritmo. A que passaria de
     /// <see cref="OpcoesDublagem.AceleracaoLimite"/> (seria cortada) perde; no empate fica a completa, que diz tudo.
     /// </summary>
-    internal static bool UsarCurta(double completa, double curta, OpcoesDublagem opcoes)
+    internal static bool UsarCurta(double completa, double curta, OpcoesDublagem opcoes, double? limite = null)
     {
         // A versão encurtada só entra se a completa não cabe nem acelerada até o limite: acelerar até 1,3× erra 0,4% das
-        // palavras, e tirar palavras o usuário ouve como fala comida. A alongada entra se chegar mais perto da boca.
+        // palavras, e tirar palavras o usuário ouve como fala comida. A alongada entra se chegar mais perto da boca. Na
+        // fala curta (OpcoesDublagem.FalaCurta) o limite é AceleracaoMaxima, na boca.
         if (curta <= completa)
         {
-            return completa > opcoes.AceleracaoLimite && curta < completa;
+            return completa > (limite ?? opcoes.AceleracaoLimite) && curta < completa;
         }
 
         double Custo(double razao) => razao > opcoes.AceleracaoLimite ? 10 + razao : Math.Abs(Math.Log(Math.Max(razao, 0.01)));
