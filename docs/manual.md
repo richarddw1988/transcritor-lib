@@ -474,7 +474,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      numa fala que já é desse personagem, vale a mais perto de outro; num canto mantido, `ManterCanto`, é ignorado).
      Quem fala por tela, computador ou telefone (no Malcolm, o homem da videochamada) sai com voz de quem está na sala:
      `--alto-falante 2:06` (pode repetir) faz a fala desse tempo e todas as do personagem dela soarem como um
-     alto-falante de computador (grave abaixo de 150 Hz e agudo acima de 5 kHz atenuados). **Estéreo (curso,
+     alto-falante de notebook (curva medida no original: −12 dB em 125–160 Hz e agudo caindo de 3 kHz até −9 dB em 10 kHz). **Estéreo (curso,
      aula):** uma voz criada pelo modelo, sem clonar
      ninguém ("male" para português, sem sotaque na instrução desde 2026-11-29; "male, american accent" para inglês;
      `--instrucao-voz` troca, ex.: `"female"`): uma fala de amostra é gerada uma vez pela instrução e clonada em todas, para a

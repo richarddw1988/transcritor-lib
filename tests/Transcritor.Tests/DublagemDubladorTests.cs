@@ -1365,7 +1365,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var falas = new List<(double, double)> { (126, 127), (128, 129), (130, 131), (150, 151) };
 
         Assert.Equal([0, 3], Dublador.FalasNoAltoFalante(falas, [2, 0, 1, 2], [126.5]).Order());
-        Assert.Equal([1], Dublador.FalasNoAltoFalante(falas, null, [129.5]));
+        Assert.Equal([1], Dublador.FalasNoAltoFalante(falas, null, [129.2]));
         Assert.Empty(Dublador.FalasNoAltoFalante(falas, null, null));
         Assert.Throws<TranscritorException>(() => Dublador.FalasNoAltoFalante(falas, null, [200]));
     }

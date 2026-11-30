@@ -766,7 +766,7 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>Pausa (segundos) entre falas que separa duas cenas para o volume por cena.</summary>
-    internal const double PausaCena = 3;
+    internal const double PausaCenaVolume = 3;
 
     /// <summary>Maior correção do volume de uma cena em relação ao do filme (dB).</summary>
     internal const double VariacaoCenaMaxima = 6;
@@ -774,13 +774,13 @@ internal sealed partial class Dublador(
     /// <summary>Folga (segundos) em volta da cena em que a correção vale (cobre o ataque e a cauda das falas).</summary>
     internal const double BordaCena = 0.5;
 
-    /// <summary>Cenas: falas seguidas sem pausa de <see cref="PausaCena"/> s ou mais, como (início, fim).</summary>
+    /// <summary>Cenas: falas seguidas sem pausa de <see cref="PausaCenaVolume"/> s ou mais, como (início, fim).</summary>
     internal static List<(double Inicio, double Fim)> Cenas(IReadOnlyList<(double Inicio, double Fim)> falas)
     {
         var cenas = new List<(double Inicio, double Fim)>();
         foreach (var (inicio, fim) in falas.OrderBy(f => f.Inicio))
         {
-            if (cenas.Count > 0 && inicio - cenas[^1].Fim < PausaCena)
+            if (cenas.Count > 0 && inicio - cenas[^1].Fim < PausaCenaVolume)
             {
                 cenas[^1] = (cenas[^1].Inicio, Math.Max(cenas[^1].Fim, fim));
             }
@@ -814,12 +814,13 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>
-    /// Som de alto-falante de computador para a fala de quem não está na cena: grave abaixo de 150 Hz e agudo acima de 5 kHz
-    /// atenuados, +2 dB em 2 kHz. Na videochamada do Malcolm o original é só um pouco mais estreito que as outras cenas
-    /// (6–8 kHz em −29 dB contra −23 a −26; o grave não é cortado); a banda de 320–3400 Hz da 1ª bancada era forte
-    /// demais e o usuário ouviu a voz "meio estranha". Efeito deste: não medido.
+    /// Som de alto-falante de notebook para a fala de quem não está na cena, medido no Malcolm (canal central, terços de
+    /// oitava, o homem da videochamada contra Hal, Malcolm e Craig na sala): −12 dB em 125–160 Hz, médio igual, agudo
+    /// caindo de 3 kHz (−5 dB em 4 kHz, −7 em 6,3 kHz, −9 em 10 kHz). A banda de 320–3400 Hz da 1ª bancada era forte
+    /// demais e o usuário ouviu a voz "meio estranha".
     /// </summary>
-    internal const string FiltroAltoFalante = "highpass=f=150:poles=1,lowpass=f=5000:poles=2,equalizer=f=2000:t=q:w=1:g=2";
+    internal const string FiltroAltoFalante =
+        "firequalizer=gain_entry='entry(100,-14);entry(160,-12);entry(200,-2);entry(250,0);entry(3000,0);entry(4000,-5);entry(6300,-7);entry(10000,-9);entry(16000,-9)'";
 
     /// <summary>
     /// Falas (índices) que soam por alto-falante (<see cref="PedidoDublagem.AltoFalante"/>): a de cada momento (dentro dela
@@ -1320,7 +1321,7 @@ internal sealed partial class Dublador(
     private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
-        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, IReadOnlyList<(double Inicio, double Fim)>? cenas = null)
+        IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, List<(double Inicio, double Fim)>? cenas = null)
     {
         if (separador is null)
         {
