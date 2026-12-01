@@ -100,6 +100,12 @@ janelas, 343 de risada; 4,5 min na CPU). Teste fora do treino: Malcolm S01E01 (4
 | v1 | mistura do canal central em inglês | 9 de 44, 0,30 falso/min; não acha 1:22,5 nem 1:39,7 | 0 de 13, 0,84 falso/min | 8,7 s para 26,8 min |
 | v2 | voz separada do canal central (Demucs) | 25 de 44, 3,09 falsos/min; acha 1:22,5 (83,0–84,0) e 1:39,7 (99,6–100,6) | 9 de 13, 6,88 falsos/min | 8,3 s |
 | v2 só fora das palavras | idem, zerando janelas sobre a fala transcrita | 14 de 44, 2,53 falsos/min (perde 1:39,7) | — | idem |
+| v3 | voz separada; negativos explícitos: outros sons de voz da SDH ([screams], [gasps], [sighs], [exclaims], respiração, "Whee!") e mais fala (22.966 janelas) | 9 de 44, 0,63 falso/min; acha 1:39,7 e não acha 1:22,5; com limiar 0,7: 5 de 44, 0,15/min, nenhuma das duas | 1 de 13, 2,28/min (0,44/min com 0,7) | 8,4 s |
+| v2 × v3 (média geométrica) | as duas juntas | 10 de 44, 0,45 falso/min; acha 1:39,7 e não 1:22,5 | 1 de 13, 1,40/min | 14,8 s |
+
+Meta para pôr na lib (≤ 0,5 alarme falso por minuto com as duas risadas do Malcolm): **não atingida**. Os negativos duros
+cortaram os alarmes, mas a risada de 1:22,5 (baixa, logo depois da fala) some; com 343 janelas de risada em 5 títulos, o
+detector não separa risada de outros sons curtos de voz com segurança.
 
 Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem palavra (grito, "Whee!", respiração),
 que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo

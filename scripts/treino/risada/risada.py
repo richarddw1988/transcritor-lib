@@ -28,8 +28,12 @@ import torch.nn as nn
 import torchaudio
 
 TAXA = 16000
+HARD = bool(os.environ.get("NEGATIVOS_DUROS"))  # v3
 JANELA, PASSO = 0.96, 0.24
 RISADA = re.compile(r"[\[(][^\])]*(laugh|chuckl|giggl|risad|risos|rindo|gargalh)[^\])]*[\])]", re.I)
+# Outros sons de voz sem palavra (v3): negativos explícitos, para o detector não disparar em grito, susto e respiração.
+OUTROS_SONS = re.compile(r"[\[(][^\])]*(scream|gasp|sigh|exclaim|grunt|groan|pant|breath|yell|shout|whimper|cr(y|ies|ying)|sob|cough|"
+                         r"sniff|scoff|huff|scoff|wh[oe]+|shriek|howl|moan|hum|whistl|clear|inhal|exhal|stammer|stutter)[^\])]*[\])]", re.I)
 MEL = torchaudio.transforms.MelSpectrogram(sample_rate=TAXA, n_fft=400, hop_length=160, n_mels=64)
 
 
@@ -73,7 +77,8 @@ def preparar(dados, saida):
         itens = ler_srt(srt)
         risos = [(a, b) for a, b, t in itens if RISADA.search(t)]
         so_marca = [(a, b) for a, b, t in itens if RISADA.search(t) and not re.sub(r"[\[(][^\])]*[\])]|[-♪\s]", "", t)]
-        outras = [(a, b) for a, b, t in itens if not RISADA.search(t)]
+        outras = [(a, b) for a, b, t in itens if not RISADA.search(t) and not OUTROS_SONS.search(t)]
+        sons = [(a, b) for a, b, t in itens if not RISADA.search(t) and (OUTROS_SONS.search(t) or re.search(r"wh+e+", t, re.I))]
         tr = os.path.join(dados, "transcricoes", f"{nome}.json")
         palavras = [(p["inicio"], p["fim"]) for f in json.load(open(tr, encoding="utf-8"))["frases"] for p in f.get("palavras", [])] if os.path.exists(tr) else None
         inicios, n = janelas(audio)
@@ -89,8 +94,10 @@ def preparar(dados, saida):
                 rot = 1
             elif sobreposicao(t, b, risos) > 0:
                 continue  # dentro da linha de risada mas sobre fala: duvidosa
+            elif HARD and sobreposicao(t, b, sons) >= .5:
+                rot = 0  # grito, susto, respiração: todos entram
             elif sobreposicao(t, b, outras) >= .5:
-                rot = 0 if rng.random() < .35 else None
+                rot = 0 if rng.random() < (.6 if HARD else .35) else None
             else:
                 rot = 0 if rng.random() < .08 else None
             if rot is None:
@@ -127,7 +134,8 @@ def treinar(saida):
     perda = nn.BCEWithLogitsLoss(pos_weight=peso)
     Xt, yt = torch.from_numpy(X), torch.from_numpy(y)
     t0 = time.time()
-    for ep in range(12):
+    melhor_f1 = -1.0
+    for ep in range(16):
         m.train()
         ordem = np.random.default_rng(ep).permutation(tr)
         for k in range(0, len(ordem), 128):
@@ -141,9 +149,13 @@ def treinar(saida):
             p = torch.cat([torch.sigmoid(m(Xt[va[k:k + 512]].to(dev))).cpu() for k in range(0, len(va), 512)]).numpy()
         acerto = float(((p > .5) == (y[va] > .5)).mean())
         sens = float(((p > .5) & (y[va] > .5)).sum() / max(1, (y[va] > .5).sum()))
-        print(f"época {ep}: validação acerto {acerto:.3f} sensibilidade {sens:.3f}", flush=True)
-    torch.save(m.cpu().state_dict(), os.path.join(saida, "modelo.pt"))
-    json.dump({"janelas": int(len(y)), "risada": int(y.sum()), "acerto_validacao": acerto, "sensibilidade_validacao": sens,
+        prec = float(((p > .5) & (y[va] > .5)).sum() / max(1, (p > .5).sum()))
+        f1 = 2 * prec * sens / max(1e-9, prec + sens)
+        print(f"época {ep}: validação acerto {acerto:.3f} sensibilidade {sens:.3f} precisão {prec:.3f} F1 {f1:.3f}", flush=True)
+        if f1 >= melhor_f1:
+            melhor_f1 = f1
+            torch.save({k: v.cpu() for k, v in m.state_dict().items()}, os.path.join(saida, "modelo.pt"))
+    json.dump({"janelas": int(len(y)), "risada": int(y.sum()), "f1_validacao_melhor": melhor_f1,
                "parametros": sum(p.numel() for p in m.parameters()), "treino_min": round((time.time() - t0) / 60, 1),
                "pico_vram_mib": round(torch.cuda.max_memory_allocated() / 2 ** 20) if dev == "cuda" else 0},
               open(os.path.join(saida, "metricas.json"), "w"), indent=1)
@@ -151,9 +163,13 @@ def treinar(saida):
 
 def avaliar(dados, saida):
     import soundfile
-    m = Detector()
-    m.load_state_dict(torch.load(os.path.join(saida, "modelo.pt"), map_location="cpu", weights_only=True))
-    m.eval()
+    modelos = []
+    for arq in [os.path.join(saida, "modelo.pt")] + [x for x in os.environ.get("COMBINAR", "").split(",") if x]:
+        mm = Detector()
+        mm.load_state_dict(torch.load(arq, map_location="cpu", weights_only=True))
+        modelos.append(mm.eval())
+    # Com COMBINAR=outro/modelo.pt,...: média geométrica das probabilidades (todos precisam concordar).
+    m = lambda x: torch.logit(torch.exp(torch.stack([torch.log(torch.sigmoid(k(x)) + 1e-9) for k in modelos]).mean(0)).clamp(1e-6, 1 - 1e-6))  # noqa: E731
     torch.set_num_threads(4)
     res = {}
     for srt in sorted(glob.glob(os.path.join(dados, "sdh", "*_TESTE.srt"))):
@@ -177,7 +193,7 @@ def avaliar(dados, saida):
             p = np.array([0.0 if sobreposicao(t, t + JANELA, palavras) > .3 else v for t, v in zip(inicios, p)])
         minutos = len(audio) / TAXA / 60
         res[nome] = {"minutos": round(minutos, 1), "risadas_na_legenda": len(risos), "cpu_s": round(cpu, 1)}
-        for lim in (0.3, 0.5, 0.7, 0.9):
+        for lim in (0.5, 0.7, 0.9, 0.95, 0.98):
             ev = []
             for t, v in zip(inicios, p):
                 if v >= lim:
