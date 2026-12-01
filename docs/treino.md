@@ -103,6 +103,12 @@ janelas, 343 de risada; 4,5 min na CPU). Teste fora do treino: Malcolm S01E01 (4
 | v3 | voz separada; negativos explícitos: outros sons de voz da SDH ([screams], [gasps], [sighs], [exclaims], respiração, "Whee!") e mais fala (22.966 janelas) | 9 de 44, 0,63 falso/min; acha 1:39,7 e não acha 1:22,5; com limiar 0,7: 5 de 44, 0,15/min, nenhuma das duas | 1 de 13, 2,28/min (0,44/min com 0,7) | 8,4 s |
 | v2 × v3 (média geométrica) | as duas juntas | 10 de 44, 0,45 falso/min; acha 1:39,7 e não 1:22,5 | 1 de 13, 1,40/min | 14,8 s |
 
+| v4 | voz separada; + How I Met Your Mother (40 episódios: 5 de cada temporada T1–T3 e T5–T9, legenda em texto), Spider-Noir T1 (8) e Quarteto Fantástico; negativos duros e nada a 1 s das risadas (172.477 janelas, 1.991 de risada) | limiar 0,95: 13 de 44, 0,34 falso/min; 0,9: 17 de 44, 0,78/min; acha 1:39,7 (só com 0,9) e nunca 1:22,5 | 0,95: 1 de 13, 0,81/min | 8,5 s |
+
+How I Met Your Mother fora do treino (S02E01 e S07E01, 10 e 9 risadas na SDH; a claque não é marcada, então os alarmes
+falsos ali incluem a plateia): limiar 0,95, 1 de 10 com 0,14 falso/min e 2 de 9 com 0,51/min; 0,9, 2 de 10 com 0,33/min e
+2 de 9 com 0,93/min.
+
 Meta para pôr na lib (≤ 0,5 alarme falso por minuto com as duas risadas do Malcolm): **não atingida**. Os negativos duros
 cortaram os alarmes, mas a risada de 1:22,5 (baixa, logo depois da fala) some; com 343 janelas de risada em 5 títulos, o
 detector não separa risada de outros sons curtos de voz com segurança.

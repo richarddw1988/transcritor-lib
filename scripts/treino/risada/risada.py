@@ -29,6 +29,7 @@ import torchaudio
 
 TAXA = 16000
 HARD = bool(os.environ.get("NEGATIVOS_DUROS"))  # v3
+MARGEM = float(os.environ.get("MARGEM", "0"))  # v4: 1 s sem negativos em volta das risadas
 JANELA, PASSO = 0.96, 0.24
 RISADA = re.compile(r"[\[(][^\])]*(laugh|chuckl|giggl|risad|risos|rindo|gargalh)[^\])]*[\])]", re.I)
 # Outros sons de voz sem palavra (v3): negativos explícitos, para o detector não disparar em grito, susto e respiração.
@@ -92,8 +93,8 @@ def preparar(dados, saida):
                 pos = sobreposicao(t, b, so_marca) >= .5
             if pos:
                 rot = 1
-            elif sobreposicao(t, b, risos) > 0:
-                continue  # dentro da linha de risada mas sobre fala: duvidosa
+            elif sobreposicao(t - MARGEM, b + MARGEM, risos) > 0:
+                continue  # dentro ou perto (MARGEM) da linha de risada: duvidosa (risada junto com a fala ou com a claque)
             elif HARD and sobreposicao(t, b, sons) >= .5:
                 rot = 0  # grito, susto, respiração: todos entram
             elif sobreposicao(t, b, outras) >= .5:
