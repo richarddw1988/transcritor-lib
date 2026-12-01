@@ -170,6 +170,11 @@ def avaliar(dados, saida):
                 ps.append(torch.sigmoid(m(lote)).numpy())
         p = np.concatenate(ps)
         cpu = time.time() - t0
+        # Como a lib usaria: só fora das palavras da transcrição em inglês (a risada que a lib não traduz).
+        tr = os.path.join(dados, "transcricoes", f"{nome}.json")
+        if os.path.exists(tr) and os.environ.get("FORA_DAS_PALAVRAS"):
+            palavras = [(q["inicio"], q["fim"]) for f in json.load(open(tr, encoding="utf-8"))["frases"] for q in f.get("palavras", [])]
+            p = np.array([0.0 if sobreposicao(t, t + JANELA, palavras) > .3 else v for t, v in zip(inicios, p)])
         minutos = len(audio) / TAXA / 60
         res[nome] = {"minutos": round(minutos, 1), "risadas_na_legenda": len(risos), "cpu_s": round(cpu, 1)}
         for lim in (0.3, 0.5, 0.7, 0.9):

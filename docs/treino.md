@@ -85,6 +85,26 @@ Contagem por título e etiqueta do v4: `modelos/emocao-v4/lora.json` (campo `res
 Próxima tentativa proposta (aguarda aprovação): LoRA de **prosódia/expressão** com a dublagem profissional como alvo
 fala a fala (não só uma etiqueta), separando um título de teste que o treino não veja.
 
+## 4b. Detector de risada no áudio original (2026-12-01, em teste, não integrado)
+
+**Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
+para o Malcolm original em inglês"), sem a lib ler legenda. **Modelo:** log-mel de 64 bandas em janelas de 0,96 s a cada
+0,24 s → CNN pequena (60.641 parâmetros) → probabilidade de risada (`scripts/treino/risada/risada.py`). A legenda SDH
+([laughs], [chuckles], (LAUGHS)) só rotula o treino: positiva = janela dentro de uma linha de risada e fora das palavras
+transcritas em inglês; negativas = fala, música e efeito. Treino: Malcolm E02–E04, Mortal Kombat 2 e Derry (13.512
+janelas, 343 de risada; 4,5 min na CPU). Teste fora do treino: Malcolm S01E01 (44 risadas na SDH, 26,8 min) e Sorveteiro
+(13 na SDH em português, 86,7 min). Evento = janelas acima do limiar juntas; acerto = evento numa linha de risada.
+
+| Versão | Entrada | Malcolm E01 (limiar 0,5) | Sorveteiro (0,5) | CPU |
+|---|---|---|---|---|
+| v1 | mistura do canal central em inglês | 9 de 44, 0,30 falso/min; não acha 1:22,5 nem 1:39,7 | 0 de 13, 0,84 falso/min | 8,7 s para 26,8 min |
+| v2 | voz separada do canal central (Demucs) | 25 de 44, 3,09 falsos/min; acha 1:22,5 (83,0–84,0) e 1:39,7 (99,6–100,6) | 9 de 13, 6,88 falsos/min | 8,3 s |
+| v2 só fora das palavras | idem, zerando janelas sobre a fala transcrita | 14 de 44, 2,53 falsos/min (perde 1:39,7) | — | idem |
+
+Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem palavra (grito, "Whee!", respiração),
+que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo
+com SDH, os dados de risada são poucos (343 janelas). Pesos em `F:\Projeto\detector-risada1` e `v2` (fora do Git).
+
 ## 5. Estimador de acústica
 
 **Problema:** a voz dublada sai "seca e igual" mesmo quando o personagem fala por telefone ou numa sala com eco. A
