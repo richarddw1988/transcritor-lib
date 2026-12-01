@@ -1456,6 +1456,16 @@ gerada (8–10 kHz a −36 e −43 dB do 1–3 kHz, contra −21 e −18 na risa
 começo da primeira entrava de golpe (−40 dB nos primeiros 20 ms): a lib põe rampa de 30 ms nas duas pontas. Escuta:
 pendente (v32).
 
+v32 do Malcolm (2026-12-01; v31 + risada e grito com o timbre da voz dublada, commit 52d3a6d, 3 tentativas; 58,2 min):
+41 sons de voz convertidos (ajustes.json, `sonsDeVoz`; as duas risadas do Malcolm em 1:22,5–1:23,2 e 1:39,7–1:40,1). Na
+voz separada desses 41 trechos, a correlação com a voz original caiu de 0,60 (v31: o som do ator) para 0,05 (o som novo)
+e o nível ficou perto do original (mediana −0,7 dB, p10 −8,8, p90 +10,0 dB; 12 sons com o ganho no limite de 15 dB).
+Risadas do Malcolm: −44,9 e −50,0 dB contra −43,6 e −46,2 do original. Fora desses trechos nada muda: graves 21 (v31:
+20), furos 12 (12), chrF 45,5 (45,5), timbre −8,8/−13,7/−16,2 (−8,9/−13,8/−16,2), voz acima do fundo 15,5 dB (15,2), cauda
+−13,1/−18,7/−25,9/−30,4 (−13,5/−19,7/−25,3/−31,2), tom do personagem x ator 1,70 st (1,77). Sons em personagem errado
+continuam no personagem errado: o "Whee!" dos meninos (0:17,4–0:20,9) vai com a voz da fala mais perto (personagem 1,
+feminina). Escuta: pendente.
+
 
 ### Reparo de trechos na transcrição de arquivo
 
