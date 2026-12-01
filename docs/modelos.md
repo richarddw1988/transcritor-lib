@@ -1432,7 +1432,9 @@ comparação montados como a lib mistura (`F:\Projeto\dublagem-versoes\v30\compa
 reflexões, sem sala, com agudos (a faixa de 4–8 kHz da voz copiada 4 kHz acima, −6 dB: 8–10 kHz de −49 para −19 dB),
 agudos + médio-grave −5 dB, e isso sem reflexões; e para a risada (79–101 s), a v30 e a risada do ator passada pelo
 conversor de timbre do serviço (`POST /timbre`, OpenVoice V2) com a voz dublada do Malcolm como referência
-(`F:\Projeto\dublagem-versoes30isada`). Escuta: pendente.
+(`F:\Projeto\dublagem-versoes30
+isada`). Escuta (2026-12-01): o usuário escolheu "sem as reflexões" (nem os agudos nem o médio-grave mais baixo); a opção
+`ReflexoesSala` (desligada por padrão, ligada só nas rodadas v27–v30) saiu da lib.
 
 ### Reparo de trechos na transcrição de arquivo
 

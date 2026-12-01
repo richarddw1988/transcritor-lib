@@ -282,12 +282,6 @@ public sealed class OpcoesDublagem
     /// <summary>Com <see cref="SalaNaVoz"/>, corte (Hz) do passa-baixas na cauda da sala: a cauda escura de uma sala de verdade.</summary>
     public double CorteCaudaSala { get; set; } = Sala.CorteCauda;
 
-    /// <summary>
-    /// Com <see cref="SalaNaVoz"/>, soma à sala as reflexões iniciais das paredes (<see cref="Sala.Reflexoes"/>: 7, 13, 21 e
-    /// 34 ms, de −9 a −15 dB). Na bancada da v27 (com <see cref="NivelSala"/> −14, <see cref="CorteCaudaSala"/> 3000 e a
-    /// voz 2 dB mais baixa) os começos de fala secos caíram de 44 para 21 por minuto, como na dublagem profissional. Em escuta.
-    /// </summary>
-    public bool ReflexoesSala { get; set; }
 
     /// <summary>
     /// Acerta o volume de cada fala dublada para seguir a intensidade da original (grito mais alto, sussurro mais baixo),

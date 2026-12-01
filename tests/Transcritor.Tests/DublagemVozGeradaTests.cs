@@ -269,18 +269,19 @@ public sealed class DublagemVozGeradaTests
         Assert.InRange(vizinhas, 0.2, 0.9);
     }
 
-    [Fact]
-    public void A_sala_com_reflexoes_tem_as_paredes_perto()
+    [Theory]
+    [InlineData(0.35, -16, 4000)] // padrão
+    [InlineData(0.40, -14, 3000)] // a sala da v30 e da v31 do Malcolm
+    public void A_sala_nao_tem_eco_de_parede_nos_primeiros_50_ms(double reverberacao, double nivel, double corte)
     {
+        // Com os impulsos de parede (7–34 ms, de −9 a −15 dB), a cauda da voz dublada 20 e 50 ms depois do fim da fala
+        // ficava 3 a 4 dB acima da original na v30 do Malcolm e o usuário ouviu "ecoando"; sem eles, nenhuma amostra da
+        // resposta passa de −30 dB do som direto nos primeiros 50 ms.
         const int taxa = 24000;
-        var (sem, _) = VozGerada.Amostras(Sala.Resposta(taxa));
-        var (com, _) = VozGerada.Amostras(Sala.Resposta(taxa, reflexoes: true));
+        var (r, _) = VozGerada.Amostras(Sala.Resposta(taxa, reverberacao, nivel, corte));
 
-        foreach (var (atraso, db) in Sala.Reflexoes)
-        {
-            var k = (int)(atraso * taxa);
-            Assert.Equal(Math.Pow(10, db / 20) * 32767, com[k] - sem[k], 2.0); // a mesma cauda, mais o impulso da parede
-        }
+        var maior = r.Skip(1).Take(taxa / 20).Max(a => Math.Abs((int)a));
+        Assert.True(20 * Math.Log10(maior / (double)r[0]) < -30, $"pico de {20 * Math.Log10(maior / (double)r[0]):F1} dB");
     }
 
     [Fact]

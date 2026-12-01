@@ -25,13 +25,10 @@ internal static class Sala
     /// </summary>
     internal const double CorteCauda = 4000;
 
-    /// <summary>
-    /// Reflexões iniciais (atraso em segundos, nível em dB contra a voz direta), as paredes perto de quem fala. Bancada na
-    /// v27 do Malcolm (2:00–3:00, 2026-11-30): com elas, cauda com corte de 3 kHz a −14 dB e a voz 2 dB mais baixa, os
-    /// começos de fala que saem do silêncio de golpe caíram de 44 para 21 por minuto (o ator 33, a profissional 22) e o
-    /// nível ficou o do ator; a cauda já era mais longa que a do ator, e alongá-la não mudava isso.
-    /// </summary>
-    internal static readonly (double Atraso, double Nivel)[] Reflexoes = [(0.007, -9), (0.013, -11), (0.021, -13), (0.034, -15)];
+    // Sem reflexões iniciais (impulsos de parede a 7, 13, 21 e 34 ms, de −9 a −15 dB), tiradas em 2026-11-30: na v30 do
+    // Malcolm a cauda da voz dublada 20 e 50 ms depois do fim da fala ficou 3 a 4 dB acima da original (−13,5/−19,3 dB
+    // contra −16,3/−23,1) e o usuário ouviu as vozes "fechadas, como se fosse em um microfone gravado, acho que está
+    // ecoando"; na comparação de ouvido (14–44 s, a mesma voz), escolheu a sala sem elas.
 
     /// <summary>Atraso da primeira reflexão (segundos).</summary>
     internal const double Atraso = 0.005;
@@ -45,7 +42,7 @@ internal static class Sala
     /// segundos, com energia <paramref name="nivel"/> dB em relação a ele.
     /// Para o filtro <c>afir</c> do ffmpeg, sem normalizar (<c>gtype=none:irnorm=-1</c>).
     /// </summary>
-    internal static byte[] Resposta(int taxa, double reverberacao = Reverberacao, double nivel = Nivel, double corte = CorteCauda, bool reflexoes = false)
+    internal static byte[] Resposta(int taxa, double reverberacao = Reverberacao, double nivel = Nivel, double corte = CorteCauda)
     {
         if (reverberacao <= 0 || reverberacao > Duracao)
         {
@@ -77,11 +74,6 @@ internal static class Sala
         for (var i = 0; i < n; i++)
         {
             cauda[i] *= escala;
-        }
-
-        foreach (var (atraso, db) in reflexoes ? Reflexoes : [])
-        {
-            cauda[(int)(atraso * taxa)] += Math.Pow(10, db / 20);
         }
 
         var dados = n * 2;

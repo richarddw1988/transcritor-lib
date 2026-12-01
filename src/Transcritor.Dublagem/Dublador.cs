@@ -316,7 +316,7 @@ internal sealed partial class Dublador(
             if (_opcoes.SalaNaVoz && partesFundo.Count > 0)
             {
                 sala = Path.Combine(pasta, "sala.wav");
-                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz, _opcoes.ReverberacaoSala, _opcoes.NivelSala, _opcoes.CorteCaudaSala, _opcoes.ReflexoesSala), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz, _opcoes.ReverberacaoSala, _opcoes.NivelSala, _opcoes.CorteCaudaSala), cancellationToken).ConfigureAwait(false);
             }
 
             await ffmpeg.MixarAsync(
