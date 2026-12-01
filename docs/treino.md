@@ -50,6 +50,7 @@ Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 30
 adaptador de emoção v4 treinou com os dois títulos inteiros**. Medidas de emoção ou prosódia com `--emocao` nesses dois
 trechos não valem como teste; para isso, use o Malcolm S01E01 ou separe um título novo antes do próximo treino de emoção.
 O v5 deixou o Sorveteiro inteiro fora (declarado antes do treino, 2026-12-01) e partiu do modelo base, não do v4.
+Decisão do usuário (2026-12-01): a lib não usa a legenda SDH para marcar risada; o v5 vale só para expressão e entonação, e as risadas continuam as do ator, no fundo original ("Não, só expressão e entonação").
 
 ## 4. Adaptador de emoção (LoRA do OmniVoice pt-BR)
 
