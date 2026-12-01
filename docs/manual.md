@@ -545,8 +545,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      palavras do original onde é quase só resto da voz (mais de 30 dB abaixo dela; onde há música, ela fica;
      `ReduzirFundoNasPalavras`), o resto da voz abaixo de −50 dBFS dentro das falas vira silêncio (`PisoFundo`; o ambiente da cena fica), ele abaixa
      ~2 dB enquanto a dublagem fala, como na dublagem profissional (`AbaixarFundoNaFala`), e fora das falas volta o som
-     original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`; a risada ou o grito curto perto de uma fala
-     vai com o timbre da voz dublada do personagem, pelo conversor de timbre); a frase cantada pela legenda (♪) nem é
+     original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`); a frase cantada pela legenda (♪) nem é
      dublada (`ManterCanto`). A voz dublada vai para o volume da
      voz original (a mistura menos o fundo, nas palavras) mais 4 dB, para ficar acima do fundo perto do original
      (`VolumeDaVozOriginal`, `VolumeVozAcimaDaOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15
@@ -574,10 +573,6 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
      configuração liga.
-     Sem `--emocao`, a fala que o ator sussurra vai sussurrada (instrução `whisper`, que o OmniVoice entende sem o
-     adaptador): com o fundo separado, a voz original da fala fica de 12 a 30 dB abaixo do normal do personagem e a fala
-     tem 0,6 s ou mais (no Malcolm, 3 falas em 10 min, como "Okay, let's tidy up." da Kelly). O relatório traz `whisper`
-     em `emocao`.
   8. **Avaliação automática** (`Avaliacao`, ligada), só com ferramentas locais e sem mandar áudio para fora: depois de
      gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
      0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de
@@ -1078,13 +1073,14 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
-| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz. O som de voz curto (0,25 a 2 s) a até 1,5 s de uma fala dublada e fora do canto da legenda (♪) vai com o timbre da voz dublada do personagem da fala mais perto, pelo conversor de timbre do serviço (`POST /timbre`, OpenVoice V2; sem ele, fica de fora); o `ajustes.json` lista esses sons (`sonsDeVoz`). Na v30 do Malcolm, as risadas do Malcolm (1:22,6 e 1:39,5) ficavam com o timbre do ator e o usuário ouviu que "não bate com a voz"; convertidas, achou melhor |
+| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
 | `ManterCanto` | `true` | Com `ManterSomSemFala` e a legenda embutida (`UsarLegenda`), a frase com metade ou mais do tempo dentro de legenda de canto (linha com ♪ ou #) não é dublada e fica a voz original, como na dublagem profissional (no Malcolm, o Hal cantando era traduzido) |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
 | `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, com o agudo da cauda amortecido acima de 4 kHz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
 | `ReverberacaoSala` | `0.35` | Tempo (s, de 0 a 0,6) para a reverberação da sala cair 60 dB. Em escuta: `0.40` com `NivelSala` `-13` e `VolumeVozAcimaDaOriginal` `1` deixou cauda e volume da voz perto do original no Malcolm (2:00–3:00), onde o usuário ainda ouvia "falando no microfone" |
 | `NivelSala` | `-16` | Energia da reverberação da sala em relação à voz direta (dB); ver `ReverberacaoSala` |
 | `CorteCaudaSala` | `4000` | Corte (Hz) do passa-baixas na cauda da sala: a cauda de ruído branco soava como chiado |
+| `ReflexoesSala` | `false` | Soma à sala as reflexões iniciais das paredes (7, 13, 21 e 34 ms, de −9 a −15 dB). Na bancada da v27 (com `NivelSala` −14, `CorteCaudaSala` 3000 e a voz 2 dB mais baixa) os começos de fala secos caíram de 44 para 21 por minuto, como na dublagem profissional. Em escuta |
 | `VolumeVozAcimaDaOriginal` | `4` | Quanto a voz dublada fica acima do volume da voz original (dB). No volume exato (0) o usuário ouviu que a voz "perdeu a emoção"; 10 dB acima soava gravada no microfone |
 | `VolumePorCena` | `false` | Com `VolumeDaVozOriginal`, acerta também o volume de cada cena (falas sem pausa de 3 s; cena com mais de 30 s é cortada na maior pausa de 1 s ou mais): a voz dublada sobe ou desce o quanto a voz original da cena está acima ou abaixo do resto do filme (até ±6 dB). Na v27 do Malcolm a dublada ficava de 1,5 a 7 dB acima do ator conforme a cena. Efeito não medido; em teste |
 | `VolumePorPersonagem` | `false` | Com o fundo separado e vozes por personagem, acerta o volume de cada personagem pela voz original dele (mediana de original − dublada nas falas dele menos a do filme, até ±6 dB, com 5 s de fala ou mais): na v28c o homem da videochamada seguia 7 dB acima do original e a família 8 dB abaixo, na mesma cena. Com esta opção, `TimbrePorPersonagem` ou `VolumePorCena`, a dublagem grava também `<saída>.ajustes.json` com o que cada personagem recebeu (`personagens`: `timbre`, dB por banda; `volume`, dB) e cada cena (`cenas`: `inicio`, `fim`, `ganho`). Efeito não medido; em teste |

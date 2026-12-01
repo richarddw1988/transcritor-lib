@@ -73,9 +73,9 @@ internal sealed partial class Dublador(
 
             // Canto (legenda com ♪) fica na voz original, como na dublagem profissional; só com o fundo separado, que é
             // o que deixa o som original fora das falas dubladas.
-            var (cantadas, trechosCanto) = _opcoes.ManterCanto && _opcoes.ManterSomSemFala && ManterFundo(info, faixa)
+            var cantadas = _opcoes.ManterCanto && _opcoes.ManterSomSemFala && ManterFundo(info, faixa)
                 ? await CantadasAsync(pedido.Midia, info, falado, frases, pasta, cancellationToken).ConfigureAwait(false)
-                : ([], []);
+                : [];
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
             var pcm = Path.Combine(pasta, "original.pcm");
@@ -102,11 +102,11 @@ internal sealed partial class Dublador(
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
             var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
-            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas, sonsDeVoz) = ManterFundo(info, faixa)
+            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(
                     pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas,
-                    [.. unidades.Select(u => (u.Inicio, u.Fim))], [.. cantadas.Select(i => (frases[i].Inicio, frases[i].Fim)), .. trechosCanto]).ConfigureAwait(false)
-                : ([], null, null, null, null, []);
+                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null).ConfigureAwait(false)
+                : ([], null, null, null, null);
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
@@ -117,15 +117,6 @@ internal sealed partial class Dublador(
                 await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
                 await EmocoesAsync(unidades, pcm, falantes?.Rotulos, cancellationToken).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
-            }
-            else if (medidasFalas is not null)
-            {
-                // Sem a etiquetagem de emoção, o sussurro vem só da medida da voz original separada.
-                var sussurros = Sussurros(medidasFalas.Niveis, falantes?.Rotulos ?? new int[unidades.Count], [.. unidades.Select(u => u.Fim - u.Inicio)]);
-                foreach (var i in sussurros)
-                {
-                    unidades[i] = unidades[i] with { Emocao = "whisper" };
-                }
             }
 
             var referencias = falantes is not null
@@ -208,8 +199,6 @@ internal sealed partial class Dublador(
                 ? VolumesPorPersonagem(
                     medidasFalas.Niveis, [.. vozes.Select(v => VozGerada.Nivel(v))], [.. unidades.Select(u => u.Fim - u.Inicio)], comRotulosVolume.Rotulos)
                 : new Dictionary<int, double>();
-            var sons = await SonsConvertidosAsync(sonsDeVoz, unidades, referencias, falantes?.Rotulos, medidasFalas, vozes, cancellationToken).ConfigureAwait(false);
-            var proximoSom = 0;
             var trilha = Path.Combine(pasta, "voz.wav");
             var falas = new List<FalaDublada>(unidades.Count);
             using (var t = new TrilhaVoz(trilha, TaxaVoz))
@@ -218,11 +207,6 @@ internal sealed partial class Dublador(
                 {
                     var u = unidades[i];
                     var e = encaixes[i];
-                    for (; proximoSom < sons.Count && sons[proximoSom].Inicio < e.Inicio; proximoSom++)
-                    {
-                        t.Acrescentar(sons[proximoSom].Wav, sons[proximoSom].Inicio, sons[proximoSom].Fim - sons[proximoSom].Inicio + TrilhaVoz.Fade);
-                    }
-
                     var wav = vozes[i];
                     if (e.Aceleracao > EncaixeTempo.Tolerancia || e.Aceleracao < 1 / EncaixeTempo.Tolerancia || e.Cortada)
                     {
@@ -281,11 +265,6 @@ internal sealed partial class Dublador(
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
 
-                for (; proximoSom < sons.Count; proximoSom++)
-                {
-                    t.Acrescentar(sons[proximoSom].Wav, sons[proximoSom].Inicio, sons[proximoSom].Fim - sons[proximoSom].Inicio + TrilhaVoz.Fade);
-                }
-
                 t.Fechar(info.Duracao);
             }
 
@@ -328,7 +307,7 @@ internal sealed partial class Dublador(
             if (_opcoes.SalaNaVoz && partesFundo.Count > 0)
             {
                 sala = Path.Combine(pasta, "sala.wav");
-                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz, _opcoes.ReverberacaoSala, _opcoes.NivelSala, _opcoes.CorteCaudaSala), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(sala, Sala.Resposta(TaxaVoz, _opcoes.ReverberacaoSala, _opcoes.NivelSala, _opcoes.CorteCaudaSala, _opcoes.ReflexoesSala), cancellationToken).ConfigureAwait(false);
             }
 
             await ffmpeg.MixarAsync(
@@ -336,7 +315,7 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
-            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count + sons.Count > 0)
+            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count > 0)
             {
                 // Para conferir na escuta e na medida o que cada personagem e cada cena recebeu.
                 var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Union(aparelhos.Keys).Order().ToDictionary(
@@ -346,14 +325,7 @@ internal sealed partial class Dublador(
                         Aparelho = aparelhos.TryGetValue(r, out var c) ? new AparelhoPersonagem(Math.Round(c.Baixo), Math.Round(c.Alto)) : null,
                     });
                 await File.WriteAllTextAsync(
-                    saida + ".ajustes.json",
-                    JsonSerializer.Serialize(
-                        new Ajustes(personagens, ajustesCenas)
-                        {
-                            SonsDeVoz = [.. sons.Select(s => new SomDeVozAjuste(Math.Round(s.Inicio, 2), Math.Round(s.Fim, 2), s.Falante, Math.Round(s.Ganho, 1)))],
-                        },
-                        Json),
-                    cancellationToken).ConfigureAwait(false);
+                    saida + ".ajustes.json", JsonSerializer.Serialize(new Ajustes(personagens, ajustesCenas), Json), cancellationToken).ConfigureAwait(false);
             }
             string? soVoz = null;
             if (pedido.GuardarVoz)
@@ -466,43 +438,6 @@ internal sealed partial class Dublador(
                 unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(EmocaoFalas.ConferirEntrega(etiquetas[k], pedido.Falas[k])) };
             }
         }
-    }
-
-    /// <summary>
-    /// A fala sussurrada fica pelo menos tanto abaixo do nível normal do personagem (dB), na voz original separada. No
-    /// Malcolm S01E01 (10 min, 195 falas) a Kelly sussurra "Okay, let's tidy up." (2:37,9) 16,6 dB abaixo do normal dela, e
-    /// a voz dublada saía em voz normal (a intensidade segue só 40% da diferença): o usuário ouviu a Kelly "estranha, não
-    /// parece sincronizado". Com 12 dB ficam 3 falas de 0,6 s ou mais nos 10 min (com 9 dB, 5; com 15, 2).
-    /// </summary>
-    internal const double SussurroAbaixoDb = 12;
-
-    /// <summary>
-    /// Mais que isso abaixo do normal não é sussurro: a voz separada sumiu na janela (erro do separador ou do tempo da
-    /// fala; no Malcolm, 9:59,8 ficou 52 dB abaixo, com a atriz falando normal).
-    /// </summary>
-    internal const double SussurroLimiteDb = 30;
-
-    /// <summary>
-    /// Fala mais curta que isso (s) não vira sussurro: o nível de 0,2–0,5 s ("I", "Just") é de uma sílaba solta e não diz
-    /// a entrega da fala.
-    /// </summary>
-    internal const double SussurroDuracaoMinima = 0.6;
-
-    /// <summary>
-    /// Falas que a voz deve sussurrar (instrução "whisper", que o OmniVoice entende sem o adaptador de emoção): a voz
-    /// original separada (<see cref="MedidasFalas.Niveis"/>) ficou de <see cref="SussurroAbaixoDb"/> a
-    /// <see cref="SussurroLimiteDb"/> dB abaixo da mediana do personagem (da mídia, se ele tem menos de
-    /// <see cref="EmocaoFalas.MinimoFalasPersonagem"/> falas medidas) e a fala tem <see cref="SussurroDuracaoMinima"/> s ou mais.
-    /// </summary>
-    internal static List<int> Sussurros(IReadOnlyList<double?> niveis, IReadOnlyList<int> personagens, IReadOnlyList<double> duracoes)
-    {
-        var midia = VozGerada.Mediana(niveis);
-        var normal = Enumerable.Range(0, niveis.Count).GroupBy(i => personagens[i]).ToDictionary(
-            g => g.Key,
-            g => g.Count(i => niveis[i] is not null) >= EmocaoFalas.MinimoFalasPersonagem ? VozGerada.Mediana(g.Select(i => niveis[i])) : midia);
-        return [.. Enumerable.Range(0, niveis.Count).Where(i =>
-            niveis[i] is { } n && duracoes[i] >= SussurroDuracaoMinima
-            && n - normal[personagens[i]] <= -SussurroAbaixoDb && n - normal[personagens[i]] >= -SussurroLimiteDb)];
     }
 
     /// <summary>Tom (<see cref="Entonacao.Tom"/>) de cada fala no PCM da original.</summary>
@@ -858,28 +793,19 @@ internal sealed partial class Dublador(
     /// Frases cantadas pela legenda embutida no idioma falado (<see cref="Cantadas"/>); vazio sem legenda ou com
     /// <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
     /// </summary>
-    private async Task<(HashSet<int> Frases, List<(double Inicio, double Fim)> Trechos)> CantadasAsync(
+    private async Task<HashSet<int>> CantadasAsync(
         string midia, InfoMidia info, string falado, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
     {
         if (!opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not { } legenda)
         {
-            return ([], []);
+            return [];
         }
 
         var srt = Path.Combine(pasta, "canto.srt");
-        if (!await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false))
-        {
-            return ([], []);
-        }
-
-        var itens = Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false));
-        return (Cantadas(frases.Select(f => (f.Inicio, f.Fim)).ToList(), itens), TrechosDeCanto(itens));
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? Cantadas(frases.Select(f => (f.Inicio, f.Fim)).ToList(), Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
+            : [];
     }
-
-    /// <summary>Trechos da legenda marcados como canto (♪ ou #), transcritos ou não: o som de voz neles fica como está.</summary>
-    internal static List<(double Inicio, double Fim)> TrechosDeCanto(IReadOnlyList<Core.Legendas.ItemLegenda> legenda) =>
-        [.. legenda.Where(l => l.Linhas.Any(t => t.Contains('♪', StringComparison.Ordinal) || t.Contains('#', StringComparison.Ordinal)))
-            .Select(l => (l.Inicio, l.Fim))];
 
     /// <summary>Pausa (segundos) entre falas que separa duas cenas para o volume por cena.</summary>
     internal const double PausaCenaVolume = 3;
@@ -1095,7 +1021,8 @@ internal sealed partial class Dublador(
     /// </summary>
     internal static HashSet<int> Cantadas(IReadOnlyList<(double Inicio, double Fim)> frases, IReadOnlyList<Core.Legendas.ItemLegenda> legenda)
     {
-        var canto = TrechosDeCanto(legenda);
+        var canto = legenda.Where(l => l.Linhas.Any(t => t.Contains('♪', StringComparison.Ordinal) || t.Contains('#', StringComparison.Ordinal)))
+            .Select(l => (l.Inicio, l.Fim)).ToList();
         var cantadas = new HashSet<int>();
         for (var i = 0; i < frases.Count && canto.Count > 0; i++)
         {
@@ -1530,18 +1457,16 @@ internal sealed partial class Dublador(
     /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
     /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
-    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, MedidasFalas? Falas, List<SomDeVoz> Sons)> SepararFundoAsync(
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, MedidasFalas? Falas)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, List<(double Inicio, double Fim)>? cenas = null,
-        List<(double Inicio, double Fim)>? falasDubladas = null, List<(double Inicio, double Fim)>? cantadas = null)
+        List<(double Inicio, double Fim)>? falasDubladas = null)
     {
         if (separador is null)
         {
-            return ([], null, null, null, null, []);
+            return ([], null, null, null, null);
         }
-
-        var sons = new List<SomDeVoz>();
 
         var espectrosFalas = falasDubladas is null ? null : new double[]?[falasDubladas.Count];
         var quadrosFalas = (falasDubladas ?? []).Select(_ => new List<double>()).ToArray();
@@ -1558,25 +1483,9 @@ internal sealed partial class Dublador(
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
             var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
-            var falasDoFundo = falas;
-            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal || espectrosFalas is not null || _opcoes.ManterSomSemFala)
+            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal || espectrosFalas is not null)
             {
                 var (vozOriginal, taxaVoz) = Timbre.Diferenca(wav, fundo);
-                if (_opcoes.ManterSomSemFala && conversorTimbre is not null && falasDubladas is { Count: > 0 })
-                {
-                    // Risada, grito e suspiro perto das falas dubladas: vão para a trilha da voz com o timbre da voz dublada
-                    // (SonsConvertidosAsync); ali o fundo fica o separado, sem a voz do ator.
-                    var achados = SonsDeVoz(vozOriginal, taxaVoz, inicio, falas, falasDubladas, cantadas ?? []);
-                    foreach (var (a, b) in achados)
-                    {
-                        var de = (int)((a - inicio) * taxaVoz);
-                        var trecho = vozOriginal.AsSpan(de, Math.Min(vozOriginal.Length - de, (int)((b - a) * taxaVoz)));
-                        sons.Add(new SomDeVoz(a, b, VozGerada.Escrever(trecho, taxaVoz), VozGerada.Nivel(trecho, taxaVoz)));
-                    }
-
-                    falasDoFundo = [.. falas, .. achados];
-                }
-
                 var naParte = palavras.Where(p => p.Fim > inicio && p.Inicio < inicio + tamanho).ToList();
                 if (_opcoes.IgualarTimbre && Timbre.Espectro(vozOriginal, taxaVoz, naParte.Select(p => (p.Inicio - inicio, p.Fim - inicio))) is { } espectro)
                 {
@@ -1609,7 +1518,7 @@ internal sealed partial class Dublador(
             if (_opcoes.ReduzirFundoNasPalavras > 0 || _opcoes.PisoFundo is not null || _opcoes.ManterSomSemFala)
             {
                 fundo = _opcoes.ManterSomSemFala
-                    ? LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo, wav, falasDoFundo)
+                    ? LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo, wav, falas)
                     : LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo);
             }
 
@@ -1621,138 +1530,7 @@ internal sealed partial class Dublador(
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
         return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz),
             quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null,
-            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)]), sons);
-    }
-
-    /// <summary>Som de voz sem palavra do original (risada, grito, suspiro) fora das falas: a voz separada e o nível dela.</summary>
-    internal sealed record SomDeVoz(double Inicio, double Fim, byte[] Wav, double? Nivel);
-
-    /// <summary>Som de voz já com o timbre da voz dublada, pronto para a trilha.</summary>
-    internal sealed record SomConvertido(double Inicio, double Fim, byte[] Wav, int? Falante, double Ganho);
-
-    /// <summary>Som de voz convertido (<c>ajustes.json</c>): onde, de qual personagem e o ganho aplicado.</summary>
-    internal sealed record SomDeVozAjuste(double Inicio, double Fim, int? Falante, double Ganho);
-
-    /// <summary>
-    /// Quadros de voz separada a menos que isto (dB) abaixo da mediana da voz nas falas dubladas da parte não contam como
-    /// som de voz. No Malcolm (1:22,6 e 1:39,5) as risadas ficam de 4 a 20 dB abaixo da fala dele.
-    /// </summary>
-    internal const double SomDeVozAbaixoDb = 20;
-
-    /// <summary>
-    /// Som de voz só conta perto de uma fala dublada (segundos), onde se sabe de quem é: as risadas do Malcolm começam 0,1 a
-    /// 0,2 s depois da fala; longe das falas o que sobra na voz separada é música e efeito.
-    /// </summary>
-    internal const double SomDeVozDistancia = 1.5;
-
-    /// <summary>
-    /// Duração mínima e máxima (s) de um som de voz: menos é estalo; mais, canto ou fala sem transcrição. Nos 10 min do
-    /// Malcolm as risadas têm 0,4 a 0,6 s; os trechos de 2,1 a 2,7 s fora das falas eram fala de fundo e música.
-    /// </summary>
-    internal const double SomDeVozMinimo = 0.25, SomDeVozMaximo = 2.0;
-
-    /// <summary>
-    /// Trechos de som de voz sem palavra (risada, grito, suspiro) na voz separada de uma parte: quadros de 20 ms acima de
-    /// <see cref="SomDeVozAbaixoDb"/> dB abaixo da mediana da voz nas falas dubladas da parte, fora de todas as falas e das
-    /// frases cantadas, juntando pausas de até 0,15 s, de <see cref="SomDeVozMinimo"/> a <see cref="SomDeVozMaximo"/> s e a até
-    /// <see cref="SomDeVozDistancia"/> s de uma fala dublada. Na v30 do Malcolm a lib mantinha nesses trechos o som original
-    /// e o usuário ouviu a risada do Malcolm (1:22,6 e 1:39,5) com o timbre do ator, "não bate com a voz".
-    /// </summary>
-    internal static List<(double Inicio, double Fim)> SonsDeVoz(
-        ReadOnlySpan<short> voz, int taxa, double inicioParte, IReadOnlyList<(double Inicio, double Fim)> falas,
-        IReadOnlyList<(double Inicio, double Fim)> falasDubladas, IReadOnlyList<(double Inicio, double Fim)> cantadas)
-    {
-        var h = Math.Max(1, (int)(0.02 * taxa));
-        var n = voz.Length / h;
-        var db = new double[n];
-        for (var q = 0; q < n; q++)
-        {
-            double s = 0;
-            for (var k = 0; k < h; k++)
-            {
-                double a = voz[(q * h) + k];
-                s += a * a;
-            }
-
-            db[q] = 10 * Math.Log10((s / h / (32768.0 * 32768.0)) + 1e-12);
-        }
-
-        double T(int q) => inicioParte + (q * 0.02);
-        var nasFalas = Enumerable.Range(0, n).Where(q => falasDubladas.Any(f => T(q) >= f.Inicio && T(q) < f.Fim)).Select(q => db[q]).Order().ToList();
-        if (nasFalas.Count < 10)
-        {
-            return [];
-        }
-
-        // Mediana dos quadros com voz (a metade mais forte) nas falas: as pausas dentro delas não puxam para baixo.
-        var limiar = nasFalas[nasFalas.Count * 3 / 4] - SomDeVozAbaixoDb;
-        bool Livre(double t) => !falas.Any(f => t >= f.Inicio - 0.1 && t < f.Fim + 0.1) && !cantadas.Any(c => t >= c.Inicio && t < c.Fim);
-        var trechos = new List<(double Inicio, double Fim)>();
-        for (var q = 0; q < n; q++)
-        {
-            if (db[q] < limiar || !Livre(T(q)))
-            {
-                continue;
-            }
-
-            if (trechos.Count > 0 && T(q) - trechos[^1].Fim <= 0.15)
-            {
-                trechos[^1] = (trechos[^1].Inicio, T(q) + 0.02);
-            }
-            else
-            {
-                trechos.Add((T(q), T(q) + 0.02));
-            }
-        }
-
-        return [.. trechos.Where(t => t.Fim - t.Inicio >= SomDeVozMinimo && t.Fim - t.Inicio <= SomDeVozMaximo
-            && falasDubladas.Any(f => t.Inicio - f.Fim <= SomDeVozDistancia && f.Inicio - t.Fim <= SomDeVozDistancia))];
-    }
-
-    /// <summary>
-    /// Cada som de voz (<see cref="SonsDeVoz"/>) com o timbre da voz dublada do personagem da fala dublada mais perto
-    /// (<see cref="IConversorTimbre"/>, a amostra dele como referência), no nível que o som tinha em relação à fala original
-    /// dele (a mesma diferença sobre a mediana das falas dubladas), com bordas suaves. Sem conversor (501), o som fica de
-    /// fora da trilha e o fundo no lugar dele é o separado. Na comparação de ouvido da v30 (as risadas do Malcolm), o usuário
-    /// achou a convertida melhor que a do ator.
-    /// </summary>
-    private async Task<List<SomConvertido>> SonsConvertidosAsync(
-        List<SomDeVoz> sons, List<Unidade> unidades, Func<int, Referencia?> referencias, int[]? rotulos, MedidasFalas? medidas, byte[][] vozes,
-        CancellationToken cancellationToken)
-    {
-        var saida = new List<SomConvertido>();
-        if (sons.Count == 0 || conversorTimbre is null)
-        {
-            return saida;
-        }
-
-        var medianaOriginal = medidas is null ? (double?)null : VozGerada.Mediana(medidas.Niveis);
-        var medianaDublada = VozGerada.Mediana(vozes.Select(VozGerada.Nivel));
-        foreach (var som in sons.OrderBy(s => s.Inicio))
-        {
-            var j = Enumerable.Range(0, unidades.Count)
-                .MinBy(i => Math.Max(0, Math.Max(unidades[i].Inicio - som.Fim, som.Inicio - unidades[i].Fim)));
-            if (referencias(j) is not { Wav.Length: > 0 } referencia)
-            {
-                continue;
-            }
-
-            byte[] convertida;
-            try
-            {
-                convertida = await conversorTimbre.ConverterTimbreAsync(som.Wav, referencia.Wav, _opcoes.ForcaTimbre, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TranscritorException)
-            {
-                continue; // conversor não instalado no serviço: o som sai da trilha, como antes sem a voz do ator
-            }
-
-            var alvo = som.Nivel is { } nivel && medianaOriginal is { } mo ? medianaDublada + (nivel - mo) : medianaDublada - 10;
-            var ganho = Math.Min(VozGerada.GanhoMaximo, alvo - (VozGerada.Nivel(convertida) ?? alvo));
-            saida.Add(new SomConvertido(som.Inicio, som.Fim, VozGerada.BordasSuaves(VozGerada.Ganho(convertida, ganho), 0.03), rotulos?[j], ganho));
-        }
-
-        return saida;
+            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)]));
     }
 
     /// <summary>Medidas da voz original separada em cada fala dublada: espectro (<see cref="Timbre.Espectro"/>) e nível (dB).</summary>
@@ -1772,11 +1550,7 @@ internal sealed partial class Dublador(
     internal sealed record AjusteCena(double Inicio, double Fim, double Ganho);
 
     /// <summary>O que a dublagem ajustou por personagem e por cena (<c>&lt;saída&gt;.ajustes.json</c>).</summary>
-    internal sealed record Ajustes(Dictionary<string, AjustePersonagem> Personagens, List<AjusteCena> Cenas)
-    {
-        /// <summary>Sons de voz sem palavra (risada, grito) levados para o timbre da voz dublada.</summary>
-        public List<SomDeVozAjuste>? SonsDeVoz { get; init; }
-    }
+    internal sealed record Ajustes(Dictionary<string, AjustePersonagem> Personagens, List<AjusteCena> Cenas);
 
     /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
     internal const double VolumePersonagemMaximo = 6;

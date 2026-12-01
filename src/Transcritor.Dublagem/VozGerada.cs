@@ -461,21 +461,6 @@ internal static class VozGerada
         return Escrever(amostras, taxa);
     }
 
-    /// <summary>Rampa de <paramref name="segundos"/> no começo e no fim (o som recortado de dentro da cena não começa nem acaba de golpe).</summary>
-    internal static byte[] BordasSuaves(byte[] wav, double segundos)
-    {
-        var (amostras, taxa) = Ler(wav);
-        var n = Math.Min(amostras.Length / 2, (int)(segundos * taxa));
-        for (var i = 0; i < n; i++)
-        {
-            var f = i / (double)n;
-            amostras[i] = (short)(amostras[i] * f);
-            amostras[amostras.Length - 1 - i] = (short)(amostras[amostras.Length - 1 - i] * f);
-        }
-
-        return Escrever(amostras, taxa);
-    }
-
     /// <summary>Aplica <paramref name="db"/> de ganho, sem deixar o pico passar de −1 dBFS.</summary>
     internal static byte[] Ganho(byte[] wav, double db)
     {

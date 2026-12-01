@@ -84,10 +84,8 @@ def _itens(instrucao: str) -> list[str]:
 
 
 def _com_emocao(instrucao: str | None) -> bool:
-    # Só "whisper", sem emoção, fica com a voz da biblioteca, que o entende sem o adaptador (o sussurro que a lib pede pela
-    # medida, sem --emocao; o treino do v4 teve só 11 falas de sussurro sem emoção).
-    itens = {i.lower() for i in _itens(instrucao)} if instrucao else set()
-    return bool(itens & ((EMOCOES - {"neutral"}) | {"shouting"}))
+    return bool(instrucao) and any(i.lower() in (EMOCOES - {"neutral"}) | ENTREGAS
+                                   for i in _itens(instrucao))
 
 
 def _permitir_emocao() -> None:

@@ -1464,7 +1464,16 @@ Risadas do Malcolm: −44,9 e −50,0 dB contra −43,6 e −46,2 do original. F
 20), furos 12 (12), chrF 45,5 (45,5), timbre −8,8/−13,7/−16,2 (−8,9/−13,8/−16,2), voz acima do fundo 15,5 dB (15,2), cauda
 −13,1/−18,7/−25,9/−30,4 (−13,5/−19,7/−25,3/−31,2), tom do personagem x ator 1,70 st (1,77). Sons em personagem errado
 continuam no personagem errado: o "Whee!" dos meninos (0:17,4–0:20,9) vai com a voz da fala mais perto (personagem 1,
-feminina). Escuta: pendente.
+feminina). Escuta (2026-12-01): a 1ª risada "não combina com a voz" (tom da convertida ~267 Hz contra 128 Hz da voz
+dublada; semelhança ECAPA 0,06); gerada com `[laughter]` na voz clonada, "nessa pegada"; protótipo da escolha da semente
+pelo tom e deslocamento até a voz dublada nos 41 sons: |tom − voz dublada| mediano 3,2 → 0,5 st (7 sons sem tom
+medível).
+
+**Regras retiradas (2026-12-01).** A pedido do usuário ("tire isso tudo então", confirmado: "Tirar as três"), saíram
+da lib o sussurro pela medida (d7ed969), a sala sem as reflexões de parede (e5c12b1; volta a opção `ReflexoesSala`,
+desligada por padrão) e a risada/grito convertidos para a voz dublada (52d3a6d); a risada gerada com `[laughter]` ficou
+só no protótipo, fora da lib. Preferência por modelo treinado em vez de regra por caso. As medidas acima ficam como
+registro (v30 a v32 e o protótipo, em `F:\Projeto\dublagem-versoes`).
 
 
 ### Reparo de trechos na transcrição de arquivo
