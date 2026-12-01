@@ -81,7 +81,8 @@ def pontuado(texto: str) -> str:
 
 def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  por_classe: int = 0, excluir: tuple[str, ...] = (), neutras_por_emocao: float = NEUTRAS_POR_EMOCAO,
-                 sons: str | None = None, repetir_sons: int = 1) -> tuple[list[dict], list[dict], dict]:
+                 sons: str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
+                 repetir_reforco: int = 1) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
@@ -91,6 +92,16 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
     pares, avaliacao = [], []
     todos_emocao, todos_neutras = [], []
     resumo: dict = {"titulos": {}, "instrucoes": {}, "rotulos": rotulos_de, "por_classe": por_classe}
+    # Reforços (reforcos.py): perguntas da dublagem cujo tom sobe no fim e sussurros de verdade (pouca voz sonora) entram
+    # repetir_reforco vezes; as falas etiquetadas "whisper" que não são sussurro passam a "normal".
+    sobem, sussurros, falsos = set(), set(), set()
+    if reforcos:
+        with open(reforcos, encoding="utf-8") as arq:
+            dados_reforco = json.load(arq)
+        sobem = {(t, i) for t, i, _ in dados_reforco["perguntas_sobem"]}
+        sussurros = {(t, i) for t, i, _ in dados_reforco["sussurros"]}
+        falsos = {(t, i) for t, i, _ in dados_reforco["sussurros_falsos"]}
+    obrigatorios: list[dict] = []
     for caminho in sorted(glob.glob(os.path.join(pasta, "falas", "*.rotulos.json"))):
         nome = os.path.basename(caminho)[: -len(".rotulos.json")]
         if nome in excluir:
@@ -103,6 +114,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         if rotulos_de == "audio":
             with open(os.path.join(pasta, "falas", f"{nome}.emo2vec.json"), encoding="utf-8") as arq:
                 rotulos = [rotulo_audio(e, r) for e, r in zip(json.load(arq), rotulos)]
+        rotulos = [{**r, "entrega": "normal"} if (nome, k) in falsos else r for k, r in enumerate(rotulos)]
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
@@ -128,6 +140,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                        "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
                        "semelhanca": round(float(sem[i, j]), 3)}
                 (com_emocao if emocional else so_neutras).append(par)
+                if (nome, i) in sobem or (nome, i) in sussurros:
+                    obrigatorios.append(par)
         if not por_classe:  # como no adaptador v1: neutras limitadas por título
             rng.shuffle(so_neutras)
             so_neutras = so_neutras[: int(len(com_emocao) * neutras_por_emocao)]
@@ -163,6 +177,9 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             todos_emocao += lista[:por_classe]
         rng.shuffle(todos_neutras)
         todos_neutras = todos_neutras[: int(len(todos_emocao) * neutras_por_emocao)]
+    resumo["reforcos"] = {"perguntas_sobem": len(sobem), "sussurros": len(sussurros), "sussurros_falsos": len(falsos),
+                          "pares_reforcados": len(obrigatorios), "repetir": repetir_reforco}
+    todos_emocao += [{**par, "reforco": True} for par in obrigatorios for _ in range(repetir_reforco)]
     for par in todos_emocao + todos_neutras:
         chave = int(hashlib.md5(f"{par['titulo']}/{par['alvo']}".encode()).hexdigest(), 16)
         (avaliacao if chave % 33 == 0 else pares).append(par)
@@ -264,6 +281,9 @@ def main() -> None:
     p.add_argument("--neutras", type=float, default=NEUTRAS_POR_EMOCAO, help="neutras por fala com emoção")
     p.add_argument("--sons", help="pasta de preparar_sons.py (risada e suspiro com a marca não verbal)")
     p.add_argument("--repetir-sons", type=int, default=1, help="quantas vezes cada som entra (são poucos)")
+    p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
+    p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")
+    p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
@@ -273,7 +293,8 @@ def main() -> None:
     from huggingface_hub import snapshot_download
 
     pares, avaliacao, resumo = montar_pares(a.dados, rotulos_de=a.rotulos, por_classe=a.por_classe, excluir=tuple(a.excluir),
-                                            neutras_por_emocao=a.neutras, sons=a.sons, repetir_sons=a.repetir_sons)
+                                            neutras_por_emocao=a.neutras, sons=a.sons, repetir_sons=a.repetir_sons,
+                                            reforcos=a.reforcos, repetir_reforco=a.repetir_reforco)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
@@ -306,6 +327,15 @@ def main() -> None:
     modelo.to(torch.bfloat16)  # pesos congelados em bf16; o adaptador fica em fp32
     trocados = lora.aplicar(modelo, a.r, a.alpha, dropout=0.05)
     treinaveis = lora.parametros(modelo)
+    if a.inicial:  # continua de um adaptador (mesmo r e alpha): só os pesos, o LoRA já está aplicado
+        from safetensors.torch import load_file
+
+        pesos = load_file(os.path.join(a.inicial, "lora.safetensors"))
+        faltando = set(treinaveis) - set(pesos)
+        if faltando:
+            raise ValueError(f"adaptador inicial sem {len(faltando)} pesos")
+        modelo.load_state_dict({n: p.to(next(modelo.parameters()).device) for n, p in pesos.items()}, strict=False)
+        print(f"começando de {a.inicial}", flush=True)
     for parametro in treinaveis.values():
         parametro.requires_grad_(True)
     # Sem isto, lotes de 6000 tokens passam de 11 GB só de ativações (medido); refaz a ida de cada camada na volta.
@@ -343,6 +373,7 @@ def main() -> None:
                 "r": a.r, "alpha": a.alpha, "alvos": list(lora.ALVOS), "modelo": MODELO, "passos": step,
                 "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
                 "excluidos": a.excluir, "neutras": a.neutras, "sons": bool(a.sons), "repetir_sons": a.repetir_sons,
+                "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco,
             })
 
     treinador = TreinadorLora(model=modelo, config=config, train_dataloader=carregador,
