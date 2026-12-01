@@ -13,6 +13,7 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Estimador de acústica v2, v3 sala, v3 bandas | v1 | bandas, sala e aparelho com voz separada / mistura | **não adotados** (ver 5) | `modelos/acustica-v2/`, `acustica-v3-sala/`, `acustica-v3-bandas/` | 4,9 MB cada | idem |
 | Adaptador de emoção **v4** (LoRA) | `edwixx/omnivoice-brpt-v15` | seguir etiqueta de emoção na voz da dublagem | **experimental, desligado** (`dublar --emocao`) | `modelos/emocao-v4/` | 40 MB | [scripts/treino/emocao](../scripts/treino/emocao/README.md), skill `treinar-voz-emocao` |
 | Adaptador de emoção v1, v2, v3 | idem | idem | **apagados** (trocados pelo seguinte) | não | 40 MB cada | idem |
+| Adaptador de emoção **v5** (LoRA, 2026-12-01) | idem | expressão fala a fala: entonação, emoção, risada e suspiro (`[laughter]`, `[sigh]`) | **em escuta**, não adotado | não (cópia de segurança) | 40 MB | idem, `preparar_sons.py` |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
 
 Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
@@ -34,20 +35,21 @@ Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 30
 
 ## 3. Títulos e para que cada um serve
 
-| Título (DUAL) | Emoção v4 | Acústica v1–v3 | Whisper LoRA | Medidas da dublagem |
-|---|---|---|---|---|
-| Malcolm S01E01 | fora | **validação** | treino | mídia de teste da dublagem (10 min) |
-| Malcolm S01E02–E04 | treino | treino | treino (E02–E03) / **teste** (E04) | — |
-| Mortal Kombat 2 | treino | treino | treino (1ª metade) / **teste** (2ª) | — |
-| Quando o Céu se Engana | treino | treino | — | — |
-| O Sorveteiro | treino | treino | — | — |
-| Truque de Mestre 3 | treino | **teste sintético retido** | — | — |
-| Welcome to Derry S00E01 | **treino** (título inteiro) | **teste** (5:00–15:00) | — | teste "nunca visto" |
-| Superman (2025) | **treino** (título inteiro) | **teste** (20:00–30:00) | — | teste "nunca visto" |
+| Título (DUAL) | Emoção v4 | Emoção v5 | Acústica v1–v3 | Whisper LoRA | Medidas da dublagem |
+|---|---|---|---|---|---|
+| Malcolm S01E01 | fora | **validação** | **validação** | treino | mídia de teste da dublagem (10 min) |
+| Malcolm S01E02–E04 | treino | treino (+ risadas e suspiros pela SDH) | treino | treino (E02–E03) / **teste** (E04) | — |
+| Mortal Kombat 2 | treino | treino (+ SDH) | treino | treino (1ª metade) / **teste** (2ª) | — |
+| Quando o Céu se Engana | treino | treino | treino | — | — |
+| O Sorveteiro | treino | **teste** (título inteiro fora) | treino | — | — |
+| Truque de Mestre 3 | treino | treino | **teste sintético retido** | — | — |
+| Welcome to Derry S00E01 | **treino** (título inteiro) | treino (+ SDH) | **teste** (5:00–15:00) | — | teste "nunca visto" |
+| Superman (2025) | **treino** (título inteiro) | treino | **teste** (20:00–30:00) | — | teste "nunca visto" |
 
 **Atenção:** Derry e Superman são "nunca vistos" para o estimador de acústica e para as réguas de áudio, mas **o
 adaptador de emoção v4 treinou com os dois títulos inteiros**. Medidas de emoção ou prosódia com `--emocao` nesses dois
 trechos não valem como teste; para isso, use o Malcolm S01E01 ou separe um título novo antes do próximo treino de emoção.
+O v5 deixou o Sorveteiro inteiro fora (declarado antes do treino, 2026-12-01) e partiu do modelo base, não do v4.
 
 ## 4. Adaptador de emoção (LoRA do OmniVoice pt-BR)
 
@@ -69,6 +71,7 @@ etiqueta (`DUBLADOR_LORA_MODO=emocao`).
 | v1 | 2026-11-28 | `gemma3:12b` pelo texto + volume e tom medidos | 2.305 / 214 (4 épocas, lr 1e-4) | 17,5 min / 3,27 GB | r do tom 0,63 → 0,67; escuta: "as vozes ficaram estranhas"; fim das falas seco (−18 dB) | apagado |
 | v2, v3 | 2026-11-28 | emotion2vec+ large pelo áudio (até 500 por classe); v3 com 10% sem condição (CFG) | 1.000 passos, lr 2e-4 | 90 min / 3,30 GB | tom r 0,06 → 0,10; escuta: "nenhum convence" | apagados |
 | **v4** | 2026-11-28 | como v3, só recortes que terminam em silêncio; + Derry e Sorveteiro | 1.140 / 350 | 53 min / 3,15 GB | fim da fala −41 dB (sem adaptador −42); erro de palavras na bancada 6,5% → 4,8%; escuta: "cortes sumiram", emoção "melhorou um pouco" mas "ainda não convence" | **em `modelos/emocao-v4/`**, desligado por padrão |
+| **v5** | 2026-12-01 | do modelo base (sem o Sorveteiro, que o v4 viu), rótulo pelo áudio, até 500 pares por classe, neutras até 2× as com emoção (entonação fala a fala) e 57 risadas e suspiros da dublagem (marca SDH em inglês, `preparar_sons.py`; texto `[laughter]`/`[sigh]`, cada um 3×) | 1.238 / 700 (passo-350 guardado) | 53,2 min / 3,13 GB (3,40 reservado) | perda de avaliação 5,56 → 5,12; bancada (60 falas: 25 do Malcolm E01, 24 do Sorveteiro, risadas, suspiros): perguntas terminam −3,1 st (base) / −2,4 (v4) / −1,4 (v5), afirmações −1,3 / −1,3 / −2,2; risada com voz (fração de quadros com tom) 0,04 / 0,56 / 0,57; sussurro 0,85 / 1,00 / 0,86 (não sussurra em nenhum); ECAPA com a amostra nas falas com emoção 0,660 / 0,659 / 0,680; fim da fala −20 / −39 / −39 dB; escuta: pendente | cópia em `F:\Projeto\backup-modelos\emocao-v5` (não adotado ainda) |
 
 Contagem por título e etiqueta do v4: `modelos/emocao-v4/lora.json` (campo `resumo`).
 

@@ -13,6 +13,7 @@ Git (`modelos/emocao-v4`; as falas ficam em `dados/treino-emocao/`). Nunca use `
 | `rotular_audio.py` | Emoção de cada fala pelo áudio (emotion2vec+ large, na CPU): `falas/<título>.emo2vec.json`. Rótulo da 2ª rodada (`treinar.py --rotulos audio`) |
 | `treinar.py` | Pares (referência neutra da mesma voz → fala com emoção) e treino LoRA com o código do pacote (`omnivoice.training`: construtor, processador, colador, `OmniTrainer`); `--teste N` só mede memória e tempo |
 | `bancada.py` | As mesmas falas sem adaptador e com cada adaptador, em vozes criadas pela instrução: timbre (ECAPA com a amostra), tom, dinâmica; para escolher o passo antes de dublar |
+| `preparar_sons.py` | Risadas e suspiros da dublagem (adaptador v5): onde a legenda SDH em inglês marca [laughs]/[sighs], o maior trecho de voz fora das palavras na voz separada PT (0,25–2,5 s) vira alvo com o texto `[laughter]`/`[sigh]`; a fala mais perto diz de quem é a voz. Legenda com `_TESTE` no nome é pulada. `treinar.py --sons PASTA --repetir-sons 3 --excluir sorveteiro --neutras 2` |
 | `../../../docker/dublador/lora.py` | O adaptador (sem `peft`): o treino salva `lora.safetensors` + `lora.json`; o servidor carrega e liga por pedido |
 
 ## Passo a passo
