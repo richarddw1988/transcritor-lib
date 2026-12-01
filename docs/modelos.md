@@ -1436,6 +1436,27 @@ conversor de timbre do serviço (`POST /timbre`, OpenVoice V2) com a voz dublada
 isada`). Escuta (2026-12-01): o usuário escolheu "sem as reflexões" (nem os agudos nem o médio-grave mais baixo); a opção
 `ReflexoesSala` (desligada por padrão, ligada só nas rodadas v27–v30) saiu da lib.
 
+v31 do Malcolm (2026-12-01; v30 sem as reflexões de parede, commit e5c12b1, 3 tentativas; 63,7 min): 20 falas graves
+(v30: 19), furos 12 (12), chrF 45,5 (45,5), volume 0,76 (0,68), tom r 0,06 (0,03), tom do personagem x ator 1,77 st
+(1,47), timbre 1-3k/3-6k/6-8k −8,9/−13,8/−16,2 (−8,8/−13,5/−16,1), voz acima do fundo 15,2 dB (15,2), cauda
+20/50/100/150 ms −13,5/−19,7/−25,3/−31,2 dB (v30 −13,5/−19,3/−26,2/−31,1; original −16,3/−23,1/−28,5/−29,2). A régua da
+cauda (níveis 20 a 150 ms depois do fim de cada fala, em quadros de 10 ms, na voz separada) quase não muda sem as
+reflexões (7 a 34 ms, de −9 a −15 dB): o excesso de 3 a 4 dB em 20–50 ms vem da cauda da sala (`NivelSala` −14 e
+`ReverberacaoSala` 0,40 nas rodadas), não delas; o que o usuário ouviu de diferente nas reflexões não aparece nesta
+régua. Escuta: pendente.
+
+Risada e grito do original com o timbre da voz dublada (2026-12-01): na comparação da v30 o usuário achou a risada do
+Malcolm convertida melhor ("tem que melhorar um pouco"). Na lib, o som de voz curto (0,25 a 2 s) fora das falas e do
+canto da legenda, a até 1,5 s de uma fala dublada e no máximo 20 dB abaixo da fala, passa pelo conversor de timbre
+(`POST /timbre`, OpenVoice V2) com a amostra do personagem da fala mais perto e entra na trilha da voz; o fundo ali fica
+o separado. Simulado nos 10 min (voz original separada da v30): 32 sons, entre eles as duas risadas (1:22,6–1:23,2 e
+1:39,7–1:40,1); os de 2,1 a 2,7 s fora das falas (fala de fundo, música) ficam de fora pelo limite de 2 s. Na risada
+convertida do teste: nível casado com a original pela diferença das medianas, o agudo acima de 8 kHz cai como na voz
+gerada (8–10 kHz a −36 e −43 dB do 1–3 kHz, contra −21 e −18 na risada original), o médio-grave fica 5 dB acima e o
+começo da primeira entrava de golpe (−40 dB nos primeiros 20 ms): a lib põe rampa de 30 ms nas duas pontas. Escuta:
+pendente (v32).
+
+
 ### Reparo de trechos na transcrição de arquivo
 
 O Whisper, na transcrição longa, usa o texto anterior como contexto e às vezes se perde: no audiolivro "James and

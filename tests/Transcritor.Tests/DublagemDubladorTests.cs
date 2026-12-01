@@ -1381,6 +1381,47 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Risadas_do_Malcolm_fora_das_falas_viram_som_de_voz()
+    {
+        // Nível (dB) da voz original separada do Malcolm S01E01 a cada 0,1 s (medido), de 80,3 a 84,0 s e de 97,3 a
+        // 100,8 s; o resto, silêncio. As falas dubladas: "Maybe watch our video a few more times." (80,54–82,49),
+        // "My life is fantastic now." (97,51–99,37) e "You wanna know how I did it?" (100,67–101,49). A legenda SDH marca
+        // [chuckles] nas duas: risadas em 82,6–83,2 e 99,6–100,1.
+        double[] a = [-71, -55, -35, -37, -39, -61, -46, -34, -41, -38, -41, -39, -37, -42, -51, -43, -43, -46, -43, -44, -40, -45, -42, -43,
+            -39, -49, -43, -54, -52, -58, -67, -80, -82, -86, -88, -89, -92];
+        double[] b = [-70, -39, -30, -31, -31, -33, -53, -72, -84, -73, -34, -45, -34, -37, -45, -32, -45, -52, -47, -50, -65, -78, -83, -54,
+            -41, -59, -52, -55, -65, -74, -76, -76, -67, -37, -35];
+        const int taxa = 16000;
+        const double inicio = 79.0;
+        var voz = new short[23 * taxa];
+        void Por(double de, double[] niveis)
+        {
+            for (var k = 0; k < niveis.Length; k++)
+            {
+                var amplitude = Math.Pow(10, niveis[k] / 20) * 32767 * Math.Sqrt(2);
+                var i0 = (int)Math.Round((de + (k * 0.1) - inicio) * taxa);
+                for (var i = i0; i < i0 + (taxa / 10); i++)
+                {
+                    voz[i] = (short)Math.Round(amplitude * Math.Sin(2 * Math.PI * 200 * i / taxa));
+                }
+            }
+        }
+
+        Por(80.3, a);
+        Por(97.3, b);
+        (double, double)[] falas = [(80.54, 82.49), (97.51, 99.37), (100.67, 101.49)];
+
+        var sons = Dublador.SonsDeVoz(voz, taxa, inicio, falas, falas, []);
+
+        Assert.Equal(2, sons.Count);
+        Assert.InRange(sons[0].Inicio, 82.55, 82.65);
+        Assert.InRange(sons[0].Fim, 83.15, 83.25);
+        Assert.InRange(sons[1].Inicio, 99.55, 99.65);
+        Assert.InRange(sons[1].Fim, 100.05, 100.15);
+        Assert.Empty(Dublador.SonsDeVoz(voz, taxa, inicio, falas, falas, [(82.0, 84.0), (99.4, 100.6)])); // canto da legenda fica
+    }
+
+    [Fact]
     public void Sussurro_pela_voz_original_bem_abaixo_do_normal_do_personagem()
     {
         // Kelly no Malcolm S01E01 (voz original separada, dB): "Okay, let's tidy up." (2:37,9, 1,21 s) 16,6 dB abaixo do

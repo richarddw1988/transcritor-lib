@@ -140,6 +140,15 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - O "whisper" do OmniVoice com a voz clonada quase não sussurra (fração vozeada 0,88 → 0,81; sussurro real < 0,3) e o
   ganho de intensidade devolve o volume normal: o sussurro pela medida (v30) mexe pouco no que se ouve.
 
+- Compare de ouvido com trechos montados como a lib mistura (`F:\Projeto\dublagem-versoes\v30\variantes.py`: fundo
+  separado + `voz_guardada.wav` + sala por `afir` + o abaixamento do fundo), sem dublar de novo; case o "atual" com a
+  versão real pelas bandas antes (o filtro de timbre do filme e o ganho da voz não ficam gravados). Foi assim que o
+  usuário escolheu a sala sem reflexões (v30) e a risada convertida.
+- A régua da cauda (20–150 ms) não mede as reflexões curtas: tirá-las mudou o que o usuário ouviu e quase não mudou a
+  régua (v31).
+- O que fica do original fora das falas (risada, grito) sai com o timbre do ator: perto da voz dublada, "não bate com a
+  voz". Ache pelo SDH ("[chuckles]") e pela voz separada fora das falas.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando e Kelly em 3. Medido na v23 (2026-11-29):
