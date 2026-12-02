@@ -90,7 +90,7 @@ fala a fala (não só uma etiqueta), separando um título de teste que o treino 
 
 **Resíduo por fala (2026-12-02, `residuo.py`):** quanto do canal central sobra fora da voz separada, 10·log10(energia(central − voz) / energia(voz)) no trecho da fala. Nas 22.264 falas (50 títulos): mediana −29,1 dB, p90 −9,0; acima de −10 dB 2.604 (11,7%), acima de −6 dB 1.311 (5,9%). Mais sujos: Origem E02 (mediana −15,5), Se Beber 3 (−15,8), Quarteto (−17,1), Mortal Kombat 2 (−21,7); mais limpos: HIMYM T8 (~−37), Malcolm (−37 a −39). Com `--residuo-max -10` os pares do v7 passam de 4.066 a 3.684 (grito 105 → 75; sussurro não muda): proposto para o v8.
 
-## 4b. Detector de risada no áudio original (2026-12-01, em teste, não integrado)
+## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-02, preparado e desligado)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
 para o Malcolm original em inglês"), sem a lib ler legenda. **Modelo:** log-mel de 64 bandas em janelas de 0,96 s a cada
@@ -117,6 +117,25 @@ falsos ali incluem a plateia): limiar 0,95, 1 de 10 com 0,14 falso/min e 2 de 9 
 Meta para pôr na lib (≤ 0,5 alarme falso por minuto com as duas risadas do Malcolm): **não atingida**. Os negativos duros
 cortaram os alarmes, mas a risada de 1:22,5 (baixa, logo depois da fala) some; com 343 janelas de risada em 5 títulos, o
 detector não separa risada de outros sons curtos de voz com segurança.
+
+**Como a lib usa (2026-12-02):** o detector não varre o filme; ouve só os sons de voz curtos (0,25 a 2 s) que a voz
+separada tem fora das falas e do canto, a até 1,5 s de uma fala dublada (`Dublador.SonsDeVoz`), e a risada achada
+volta gerada na voz dublada (aprovada na escuta: "as risadas ficaram ótimas", Malcolm E01 1:22 e 1:39). A rede roda em
+C# (`DetectorRisada.cs`, mesmo logit do PyTorch: −8,6959 no sinal de conferência), com os pesos e o limiar em
+`src/Transcritor.Dublagem/Recursos/risada.bin` (`exportar.py`). Medida nesses candidatos (maior probabilidade nas janelas
+com o centro no trecho; acerto = candidato numa linha de risada da SDH; nos títulos sem transcrição as linhas com fala
+da SDH fazem as vezes das falas):
+
+| Detector, limiar | Malcolm E01, 10 min (22 candidatos, 8 em risada) | Sorveteiro, 86,7 min (451) | HIMYM S02E01 (17) | HIMYM S07E01 (43) |
+|---|---|---|---|---|
+| v2, 0,5 | 1 acerto, 2 falsos | — | — | — |
+| v3, 0,5 | 1 acerto, 0 falso | — | — | — |
+| v4, 0,5 | 6 acertos (1:22 com 0,76, 1:39 com 0,97), 2 falsos (gemido 0:19, fala em espanhol 3:54) | 0 acerto, 46 falsos (0,53/min) | 3 acertos, 1 falso | 1 acerto, 15 falsos (0,69/min) |
+| v4, 0,9 | 1 acerto (perde 1:22), 1 falso | 0 acerto, 10 falsos (0,12/min) | 0 acerto, 1 falso | 1 acerto, 1 falso |
+
+Meta nos candidatos para ligar: as duas risadas do Malcolm e até 0,5 falso por minuto no Sorveteiro e nos dois HIMYM
+fora do treino. O v4 não passa (0,53 e 0,69/min com 0,5; com 0,9 perde 1:22), por isso vai na lib com limiar 1
+(preparado: nenhum som vira risada). O v5 (todos os episódios de HIMYM com legenda) é o próximo a medir.
 
 Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem palavra (grito, "Whee!", respiração),
 que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo

@@ -14,4 +14,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Transcritor.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Pesos do detector de risada (scripts/treino/risada/exportar.py). -->
+    <EmbeddedResource Include="Recursos/risada.bin" LogicalName="Transcritor.Dublagem.Recursos.risada.bin" />
+  </ItemGroup>
 </Project>

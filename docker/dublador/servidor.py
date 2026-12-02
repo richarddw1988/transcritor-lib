@@ -40,7 +40,8 @@ Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. 
 
 Adaptador de emoção (LoRA, opcional): DUBLADOR_LORA = pasta com lora.json e lora.safetensors (de
 scripts/treino/emocao/treinar.py). Vale só para o modelo com que foi treinado. DUBLADOR_LORA_MODO: "emocao" (padrão:
-liga só quando a instrução traz uma emoção ou entrega), "sempre" (liga em todo pedido com referência) ou "nunca".
+liga só quando a instrução traz uma emoção ou entrega, ou o texto é a risada "[laughter]" que a lib gera no lugar da do
+ator), "sempre" (liga em todo pedido com referência) ou "nunca".
 
 Conversor de timbre (opcional): DUBLADOR_OPENVOICE = pasta com o código do OpenVoice (subpasta src, com o pacote
 openvoice) e o conversor V2 (subpasta ckpt, com config.json e checkpoint.pth), copiada para o volume; não é baixado aqui.
@@ -394,7 +395,7 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             elif LORA_MODO == "sempre":
                 usar_lora = bool(pedido.get("referencia"))
             elif LORA_MODO == "emocao":
-                usar_lora = _com_emocao(pedido.get("instrucao"))
+                usar_lora = _com_emocao(pedido.get("instrucao")) or "[laughter]" in texto
             lora.ligar(modelo, usar_lora)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;

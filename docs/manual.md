@@ -572,7 +572,15 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      (`modelos/emocao-v7`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga e `--emocao` liga
-     quando a configuração desliga.
+     quando a configuração desliga. Com a emoção e o fundo separado (`ManterSomSemFala`), a risada do ator fora das falas
+     vira risada na voz dublada do personagem da fala mais perto: os sons de voz curtos (0,25 a 2 s) fora das falas e do
+     canto, a até 1,5 s de uma fala dublada, passam por um detector de risada treinado aqui (CNN de ~60 mil parâmetros,
+     em C# na CPU, pesos em `Recursos/risada.bin`; `scripts/treino/risada`); a risada achada sai do fundo e o serviço gera
+     `[laughter]` com o adaptador, na duração ativa da risada do ator, em 8 sementes, e fica a mais parecida com a dele
+     (duração, número de "ha" e parte com tom); no nível que ela tinha em relação às falas; sem geração, fica a do ator.
+     O `ajustes.json` lista cada uma (`risadas`: `inicio`, `fim`, `falante`, `probabilidade`, `original`, `escolhida`,
+     `semente`, `ganho`). **Preparado, ainda desligado:** o detector que vem na lib (v4, limiar 1) não acha risada
+     nenhuma até um modelo passar na meta (docs/treino.md, seção 4b); aí `exportar.py` grava os pesos com o limiar.
   8. **Avaliação automática** (`Avaliacao`, ligada), só com ferramentas locais e sem mandar áudio para fora: depois de
      gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
      0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de
@@ -1073,7 +1081,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
-| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
+| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz. Com `Emocao`, a risada achada pelo detector sai do fundo e volta gerada na voz dublada (seção 4, item 7) |
 | `ManterCanto` | `true` | Com `ManterSomSemFala` e a legenda embutida (`UsarLegenda`), a frase com metade ou mais do tempo dentro de legenda de canto (linha com ♪ ou #) não é dublada e fica a voz original, como na dublagem profissional (no Malcolm, o Hal cantando era traduzido) |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
 | `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, com o agudo da cauda amortecido acima de 4 kHz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
@@ -1191,6 +1199,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 |---|---|---|
 | `[FALHA] … não respondeu em http://localhost:…` | Docker Desktop fechado ou contêiner parado | Abra o Docker Desktop; `docker compose up -d` |
 | `dublar` com `ConverterTimbre` falha com "conversor de timbre não instalado" (501) | Pasta do OpenVoice fora do volume do `dublador` | Seção 3, "Conversor de timbre", ou `ConverterTimbre: Desligada` |
+| Risada gerada na voz dublada sem o jeito do treino (`ajustes.json` com `risadas`, mas o log do `dublador` diz `lora: false` nelas) | Imagem do `dublador` anterior a 2026-12-02, que só ligava o adaptador com emoção na instrução | `docker compose build dublador`; `docker compose up -d dublador` (seção 3) |
 | Personagem de telefone ou videochamada dublado com voz de quem está na sala (`ajustes.json` sem `aparelho`) | Imagem do `dublador` anterior ao estimador de acústica (`POST /acustica` responde 404) | `docker compose build dublador`; `docker compose up -d dublador` (seção 3) |
 | `ModeloNaoInstaladoException` | Modelo não baixado | Rode o comando da mensagem ou `.\scripts\preparar-ambiente.ps1` |
 | Chamadas ao Ollama travam por minutos ao trocar de modelo | VM do WSL com pouca memória | `.wslconfig` com `memory=16GB` (12GB com menos de 32 GB de RAM) e `swap=4GB`; `wsl --shutdown` |

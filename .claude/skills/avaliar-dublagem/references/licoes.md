@@ -181,7 +181,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Risada gerada (2026-12-02, 9 risadas do Malcolm E01): escolher a semente pela distância à risada do ator
   (duração ativa, "ha", parte com tom) baixou a distância média de 1,53 para 0,92. O OmniVoice entrega a risada mais curta
   que a duração pedida (~metade ativa): compare a duração ativa, não a do arquivo. Ponha a risada onde o ator ri
-  (trecho medido na voz separada fora das palavras), não no vão entre as falas.
+  (trecho medido na voz separada fora das palavras), não no vão entre as falas. Escuta dos .v7b (1:22 e 1:39): "as
+  risadas ficaram ótimas"; foi para a lib como comportamento geral da emoção (sem opção), esperando o detector.
+- Detector de risada: meça como a lib usa (só os sons de voz fora das falas), não varrendo o filme; o falso que custa é
+  gemido, grito e fala não transcrita (outra língua) virarem risada. Confira o `ajustes.json` (`risadas`) antes de mandar
+  ouvir: cada risada com probabilidade, medidas da do ator e da escolhida.
 - "Toalha" / 2:37 (2026-12-02): na legenda SDH, "Towel! Towel! Towel!" é em 2:32–2:34 e em 2:37,4 vem "[Lois] Okay,
   let's tidy up", com barbeador, a −42 a −50 dB (vizinhas −25) e 42% com tom: fala de longe. A lib marcou "whisper"
   (só pelo volume), deu ao falante 1 (o mesmo do "Hey Dewey") e montou um "Toalha!" só (os três "Towel!" da
