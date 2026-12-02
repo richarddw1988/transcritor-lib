@@ -6,7 +6,7 @@ lugar nenhum. Cada pasta tem README com data, receita, resultado e SHA-256; `SHA
 
 | Pasta | O que é | Situação |
 |---|---|---|
-| [emocao-v7](emocao-v7/README.md) | adaptador de emoção v7 do OmniVoice pt-BR (LoRA, 40 MB; 50 títulos dublados) | **em uso** desde 2026-12-02, desligado por padrão (`dublar --emocao`); o `scripts/preparar-ambiente.ps1` copia para o volume do dublador |
+| [emocao-v7](emocao-v7/README.md) | adaptador de emoção v7 do OmniVoice pt-BR (LoRA, 40 MB; 50 títulos dublados) | **em uso** desde 2026-12-02, ligado por padrão (`dublar --sem-emocao` desliga); o `scripts/preparar-ambiente.ps1` copia para o volume do dublador |
 | [emocao-v4](emocao-v4/README.md) | adaptador de emoção v4 do OmniVoice pt-BR (LoRA, 40 MB) | substituído pelo v7 em 2026-12-02 (guardado) |
 | [acustica-v1](acustica-v1/README.md) | estimador de acústica v1: métricas, log e a medida na voz separada (os pesos em uso ficam em `docker/dublador/acustica`, dentro da imagem do dublador) | **em uso** (detecção de aparelho) |
 | [acustica-v2](acustica-v2/README.md) | estimador v2 (voz separada + concordância inglês × profissional), 4,9 MB | não adotado: achatou as bandas |

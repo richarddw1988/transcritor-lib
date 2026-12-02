@@ -15,8 +15,8 @@ com voz 0,57 → 0,70, ECAPA nas falas com emoção 0,680 → 0,657, sussurro se
 **Escuta:** escuta do usuário (2026-12-02, Malcolm E01): a entonação da Lois melhorou; a risada de 1:39 ficou boa; a de 1:22 ainda não (curta e com voz cheia: 69% com tom contra 26% no original); 2:37 não é sussurro: a fala original é baixa por ser de longe, e a etiqueta, o personagem e a montagem dos gritos de "Towel!" erram (não a tradução). Adotado pelo usuário em 2026-12-02 no lugar do v4.
 
 **Onde é usado:** serviço `dublador` (`DUBLADOR_LORA=/root/.cache/huggingface/emocao/v7` no `docker-compose.yml`;
-carregado por `docker/dublador/lora.py`), só quando a dublagem roda com `--emocao` (`OpcoesDublagem.Emocao`;
-desligado por padrão). O `scripts/preparar-ambiente.ps1` copia esta pasta para o volume `transcritor-dublador-hf`
+carregado por `docker/dublador/lora.py`), nas falas com etiqueta de emoção (`OpcoesDublagem.Emocao`,
+ligado por padrão desde 2026-12-02; `dublar --sem-emocao` desliga). O `scripts/preparar-ambiente.ps1` copia esta pasta para o volume `transcritor-dublador-hf`
 (pasta `emocao/v7`) quando ela não está lá.
 
 | Arquivo | Bytes | SHA-256 |

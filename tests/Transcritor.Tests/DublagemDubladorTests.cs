@@ -360,7 +360,7 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.All(voz.Pedidos, p =>
         {
             Assert.Null(p.Referencia);
-            Assert.Equal("male", p.Instrucao); // sem sotaque na instrução para português (padrão)
+            Assert.Equal("male, portuguese accent", p.Instrucao); // a emoção (ligada por padrão) põe o sotaque, como no treino do adaptador
         });
         Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
     }
@@ -387,11 +387,11 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var amostra = voz.Pedidos[0];
         Assert.Null(amostra.Referencia);
-        Assert.Equal("male", amostra.Instrucao);
+        Assert.Equal("male, portuguese accent", amostra.Instrucao); // sotaque pela emoção, ligada por padrão
         Assert.All(voz.Pedidos.Skip(1), p =>
         {
             Assert.NotNull(p.Referencia);
-            Assert.Null(p.Instrucao);
+            Assert.Equal("portuguese accent", p.Instrucao); // só o sotaque da emoção ligada; nenhuma fala clonada pede outra voz
         });
         // Nada do áudio original vira referência de voz (a mídia só é lida para a mixagem e o nível de cada fala).
         Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
