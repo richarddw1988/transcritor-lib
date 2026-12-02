@@ -102,3 +102,9 @@
   verbo ("Que que você tá olhando?" → "O que você vê?"). Antes de mandar ouvir uma rodada com emoção, compare no relatório
   as falas `encurtada` com as da rodada sem emoção e leia as que mudaram de texto: troca de sentido na curta aparece
   como defeito da dublagem com emoção, embora seja do encurtamento.
+- v7 (2026-12-02): 41 títulos dublados novos (29,4 h) somados aos 9 antigos deram 4.066 pares (v5: 1.238); o ganho na
+  bancada foi pequeno (pergunta −1,2 st, afirmação −2,7, risada com voz 0,70; timbre 0,657 contra 0,680 do v5) e o
+  sussurro seguiu sem efeito: 559 falas etiquetadas "whisper" viraram só 31 pares (falta referência neutra da mesma
+  voz). Mais horas de comédia e ação só trazem raiva e alegria; para sussurro e medo, escolha terror, suspense e drama.
+  Escuta: Lois melhor, risada 1:39 boa, 1:22 não; adotado pelo usuário no lugar do v4. Resíduo por fala (`residuo.py`):
+  11,7% das falas acima de −10 dB (Origem E02, Se Beber 3, Quarteto, Mortal Kombat 2); proposto cortar no v8.

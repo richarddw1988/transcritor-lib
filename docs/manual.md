@@ -142,8 +142,8 @@ O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta
 myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
 `DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
 
-**Modelos treinados aqui (vêm no repositório):** o adaptador de emoção v4 (`modelos/emocao-v4`, 40 MB, para
-`dublar --emocao`) o script copia para o volume do `dublador` (pasta `emocao/v4`) quando não está lá; nada a treinar.
+**Modelos treinados aqui (vêm no repositório):** o adaptador de emoção v7 (`modelos/emocao-v7`, 40 MB, para
+`dublar --emocao`) o script copia para o volume do `dublador` (pasta `emocao/v7`) quando não está lá; nada a treinar.
 Os pesos, a data, o SHA-256 e como foi treinado estão no `README.md` da pasta.
 
 **Estimador de acústica (vem na imagem):** a imagem do `dublador` traz os pesos do estimador de acústica v1
@@ -568,8 +568,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      se estiver ≥ 4 dB abaixo (o modelo marcava sussurro pelas palavras). A etiqueta vai no fim da instrução da fala
      (`portuguese accent, angry, shouting`) e o serviço `dublador` liga, só nessas falas, um adaptador do OmniVoice
      treinado com a dublagem brasileira de filmes e séries (`scripts/treino/emocao`, ver [dublagem.md](dublagem.md));
-     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v4) vem no repositório
-     (`modelos/emocao-v4`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
+     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v7) vem no repositório
+     (`modelos/emocao-v7`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
      configuração liga.

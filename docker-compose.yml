@@ -116,7 +116,7 @@ services:
       context: ./docker/dublador
     image: transcritor/dublador:omnivoice-0.2.4
     environment:
-      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v4
+      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v7
       # Conversor de timbre (OpcoesDublagem.ConverterTimbre, desligado por padrão): código e pesos do OpenVoice V2 copiados
       # para o volume (docs/manual.md, seção 3); sem a pasta, /timbre responde 501 e o resto funciona.
       DUBLADOR_OPENVOICE: /root/.cache/huggingface/openvoice

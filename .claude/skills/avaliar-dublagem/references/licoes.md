@@ -174,3 +174,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Volume da voz: v15 30,5 dB acima do fundo ("microfone"), v17 20,7 ("perdeu a emoção"), v18 25,0 (escuta pendente).
 - "Oportunidade" ouvida como "oportunidae" (0:52, 1,14×): o Whisper ouve inteiro; sem causa medida.
 - Resto da voz em inglês sob a música: com a limpeza só onde o fundo é resto (limiar 30 dB), confira de ouvido.
+- Escuta dos trechos do adaptador v7 (2026-12-02, Malcolm E01): Lois (2:01) melhorou; risada de 1:39 boa, de 1:22 não.
+  A risada boa e o original têm pouca voz com tom (16–27%); a ruim, 69% ("cantada") e curta (0,51 s contra ~0,9 s do
+  original, que começa em 81,8 s: a janela veio do vão entre falas, 82,5–83,2). Meça a risada no original (duração,
+  "ha", parte com tom) antes de gerar; a escolha da semente pelo ECAPA não serve para risada (−0,1 a 0,08).
+- "Toalha" / 2:37 (2026-12-02): na legenda SDH, "Towel! Towel! Towel!" é em 2:32–2:34 e em 2:37,4 vem "[Lois] Okay,
+  let's tidy up", com barbeador, a −42 a −50 dB (vizinhas −25) e 42% com tom: fala de longe. A lib marcou "whisper"
+  (só pelo volume), deu ao falante 1 (o mesmo do "Hey Dewey") e montou um "Toalha!" só (os três "Towel!" da
+  transcrição ficaram espremidos em 0,7 s). Antes de culpar a tradução, confira na SDH e na voz separada quem fala,
+  quando e a que distância; sussurro se confirma pela parte com tom (<35%), não pelo volume.

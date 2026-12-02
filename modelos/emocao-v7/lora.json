@@ -1,0 +1,401 @@
+{
+  "r": 16,
+  "alpha": 32,
+  "alvos": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "modelo": "edwixx/omnivoice-brpt-v15",
+  "passos": 2400,
+  "sotaque": "portuguese accent",
+  "resumo": {
+    "titulos": {
+      "capitao_america": {
+        "falas": 946,
+        "com_emocao": 174,
+        "neutras": 143,
+        "sem_fim_em_silencio": 285,
+        "sons": 0
+      },
+      "derry_e00": {
+        "falas": 163,
+        "com_emocao": 33,
+        "neutras": 15,
+        "sem_fim_em_silencio": 17,
+        "sons": 0
+      },
+      "himym_s08e01": {
+        "falas": 271,
+        "com_emocao": 35,
+        "neutras": 16,
+        "sem_fim_em_silencio": 74,
+        "sons": 0
+      },
+      "himym_s08e02": {
+        "falas": 268,
+        "com_emocao": 41,
+        "neutras": 25,
+        "sem_fim_em_silencio": 54,
+        "sons": 0
+      },
+      "himym_s08e03": {
+        "falas": 266,
+        "com_emocao": 26,
+        "neutras": 26,
+        "sem_fim_em_silencio": 70,
+        "sons": 0
+      },
+      "himym_s08e04": {
+        "falas": 263,
+        "com_emocao": 56,
+        "neutras": 30,
+        "sem_fim_em_silencio": 72,
+        "sons": 0
+      },
+      "himym_s08e05": {
+        "falas": 240,
+        "com_emocao": 43,
+        "neutras": 26,
+        "sem_fim_em_silencio": 56,
+        "sons": 0
+      },
+      "himym_s08e06": {
+        "falas": 285,
+        "com_emocao": 52,
+        "neutras": 17,
+        "sem_fim_em_silencio": 85,
+        "sons": 0
+      },
+      "himym_s08e07": {
+        "falas": 333,
+        "com_emocao": 22,
+        "neutras": 24,
+        "sem_fim_em_silencio": 95,
+        "sons": 0
+      },
+      "himym_s08e08": {
+        "falas": 257,
+        "com_emocao": 18,
+        "neutras": 35,
+        "sem_fim_em_silencio": 83,
+        "sons": 0
+      },
+      "himym_s08e09": {
+        "falas": 281,
+        "com_emocao": 14,
+        "neutras": 15,
+        "sem_fim_em_silencio": 85,
+        "sons": 0
+      },
+      "himym_s08e10": {
+        "falas": 276,
+        "com_emocao": 16,
+        "neutras": 6,
+        "sem_fim_em_silencio": 70,
+        "sons": 0
+      },
+      "himym_s08e11": {
+        "falas": 258,
+        "com_emocao": 54,
+        "neutras": 16,
+        "sem_fim_em_silencio": 59,
+        "sons": 0
+      },
+      "himym_s08e12": {
+        "falas": 224,
+        "com_emocao": 58,
+        "neutras": 26,
+        "sem_fim_em_silencio": 63,
+        "sons": 0
+      },
+      "himym_s08e13": {
+        "falas": 278,
+        "com_emocao": 19,
+        "neutras": 15,
+        "sem_fim_em_silencio": 92,
+        "sons": 0
+      },
+      "himym_s08e14": {
+        "falas": 291,
+        "com_emocao": 18,
+        "neutras": 8,
+        "sem_fim_em_silencio": 101,
+        "sons": 0
+      },
+      "himym_s08e15": {
+        "falas": 280,
+        "com_emocao": 26,
+        "neutras": 24,
+        "sem_fim_em_silencio": 69,
+        "sons": 0
+      },
+      "himym_s08e16": {
+        "falas": 308,
+        "com_emocao": 54,
+        "neutras": 18,
+        "sem_fim_em_silencio": 73,
+        "sons": 0
+      },
+      "himym_s08e17": {
+        "falas": 286,
+        "com_emocao": 21,
+        "neutras": 24,
+        "sem_fim_em_silencio": 83,
+        "sons": 0
+      },
+      "himym_s08e18": {
+        "falas": 275,
+        "com_emocao": 31,
+        "neutras": 13,
+        "sem_fim_em_silencio": 87,
+        "sons": 0
+      },
+      "himym_s08e19": {
+        "falas": 271,
+        "com_emocao": 43,
+        "neutras": 21,
+        "sem_fim_em_silencio": 88,
+        "sons": 0
+      },
+      "himym_s08e20": {
+        "falas": 265,
+        "com_emocao": 39,
+        "neutras": 28,
+        "sem_fim_em_silencio": 74,
+        "sons": 0
+      },
+      "himym_s08e21": {
+        "falas": 284,
+        "com_emocao": 18,
+        "neutras": 13,
+        "sem_fim_em_silencio": 86,
+        "sons": 0
+      },
+      "himym_s08e22": {
+        "falas": 283,
+        "com_emocao": 44,
+        "neutras": 5,
+        "sem_fim_em_silencio": 62,
+        "sons": 0
+      },
+      "himym_s08e23": {
+        "falas": 253,
+        "com_emocao": 53,
+        "neutras": 11,
+        "sem_fim_em_silencio": 66,
+        "sons": 0
+      },
+      "himym_s08e24": {
+        "falas": 278,
+        "com_emocao": 19,
+        "neutras": 21,
+        "sem_fim_em_silencio": 51,
+        "sons": 0
+      },
+      "malcolm_e02": {
+        "falas": 317,
+        "com_emocao": 31,
+        "neutras": 12,
+        "sem_fim_em_silencio": 52,
+        "sons": 0
+      },
+      "malcolm_e03": {
+        "falas": 349,
+        "com_emocao": 35,
+        "neutras": 29,
+        "sem_fim_em_silencio": 71,
+        "sons": 0
+      },
+      "malcolm_e04": {
+        "falas": 378,
+        "com_emocao": 9,
+        "neutras": 5,
+        "sem_fim_em_silencio": 71,
+        "sons": 0
+      },
+      "mortal_kombat2": {
+        "falas": 580,
+        "com_emocao": 67,
+        "neutras": 50,
+        "sem_fim_em_silencio": 136,
+        "sons": 0
+      },
+      "origem_s04e02": {
+        "falas": 270,
+        "com_emocao": 8,
+        "neutras": 7,
+        "sem_fim_em_silencio": 22,
+        "sons": 0
+      },
+      "origem_s04e04": {
+        "falas": 331,
+        "com_emocao": 52,
+        "neutras": 22,
+        "sem_fim_em_silencio": 47,
+        "sons": 0
+      },
+      "quando_o_ceu": {
+        "falas": 1086,
+        "com_emocao": 301,
+        "neutras": 80,
+        "sem_fim_em_silencio": 177,
+        "sons": 0
+      },
+      "quarteto_fantastico": {
+        "falas": 757,
+        "com_emocao": 94,
+        "neutras": 74,
+        "sem_fim_em_silencio": 178,
+        "sons": 0
+      },
+      "quase_irmaos": {
+        "falas": 1051,
+        "com_emocao": 90,
+        "neutras": 71,
+        "sem_fim_em_silencio": 270,
+        "sons": 0
+      },
+      "se_beber_1": {
+        "falas": 1059,
+        "com_emocao": 91,
+        "neutras": 29,
+        "sem_fim_em_silencio": 166,
+        "sons": 0
+      },
+      "se_beber_2": {
+        "falas": 975,
+        "com_emocao": 81,
+        "neutras": 60,
+        "sem_fim_em_silencio": 145,
+        "sons": 0
+      },
+      "se_beber_3": {
+        "falas": 782,
+        "com_emocao": 101,
+        "neutras": 48,
+        "sem_fim_em_silencio": 101,
+        "sons": 0
+      },
+      "spider_noir_s01e01": {
+        "falas": 320,
+        "com_emocao": 35,
+        "neutras": 31,
+        "sem_fim_em_silencio": 72,
+        "sons": 0
+      },
+      "spider_noir_s01e02": {
+        "falas": 361,
+        "com_emocao": 31,
+        "neutras": 35,
+        "sem_fim_em_silencio": 47,
+        "sons": 0
+      },
+      "spider_noir_s01e03": {
+        "falas": 435,
+        "com_emocao": 53,
+        "neutras": 42,
+        "sem_fim_em_silencio": 83,
+        "sons": 0
+      },
+      "spider_noir_s01e04": {
+        "falas": 375,
+        "com_emocao": 41,
+        "neutras": 27,
+        "sem_fim_em_silencio": 46,
+        "sons": 0
+      },
+      "spider_noir_s01e05": {
+        "falas": 401,
+        "com_emocao": 41,
+        "neutras": 41,
+        "sem_fim_em_silencio": 76,
+        "sons": 0
+      },
+      "spider_noir_s01e06": {
+        "falas": 264,
+        "com_emocao": 29,
+        "neutras": 46,
+        "sem_fim_em_silencio": 45,
+        "sons": 0
+      },
+      "spider_noir_s01e07": {
+        "falas": 341,
+        "com_emocao": 42,
+        "neutras": 19,
+        "sem_fim_em_silencio": 44,
+        "sons": 0
+      },
+      "spider_noir_s01e08": {
+        "falas": 448,
+        "com_emocao": 84,
+        "neutras": 61,
+        "sem_fim_em_silencio": 96,
+        "sons": 0
+      },
+      "superman": {
+        "falas": 919,
+        "com_emocao": 102,
+        "neutras": 83,
+        "sem_fim_em_silencio": 166,
+        "sons": 0
+      },
+      "truque_de_mestre3": {
+        "falas": 1137,
+        "com_emocao": 160,
+        "neutras": 77,
+        "sem_fim_em_silencio": 256,
+        "sons": 0
+      }
+    },
+    "instrucoes": {
+      "portuguese accent, sad": 279,
+      "portuguese accent, angry": 861,
+      "portuguese accent, shouting": 105,
+      "portuguese accent, happy": 991,
+      "portuguese accent, surprised, shouting": 8,
+      "portuguese accent, angry, shouting": 69,
+      "portuguese accent, surprised": 156,
+      "portuguese accent, sad, shouting": 10,
+      "portuguese accent, happy, shouting": 44,
+      "portuguese accent, happy, whisper": 6,
+      "portuguese accent, whisper": 18,
+      "portuguese accent, scared": 47,
+      "portuguese accent, scared, shouting": 4,
+      "portuguese accent, sad, whisper": 7,
+      "portuguese accent": 1570
+    },
+    "rotulos": "audio",
+    "por_classe": 2000,
+    "excluidos": [
+      "sorveteiro",
+      "thunderbolts_TESTE"
+    ],
+    "reforcos": {
+      "perguntas_sobem": 0,
+      "sussurros": 0,
+      "sussurros_falsos": 0,
+      "pares_reforcados": 0,
+      "repetir": 1
+    }
+  },
+  "rotulos": "audio",
+  "sem_condicao": 0.1,
+  "lr": 0.0002,
+  "tokens_lote": 6000,
+  "acumular": 2,
+  "excluidos": [
+    "sorveteiro",
+    "thunderbolts_TESTE"
+  ],
+  "neutras": 2.0,
+  "sons": false,
+  "repetir_sons": 1,
+  "inicial": null,
+  "reforcos": false,
+  "repetir_reforco": 1
+}
