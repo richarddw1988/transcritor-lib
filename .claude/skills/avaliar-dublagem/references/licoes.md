@@ -178,6 +178,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   A risada boa e o original têm pouca voz com tom (16–27%); a ruim, 69% ("cantada") e curta (0,51 s contra ~0,9 s do
   original, que começa em 81,8 s: a janela veio do vão entre falas, 82,5–83,2). Meça a risada no original (duração,
   "ha", parte com tom) antes de gerar; a escolha da semente pelo ECAPA não serve para risada (−0,1 a 0,08).
+- Risada gerada (2026-12-02, 9 risadas do Malcolm E01): escolher a semente pela distância à risada do ator
+  (duração ativa, "ha", parte com tom) baixou a distância média de 1,53 para 0,92. O OmniVoice entrega a risada mais curta
+  que a duração pedida (~metade ativa): compare a duração ativa, não a do arquivo. Ponha a risada onde o ator ri
+  (trecho medido na voz separada fora das palavras), não no vão entre as falas.
 - "Toalha" / 2:37 (2026-12-02): na legenda SDH, "Towel! Towel! Towel!" é em 2:32–2:34 e em 2:37,4 vem "[Lois] Okay,
   let's tidy up", com barbeador, a −42 a −50 dB (vizinhas −25) e 42% com tom: fala de longe. A lib marcou "whisper"
   (só pelo volume), deu ao falante 1 (o mesmo do "Hey Dewey") e montou um "Toalha!" só (os três "Towel!" da
