@@ -82,11 +82,12 @@ def pontuado(texto: str) -> str:
 def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  por_classe: int = 0, excluir: tuple[str, ...] = (), neutras_por_emocao: float = NEUTRAS_POR_EMOCAO,
                  sons: str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
-                 repetir_reforco: int = 1) -> tuple[list[dict], list[dict], dict]:
+                 repetir_reforco: int = 1, residuo_max: float | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
     por_classe: no máximo tantos pares por instrução (0 = sem limite), para a classe grande não abafar as outras.
+    residuo_max: falas com resíduo (residuo.py, dB) acima disso não entram nem como alvo nem como referência.
     """
     rng = random.Random(semente)
     pares, avaliacao = [], []
@@ -118,12 +119,19 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
-        neutras = np.array([r["emocao"] == "neutral" and r["entrega"] == "normal"
+        residuo = os.path.join(pasta, "falas", f"{nome}.residuo.json")
+        sujas = set()
+        if residuo_max is not None and os.path.exists(residuo):
+            with open(residuo, encoding="utf-8") as arq:
+                sujas = {k for k, d in enumerate(json.load(arq)) if d is not None and d > residuo_max}
+            resumo.setdefault("residuo_fora", {})[nome] = len(sujas)
+        neutras = np.array([k not in sujas and r["emocao"] == "neutral" and r["entrega"] == "normal"
                             and REFERENCIA_MIN <= f["fim"] - f["inicio"] <= REFERENCIA_MAX and abs(r["volume_db"] or 0) < 6
-                            for f, r in zip(falas, rotulos)])
+                            for k, (f, r) in enumerate(zip(falas, rotulos))])
         com_emocao, so_neutras, sem_fim = [], [], 0
         for i, (f, r) in enumerate(zip(falas, rotulos)):
-            if r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO:
+            if (r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO
+                    or i in sujas):
                 continue
             if f.get("fim_limpo") is False:
                 # Alvo que não termina em silêncio ensina a terminar seco (ver preparar.py); ainda serve de referência.
@@ -283,6 +291,7 @@ def main() -> None:
     p.add_argument("--repetir-sons", type=int, default=1, help="quantas vezes cada som entra (são poucos)")
     p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
     p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")
+    p.add_argument("--residuo-max", type=float, help="deixa de fora as falas com resíduo (residuo.py) acima deste dB")
     p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
@@ -294,7 +303,8 @@ def main() -> None:
 
     pares, avaliacao, resumo = montar_pares(a.dados, rotulos_de=a.rotulos, por_classe=a.por_classe, excluir=tuple(a.excluir),
                                             neutras_por_emocao=a.neutras, sons=a.sons, repetir_sons=a.repetir_sons,
-                                            reforcos=a.reforcos, repetir_reforco=a.repetir_reforco)
+                                            reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
+                                            residuo_max=a.residuo_max)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
