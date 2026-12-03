@@ -1880,6 +1880,24 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public async Task Risada_clona_a_fala_dublada_do_mesmo_personagem_mais_perto()
+    {
+        var voz = new VozQueRi();
+        var (dublador, _, _) = Criar(ajustar: o => o.Emocao = true, outraVoz: voz);
+        var original = new Dublador.RisadaOriginal(10.2, 10.9, VozGerada.Escrever(RisadaTests.Has(3, comTom: false, taxa: 44100), 44100), -30, 0.93);
+        List<Dublador.Unidade> unidades =
+        [
+            new([0], 2, 4, "A.", "Fala longe.", null), new([1], 5, 7, "B.", "Fala da outra.", null), new([2], 8, 10, "C.", "Fala curta.", null),
+        ];
+
+        // A 3ª (mais perto) tem 1 s, curta para referência; a 2ª é de outro personagem: fica a 1ª.
+        await dublador.RisadasAsync(
+            [original], unidades, _ => new Dublador.Referencia(Wav(2), "Amostra."), [4, 7, 4], null, [Wav(2), Wav(3), Wav(1)], "pt", CancellationToken.None);
+
+        Assert.All(voz.Pedidos, p => Assert.Equal("Fala longe.", p.TextoReferencia));
+    }
+
+    [Fact]
     public async Task Sem_risada_gerada_fica_a_do_ator_na_taxa_da_trilha()
     {
         var (dublador, voz, _) = Criar(ajustar: o => o.Emocao = true);

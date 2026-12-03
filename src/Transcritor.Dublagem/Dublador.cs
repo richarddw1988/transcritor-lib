@@ -1712,7 +1712,7 @@ internal sealed partial class Dublador(
             Risada.Medida? escolhida = null;
             int? semente = null;
             var menor = double.MaxValue;
-            if (original is not null && referencias(j) is { Wav.Length: > 0 } referencia)
+            if (original is not null && (FalaDeReferencia(unidades, vozes, rotulos, j, risada.Inicio) ?? referencias(j)) is { Wav.Length: > 0 } referencia)
             {
                 for (var s = 0; s < Risada.Sementes; s++)
                 {
@@ -1757,6 +1757,26 @@ internal sealed partial class Dublador(
         return saida;
 
         static Risada.Medida? Arredondar(Risada.Medida? m) => m is null ? null : m with { Duracao = Math.Round(m.Duracao, 2), TomParte = Math.Round(m.TomParte, 2) };
+    }
+
+    /// <summary>Duração (s) da fala dublada que serve de referência à risada: menos não dá timbre, mais é amostra longa demais.</summary>
+    internal const double ReferenciaRisadaMinima = 1.5, ReferenciaRisadaMaxima = 6;
+
+    /// <summary>
+    /// A fala dublada do mesmo personagem da fala <paramref name="j"/> (com rótulos; sem eles, qualquer uma) que começa mais
+    /// perto da risada, com <see cref="ReferenciaRisadaMinima"/> a <see cref="ReferenciaRisadaMaxima"/> s, já gerada: a
+    /// risada clonada da voz falando sai soprada como a do ator; clonada da amostra do personagem saía "cantada" (v33b do
+    /// Malcolm: 67–90% com tom, contra 19–54% no ator e 36–48% nos trechos aprovados, que usavam a fala dublada). Nula sem
+    /// nenhuma.
+    /// </summary>
+    internal static Referencia? FalaDeReferencia(List<Unidade> unidades, byte[][] vozes, int[]? rotulos, int j, double inicioRisada)
+    {
+        var k = Enumerable.Range(0, unidades.Count)
+            .Where(i => (rotulos is null || rotulos[i] == rotulos[j]) && vozes[i] is { Length: > 0 }
+                && TrilhaVoz.Duracao(vozes[i]) is >= ReferenciaRisadaMinima and <= ReferenciaRisadaMaxima)
+            .Select(i => (int?)i)
+            .MinBy(i => Math.Abs(unidades[i!.Value].Inicio - inicioRisada));
+        return k is { } i ? new Referencia(vozes[i], unidades[i].Texto) : null;
     }
 
     /// <summary>Medidas da voz original separada em cada fala dublada: espectro (<see cref="Timbre.Espectro"/>) e nível (dB).</summary>

@@ -184,6 +184,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   (trecho medido na voz separada fora das palavras), não no vão entre as falas. Escuta dos .v7b (1:22 e 1:39): "as
   risadas ficaram ótimas"; foi para a lib como comportamento geral da emoção (sem opção). Ligada em 2026-12-03 com
   o detector v4 e v5 juntos (limiar 0,7): na escuta, confira o gemido de 0:19 do Malcolm, o falso que sobra.
+- Depois de `docker compose build dublador`, recrie o contêiner (`docker compose up --no-start --force-recreate dublador`):
+  a lib só dá `docker start` e roda a imagem velha (v33: risadas sem o adaptador). Na v33b (adaptador ligado) a risada
+  clonada da amostra do personagem saiu "cantada" (67–90% com tom, ator 19–54%); clonando a fala dublada do personagem
+  mais perto (v33c) baixou um pouco (1:22 81→71%, 1:39 90→58%), ainda longe dos .v7b aprovados (36–48%).
 - Detector de risada: meça como a lib usa (só os sons de voz fora das falas), não varrendo o filme; o falso que custa é
   gemido, grito e fala não transcrita (outra língua) virarem risada. Confira o `ajustes.json` (`risadas`) antes de mandar
   ouvir: cada risada com probabilidade, medidas da do ator e da escolhida.
