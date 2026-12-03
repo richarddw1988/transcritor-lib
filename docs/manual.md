@@ -98,7 +98,9 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
    que a lib liga sozinha quando uma sessão de tempo real abre (seção 8). Com `-SoConferir`, o WhisperLiveKit parado
    conta como certo, e Speaches e separador parados são ligados só para a conferência. O Ollama sobe pelo seu próprio
    compose (`docker compose -f docker/ollama/docker-compose.yml up -d`, projeto `ollama`, fora do `transcritor`), que
-   ele usa junto com outros programas da máquina; os modelos ficam no volume `transcritor_ollama`;
+   ele usa junto com outros programas da máquina; os modelos ficam na pasta `D:\Projetos\ollama\models` (bind mount;
+   em outra máquina, ajuste o caminho no `docker/ollama/docker-compose.yml`: se a pasta não existir, o docker a cria vazia
+   e o `ollama pull` deste script baixa os modelos nela);
 4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
    dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
    411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
@@ -1228,7 +1230,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | Script diz que o contêiner não enxerga a GPU | Driver antigo ou Docker sem backend WSL2 | Atualize o driver (576+); `docker run --rm --gpus all ubuntu nvidia-smi` deve funcionar |
 | Porta 8000, 8001, 8005 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` (11434: `docker/ollama/docker-compose.yml`) e no `appsettings.json` |
 | Tradução falha com "Ollama não respondeu" e `docker ps` não mostra o `ollama` | O Ollama compartilhado foi parado (a lib não o liga) | `docker compose -f docker/ollama/docker-compose.yml up -d` |
-| `docker compose -f docker/ollama/docker-compose.yml up -d` diz que o nome `ollama` já está em uso | Contêiner `ollama` antigo, do tempo em que era serviço do projeto `transcritor` | `docker rm ollama` (os modelos ficam no volume `transcritor_ollama`) e rode de novo |
+| `docker compose -f docker/ollama/docker-compose.yml up -d` diz que o nome `ollama` já está em uso | Contêiner `ollama` antigo, do tempo em que era serviço do projeto `transcritor` | `docker rm ollama` (os modelos ficam na pasta `D:\Projetos\ollama\models`, fora do contêiner; o volume antigo `transcritor_ollama`) e rode de novo |
 | Frase repetida várias vezes no JSON, com início = fim | Alucinação do Whisper na transcrição longa | Já tratado com `RepararTrechosSuspeitos=true` (padrão); se sobrar, apague o cache do arquivo e rode de novo |
 | Transcrição para de responder depois de descarregar o Whisper à mão | `DELETE /api/ps/...` trava o Speaches 0.8 original | `docker restart speaches`; use a imagem do projeto (`docker compose build speaches`; `docker compose up -d speaches`) |
 | Tempo real começa em inglês na fala em português (ou o contrário) | Detecção automática, decidida nos 2 primeiros segundos de fala | `--idioma pt` |

@@ -307,7 +307,7 @@ if (-not $SoConferir -and $dockerOk) {
     # Ollama compartilhado (projeto compose "ollama"): um contêiner "ollama" de antes, do projeto "transcritor", ocupa o nome.
     $rotulosOllama = & docker inspect -f '{{json .Config.Labels}}' ollama 2>$null
     if ($LASTEXITCODE -eq 0 -and "$rotulosOllama" -match '"com\.docker\.compose\.project":"transcritor"') {
-        Escrever-Falha 'O contêiner ollama ainda é o antigo, do projeto transcritor: rode "docker rm -f ollama" (os modelos ficam no volume transcritor_ollama) e este script de novo.'
+        Escrever-Falha 'O contêiner ollama ainda é o antigo, do projeto transcritor: rode "docker rm -f ollama" (os modelos ficam na pasta D:\Projetos\ollama\models) e este script de novo.'
         exit 1
     }
     Rodar-Programa { docker compose -f (Join-Path $raiz 'docker/ollama/docker-compose.yml') up -d }
