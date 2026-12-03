@@ -123,8 +123,22 @@ class Detector(nn.Module):
 
 def treinar(saida):
     arqs = sorted(glob.glob(os.path.join(saida, "*.npz")))
-    X = np.concatenate([np.load(a)["X"] for a in arqs]).astype(np.float32)
-    y = np.concatenate([np.load(a)["y"] for a in arqs]).astype(np.float32)
+    # Em float16, preenchido arquivo a arquivo: no v5 (565 mil janelas) o float32 concatenado passava de 14 GB e o
+    # contêiner morria calado sem memória; cada lote vira float32 só na hora.
+    tamanhos = []
+    for a in arqs:
+        with np.load(a) as z:
+            tamanhos.append(len(z["y"]))
+    with np.load(arqs[0]) as z:
+        forma = z["X"].shape[1:]
+    X = np.empty((sum(tamanhos), *forma), np.float16)
+    y = np.empty(sum(tamanhos), np.float32)
+    k = 0
+    for a, n in zip(arqs, tamanhos):
+        with np.load(a) as z:
+            X[k:k + n] = z["X"]
+            y[k:k + n] = z["y"]
+        k += n
     idx = np.random.default_rng(0).permutation(len(y))
     corte = int(len(y) * .9)
     tr, va = idx[:corte], idx[corte:]
@@ -141,13 +155,13 @@ def treinar(saida):
         ordem = np.random.default_rng(ep).permutation(tr)
         for k in range(0, len(ordem), 128):
             b = ordem[k:k + 128]
-            xb = Xt[b].to(dev)
+            xb = Xt[b].to(dev).float()
             xb = xb + 0.3 * torch.randn_like(xb) if ep < 10 else xb  # ruído leve
             l = perda(m(xb), yt[b].to(dev))
             opt.zero_grad(); l.backward(); opt.step()
         m.eval()
         with torch.no_grad():
-            p = torch.cat([torch.sigmoid(m(Xt[va[k:k + 512]].to(dev))).cpu() for k in range(0, len(va), 512)]).numpy()
+            p = torch.cat([torch.sigmoid(m(Xt[va[k:k + 512]].to(dev).float())).cpu() for k in range(0, len(va), 512)]).numpy()
         acerto = float(((p > .5) == (y[va] > .5)).mean())
         sens = float(((p > .5) & (y[va] > .5)).sum() / max(1, (y[va] > .5).sum()))
         prec = float(((p > .5) & (y[va] > .5)).sum() / max(1, (p > .5).sum()))
