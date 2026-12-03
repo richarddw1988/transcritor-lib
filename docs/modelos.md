@@ -951,7 +951,7 @@ aceleração da v21): a voz gerada com o adaptador termina mais seca, caindo 12 
 105,43 s), contra 60 a 80 ms na v21. Causa provável, não confirmada:
 os recortes do treino terminam a ~0,15 s do fim da fala, e o adaptador aprendeu fins abruptos.
 **Não adotados:** os adaptadores v2 e v3 foram apagados (treinados aqui, nada a baixar: os comandos estão em
-[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino-emocao`). A emoção
+[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino/emocao`). A emoção
 continua experimental e desligada, com o adaptador v1 no serviço.
 
 **Emoção na voz, 3ª rodada: recortes terminando em silêncio e mais dois títulos** (2026-11-28; experimental,
@@ -1007,8 +1007,8 @@ das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", 
 "Not on my watch." → "Não, por aqui."): é do encurtamento da dublagem, com ou sem emoção, e não foi corrigido aqui.
 **Decisão:** a emoção continua experimental e desligada. O v4 passa a ser o adaptador do serviço (`DUBLADOR_LORA` →
 `emocao/v4` no `docker-compose.yml`) no lugar do v1, que termina as falas secas (−18 dB) e foi apagado do volume e de
-`dados/treino-emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
-`dados/treino-emocao/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
+`dados/treino/emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
+`dados/treino/emocao/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
 SHA-256 `46c73215e2559db5f1420214a8867223a60be6de38b5026b9b8ea7e83e054034`) e o `preparar-ambiente.ps1` o copia para o
 volume; os estimadores de acústica de todas as versões (só a v1 em uso) estão em `modelos/acustica-*`.
 
@@ -1233,9 +1233,9 @@ v28e (commit c81d553) foi medida em três conjuntos com as réguas de [scripts/m
 medem voz e fundo **separados** (a razão voz/fundo engana com a sala ligada). Conjuntos: **Malcolm S01E01** (10 min,
 validação) e os testes nunca vistos **Welcome to Derry S00E01** (5:00–15:00) e **Superman 2025** (20:00–30:00), dublados
 com a configuração da v28e e sem dicas manuais. **Derry e Superman ficam fora de qualquer treino do pós-processamento
-acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treino-emocao` e entraram no
+acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treino/emocao` e entraram no
 treino do adaptador de emoção v4 (desligado por padrão). Cópias da v27, da v28e e dos três conjuntos (mídia, relatórios,
-medidas) em `F:\Projeto\referencias` (fora do repositório).
+medidas) em `F:\Projeto\transcritor-lib\dados\conjuntos\referencias` (fora do repositório).
 
 | Régua (v28e) | Malcolm: original / profissional / lib | Derry | Superman |
 |---|---|---|---|
@@ -1277,7 +1277,7 @@ depressed apathy" (9:59) foram para a Kelly sem ser dela (semelhança 0,56 e 0,4
   4.175.289 bytes, SHA-256 `d44bc3ea7baa8e0946fa3921311714a630ed8b90a1928fab0dbe30d918909317`) e facenet-pytorch 2.6.0
   (MIT; `20180402-114759-vggface2.pt`, 111.898.327 bytes, SHA-256
   `281cebca8662831adb987a874bdcb36e73f5b1c6dc5ee5878f305e985625d99b`) para agrupar os rostos (cosseno ≥ 0,55), num
-  contêiner à parte (`F:\Projeto\teste-asd`, imagem `teste-asd:1` sobre a do medidor). Nos 10 min do Malcolm: 15.000
+  contêiner à parte (`F:\Projeto\transcritor-lib\dados\testes\asd`, imagem `teste-asd:1` sobre a do medidor). Nos 10 min do Malcolm: 15.000
   quadros, 160 cenas, 484 trilhas de rosto, 64 grupos; 7,6 min no total (rostos 3,8 min na CPU, recortes 1,5 min,
   Light-ASD 2,0 min, facenet 16 s); pico de VRAM 316 MiB no Light-ASD e 140 MiB no facenet (a GPU inteira foi de
   1,1 a 3,1 GB com o contexto do CUDA). Em 140 das 195 falas um rosto na tela está falando (pontuação > 0); nas 137 cujo
@@ -1428,11 +1428,11 @@ pt-BR não tem nada acima de 8 kHz (8–10 e 10–12 kHz a −46 e −60 dB do 1
 então não é o conversor de timbre), contra −19 e −23 dB na voz original; na mistura da v30, 8–10 kHz a −28 dB contra −19
 do original e −11,5 da profissional; o médio-grave (150 Hz–1 kHz) da voz dublada fica 6 a 7 dB acima do da original nas
 falas de 14 a 44 s (contra 1–3 kHz); a cauda 20/50 ms fica 3 a 4 dB acima da original (sala com reflexões). Trechos de
-comparação montados como a lib mistura (`F:\Projeto\dublagem-versoes\v30\comparacao`, 14–44 s): atual, sem as
+comparação montados como a lib mistura (`F:\Projeto\transcritor-lib\dados\dublagens\versoes\v30\comparacao`, 14–44 s): atual, sem as
 reflexões, sem sala, com agudos (a faixa de 4–8 kHz da voz copiada 4 kHz acima, −6 dB: 8–10 kHz de −49 para −19 dB),
 agudos + médio-grave −5 dB, e isso sem reflexões; e para a risada (79–101 s), a v30 e a risada do ator passada pelo
 conversor de timbre do serviço (`POST /timbre`, OpenVoice V2) com a voz dublada do Malcolm como referência
-(`F:\Projeto\dublagem-versoes\v30
+(`F:\Projeto\transcritor-lib\dados\dublagens\versoes\v30
 isada`). Escuta (2026-12-01): o usuário escolheu "sem as reflexões" (nem os agudos nem o médio-grave mais baixo); a opção
 `ReflexoesSala` (desligada por padrão, ligada só nas rodadas v27–v30) saiu da lib.
 
@@ -1473,7 +1473,7 @@ medível).
 da lib o sussurro pela medida (d7ed969), a sala sem as reflexões de parede (e5c12b1; volta a opção `ReflexoesSala`,
 desligada por padrão) e a risada/grito convertidos para a voz dublada (52d3a6d); a risada gerada com `[laughter]` ficou
 só no protótipo, fora da lib. Preferência por modelo treinado em vez de regra por caso. As medidas acima ficam como
-registro (v30 a v32 e o protótipo, em `F:\Projeto\dublagem-versoes`).
+registro (v30 a v32 e o protótipo, em `F:\Projeto\transcritor-lib\dados\dublagens\versoes`).
 
 
 ### Reparo de trechos na transcrição de arquivo
@@ -1913,8 +1913,8 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **trocado pelo v4 e apagado** (escuta 2026-11-28: "as vozes ficaram estranhas"; terminava as falas secas, −18 dB); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
 | Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
 | Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **substituído pelo v7 em 2026-12-02** (era o adaptador do serviço; guardado em `modelos/emocao-v4`); escuta 2026-11-28: "cortes sumiram", a emoção "ainda não convence", "mas melhorou um pouco"; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
-| Adaptador de emoção v5 (do modelo base, sem o Sorveteiro; neutras até 2× para a entonação fala a fala; 57 risadas e suspiros da dublagem achados pela legenda SDH, com `[laughter]`/`[sigh]`; 2026-12-01) | 1.238 pares, 700 passos, 53,2 min, pico de 3,13 GB (3,40 reservado); perda de avaliação 5,56 → 5,12 | **em escuta, não adotado; só expressão e entonação** (o usuário não quer a risada marcada pela legenda SDH) (cópia em `F:\Projeto\backup-modelos\emocao-v5`); bancada de 60 falas (Malcolm E01 e Sorveteiro, fora do treino), base / v4 / v5: fim das perguntas −3,1 / −2,4 / −1,4 st e das afirmações −1,3 / −1,3 / −2,2 st (pergunta ainda termina caindo), risada com voz 0,04 / 0,56 / 0,57, sussurro sem efeito (fração com voz 0,85 / 1,00 / 0,86), ECAPA nas falas com emoção 0,660 / 0,659 / 0,680, fim da fala −20 / −39 / −39 dB; ver [treino.md](treino.md), seção 4 |
-| Adaptador de emoção v6 (do v5, reforço das perguntas que sobem e dos sussurros de verdade; 2026-12-01) | 1.368 pares, 400 passos, 31,3 min, pico de 3,08 GB | **não adotado** (cópia em `F:\Projeto\backup-modelos\emocao-v6`): fim das perguntas −2,0 st (v5 −1,4), sussurro sem efeito (0,83), risada com voz 0,32 (v5 0,57); na dublagem profissional as perguntas terminam caindo (mediana −1,9 st, 20% sobem); ver [treino.md](treino.md), seção 4 |
+| Adaptador de emoção v5 (do modelo base, sem o Sorveteiro; neutras até 2× para a entonação fala a fala; 57 risadas e suspiros da dublagem achados pela legenda SDH, com `[laughter]`/`[sigh]`; 2026-12-01) | 1.238 pares, 700 passos, 53,2 min, pico de 3,13 GB (3,40 reservado); perda de avaliação 5,56 → 5,12 | **em escuta, não adotado; só expressão e entonação** (o usuário não quer a risada marcada pela legenda SDH) (cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v5`); bancada de 60 falas (Malcolm E01 e Sorveteiro, fora do treino), base / v4 / v5: fim das perguntas −3,1 / −2,4 / −1,4 st e das afirmações −1,3 / −1,3 / −2,2 st (pergunta ainda termina caindo), risada com voz 0,04 / 0,56 / 0,57, sussurro sem efeito (fração com voz 0,85 / 1,00 / 0,86), ECAPA nas falas com emoção 0,660 / 0,659 / 0,680, fim da fala −20 / −39 / −39 dB; ver [treino.md](treino.md), seção 4 |
+| Adaptador de emoção v6 (do v5, reforço das perguntas que sobem e dos sussurros de verdade; 2026-12-01) | 1.368 pares, 400 passos, 31,3 min, pico de 3,08 GB | **não adotado** (cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v6`): fim das perguntas −2,0 st (v5 −1,4), sussurro sem efeito (0,83), risada com voz 0,32 (v5 0,57); na dublagem profissional as perguntas terminam caindo (mediana −1,9 st, 20% sobem); ver [treino.md](treino.md), seção 4 |
 | Adaptador de emoção v7 (do base, receita do v5 sem risadas SDH, +41 títulos dublados novos; 2026-12-02) | 4.066 pares, 2.400 passos, ~3 h 13 min, pico não medido | **em uso** desde 2026-12-02 (adotado pelo usuário; `modelos/emocao-v7`, adaptador do serviço; a emoção passou a ficar ligada por padrão, escolha do usuário): passo 2.400 com fim das perguntas −1,2 st (v5 −1,4), afirmações −2,7 (v5 −2,2), risada com voz 0,70 (v5 0,57), ECAPA com emoção 0,657 (v5 0,680), sussurro sem efeito (0,92); ver [treino.md](treino.md), seção 4; escuta do usuário (2026-12-02, Malcolm E01): a entonação da Lois melhorou; a risada de 1:39 ficou boa; a de 1:22 ainda não (curta e com voz cheia: 69% com tom contra 26% no original); 2:37 não é sussurro: a fala original é baixa por ser de longe, e a etiqueta, o personagem e a montagem dos gritos de "Towel!" erram (não a tradução) |
 | Risada gerada na voz dublada com o v7, medida no original (2026-12-02; `[laughter]` na voz do personagem, duração da risada do ator medida na voz separada em inglês, 8 sementes) | sem custo de modelo novo (o próprio dublador com o v7); 8 gerações por risada | **aprovada na escuta** (2026-12-02, trechos .v7b de 1:22 e 1:39: "as risadas ficaram ótimas"); **na lib, ligada desde 2026-12-03** com o detector v4 e v5 juntos (limiar 0,7; ver [treino.md](treino.md), seção 4b): nas 9 risadas dos 10 min do Malcolm E01 achadas no original (3 marcadas na SDH ficaram de fora por cair sobre palavras), escolher a semente pela semelhança com a risada do ator (duração ativa, número de "ha", parte com tom) no lugar do ECAPA: distância média 1,53 → 0,92, erro de duração 0,26 → 0,22 s, de "ha" 1,11 → 0,56, de parte com tom 0,37 → 0,22 (o ECAPA na risada fica entre −0,14 e 0,22, sem sentido); a risada gerada sai mais curta que a pedida (ativa ~0,3 s para 0,56 s no original, em média); 1:22: original 0,74 s, 4 "ha", 34% com tom; escolhida 0,28 s, 3 "ha", 36% (antes: 0,46 s, 2, 80%); na lib a risada sai "cantada" (v33c: 71% e 58% com tom em 1:22 e 1:39, ator 19 e 21%): a causa é a voz da referência (a fala da v31 dá 5 de 16 sementes sopradas, a voz da lib de hoje 0 de 16), não as opções nem a duração; fica assim por ora (escolha do usuário, 2026-12-03; ver [treino.md](treino.md), seção 4b) |
 | Detector de risada no áudio original (CNN de 60 mil parâmetros, log-mel; treinado aqui, rótulo pela SDH; 2026-12-01) | v1 na mistura e v2 na voz separada do canal central em inglês; teste Malcolm E01 e Sorveteiro | **em uso desde 2026-12-03: v4 e v5 juntos, limiar 0,7** (C#, `Recursos/risada.bin`, escolha do usuário): nos sons de voz fora das falas, como a lib usa, juntos acham 1:22, 1:39 e 6:48 do Malcolm com 0,1 falso/min (o gemido de 0:19), 0,12/min no Sorveteiro e 0,05 e 0,28 nos HIMYM; sozinhos não passam na meta (≤ 0,5): v4 0,53 e 0,69/min, v5 (todos os episódios de HIMYM com legenda, 5.832 janelas de risada, 16 min na GPU, pico 431 MiB) 0,66 e 0,93/min; antes, varrendo o filme todo: v2 acha as risadas do Malcolm (1:22,5 e 1:39,7) e 25 de 44 no E01, mas com 3,1 alarmes falsos por minuto (Sorveteiro 6,9); v1 9 de 44 com 0,3 por minuto; v3 com grito, susto e respiração como negativos: 9 de 44 com 0,63 por minuto, sem a risada de 1:22,5 (meta: ≤ 0,5 por minuto com as duas); v4 com How I Met Your Mother, Spider-Noir e Quarteto Fantástico (1.991 janelas de risada): 13 de 44 com 0,34 por minuto no limiar 0,95, ainda sem a risada de 1:22,5; ~8 s de CPU para 27 min; ver [treino.md](treino.md), seção 4b |
@@ -2062,7 +2062,7 @@ GFDL), para dar à tradução os sentidos reais de cada palavra. Opcional; como 
 | Item | Medido em 2026-11-21 (dumps de 2026-10-30) |
 |---|---|
 | Download | `kaikki.org-dictionary-English.jsonl.gz` 534 MB (1.499.161 verbetes) + `kaikki.org-dictionary-Portuguese.jsonl.gz` 60 MB (447.028 verbetes) |
-| Importação | 27 s; gera `dados/dicionario.db` com 60 MB. Com as chaves de pronúncia e as listas de frequência (2026-11-22): 37 s, 61 MB |
+| Importação | 27 s; gera `dados/dicionario/dicionario.db` com 60 MB. Com as chaves de pronúncia e as listas de frequência (2026-11-22): 37 s, 61 MB |
 | Frequência | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) 2018 (`en_50k.txt` e `pt_br_50k.txt`, OpenSubtitles, CC BY-SA 4.0, ~0,6 MB cada): 99.268 palavras com posição |
 | Conteúdo | 204.093 traduções (en → pt e as mesmas invertidas, pt → en, cada uma com o sentido em inglês), 106.867 definições curtas de palavras em português, 403.880 flexões ligadas à forma base |
 | Consulta | todas as 2.348 palavras do audiolivro de 17 min: média 0,32 ms, mediana 0,26 ms, p99 1,07 ms (banco aberto); a 1ª consulta, abrindo o arquivo, ~3 ms |
@@ -2290,7 +2290,7 @@ Os erros, por tipo:
   Nas 42, toda palavra do roteiro que ficou errada volta com confiança de 0,16 ou mais quando o roteiro é a dica.
 
 **3ª rodada, FLEURS** (2026-11-23): divisão `dev` do [google/fleurs](https://huggingface.co/datasets/google/fleurs)
-(CC BY 4.0; frases da Wikipédia lidas por vários falantes; ~400 MB, baixados em `dados/fleurs/`, fora do Git),
+(CC BY 4.0; frases da Wikipédia lidas por vários falantes; ~400 MB, baixados em `dados/conjuntos/fleurs/`, fora do Git),
 medida com `avaliar-fala --corrigir` e as opções padrão. A referência é a transcrição original do TSV.
 
 | Item | Português (`pt_br`) | Inglês (`en_us`) |

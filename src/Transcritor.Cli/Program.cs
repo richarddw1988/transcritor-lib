@@ -782,27 +782,27 @@ cmdAvaliarPalavras.SetAction(async (resultado, ct) =>
 var optBanco = new Option<FileInfo>("--banco")
 {
     Description = "SQLite do dicionário.",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario.db")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "dicionario.db")),
 };
 var optIngles = new Option<FileInfo>("--ingles")
 {
     Description = "Dump do Wiktionary com os verbetes em inglês (kaikki.org, .jsonl ou .jsonl.gz).",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "kaikki-en.jsonl.gz")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "kaikki-en.jsonl.gz")),
 };
 var optPortugues = new Option<FileInfo>("--portugues")
 {
     Description = "Dump do Wiktionary com os verbetes em português (kaikki.org, .jsonl ou .jsonl.gz).",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "kaikki-pt.jsonl.gz")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "kaikki-pt.jsonl.gz")),
 };
 var optFreqIngles = new Option<FileInfo>("--frequencia-ingles")
 {
     Description = "Lista de frequência do inglês (FrequencyWords en_50k.txt). Sem as duas listas, a dica de palavras raras fica desligada.",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "en_50k.txt")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "en_50k.txt")),
 };
 var optFreqPortugues = new Option<FileInfo>("--frequencia-portugues")
 {
     Description = "Lista de frequência do português (FrequencyWords pt_br_50k.txt).",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "pt_br_50k.txt")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "pt_br_50k.txt")),
 };
 var cmdImportar = new Command("importar", "Gera o SQLite do dicionário inglês ↔ português a partir dos dumps do Wiktionary.")
 {

@@ -16,9 +16,9 @@
          -SemAvaliador ou -SemDublagem pula).
       5. Compila a solução e roda "transcritor servicos" para confirmar tudo.
       6. Baixa o Wiktionary (kaikki.org, ~600 MB) e as listas de frequência (~1,3 MB) e gera o dicionário local em
-         dados/ (-SemDicionario pula).
+         dados/dicionario/ (-SemDicionario pula).
       7. Converte para ONNX, dentro de um contêiner Docker, os dois BERT dos homófonos e da conferência da correção
-         (dados/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
+         (dados/modelos/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
 
     Primeira vez: baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
     -SemDicionario -SemHomofonos; o separador de voz soma ~3 GB, -SemSeparadorVoz pula; a dublagem soma ~9 GB de pesos
@@ -72,12 +72,12 @@
 
 .PARAMETER SemDicionario
     Não baixa os dumps do Wiktionary (kaikki.org, ~600 MB, CC BY-SA) nem as listas de frequência do FrequencyWords
-    (en_50k.txt e pt_br_50k.txt, ~0,6 MB cada, CC BY-SA) e não gera dados/dicionario.db (dicionário inglês ↔ português
+    (en_50k.txt e pt_br_50k.txt, ~0,6 MB cada, CC BY-SA) e não gera dados/dicionario/dicionario.db (dicionário inglês ↔ português
     local, ~60 MB); só informa se ele existe. Sem o dicionário, os homófonos não rodam e a correção perde as sugestões
     de palavras parecidas.
 
 .PARAMETER SemHomofonos
-    Não gera dados/bert (~1 GB: google-bert/bert-base-cased e neuralmind/bert-base-portuguese-cased do huggingface.co,
+    Não gera dados/modelos/bert (~1 GB: google-bert/bert-base-cased e neuralmind/bert-base-portuguese-cased do huggingface.co,
     convertidos para ONNX num contêiner python:3.12-slim por scripts/exportar-bert.py; baixa ~1,3 GB na 1ª vez, entre
     imagem, PyTorch e modelos); só informa se existem. Sem eles, nem os homófonos (CorrigirHomofonos) nem a correção
     pelo modelo rodam (ela é conferida pelo BERT; Transcritor:Traducao:ConferirCorrecaoComBert).
@@ -498,7 +498,7 @@ if (-not $SoConferir -and $problemas.Count -eq 0) {
 # ---------------------------------------------------------------------------
 # Dicionário local: usado pela correção e pelos homófonos; -SemDicionario pula.
 Escrever-Etapa '6. Dicionário inglês-português'
-$pastaDados = Join-Path $raiz 'dados'
+$pastaDados = Join-Path $raiz 'dados/dicionario'
 $banco = Join-Path $pastaDados 'dicionario.db'
 $arquivosDicionario = @(
     @{ Nome = 'kaikki-en.jsonl.gz'; Url = 'https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz' },
@@ -555,7 +555,7 @@ else {
 # ---------------------------------------------------------------------------
 # Modelos BERT dos homófonos e da conferência da correção: convertidos para ONNX num contêiner, sem Python aqui.
 Escrever-Etapa '7. BERT dos homófonos e da correção'
-$pastaBert = Join-Path $pastaDados 'bert'
+$pastaBert = Join-Path $raiz 'dados/modelos/bert'
 $faltamBert = @('en', 'pt' | Where-Object {
         -not (Test-Path (Join-Path $pastaBert "$_\model.onnx")) -or -not (Test-Path (Join-Path $pastaBert "$_\vocab.txt")) })
 if ($faltamBert.Count -eq 0) {

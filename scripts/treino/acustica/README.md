@@ -19,11 +19,11 @@ Integrado desde 2026-11-30 só para a detecção de aparelho: a v1 vai na imagem
 Treino (no contêiner do avaliador, que já tem torch, torchaudio e scipy; nada a baixar):
 
 ```
-python scripts/treino/acustica/dados.py --saida F:\Projeto\acustica-dados --cache %TEMP%\transcritor-dublagem-cache --treino-emocao dados\treino-emocao
-docker run --rm --gpus all -v F:\Projeto\acustica-dados:/dados:ro -v <saida>:/saida -v <repo>\scripts\treino\acustica:/codigo:ro -w /codigo --entrypoint python transcritor/avaliador:utmos22 treinar.py --dados /dados --saida /saida
+python scripts/treino/acustica/dados.py --saida F:\Projeto\transcritor-lib\dados\treino\acustica --cache %TEMP%\transcritor-dublagem-cache --treino-emocao dados\treino\emocao
+docker run --rm --gpus all -v F:\Projeto\transcritor-lib\dados\treino\acustica:/dados:ro -v <saida>:/saida -v <repo>\scripts\treino\acustica:/codigo:ro -w /codigo --entrypoint python transcritor/avaliador:utmos22 treinar.py --dados /dados --saida /saida
 ```
 
-Pesos treinados (v1, 2026-11-30): `docker/dublador/acustica/modelo.pt` (4,9 MB, no Git; métricas e log em `modelos/acustica-v1`); números em docs/modelos.md, "Estimador de acústica (Fase 1)". A validação gera `validacao_estimador_v1.json` (Malcolm E01) e `teste_estimador_v1.json` (Derry, Superman) nas pastas de medida de `F:\Projeto\referencias`.
+Pesos treinados (v1, 2026-11-30): `docker/dublador/acustica/modelo.pt` (4,9 MB, no Git; métricas e log em `modelos/acustica-v1`); números em docs/modelos.md, "Estimador de acústica (Fase 1)". A validação gera `validacao_estimador_v1.json` (Malcolm E01) e `teste_estimador_v1.json` (Derry, Superman) nas pastas de medida de `F:\Projeto\transcritor-lib\dados\conjuntos\referencias`.
 
 v2 (`preparar_v2.py` com o separador ligado, depois `treinar.py --inicial v1/modelo.pt --sep 0.5 --pares 0.5 --passos 15000 --lr 5e-4`):
 exemplos sintéticos misturados a fundo real e separados pelo Demucs, e pares inglês × profissional dos títulos de treino.

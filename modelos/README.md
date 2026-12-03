@@ -2,7 +2,7 @@
 
 Pesos, métricas e logs dos modelos que a transcritor-lib treinou na própria máquina, adotados ou não: não se baixam de
 lugar nenhum. Cada pasta tem README com data, receita, resultado e SHA-256; `SHA256SUMS.txt` confere tudo
-(`sha256sum -c SHA256SUMS.txt` no Git Bash, dentro desta pasta). Cópia fora do Git: `F:\Projeto\backup-modelos`.
+(`sha256sum -c SHA256SUMS.txt` no Git Bash, dentro desta pasta). Cópia fora do Git: `F:\Projeto\transcritor-lib\dados\modelos\backup`.
 
 | Pasta | O que é | Situação |
 |---|---|---|

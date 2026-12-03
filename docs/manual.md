@@ -101,8 +101,8 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
    dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
    411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
 5. compila a solução e roda `transcritor servicos`;
-6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario.db`; `-SemDicionario` pula);
-7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/bert`;
+6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario/dicionario.db`; `-SemDicionario` pula);
+7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/modelos/bert`;
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
 No fim, Speaches, Ollama, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
@@ -124,8 +124,8 @@ Opções do script:
 | `-ComAnaliseDeSentido` | Também baixa o `gemma3:12b` (análise de sentido, ~8 GB) |
 | `-ComCorrecao` | Também baixa o `gemma3:12b` da correção de palavras ouvidas errado (~8 GB; o mesmo da análise) e confere os serviços com ela. A correção vem desligada desde 2026-11-24; para usá-la, ligue `CorrigirTranscricao` e `ConfirmarHomofonoComModelo` no `appsettings.json` (seção 6) ou passe `--corrigir` ao `arquivo` |
 | `-ModeloTranscricao`, `-ModeloFrases`, `-ModeloFrasesTempoReal`, `-ModeloPalavras`, `-ModeloAnalise`, `-ModeloCorrecao` | Usa outros modelos (ponha os mesmos no `appsettings.json` do seu app) |
-| `-SemDicionario` | Não baixa o Wiktionary (~600 MB, kaikki.org) nem as listas de frequência (~1,3 MB) e não gera `dados/dicionario.db` (~60 MB, ~40 s); só informa. Sem ele, os homófonos não rodam e a correção fica sem as palavras parecidas. Sem a opção, o script também gera de novo o dicionário de versão anterior. Ver 4.6 |
-| `-SemHomofonos` | Não gera `dados/bert` (~1 GB: os BERT do huggingface.co convertidos para ONNX num contêiner `python:3.12-slim` por `scripts/exportar-bert.py`; ~1,3 GB de download e ~2,5 min na 1ª vez; não precisa de Python no Windows); só informa. Sem eles, nem os homófonos nem a correção pelo modelo rodam (5.5) |
+| `-SemDicionario` | Não baixa o Wiktionary (~600 MB, kaikki.org) nem as listas de frequência (~1,3 MB) e não gera `dados/dicionario/dicionario.db` (~60 MB, ~40 s); só informa. Sem ele, os homófonos não rodam e a correção fica sem as palavras parecidas. Sem a opção, o script também gera de novo o dicionário de versão anterior. Ver 4.6 |
+| `-SemHomofonos` | Não gera `dados/modelos/bert` (~1 GB: os BERT do huggingface.co convertidos para ONNX num contêiner `python:3.12-slim` por `scripts/exportar-bert.py`; ~1,3 GB de download e ~2,5 min na 1ª vez; não precisa de Python no Windows); só informa. Sem eles, nem os homófonos nem a correção pelo modelo rodam (5.5) |
 
 4. Rode os testes (não precisam dos serviços):
    ```powershell
@@ -150,6 +150,20 @@ Os pesos, a data, o SHA-256 e como foi treinado estão no `README.md` da pasta.
 (`docker/dublador/acustica`, 4,9 MB, treinado aqui por `scripts/treino/acustica`; roda na CPU), que o `POST /acustica`
 usa para achar quem fala por telefone ou computador. Imagem construída antes de 2026-11-30 não o tem: o script a
 constrói de novo; à mão, `docker compose build dublador` e `docker compose up -d dublador`.
+
+**A pasta `dados\` (fora do Git):** guarda o que a lib e os treinos usam e não vai para o repositório. O script
+`.\scripts\checar-espaco.ps1` (só leitura) mostra o espaço livre, o tamanho de cada pasta e o que o Docker pode liberar.
+
+| Pasta | O que guarda |
+|---|---|
+| `videos` | os vídeos originais (títulos DUAL e mídias de teste) |
+| `dicionario` | `dicionario.db` (seção 4.6), os dumps do Wiktionary e as listas de frequência que o geram |
+| `modelos` | `bert` (homófonos, gerado pelo script), `acustica` e `backup` (cópias dos pesos treinados aqui) |
+| `conjuntos` | conjuntos de medida (`coraa`, `fleurs`, `ami`) e `referencias` (os trechos de teste de 10 min e suas medidas) |
+| `treino` | um assunto por pasta: `emocao` (9 títulos), `emocao-v5`, `emocao-v7` (41 títulos), `risada` (detector), `acustica` |
+| `dublagens` | `versoes` (uma pasta por versão dublada nas rodadas de escuta) e `cache` (vozes já geradas) |
+| `testes` | testes à parte (`asd`, `calibracao-avaliador`, páginas de `escuta-emocao`) |
+| `gravacoes` | gravações da voz do usuário (`scripts/gravar-frases.ps1`); nunca viram referência de voz |
 
 O serviço `sincronia` do compose (porta 8004, LatentSync 1.5: redesenha a boca para seguir a voz dublada) foi um
 experimento não adotado; fica no perfil `experimento`, que o `docker compose up -d` não sobe, e não faz parte da lib nem
@@ -294,23 +308,23 @@ legendas do OpenSubtitles 2018, CC BY-SA 4.0), que dizem quais palavras são rar
    New-Item -ItemType Directory -Force dados
    ```
    ```powershell
-   curl.exe -L -o dados\kaikki-en.jsonl.gz https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
+   curl.exe -L -o dados\dicionario\kaikki-en.jsonl.gz https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
    ```
    ```powershell
-   curl.exe -L -o dados\kaikki-pt.jsonl.gz https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl.gz
+   curl.exe -L -o dados\dicionario\kaikki-pt.jsonl.gz https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl.gz
    ```
    ```powershell
-   curl.exe -L -o dados\en_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt
+   curl.exe -L -o dados\dicionario\en_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt
    ```
    ```powershell
-   curl.exe -L -o dados\pt_br_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/pt_br/pt_br_50k.txt
+   curl.exe -L -o dados\dicionario\pt_br_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/pt_br/pt_br_50k.txt
    ```
    ```powershell
    dotnet run --project src/Transcritor.Cli -- dicionario importar
    ```
    `--ingles`, `--portugues`, `--frequencia-ingles`, `--frequencia-portugues` e `--banco` trocam os caminhos
-   (padrões: `dados\kaikki-en.jsonl.gz`, `dados\kaikki-pt.jsonl.gz`, `dados\en_50k.txt`, `dados\pt_br_50k.txt` e
-   `dados\dicionario.db`). Sem as listas de frequência a importação funciona, avisa e a dica de palavras raras
+   (padrões: `dados\dicionario\kaikki-en.jsonl.gz`, `dados\dicionario\kaikki-pt.jsonl.gz`, `dados\dicionario\en_50k.txt`, `dados\dicionario\pt_br_50k.txt` e
+   `dados\dicionario\dicionario.db`). Sem as listas de frequência a importação funciona, avisa e a dica de palavras raras
    (abaixo) não pode ser ligada. A importação também guarda os homófonos que o Wiktionary lista ("cela" ↔ "sela",
    "bare" ↔ "bear"), usados pela correção (seção 5.5); dicionário gerado antes de 2026-11-23 não tem essa lista e
    continua funcionando sem ela; para ter, rode o `dicionario importar` de novo (~40 s).
@@ -342,7 +356,7 @@ versão pela opção `CaminhoDicionario`, segue sem ele; o `preparar-ambiente.ps
 O que tem e quanto custa: [modelos.md](modelos.md#dicionário-local-wiktionary).
 
 Com o dicionário gerado, a tradução de palavra (comando `palavra` e `TraduzirPalavraAsync`) passa a usá-lo, pela
-opção `CaminhoDicionario` (seção 6), que no Cli já aponta para `dados/dicionario.db`. O dicionário só entra quando a
+opção `CaminhoDicionario` (seção 6), que no Cli já aponta para `dados/dicionario/dicionario.db`. O dicionário só entra quando a
 palavra faz parte de uma expressão dele ("gave" em "gave up", "running" em "running out of"): o modelo recebe os
 sentidos da expressão como opções numeradas, marcando os que aparecem na tradução da frase (a passada em
 `--traducao-frase` ou, sem ela, a que a lib fez), e escolhe um. Palavra fora de expressão vai só com a frase e a
@@ -804,7 +818,7 @@ await foreach (var e in tempoReal.IniciarAsync(Fonte.Microfone, Saida.Ambos, ses
 ### 5.4 Dicionário
 Não usa DI nem serviços: abra o arquivo gerado na seção 4.6. É só leitura e pode ser usado por várias threads.
 ```csharp
-using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario.db");
+using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario\dicionario.db");
 IReadOnlyList<Verbete> sentidos = dicionario.Procurar("gave", origem: "en", destino: "pt");
 foreach (var v in sentidos)
     Console.WriteLine($"{v.Termo} ({v.Classe}): {v.Traducao} [{v.Sentido}]"); // give (verbo): dar [transfer the possession…]
@@ -814,7 +828,7 @@ foreach (var v in sentidos)
   explicada em inglês, ex.: "pêssego" → "peach (fruit)"). As traduções vêm antes das definições.
 - Arquivo ausente ou de outra versão: `FileNotFoundException`, com o comando para gerar.
 - Para gerar pelo código: `ImportadorWiktionary.ImportarAsync(jsonlIngles, jsonlPortugues, caminhoBanco,
-  new ListasFrequencia(@"dados\en_50k.txt", @"dados\pt_br_50k.txt"))`; sem o 4º argumento o banco fica sem frequência.
+  new ListasFrequencia(@"dados\dicionario\en_50k.txt", @"dados\dicionario\pt_br_50k.txt"))`; sem o 4º argumento o banco fica sem frequência.
 - Frequência: `dicionario.PosicaoFrequencia("nibbled", "en")` devolve a posição na lista (1 = a mais comum), a melhor
   entre a palavra e a forma base, ou nulo se não está na lista; `dicionario.TemFrequencia` diz se o banco tem as listas.
 - Palavras de som parecido: `dicionario.ProcurarParecidas("weather", "en")` devolve `Parecida(Termo, DistanciaPronuncia,
@@ -981,13 +995,13 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ModeloFrases` | `translategemma:12b` | Frases do arquivo |
 | `ModeloFrasesTempoReal` | `translategemma:4b` | Frases no tempo real e comando `traduzir` (vazio = `ModeloFrases`) |
 | `ModeloPalavras` | `gemma3:4b` | Palavra solta |
-| `CaminhoDicionario` | nulo (no Cli: `dados/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
+| `CaminhoDicionario` | nulo (no Cli: `dados/dicionario/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
 | `LimiarPalavraRara` | `0` (desligado) | **Experimental.** Nas frases do arquivo, palavra fora das N mais frequentes (ex.: `10000`) vai com as traduções do dicionário nas instruções do modelo. Precisa do dicionário gerado com as listas de frequência (4.6). Ver 4.6 antes de ligar |
 | `CorrigirTranscricao` | `false` | Corrige palavras ouvidas errado no arquivo pelo modelo de conversa, antes de traduzir (seção 5.5). Desligada desde 2026-11-24: quase não muda o WER e custa de 9 a 33 s por frase (`docs/modelos.md`). Precisa do `ModeloCorrecao` no Ollama (`preparar-ambiente.ps1 -ComCorrecao`) e, com `ConferirCorrecaoComBert`, do BERT do idioma (sem ele, não roda). Os homófonos não dependem dela |
 | `ModeloCorrecao` | `gemma3:12b` | Modelo da correção |
 | `LimiteConfiancaCorrecao` | `0.95` | Só palavras com confiança abaixo disto podem ser trocadas; frase sem nenhuma não vai ao modelo |
 | `CorrigirHomofonos` | `true` | Cada palavra com homófono no dicionário ("cela" ↔ "sela") passa pelo BERT, mesmo com confiança alta e mesmo com `CorrigirTranscricao` desligada (5.5). Sem a lista de homófonos ou sem os modelos, não faz nada |
-| `PastaModelosHomofonos` | nulo (no Cli: `dados/bert`) | Pasta dos BERT em ONNX (`en/` e `pt/`, cada uma com `model.onnx` e `vocab.txt`), gerados por `preparar-ambiente.ps1` (sem `-SemHomofonos`) |
+| `PastaModelosHomofonos` | nulo (no Cli: `dados/modelos/bert`) | Pasta dos BERT em ONNX (`en/` e `pt/`, cada uma com `model.onnx` e `vocab.txt`), gerados por `preparar-ambiente.ps1` (sem `-SemHomofonos`) |
 | `ConferirCorrecaoComBert` | `true` | Cada troca proposta pelo modelo de conversa só vale se o BERT preferir a palavra nova (5.5). Ligada, a correção pelo modelo só roda no idioma com o BERT; desligada, roda sem conferir |
 | `LimiteParecida` | `0.5` | Probabilidade mínima, pelo BERT, da palavra nova contra a ouvida; com 0,7 já perdeu uma troca certa |
 | `LimiteHomofono` | `0.99` | Probabilidade mínima da outra grafia para trocar o homófono; abaixo de 0,99 entraram trocas erradas |

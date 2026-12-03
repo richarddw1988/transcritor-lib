@@ -36,5 +36,7 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 - Commits com mensagem descritiva em português; push para `origin/main` quando o usuário pedir ou já tiver
   combinado.
 - Mídias de teste e `*.transcricao.json` não vão para o Git (`.gitignore`).
+- Limpeza depois de cada trabalho (pedido do usuário, 2026-12-03): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. Nada de pasta de trabalho
+  solta em `F:\Projeto`: tudo fica em `dados\` (fora do Git).
 - Dublagem (ouvir, medir, corrigir, dublar de novo): siga a skill do projeto `.claude/skills/avaliar-dublagem`
   (roteiro, réguas e scripts de medida) e atualize as lições dela ao fim de cada rodada.

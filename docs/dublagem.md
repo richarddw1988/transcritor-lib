@@ -111,7 +111,7 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
   código do pacote (`omnivoice.training`) para seguir uma etiqueta no fim da instrução: `portuguese accent, angry,
   shouting`. Etiquetas: emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper).
 - **Dados:** a faixa da dublagem brasileira dos títulos DUAL de `dados/videos`, sem a mídia de teste (Malcolm S01E01),
-  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treino-emocao`).
+  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treino/emocao`).
   Nunca `dados/gravacoes` (voz do usuário).
 - **Etiquetas:** `gemma3:12b` com o texto, 3 falas vizinhas de cada lado e o volume e o tom medidos como a lib mede
   (canal central a 8 kHz), relativos ao normal da voz; grito e sussurro só ficam se a medida confirmar

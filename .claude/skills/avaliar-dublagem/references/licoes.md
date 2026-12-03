@@ -140,7 +140,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - O "whisper" do OmniVoice com a voz clonada quase não sussurra (fração vozeada 0,88 → 0,81; sussurro real < 0,3) e o
   ganho de intensidade devolve o volume normal: o sussurro pela medida (v30) mexe pouco no que se ouve.
 
-- Compare de ouvido com trechos montados como a lib mistura (`F:\Projeto\dublagem-versoes\v30\variantes.py`: fundo
+- Compare de ouvido com trechos montados como a lib mistura (`F:\Projeto\transcritor-lib\dados\dublagens\versoes\v30\variantes.py`: fundo
   separado + `voz_guardada.wav` + sala por `afir` + o abaixamento do fundo), sem dublar de novo; case o "atual" com a
   versão real pelas bandas antes (o filtro de timbre do filme e o ganho da voz não ficam gravados). Foi assim que o
   usuário escolheu a sala sem reflexões (v30) e a risada convertida.

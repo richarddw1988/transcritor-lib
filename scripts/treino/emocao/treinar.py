@@ -4,7 +4,7 @@ Roda na imagem do dublador com o código de treino do próprio pacote (omnivoice
 processador das amostras, colador e OmniTrainer):
 
   docker run --rm --gpus all --shm-size 4g -v transcritor-dublador-hf:/root/.cache/huggingface \
-    -v F:\\...\\dados\\treino-emocao:/dados -v ${PWD}\\scripts\\treino\\emocao:/s -v ${PWD}\\docker\\dublador:/app \
+    -v F:\\...\\dados\\treino\\emocao:/dados -v ${PWD}\\scripts\\treino\\emocao:/s -v ${PWD}\\docker\\dublador:/app \
     --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/treinar.py /dados /dados/lora [--passos N] [--teste N]
 
 Cada amostra imita o pedido da dublagem: referência = outra fala da mesma voz (impressão ECAPA >= 0,6), etiquetada

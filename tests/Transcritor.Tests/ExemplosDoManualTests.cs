@@ -156,7 +156,7 @@ public class ExemplosDoManualTests
     // Seção 5.4.
     internal static async Task Dicionario(CancellationToken ct)
     {
-        using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario.db");
+        using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario\dicionario.db");
         IReadOnlyList<Verbete> sentidos = dicionario.Procurar("gave", origem: "en", destino: "pt");
         foreach (var v in sentidos)
         {
@@ -167,8 +167,8 @@ public class ExemplosDoManualTests
         Console.WriteLine($"{dicionario.TemHomofonos} {string.Join(", ", homofonos)} {dicionario.PosicaoFrequencia("nibbled", "en")}");
 
         ResumoImportacao resumo = await ImportadorWiktionary.ImportarAsync(
-            @"dados\kaikki-en.jsonl.gz", @"dados\kaikki-pt.jsonl.gz", @"dados\dicionario.db",
-            new ListasFrequencia(@"dados\en_50k.txt", @"dados\pt_br_50k.txt"), cancellationToken: ct);
+            @"dados\dicionario\kaikki-en.jsonl.gz", @"dados\dicionario\kaikki-pt.jsonl.gz", @"dados\dicionario\dicionario.db",
+            new ListasFrequencia(@"dados\dicionario\en_50k.txt", @"dados\dicionario\pt_br_50k.txt"), cancellationToken: ct);
         Console.WriteLine($"{resumo.TamanhoBytes} {resumo.Homofonos}");
     }
 

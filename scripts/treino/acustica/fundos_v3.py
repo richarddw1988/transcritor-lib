@@ -1,7 +1,7 @@
 """Fundos reais para a v3 (música e efeitos dos títulos de treino, fora das falas), a 24 kHz, e a mistura original (canal
 central) dos conjuntos de validação e teste, para o estimador de sala e aparelho.
 
-uso: python fundos_v3.py --dados PASTA_DADOS --videos dados/videos --treino-emocao dados/treino-emocao --referencias F:\Projeto\referencias
+uso: python fundos_v3.py --dados PASTA_DADOS --videos dados/videos --treino-emocao dados/treino/emocao --referencias F:\Projeto\transcritor-lib\dados\conjuntos\referencias
 """
 import argparse
 import json

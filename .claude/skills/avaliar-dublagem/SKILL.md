@@ -108,7 +108,13 @@ de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
 - Commit em português, com os números no corpo. Push só se o usuário pedir.
 - Responda ponto a ponto do que o usuário apontou (o que mudou, o que não deu e por quê), com os números da tabela.
 
-## 7. Atualizar esta skill
+## 7. Limpar
+
+Ao fim de cada rodada (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. As versões dubladas ficam em
+`dados\dublagens\versoes\<versão>` e o cache de vozes em `dados\dublagens\cache`; quando o usuário decidir uma
+escuta, proponha apagar os `.mkv` das versões descartadas (os `.json` ficam).
+
+## 8. Atualizar esta skill
 
 Ao fim de cada rodada, se aprendeu algo que pouparia tempo na próxima (armadilha, régua nova, script que teve de
 escrever à mão), acrescente em `references/licoes.md` ou nos scripts e faça o commit junto.

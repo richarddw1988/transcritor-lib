@@ -42,3 +42,6 @@ na nota "Linked sessions" e em `list_sessions {"linked": true}`.
 
 Desligue o que você ligou fora da lib e avise as sessões que estavam esperando ("GPU livre: ... parados, X MiB em
 uso"). Uma sessão que prometeu não usar a GPU até o seu aviso fica parada sem ele.
+
+Depois, a limpeza (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. `docker rm` nos contêineres de teste que você
+criou (bancada, treino, medida); os serviços do compose ficam.
