@@ -35,7 +35,7 @@ detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../
 UTMOS22 strong copiado na imagem, sem `torch.hub`; ver [docker/avaliador](../docker/avaliador/servidor.py)), só os pesos
 (411 MB, conferidos pelo SHA-256 e lidos como tensores) no volume `transcritor-avaliador-cache`.
 A imagem anterior, `transcritor/avaliador:qwen2.5-omni-7b`, e o volume `transcritor-avaliador-hf` (~30 GB, o Qwen2.5-Omni
-7B) não são mais usados.
+7B) não são mais usados e foram apagados em 2026-12-03 (limpeza de espaço). Para refazer: `docker build` da imagem a partir do `docker/avaliador` no commit anterior a 2026-11-29 e baixar `Qwen/Qwen2.5-Omni-7B` do huggingface.co (~21 GB) para o volume na primeira chamada. Também apagadas nessa limpeza as imagens de teste `transcritor/dublador:risada-teste`, `transcritor/dublador:teste-cache`, `transcritor/dublador:omnivoice-0.2.3` (a anterior à 0.2.4; refaz com `docker compose build dublador` no commit dela), `teste-asd:1` (refaz pelo `Dockerfile` de `dados/testes/asd`) e `ghcr.io/speaches-ai/speaches:latest-cuda-12.6.3` (sem uso; a lib usa a 0.8.3).
 
 ### Dublagem
 
