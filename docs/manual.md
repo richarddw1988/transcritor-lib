@@ -579,8 +579,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      `[laughter]` com o adaptador, na duração ativa da risada do ator, em 8 sementes, e fica a mais parecida com a dele
      (duração, número de "ha" e parte com tom); no nível que ela tinha em relação às falas; sem geração, fica a do ator.
      O `ajustes.json` lista cada uma (`risadas`: `inicio`, `fim`, `falante`, `probabilidade`, `original`, `escolhida`,
-     `semente`, `ganho`). **Preparado, ainda desligado:** o detector que vem na lib (v4, limiar 1) não acha risada
-     nenhuma até um modelo passar na meta (docs/treino.md, seção 4b); aí `exportar.py` grava os pesos com o limiar.
+     `semente`, `ganho`). Desde 2026-12-03 o detector é o v4 e o v5 juntos: o som só é risada quando os dois dão 0,7 ou
+     mais (docs/treino.md, seção 4b); `exportar.py` grava as redes e o limiar em `risada.bin`.
   8. **Avaliação automática** (`Avaliacao`, ligada), só com ferramentas locais e sem mandar áudio para fora: depois de
      gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
      0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de

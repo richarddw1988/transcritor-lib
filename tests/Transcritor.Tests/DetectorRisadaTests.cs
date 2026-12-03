@@ -23,14 +23,16 @@ public class DetectorRisadaTests
     [Fact]
     public void Da_o_mesmo_logit_que_a_rede_em_pytorch()
     {
-        // Logit impresso por scripts/treino/risada/exportar.py para os pesos embutidos.
-        Assert.Equal(-8.69590, DetectorRisada.Padrao.Logit(SinalConferencia()), 2);
+        // Logits impressos por scripts/treino/risada/exportar.py para os pesos embutidos (v4 e v5).
+        Assert.Equal(2, DetectorRisada.Padrao.Redes);
+        Assert.Equal(-8.69590, DetectorRisada.Padrao.Logit(SinalConferencia(), 0), 2);
+        Assert.Equal(-10.86346, DetectorRisada.Padrao.Logit(SinalConferencia(), 1), 2);
     }
 
     [Fact]
     public void Le_o_limiar_dos_pesos_embutidos()
     {
-        Assert.InRange(DetectorRisada.Padrao.Limiar, 0.05, 1.0); // 1 = preparado, ainda sem achar risada
+        Assert.Equal(0.7, DetectorRisada.Padrao.Limiar, 3); // v4 e v5 concordando (docs/treino.md, seção 4b)
     }
 
     [Fact]

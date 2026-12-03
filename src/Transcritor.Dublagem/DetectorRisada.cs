@@ -7,6 +7,9 @@ namespace Transcritor.Dublagem;
 /// bandas em janelas de 0,96 s a 16 kHz, ~60 mil parâmetros), treinada aqui com a legenda SDH como rótulo, roda em C#
 /// na CPU, sem serviço. Os pesos vêm de <c>Recursos/risada.bin</c> (<c>scripts/treino/risada/exportar.py</c>, com o
 /// BatchNorm já dobrado nas convoluções), junto com o limiar escolhido na medida do modelo (docs/treino.md, seção 4b).
+/// Com mais de uma rede no arquivo, o som só é risada quando todas concordam: vale a menor das probabilidades (v4 e v5
+/// juntos, limiar 0,7: as duas risadas do Malcolm com 0,1 a 0,28 alarme falso por minuto, onde cada um sozinho dava 0,5
+/// a 0,9).
 /// </summary>
 internal interface IDetectorRisada
 {
@@ -36,34 +39,47 @@ internal sealed class DetectorRisada : IDetectorRisada
         return new DetectorRisada(m.ToArray());
     });
 
-    private readonly float[] _banco;
-    private readonly float[][] _pesos = new float[4][];
-    private readonly float[][] _vieses = new float[4][];
-    private readonly float[] _final;
-    private readonly float _vies;
+    private readonly List<Rede> _redes = [];
     private readonly double[] _janelaHann = new double[Nfft];
     private readonly double[] _cos = new double[Nfft * Bins], _sen = new double[Nfft * Bins];
 
+    /// <summary>Pesos de uma rede: banco mel, 4 blocos conv (BatchNorm dobrado) e a camada final.</summary>
+    private sealed record Rede(float[] Banco, float[][] Pesos, float[][] Vieses, float[] Final, float Vies);
+
+    /// <summary>Lê "RIS1" (limiar e uma rede) ou "RIS2" (limiar, número de redes e as redes).</summary>
     internal DetectorRisada(byte[] dados)
     {
-        if (dados.Length < 8 || dados[0] != 'R' || dados[1] != 'I' || dados[2] != 'S' || dados[3] != '1')
+        if (dados.Length < 8 || dados[0] != 'R' || dados[1] != 'I' || dados[2] != 'S' || (dados[3] != '1' && dados[3] != '2'))
         {
-            throw new InvalidDataException("risada.bin sem o cabeçalho RIS1.");
+            throw new InvalidDataException("risada.bin sem o cabeçalho RIS1 ou RIS2.");
         }
 
         var pos = 4;
         float Ler() { var v = BinaryPrimitives.ReadSingleLittleEndian(dados.AsSpan(pos)); pos += 4; return v; }
         float[] LerVarios(int n) { var v = new float[n]; for (var i = 0; i < n; i++) { v[i] = Ler(); } return v; }
         Limiar = Ler();
-        _banco = LerVarios(Bins * Mels);
-        for (var b = 0; b < 4; b++)
+        var quantas = 1;
+        if (dados[3] == '2')
         {
-            _pesos[b] = LerVarios(Canais[b + 1] * Canais[b] * 9);
-            _vieses[b] = LerVarios(Canais[b + 1]);
+            quantas = BinaryPrimitives.ReadInt32LittleEndian(dados.AsSpan(pos));
+            pos += 4;
         }
 
-        _final = LerVarios(Canais[4]);
-        _vies = Ler();
+        for (var r = 0; r < quantas; r++)
+        {
+            var banco = LerVarios(Bins * Mels);
+            var pesos = new float[4][];
+            var vieses = new float[4][];
+            for (var b = 0; b < 4; b++)
+            {
+                pesos[b] = LerVarios(Canais[b + 1] * Canais[b] * 9);
+                vieses[b] = LerVarios(Canais[b + 1]);
+            }
+
+            var final = LerVarios(Canais[4]);
+            _redes.Add(new Rede(banco, pesos, vieses, final, Ler()));
+        }
+
         if (pos != dados.Length)
         {
             throw new InvalidDataException($"risada.bin com tamanho inesperado ({dados.Length} bytes, lidos {pos}).");
@@ -84,6 +100,9 @@ internal sealed class DetectorRisada : IDetectorRisada
     internal static DetectorRisada Padrao => Embutido.Value;
 
     public double Limiar { get; }
+
+    /// <summary>Quantas redes precisam concordar.</summary>
+    internal int Redes => _redes.Count;
 
     public double Probabilidade(ReadOnlySpan<short> voz, int taxa, double inicio, double fim)
     {
@@ -106,7 +125,7 @@ internal sealed class DetectorRisada : IDetectorRisada
             centros.Add((inicio + fim) / 2);
         }
 
-        var maior = 0.0;
+        var maior = new double[_redes.Count];
         var trecho = new float[n];
         foreach (var c in centros)
         {
@@ -121,16 +140,21 @@ internal sealed class DetectorRisada : IDetectorRisada
                 }
             }
 
-            maior = Math.Max(maior, 1 / (1 + Math.Exp(-Logit(trecho))));
+            for (var r = 0; r < _redes.Count; r++)
+            {
+                maior[r] = Math.Max(maior[r], 1 / (1 + Math.Exp(-Logit(trecho, r))));
+            }
         }
 
-        return maior;
+        // Cada rede vale pela melhor janela; o som só é risada se todas concordam.
+        return maior.Min();
     }
 
-    /// <summary>Logit da rede para uma janela de 0,96 s a 16 kHz (amostras em −1..1).</summary>
-    internal double Logit(ReadOnlySpan<float> janela)
+    /// <summary>Logit da rede <paramref name="r"/> para uma janela de 0,96 s a 16 kHz (amostras em −1..1).</summary>
+    internal double Logit(ReadOnlySpan<float> janela, int r = 0)
     {
-        var m = LogMel(janela);
+        var rede = _redes[r];
+        var m = LogMel(janela, rede.Banco);
         var quadros = m.Length / Mels;
         double soma = 0, soma2 = 0;
         foreach (var v in m)
@@ -154,10 +178,10 @@ internal sealed class DetectorRisada : IDetectorRisada
         var (h, w) = (Mels, quadros);
         for (var b = 0; b < 4; b++)
         {
-            (atual, h, w) = Bloco(atual, Canais[b], Canais[b + 1], h, w, _pesos[b], _vieses[b]);
+            (atual, h, w) = Bloco(atual, Canais[b], Canais[b + 1], h, w, rede.Pesos[b], rede.Vieses[b]);
         }
 
-        var logit = (double)_vies;
+        var logit = (double)rede.Vies;
         for (var c = 0; c < Canais[4]; c++)
         {
             double s = 0;
@@ -166,14 +190,14 @@ internal sealed class DetectorRisada : IDetectorRisada
                 s += atual[(c * h * w) + k];
             }
 
-            logit += _final[c] * (s / (h * w));
+            logit += rede.Final[c] * (s / (h * w));
         }
 
         return logit;
     }
 
     /// <summary>log(mel + 1e-6) como torchaudio.MelSpectrogram (centro com reflexão, hann periódica, potência 2): [64 × quadros].</summary>
-    private float[] LogMel(ReadOnlySpan<float> x)
+    private float[] LogMel(ReadOnlySpan<float> x, float[] banco)
     {
         var meio = Nfft / 2;
         var p = new float[x.Length + Nfft];
@@ -221,7 +245,7 @@ internal sealed class DetectorRisada : IDetectorRisada
                 double s = 0;
                 for (var k = 0; k < Bins; k++)
                 {
-                    s += espectro[k] * _banco[(k * Mels) + mm];
+                    s += espectro[k] * banco[(k * Mels) + mm];
                 }
 
                 saida[(mm * quadros) + t] = (float)Math.Log(s + 1e-6);

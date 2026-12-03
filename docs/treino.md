@@ -90,7 +90,7 @@ fala a fala (não só uma etiqueta), separando um título de teste que o treino 
 
 **Resíduo por fala (2026-12-02, `residuo.py`):** quanto do canal central sobra fora da voz separada, 10·log10(energia(central − voz) / energia(voz)) no trecho da fala. Nas 22.264 falas (50 títulos): mediana −29,1 dB, p90 −9,0; acima de −10 dB 2.604 (11,7%), acima de −6 dB 1.311 (5,9%). Mais sujos: Origem E02 (mediana −15,5), Se Beber 3 (−15,8), Quarteto (−17,1), Mortal Kombat 2 (−21,7); mais limpos: HIMYM T8 (~−37), Malcolm (−37 a −39). Com `--residuo-max -10` os pares do v7 passam de 4.066 a 3.684 (grito 105 → 75; sussurro não muda): proposto para o v8.
 
-## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-02, preparado e desligado)
+## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
 para o Malcolm original em inglês"), sem a lib ler legenda. **Modelo:** log-mel de 64 bandas em janelas de 0,96 s a cada
@@ -132,10 +132,19 @@ da SDH fazem as vezes das falas):
 | v3, 0,5 | 1 acerto, 0 falso | — | — | — |
 | v4, 0,5 | 6 acertos (1:22 com 0,76, 1:39 com 0,97), 2 falsos (gemido 0:19, fala em espanhol 3:54) | 0 acerto, 46 falsos (0,53/min) | 3 acertos, 1 falso | 1 acerto, 15 falsos (0,69/min) |
 | v4, 0,9 | 1 acerto (perde 1:22), 1 falso | 0 acerto, 10 falsos (0,12/min) | 0 acerto, 1 falso | 1 acerto, 1 falso |
+| v5, 0,5 | 3 acertos (1:22 com 0,76, 1:39 com 1,00, 6:48), 2 falsos (gemido 0:19, 8:30); perde 4:03, 4:35 e 5:52 | 1 acerto, 57 falsos (0,66/min) | 2 acertos, 2 falsos | 1 acerto, 20 falsos (0,93/min) |
+| v5, 0,9 | 2 acertos, 0 falso | 0 acerto, 6 falsos (0,07/min) | 0 acerto, 1 falso | 0 acerto, 1 falso |
+| **v4 e v5 juntos (a menor), 0,7** | 3 acertos (1:22, 1:39, 6:48), 1 falso (gemido 0:19; 0,1/min) | 0 acerto, 10 falsos (0,12/min) | 1 acerto, 1 falso (0,05/min) | 1 acerto, 6 falsos (0,28/min) |
+| v4 e v5 juntos, 0,5 | 3 acertos, 1 falso | 0 acerto, 26 falsos (0,30/min) | 2 acertos, 1 falso | 1 acerto, 11 falsos (0,51/min) |
 
 Meta nos candidatos para ligar: as duas risadas do Malcolm e até 0,5 falso por minuto no Sorveteiro e nos dois HIMYM
-fora do treino. O v4 não passa (0,53 e 0,69/min com 0,5; com 0,9 perde 1:22), por isso vai na lib com limiar 1
-(preparado: nenhum som vira risada). O v5 (todos os episódios de HIMYM com legenda) é o próximo a medir.
+fora do treino. Nenhum sozinho passa: o v4 dá 0,53 e 0,69/min com 0,5 (com 0,9 perde 1:22); o v5 (2026-12-02, todos os
+episódios de HIMYM com legenda: 565.536 janelas, 5.832 de risada; 16 min na GPU, pico de 431 MiB; F1 de validação
+0,302) varre o filme melhor (Malcolm: 15 de 44 com 0,6 falso/min no limiar 0,95, contra 13 de 44 com 0,34 no v4), mas nos
+candidatos fica pior (0,66 e 0,93/min). Os dois juntos, com limiar 0,7, passam (0,10 a 0,28/min, com 1:22 e 1:39) e vão
+na lib desde 2026-12-03, escolha do usuário; custo: perde 3 risadas menores do Malcolm (4:03, 4:35, 5:52) e o gemido de
+0:19 vira risada. Nos HIMYM parte dos "falsos" deve ser a claque, que a legenda não marca. O treino do v5 precisou
+guardar as janelas em float16 (em float32 passava de 14 GB e o contêiner morria calado).
 
 Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem palavra (grito, "Whee!", respiração),
 que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo

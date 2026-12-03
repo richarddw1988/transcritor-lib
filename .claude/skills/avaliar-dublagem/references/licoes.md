@@ -182,7 +182,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   (duração ativa, "ha", parte com tom) baixou a distância média de 1,53 para 0,92. O OmniVoice entrega a risada mais curta
   que a duração pedida (~metade ativa): compare a duração ativa, não a do arquivo. Ponha a risada onde o ator ri
   (trecho medido na voz separada fora das palavras), não no vão entre as falas. Escuta dos .v7b (1:22 e 1:39): "as
-  risadas ficaram ótimas"; foi para a lib como comportamento geral da emoção (sem opção), esperando o detector.
+  risadas ficaram ótimas"; foi para a lib como comportamento geral da emoção (sem opção). Ligada em 2026-12-03 com
+  o detector v4 e v5 juntos (limiar 0,7): na escuta, confira o gemido de 0:19 do Malcolm, o falso que sobra.
 - Detector de risada: meça como a lib usa (só os sons de voz fora das falas), não varrendo o filme; o falso que custa é
   gemido, grito e fala não transcrita (outra língua) virarem risada. Confira o `ajustes.json` (`risadas`) antes de mandar
   ouvir: cada risada com probabilidade, medidas da do ator e da escolhida.

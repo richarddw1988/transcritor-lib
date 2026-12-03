@@ -1,14 +1,16 @@
 """Exporta o detector de risada (modelo.pt de risada.py) para a lib: src/Transcritor.Dublagem/Recursos/risada.bin, lido
 por DetectorRisada.cs (C#, sem serviço; ~60 mil parâmetros, CPU).
 
-Formato (little-endian): "RIS1", limiar (float32), depois float32 na ordem: banco mel do torchaudio [201 × 64] (n_fft 400,
+Com mais de um modelo.pt, todos vão no arquivo e a lib só conta risada quando todos concordam (a menor probabilidade).
+
+Formato (little-endian): "RIS2", limiar (float32), número de redes (int32), e para cada rede float32 na ordem: banco mel do torchaudio [201 × 64] (n_fft 400,
 16 kHz, HTK, sem normalização), e para cada um dos 4 blocos conv 3×3 → BatchNorm → ReLU → MaxPool(2) o peso [saída ×
 entrada × 3 × 3] e o viés [saída] com o BatchNorm já dobrado (modo de avaliação), e a camada final [64] + viés [1].
 
 Imprime o logit do sinal de conferência (o mesmo de DetectorRisadaTests: tom de 220 Hz pulsando a 4 Hz +
 ruído de um gerador congruencial), que o teste da lib compara.
 
-uso (na imagem do medidor): python exportar.py /saida/modelo.pt risada.bin LIMIAR
+uso (na imagem do medidor): python exportar.py risada.bin LIMIAR /v4/modelo.pt [/v5/modelo.pt ...]
 """
 import struct
 import sys
@@ -31,8 +33,7 @@ def sinal_conferencia():
     return x
 
 
-def main():
-    origem, destino, limiar = sys.argv[1], sys.argv[2], float(sys.argv[3])
+def rede(origem):
     m = R.Detector()
     m.load_state_dict(torch.load(origem, map_location="cpu", weights_only=True))
     m.eval()
@@ -45,13 +46,21 @@ def main():
         partes.append(((conv.bias - bn.running_mean) * escala + bn.bias).detach().numpy().astype(np.float32).ravel())
     lin = m.rede[-1]
     partes += [lin.weight.detach().numpy().astype(np.float32).ravel(), lin.bias.detach().numpy().astype(np.float32).ravel()]
+    return m, partes
+
+
+def main():
+    destino, limiar, origens = sys.argv[1], float(sys.argv[2]), sys.argv[3:]
     with open(destino, "wb") as f:
-        f.write(b"RIS1" + struct.pack("<f", limiar))
-        for p in partes:
-            f.write(p.astype("<f4").tobytes())
-    with torch.no_grad():
-        p = m(R.logmel(sinal_conferencia())[None]).item()
-    print(f"{destino}: {sum(len(p) for p in partes)} números, limiar {limiar}; logit do sinal de conferência: {p:.5f}")
+        f.write(b"RIS2" + struct.pack("<fi", limiar, len(origens)))
+        for origem in origens:
+            m, partes = rede(origem)
+            for p in partes:
+                f.write(p.astype("<f4").tobytes())
+            with torch.no_grad():
+                logit = m(R.logmel(sinal_conferencia())[None]).item()
+            print(f"{origem}: {sum(len(p) for p in partes)} números; logit do sinal de conferência: {logit:.5f}")
+    print(f"{destino}: {len(origens)} redes, limiar {limiar}")
 
 
 if __name__ == "__main__":
