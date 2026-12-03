@@ -7,9 +7,10 @@
       1. Confere os pré-requisitos: .NET 10, Docker com GPU NVIDIA, ffmpeg/ffprobe, espaço do Docker e memória do WSL.
       2. Constrói as imagens do Speaches (a oficial 0.8.3 com uma correção), do WhisperLiveKit (não há imagem
          publicada), do separador de voz (Demucs, para filmes) e da voz da dublagem (OmniVoice) e sobe os serviços do
-         docker-compose.yml.
-      3. Espera cada serviço responder. No fim, deixa Speaches, Ollama, separador, dublador e WhisperLiveKit parados: a lib
-         liga cada um quando for usá-lo e o desliga depois de 5 min sem uso.
+         docker-compose.yml; o Ollama sobe pelo compose dele (docker/ollama/docker-compose.yml, projeto "ollama"),
+         compartilhado com outros programas da máquina, e fica no ar.
+      3. Espera cada serviço responder. No fim, deixa Speaches, separador, dublador e WhisperLiveKit parados: a lib
+         liga cada um quando for usá-lo e o desliga depois de 5 min sem uso. O Ollama fica no ar, sem modelo na GPU.
       4. Baixa os modelos que faltam: Whisper no Speaches, os modelos de tradução no Ollama (e o da correção, com
          -ComCorrecao), o do separador de voz (~320 MB) e os da dublagem (OmniVoice + fine-tune pt-BR, ~5,7 GB, e o
          gemma3:12b que encurta a tradução; -SemDublagem pula) e o UTMOS do medidor da dublagem (~400 MB, github.com;
@@ -225,7 +226,7 @@ if ($problemas.Count -gt 0 -and -not $SoConferir) {
 }
 
 # ---------------------------------------------------------------------------
-$servicos = @('speaches', 'ollama')
+$servicos = @('speaches')
 if (-not $SemTempoReal) { $servicos += 'whisperlivekit' }
 if (-not $SemSeparadorVoz) { $servicos += 'separador' }
 
@@ -302,13 +303,23 @@ if (-not $SoConferir -and $dockerOk) {
     Rodar-Programa { docker compose up -d @servicos }
     if ($LASTEXITCODE -ne 0) { Escrever-Falha 'docker compose up falhou (veja o log acima).'; exit 1 }
     Escrever-Ok "Contêineres no ar: $($servicos -join ', ')"
+
+    # Ollama compartilhado (projeto compose "ollama"): um contêiner "ollama" de antes, do projeto "transcritor", ocupa o nome.
+    $rotulosOllama = & docker inspect -f '{{json .Config.Labels}}' ollama 2>$null
+    if ($LASTEXITCODE -eq 0 -and "$rotulosOllama" -match '"com\.docker\.compose\.project":"transcritor"') {
+        Escrever-Falha 'O contêiner ollama ainda é o antigo, do projeto transcritor: rode "docker rm -f ollama" (os modelos ficam no volume transcritor_ollama) e este script de novo.'
+        exit 1
+    }
+    Rodar-Programa { docker compose -f (Join-Path $raiz 'docker/ollama/docker-compose.yml') up -d }
+    if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Não consegui subir o Ollama (docker/ollama/docker-compose.yml; veja o log acima).'; exit 1 }
+    Escrever-Ok 'Ollama no ar (compartilhado, projeto ollama)'
 }
 
 # ---------------------------------------------------------------------------
 Escrever-Etapa '3. Serviços respondendo'
-# Speaches, Ollama e separador ficam parados até a lib precisar deles (GerenciadorConteineres liga na hora do uso e
+# Speaches e separador ficam parados até a lib precisar deles (GerenciadorConteineres liga na hora do uso e
 # desliga depois de 5 min sem uso): para conferir, liga os que estiverem parados e os para de novo no fim.
-$gerenciados = @('speaches', 'ollama')
+$gerenciados = @('speaches')
 if (-not $SemSeparadorVoz) { $gerenciados += 'separador' }
 $ligados = @()
 if ($dockerOk) {
@@ -318,6 +329,8 @@ if ($dockerOk) {
             if ($LASTEXITCODE -eq 0) { $ligados += $c }
         }
     }
+    # O Ollama é compartilhado e fica no ar: parado, liga e deixa ligado.
+    if ((& docker inspect -f '{{.State.Running}}' ollama 2>$null) -eq 'false') { $null = & docker start ollama 2>$null }
     if ($ligados) { Escrever-Ok "Ligados para conferir: $($ligados -join ', ')" }
 }
 $espera = if ($SoConferir -and -not $ligados) { 0 } else { 10 }

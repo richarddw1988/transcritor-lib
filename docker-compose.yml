@@ -2,7 +2,7 @@
 # Portas no host (todas presas a 127.0.0.1):
 #   Speaches        -> http://localhost:8000   (arquivo, REST compatível com OpenAI)
 #   WhisperLiveKit  -> ws://localhost:8001/asr (tempo real)
-#   Ollama          -> http://localhost:11434  (tradução)
+#   Ollama          -> http://localhost:11434  (tradução; compartilhado, compose próprio: docker/ollama/docker-compose.yml)
 #   Separador       -> http://localhost:8002   (voz separada da música e dos efeitos nos filmes; Demucs)
 #   Dublador        -> http://localhost:8003   (voz da dublagem: OmniVoice, clona a voz; ligado só ao dublar)
 #   Avaliador       -> http://localhost:8005   (ouve a dublagem e dá notas: Qwen2.5-Omni 7B em 4 bits; ligado só ao avaliar)
@@ -181,30 +181,6 @@ services:
               count: all
               capabilities: [gpu]
 
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:11434:11434"
-    environment:
-      OLLAMA_KEEP_ALIVE: "10m"
-      OLLAMA_CONTEXT_LENGTH: "8192"
-    volumes:
-      - ollama:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
 volumes:
   hf-cache-speaches:
   hf-cache-wlk:
@@ -216,4 +192,3 @@ volumes:
     name: transcritor-avaliador-cache
   sincronia-pesos:
     name: transcritor-sincronia-pesos
-  ollama:

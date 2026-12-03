@@ -1,0 +1,42 @@
+# Ollama compartilhado: projeto compose "ollama", fora do projeto "transcritor", para servir a transcritor-lib e outros
+# programas da máquina (ex.: ia-english) num só contêiner e numa só cópia dos modelos.
+#
+#   docker compose -f docker/ollama/docker-compose.yml up -d     (o preparar-ambiente.ps1 faz isso)
+#
+# Fica sempre no ar (restart unless-stopped) e sem modelo na GPU quando ninguém usa: cada modelo sai da GPU depois de
+# OLLAMA_KEEP_ALIVE sem pedidos (e a lib o tira na hora quando precisa da GPU, POST /api/generate com keep_alive 0).
+# A lib não liga nem para este contêiner (Transcritor:Traducao:ConteinerOllama vazio): só chama a API.
+#
+# Os modelos ficam no volume "transcritor_ollama" (o nome vem de quando o Ollama era serviço do projeto "transcritor";
+# mantido para não baixar os modelos de novo). Outros contêineres chegam em http://host.docker.internal:11434.
+
+name: ollama
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      OLLAMA_KEEP_ALIVE: "10m"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    volumes:
+      - modelos:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  modelos:
+    name: transcritor_ollama

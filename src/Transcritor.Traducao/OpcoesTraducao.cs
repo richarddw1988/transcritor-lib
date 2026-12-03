@@ -7,10 +7,12 @@ public sealed class OpcoesTraducao
     public Uri OllamaUrl { get; set; } = new("http://localhost:11434");
 
     /// <summary>
-    /// Contêiner do Ollama, ligado na primeira tradução, correção ou análise e desligado depois de um tempo sem uso
-    /// (<see cref="Core.Processos.OpcoesConteineres"/>). Vazio (ex.: Ollama instalado fora do docker): a lib só chama.
+    /// Contêiner do Ollama que a lib liga na primeira tradução, correção ou análise e desliga depois de um tempo sem uso
+    /// (<see cref="Core.Processos.OpcoesConteineres"/>). Vazio (padrão): o Ollama é compartilhado com outros programas
+    /// (docker/ollama/docker-compose.yml) ou roda fora do docker; a lib só chama a API e tira o modelo da GPU quando
+    /// precisa dela (keep_alive 0), sem parar o contêiner.
     /// </summary>
-    public string ConteinerOllama { get; set; } = "ollama";
+    public string ConteinerOllama { get; set; } = "";
 
     /// <summary>
     /// Modelo para as frases de um arquivo (processado antes de assistir; qualidade vale mais que velocidade).

@@ -30,6 +30,10 @@ na nota "Linked sessions" e em `list_sessions {"linked": true}`.
   então prefira o aviso dela ao "ficou livre por 2 min".
 - **Ocupada por você mesmo** (contêiner que ficou ligado): a lib liga e desliga os serviços sozinha; fora dela, deixe
   um serviço de GPU por vez (`docker stop` no seu, nunca no que outra sessão está usando).
+- **Ollama** (desde 2026-12-03): é compartilhado com outros programas da máquina (ia-english), compose próprio
+  (`docker/ollama/docker-compose.yml`, projeto `ollama`) e fica sempre no ar. Nunca dê `docker stop ollama`: para liberar
+  a GPU, tire o modelo (`curl.exe http://localhost:11434/api/generate -d '{"model":"<modelo>","keep_alive":0}'`,
+  ou `transcritor liberar-gpu`); sem modelo carregado ele não ocupa a placa.
 
 ## Enquanto usa
 

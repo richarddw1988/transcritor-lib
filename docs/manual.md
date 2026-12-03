@@ -96,7 +96,9 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
 3. espera cada serviço responder, confere se os contêineres enxergam a GPU e se o Speaches no ar é a imagem do
    projeto (aviso, se não for: a lib não consegue tirar o Whisper da GPU entre as etapas); depois para o WhisperLiveKit,
    que a lib liga sozinha quando uma sessão de tempo real abre (seção 8). Com `-SoConferir`, o WhisperLiveKit parado
-   conta como certo, e Speaches, Ollama e separador parados são ligados só para a conferência;
+   conta como certo, e Speaches e separador parados são ligados só para a conferência. O Ollama sobe pelo seu próprio
+   compose (`docker compose -f docker/ollama/docker-compose.yml up -d`, projeto `ollama`, fora do `transcritor`), que
+   ele usa junto com outros programas da máquina; os modelos ficam no volume `transcritor_ollama`;
 4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
    dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
    411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
@@ -105,8 +107,9 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
 7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/modelos/bert`;
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
-No fim, Speaches, Ollama, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
-desliga depois de 5 min sem uso (seção 8).
+No fim, Speaches, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
+desliga depois de 5 min sem uso (seção 8). O Ollama fica no ar (compartilhado): a lib não o liga nem o para, só tira o
+modelo da GPU (`keep_alive` 0) quando precisa dela, e o próprio Ollama o tira depois de 10 min sem uso.
 
 A pasta `dados/` fica dentro do clone: um clone novo precisa dos passos 6 e 7 de novo (o resto fica no Docker).
 
@@ -181,8 +184,8 @@ dotnet run --project src/Transcritor.Cli -- servicos
 Mostra `[ OK ]` ou `[FALHA]` com o motivo para ffmpeg, Speaches, separador de voz (só com `SepararVoz` diferente de
 `Nunca`), Ollama (e modelos) e WhisperLiveKit. O WhisperLiveKit
 parado aparece como `[ OK ] WhisperLiveKit: parado; liga sozinho quando uma sessão de tempo real abrir` (seção 8).
-Speaches, Ollama e separador parados são ligados para a conferência (a lib liga cada um quando vai usá-lo) e parados
-de novo quando o comando termina.
+Speaches e separador parados são ligados para a conferência (a lib liga cada um quando vai usá-lo) e parados
+de novo quando o comando termina. O Ollama, compartilhado, precisa estar no ar (`docker start ollama`).
 Para tirar os modelos da GPU (ex.: antes de um jogo ou de outro programa pesado), veja a seção 4.9.
 
 ### 4.2 Transcrever (e traduzir) um arquivo
@@ -676,13 +679,13 @@ Ainda não há pacote NuGet: referencie os projetos.
    mais está usando são desligados na hora, em vez de ficarem no ar (o desligamento por tempo ocioso morre com o
    programa).
 
-**Contêineres sob demanda.** Speaches, separador de voz e Ollama ficam parados até a lib precisar deles. O
+**Contêineres sob demanda.** Speaches e separador de voz ficam parados até a lib precisar deles (o Ollama é compartilhado com outros programas da máquina (projeto compose `ollama`, `docker/ollama/docker-compose.yml`, desde 2026-12-03): fica sempre no ar, sem modelo na GPU quando ninguém usa, e a lib só o chama: `ConteinerOllama` vazio). O
 `GerenciadorConteineres` (singleton, `Transcritor.Core.Processos`, registrado pelo `AddTranscritorArquivo` e pelo
 `AddTranscritorTraducao`) liga o contêiner na primeira chamada ao serviço, espera ele responder e o desliga depois de
 5 min sem uso (`OpcoesConteineres.DesligarAposOcioso`, seção 6). A 1ª chamada depois de parado paga a subida (seção 8).
 Vários programas da máquina podem usar o mesmo contêiner: cada um deixa marcas de uso em
 `%LOCALAPPDATA%\Transcritor\conteineres`, e nenhum desliga o que outro está usando ou usou dentro do tempo ocioso. Se
-o serviço roda fora do docker (ex.: Ollama instalado no Windows), deixe o nome do contêiner vazio
+o serviço roda fora do docker ou é compartilhado (o Ollama, por padrão), deixe o nome do contêiner vazio
 (`OpcoesTraducao.ConteinerOllama = ""`) ou desligue tudo com `OpcoesConteineres.Gerenciar = false`. Para um HttpClient
 seu falar com um desses serviços pelo mesmo controle, use `ConteinerSobDemanda` como handler
 (`.AddHttpMessageHandler(sp => new ConteinerSobDemanda(sp.GetRequiredService<GerenciadorConteineres>(), "ollama", "api/version"))`).
@@ -806,8 +809,8 @@ await foreach (var e in tempoReal.IniciarAsync(Fonte.Microfone, Saida.Ambos, ses
   `TipoEvento.Aguardando` e a captura ainda não começou; mostre o `Texto` ao usuário. Ao descartar o
   `ServiceProvider` (fim do programa), um desligamento pendente é feito na hora.
 - `GerenciadorTempoReal.ConteinerNoArAsync` diz se o contêiner está no ar (false: parado, liga na próxima sessão).
-- Com tradução registrada, a sessão também adianta o Ollama: liga o contêiner enquanto espera a vez e o WhisperLiveKit
-  sobe e, com `Saida.Ambos`, carrega o modelo das frases do tempo real (`ModeloFrasesTempoReal`) assim que pega a vez
+- Com tradução registrada, a sessão também adianta o Ollama: (com `ConteinerOllama` preenchido) liga o contêiner enquanto
+  espera a vez e o WhisperLiveKit sobe e, com `Saida.Ambos`, carrega o modelo das frases do tempo real (`ModeloFrasesTempoReal`) assim que pega a vez
   na GPU. Assim a primeira frase não paga a subida do Ollama. Um tradutor seu ganha isso implementando
   `IPreparavelTempoReal`; falha no preparo é ignorada (a tradução de verdade mostra o erro).
 - Cancelar o token para a captura; a sessão termina sem exceção depois de confirmar e traduzir o que faltava.
@@ -991,7 +994,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | Chave | Padrão | O que é |
 |---|---|---|
 | `OllamaUrl` | `http://localhost:11434` | Ollama |
-| `ConteinerOllama` | `ollama` | Contêiner do Ollama, ligado na 1ª tradução, correção ou análise e desligado sem uso (`Transcritor:Conteineres`); vazio (Ollama fora do docker): a lib só chama |
+| `ConteinerOllama` | vazio | Contêiner do Ollama que a lib liga na 1ª tradução, correção ou análise e desliga sem uso (`Transcritor:Conteineres`). Vazio (padrão desde 2026-12-03): o Ollama é compartilhado (`docker/ollama/docker-compose.yml`) ou roda fora do docker, e a lib só chama a API e tira o modelo da GPU (`keep_alive` 0) |
 | `ModeloFrases` | `translategemma:12b` | Frases do arquivo |
 | `ModeloFrasesTempoReal` | `translategemma:4b` | Frases no tempo real e comando `traduzir` (vazio = `ModeloFrases`) |
 | `ModeloPalavras` | `gemma3:4b` | Palavra solta |
@@ -1054,7 +1057,8 @@ detecção escolhe (`TRANSCRITOR_IDIOMAS`, padrão `pt,en`; o WhisperLiveKit ori
 ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o arquivo
 `docker/whisperlivekit/align_att_base.py`, montado por cima do original da v0.2.27.
 
-**`Transcritor:Conteineres`** (Speaches, separador e Ollama; o WhisperLiveKit segue `Transcritor:TempoReal`)
+**`Transcritor:Conteineres`** (Speaches, separador, dublador, avaliador e, se `ConteinerOllama` não for vazio, Ollama; o
+WhisperLiveKit segue `Transcritor:TempoReal`)
 
 | Chave | Padrão | O que é |
 |---|---|---|
@@ -1193,7 +1197,9 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
     `f = open(caminho, "a+b"); f.seek(1 << 20); msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)`; para soltar, fechar
     o arquivo (testado: o Cli esperou a vez até o script soltar). A linha 1 do arquivo diz quem está com a vez; o
     script pode escrever ali o nome dele depois de travar, senão o aviso mostra o último dono gravado.
-- **Contêineres sob demanda** (`Transcritor:Conteineres`): Speaches, separador e Ollama ficam parados, sem ocupar GPU
+- **Ollama compartilhado** (desde 2026-12-03): fica no ar para a lib e outros programas (projeto compose `ollama`); sem
+  modelo carregado ele não ocupa a GPU, e a lib tira o modelo na hora (`keep_alive` 0) antes de outra etapa usar a placa.
+- **Contêineres sob demanda** (`Transcritor:Conteineres`): Speaches e separador ficam parados, sem ocupar GPU
   nem memória da VM do WSL (parados com o modelo fora da GPU, ocupavam ~0,8, ~0,3 e ~0,7 GB de RAM). A lib liga o
   contêiner na primeira chamada ao serviço e espera ele responder: medido em 2026-11-25, 6–17 s o Speaches, 8–17 s o
   Ollama e 4–6 s o separador (a 1ª subida depois de um tempo é a mais lenta), mais a carga do modelo. Depois de 5 min
@@ -1220,7 +1226,9 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Docker Desktop para de responder ("no route to host") num processamento longo com o WhisperLiveKit no ar | Provável: VM do WSL no limite de memória (não confirmado; aconteceu uma vez com 12 GB) | `memory=16GB` no `.wslconfig`; a lib já para o WhisperLiveKit ocioso antes de cada etapa; reinicie o Docker Desktop |
 | Build do WhisperLiveKit falha ou disco cheio | Disco do Docker sem espaço (a imagem tem 22 GB) | Mova o disco do Docker (Settings › Resources › Advanced) |
 | Script diz que o contêiner não enxerga a GPU | Driver antigo ou Docker sem backend WSL2 | Atualize o driver (576+); `docker run --rm --gpus all ubuntu nvidia-smi` deve funcionar |
-| Porta 8000, 8001, 8005 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` e no `appsettings.json` |
+| Porta 8000, 8001, 8005 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` (11434: `docker/ollama/docker-compose.yml`) e no `appsettings.json` |
+| Tradução falha com "Ollama não respondeu" e `docker ps` não mostra o `ollama` | O Ollama compartilhado foi parado (a lib não o liga) | `docker compose -f docker/ollama/docker-compose.yml up -d` |
+| `docker compose -f docker/ollama/docker-compose.yml up -d` diz que o nome `ollama` já está em uso | Contêiner `ollama` antigo, do tempo em que era serviço do projeto `transcritor` | `docker rm ollama` (os modelos ficam no volume `transcritor_ollama`) e rode de novo |
 | Frase repetida várias vezes no JSON, com início = fim | Alucinação do Whisper na transcrição longa | Já tratado com `RepararTrechosSuspeitos=true` (padrão); se sobrar, apague o cache do arquivo e rode de novo |
 | Transcrição para de responder depois de descarregar o Whisper à mão | `DELETE /api/ps/...` trava o Speaches 0.8 original | `docker restart speaches`; use a imagem do projeto (`docker compose build speaches`; `docker compose up -d speaches`) |
 | Tempo real começa em inglês na fala em português (ou o contrário) | Detecção automática, decidida nos 2 primeiros segundos de fala | `--idioma pt` |
