@@ -166,7 +166,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                 if len(candidatas) == 0:
                     continue
                 j = int(candidatas[np.argmax(sem[v, candidatas])])
-                for _ in range(repetir_sons):
+                for _ in range(repetir_sons * som.get("repetir", 1)):  # preparar_risadas.py: a soprada entra mais vezes
                     com_emocao.append({"titulo": nome, "alvo": f"som{k}", "tokens_alvo": tokens_sons[k], "tokens_referencia": tokens[j],
                                        "referencia": j, "texto": som["texto"], "texto_referencia": pontuado(falas[j]["texto"]),
                                        "instrucao": SOTAQUE, "som": som["tipo"], "semelhanca": round(float(sem[v, j]), 3)})
@@ -287,7 +287,7 @@ def main() -> None:
     p.add_argument("--so-pares", action="store_true", help="só mostra o resumo dos pares, sem treinar")
     p.add_argument("--excluir", nargs="*", default=[], help="títulos de teste, fora do treino (ex.: sorveteiro)")
     p.add_argument("--neutras", type=float, default=NEUTRAS_POR_EMOCAO, help="neutras por fala com emoção")
-    p.add_argument("--sons", help="pasta de preparar_sons.py (risada e suspiro com a marca não verbal)")
+    p.add_argument("--sons", help="pasta de preparar_sons.py ou preparar_risadas.py (som com a marca não verbal)")
     p.add_argument("--repetir-sons", type=int, default=1, help="quantas vezes cada som entra (são poucos)")
     p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
     p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")

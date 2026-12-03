@@ -90,6 +90,8 @@ fala a fala (não só uma etiqueta), separando um título de teste que o treino 
 
 **Resíduo por fala (2026-12-02, `residuo.py`):** quanto do canal central sobra fora da voz separada, 10·log10(energia(central − voz) / energia(voz)) no trecho da fala. Nas 22.264 falas (50 títulos): mediana −29,1 dB, p90 −9,0; acima de −10 dB 2.604 (11,7%), acima de −6 dB 1.311 (5,9%). Mais sujos: Origem E02 (mediana −15,5), Se Beber 3 (−15,8), Quarteto (−17,1), Mortal Kombat 2 (−21,7); mais limpos: HIMYM T8 (~−37), Malcolm (−37 a −39). Com `--residuo-max -10` os pares do v7 passam de 4.066 a 3.684 (grito 105 → 75; sussurro não muda): proposto para o v8.
 
+**Risadas do v8 pelo áudio original (2026-12-03, `preparar_risadas.py`):** 38 títulos com voz EN separada (sem Malcolm E01 e Sorveteiro). Os detectores v4+v5 (mínimo ≥ 0,7) acharam 268 risadas no inglês; 9 saíram por ter o mesmo som na faixa PT (claque ou ator sem dublagem), as demais por tom alto ou sem trecho de voz no PT. Entram 172 no treino, 141 sopradas (repetidas 3×). Por título: HIMYM T8 1–10 por episódio (117 no total), Spider Noir 1–8, Malcolm E02–E04 4/3/7, Mortal Kombat 2 4, Quarteto 5, Derry E00 2. Concordância com a SDH baixa (a SDH marca risadas que a voz separada não tem e vice-versa): ela só confere, não decide.
+
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
