@@ -188,6 +188,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   a lib só dá `docker start` e roda a imagem velha (v33: risadas sem o adaptador). Na v33b (adaptador ligado) a risada
   clonada da amostra do personagem saiu "cantada" (67–90% com tom, ator 19–54%); clonando a fala dublada do personagem
   mais perto (v33c) baixou um pouco (1:22 81→71%, 1:39 90→58%), ainda longe dos .v7b aprovados (36–48%).
+- Risada "cantada" (2026-12-03): a causa é a voz da referência, não a lib. Com a fala da trilha da v31 o OmniVoice
+  sopra (5 de 16 sementes); com a voz da lib de hoje, 0 de 16, e nem as opções da v31 (v33e), nem a conversão de timbre,
+  nem escolher outra fala resolvem. Para reproduzir um teste aprovado, guarde a referência dele (não só o texto e a
+  semente) e mude uma coisa por vez; meça o "ha" do mesmo jeito nos dois lados (bordas com zeros contam um a mais).
 - Detector de risada: meça como a lib usa (só os sons de voz fora das falas), não varrendo o filme; o falso que custa é
   gemido, grito e fala não transcrita (outra língua) virarem risada. Confira o `ajustes.json` (`risadas`) antes de mandar
   ouvir: cada risada com probabilidade, medidas da do ator e da escolhida.

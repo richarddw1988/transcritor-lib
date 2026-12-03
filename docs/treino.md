@@ -150,6 +150,28 @@ Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem 
 que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo
 com SDH, os dados de risada são poucos (343 janelas). Pesos em `F:\Projeto\detector-risada\v1` e `v2` (fora do Git).
 
+**Risada "cantada" na lib (investigação de 2026-12-03, `F:/Projeto/treino-emocao-v5/risada_ref.py`, `risada_sel.py`,
+`risada_conv.py`, `risada_multi.py` e a dublagem v33e):** na lib (v33b/v33c) a risada gerada sai com 58 a 90% de quadros
+com tom, contra 36 a 44% nos .v7b aprovados e 19 a 21% no ator. Mudando uma coisa por vez a partir do .v7b, nas risadas
+de 1:22 e 1:39 do Malcolm E01, 8 sementes cada (soprada = menos de 45% com tom):
+
+| Condição | Sopradas | Mediana com tom |
+|---|---|---|
+| igual ao .v7b (referência = fala do Malcolm na trilha da v31) | 5 de 16 | 0,60 |
+| só a referência trocada pela mesma fala na voz da lib de hoje (v33d) | 0 de 16 | 0,72 |
+| só a duração pedida pela lib (1:22: 0,59 s em vez de 0,74 s) | 1 de 8 | 0,71 |
+| referência = a fala da lib com menos tom | 1 de 24 | — |
+| referência da lib com a conversão de timbre da v31 (OpenVoice, 0,3, alvo = o ator) | 1 de 16 | 0,72 |
+| 4 falas da lib × 8 sementes, escolha pela `Risada.Distancia` | 0 de 64 (menor 0,50) | — |
+| dublagem inteira com todas as opções da v31 (v33e, 110 min) | 1:22 → 0,64; 1:39 → 0,67 | — |
+
+Causa: a voz da referência. A fala da v31 (versão antiga da lib, outra voz do Malcolm) faz o OmniVoice soprar; a voz que
+a lib gera hoje faz cantar, e nem as opções da v31 nem a conversão de timbre reproduzem a da v31; qual característica
+dela pesa não foi isolado. Duas diferenças menores: em 1:22 a lib acha a risada 0,22 s depois (82,5 contra 82,28 s) e
+pede 0,59 s, e mais curta sai mais cantada; o "ha" do .v7b usava média com zeros nas bordas (conta um "ha" a mais:
+1:39 tem 2 lá e 1 na lib), e com 1 a `Distancia` prefere a semente de som único, a mais cantada. Decisão do usuário
+(2026-12-03): fica como está (v33c, risada no lugar certo, ainda cantada) por ora.
+
 ## 5. Estimador de acústica
 
 **Problema:** a voz dublada sai "seca e igual" mesmo quando o personagem fala por telefone ou numa sala com eco. A
