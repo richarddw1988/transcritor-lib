@@ -214,3 +214,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
     personagem, UTMOS 1,87. E o "louca" veio do falante anterior ter saído com voz feminina (menino de 245 Hz, 4:12).
   - **Palavra deformada** ("delegácia", 3:05): o Whisper da faixa dublada já ouve errado (`medidas.transcrito`), mas a
     nota de fidelidade dá 10: a conferência por palavra não pega troca de acento.
+- **v35 (2026-12-04), alongamento:** o `ajustes.json` (`adaptacoes`) diz por que cada fala que acaba antes da boca
+  não foi alongada; leia antes de mexer. Medir o pedido ao gemma não precisa dublar: um teste temporário chamando
+  `AdaptadorDublagemOllama.AlongarAsync` + `Dublador.AceitarLonga` nas falas do registro (temperatura 0, ~3 min).
+  Citar as muletas proibidas no pedido fez o gemma usá-las mais; pedir 4 versões e ficar com a que passa subiu de 13
+  para 23 das 29, mas ~10 soavam erradas ("Você andou a roubar", "É eu, de fato", "ele afirmou que disse") e o gemma
+  como juiz de naturalidade cortou demais (8 de 29). Ficou 1 versão: 14 de 29.

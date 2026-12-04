@@ -548,7 +548,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      mim mudou."; sem ela, uma respiração do ator virava silêncio no meio da frase), com no máximo o tamanho da pausa; sem ela, a voz começa no
      trecho de boca que cobre melhor, em vez de cair inteira na pausa. No sentido contrário,
      se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
-     (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
+     (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu", "realmente", "sim", "eu sei" ou "de fato", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
      boca, no máximo o dobro do tamanho; o mesmo verbo em outro tempo, "pode" → "poderá", não conta como palavra perdida;
      a versão recusada é pedida de novo com uma palavra nova a menos, até 2 vezes) e

@@ -175,7 +175,16 @@ internal static partial class RevisaoTraducao
     private static readonly HashSet<string> MuletasEstranhas = new(StringComparer.Ordinal)
     {
         "né", "ne", "viu", "aí", "hein", "realmente", "sabe", "sabia", "right", "huh", "really",
+        // Alongando a v35 com os exemplos de recusa, o gemma passou a pôr "Ele disse, sim, ...", "duraram, veja, seis
+        // meses" e "certamente vai correr".
+        "sim", "veja", "certamente",
     };
+
+    /// <summary>
+    /// Muletas de mais de uma palavra que o alongamento põe ("..., eu sei, tem dever de casa.", "É eu, de fato.", "atrás do
+    /// meu perfume, pode ser.", "...grandiosos, sem igual."; v35, 4 versões por pedido).
+    /// </summary>
+    private static readonly string[] MuletasDeDuas = ["eu sei", "por favor", "de fato", "pode ser", "sem igual", "sem dúvida"];
 
     /// <summary>
     /// Pergunta de confirmação ou reforço no fim, que soa como o "né": "Isso é para exibir, não é mesmo?" (de "Is this
@@ -209,6 +218,9 @@ internal static partial class RevisaoTraducao
             }
         }
 
+        static int Vezes(string texto, string q) =>
+            System.Text.RegularExpressions.Regex.Count(" " + string.Join(' ', Palavras(texto).Select(p => p.Trim('.', ',', '!', '?'))) + " ", " " + q + " ");
+        lista.AddRange(MuletasDeDuas.Where(q => Vezes(nova, q) > Vezes(traducao, q)));
         return lista;
     }
 
