@@ -92,6 +92,20 @@ fala a fala (não só uma etiqueta), separando um título de teste que o treino 
 
 **Risadas do v8 pelo áudio original (2026-12-03, `preparar_risadas.py`):** 38 títulos com voz EN separada (sem Malcolm E01 e Sorveteiro). Os detectores v4+v5 (mínimo ≥ 0,7) acharam 268 risadas no inglês; 9 saíram por ter o mesmo som na faixa PT (claque ou ator sem dublagem), as demais por tom alto ou sem trecho de voz no PT. Entram 172 no treino, 141 sopradas (repetidas 3×). Por título: HIMYM T8 1–10 por episódio (117 no total), Spider Noir 1–8, Malcolm E02–E04 4/3/7, Mortal Kombat 2 4, Quarteto 5, Derry E00 2. Concordância com a SDH baixa (a SDH marca risadas que a voz separada não tem e vice-versa): ela só confere, não decide.
 
+**Adaptador v8 (2026-12-03, em escuta):** receita do v7 + `--residuo-max -10` + risadas pelo áudio original (`--sons`, `preparar_risadas.py`) + 3 filmes de sussurro/medo (Um Lugar Silencioso, Dia Um, Silent Hill: Regresso para o Inferno). Com a voz EN separada de mais 13 títulos (51 no total), os detectores acharam 431 risadas; 274 passaram nos filtros (210 sopradas) e 179 entraram no treino (as outras caíram no resíduo ou sem referência neutra da mesma voz), 459 pares `[laughter]` com as repetições. O resíduo tirou 2.402 falas; 4.279 pares (neutras 1.449, alegria 925, raiva 794, risada 459, tristeza 244, surpresa 143, grito 184, medo 48, sussurro 33). Os 3 filmes deram 504 falas, mas só 25 com emoção depois dos cortes (Um Lugar Silencioso nenhuma): pouca fala, baixa ou sob música. Treino 2.400 passos, 3 h 34 min, pico na bancada 3,4 GB.
+
+| Régua | v7 | v8 1200 | v8 1800 | v8 2400 |
+|---|---|---|---|---|
+| Bancada: fim da pergunta / afirmação (st) | −1,2 / −2,7 | −1,3 / −1,4 | −0,8 / −2,0 | −3,1 / −0,8 |
+| Bancada: risada com voz | 0,70 | 0,02 | 0,23 | 0,45 |
+| Bancada: ECAPA nas falas com emoção | 0,657 | 0,658 | 0,685 | 0,671 |
+| Bancada: sussurro com voz | 0,92 | 0,87 | 0,89 | 0,91 |
+| Malcolm, 9 risadas na voz da lib (v33d), 16 sementes: sopradas (de 144) | 22 | 34 | 36 | 39 |
+| idem: distância da escolhida até o ator / erro da parte com tom | 0,78 / 0,23 | 0,49 / 0,14 | 0,46 / 0,26 | 0,46 / 0,12 |
+| idem: parte com tom da escolhida em 1:22 (ator 0,34) / 1:39 (ator 0,20) | 0,55 / 0,75 | 0,69 / 0,40 | 0,62 / 0,48 | 0,65 / 0,30 |
+
+O passo 2400 inverte pergunta e afirmação; o 1800 é o candidato. Dublagem v34 (Malcolm E01 10 min, padrão da v33c com o v8 1800): graves 21 (v33c 22), geral 9,0 (9,0), furos contra a legenda 7 (8); 133 min, porque a dublagem refez a adaptação da tradução (cache novo, só com os JSON da v33c: a chave do cache de voz não tem o adaptador, então trocar de adaptador pede cache sem os WAV). Trechos e página das risadas isoladas em `dados/testes/escuta-emocao/`.
+
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar

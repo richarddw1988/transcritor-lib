@@ -18,9 +18,10 @@ Sem legenda (decisão do usuário, 2026-12-01: nada de marcar risada pela SDH). 
 
 Imagem do dublador (tokenizador de áudio do OmniVoice), com a GPU livre:
   docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v <dados/treino/risada>:/det:ro \
-    -v <dados/treino/emocao-v7>:/v7:ro -v <dados/treino/emocao>:/v0:ro -v <saida>:/saida \
+    -v <dados/treino/emocao-v8>:/v8:ro -v <dados/treino/emocao-v7>:/v7:ro -v <dados/treino/emocao>:/v0:ro -v <saida>:/saida \
     -v <scripts/treino>:/s:ro --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/emocao/preparar_risadas.py
-Os títulos: os que têm voz em inglês em /det/voz e voz PT em /v7/voz ou /v0/voz (a lista de falas vem de /v7/falas).
+Os títulos: os que têm voz em inglês em /det/voz e voz PT em /v8/voz, /v7/voz ou /v0/voz (as falas vêm de /v8/falas ou
+/v7/falas; /v8 é opcional).
 Ficam de fora os de teste: malcolm_e01 (mídia de teste da dublagem), sorveteiro e *_TESTE.
 Saída: /saida/<nome>.json (como preparar_sons.py, mais probabilidade, parte com tom e "repetir") e <nome>.tokens.pt;
 /saida/resumo.json com quantas entraram por título; com a SDH em /det/sdh, a precisão do detector (só para conferir).
@@ -154,16 +155,15 @@ def main() -> None:
     resumo = {"limiar": LIMIAR, "tom_max": TOM_MAX, "tom_soprada": TOM_SOPRADA, "mesmo_som": MESMO_SOM, "repetir_soprada": REPETIR_SOPRADA, "titulos": {}}
     for arq_en in sorted(glob.glob("/det/voz/*.wav")):
         nome = os.path.basename(arq_en)[:-4]
-        if nome in FORA or "_TESTE" in nome or not os.path.exists(f"/v7/falas/{nome}.json"):
-            continue
-        base = next((d for d in ("/v7", "/v0") if os.path.exists(f"{d}/voz/{nome}.wav")), None)
-        if base is None:
+        arq_falas = next((a for a in (f"/v8/falas/{nome}.json", f"/v7/falas/{nome}.json") if os.path.exists(a)), None)
+        base = next((d for d in ("/v8", "/v7", "/v0") if os.path.exists(f"{d}/voz/{nome}.wav")), None)
+        if nome in FORA or "_TESTE" in nome or arq_falas is None or base is None:
             continue
         voz_en, taxa = soundfile.read(arq_en, dtype="float32")
         assert taxa == R.TAXA
         voz_pt, taxa = soundfile.read(f"{base}/voz/{nome}.wav", dtype="float32")
         assert taxa == TAXA_PT
-        falas = json.load(open(f"/v7/falas/{nome}.json", encoding="utf-8"))
+        falas = json.load(open(arq_falas, encoding="utf-8"))
         trans = json.load(open(f"{base}/midias/{nome}.pt.mka.transcricao.json", encoding="utf-8"))
         frases = [(f["inicio"], f["fim"]) for f in trans["frases"]]
         palavras = [(p["inicio"], p["fim"]) for f in trans["frases"] for p in (f.get("palavras") or [])]

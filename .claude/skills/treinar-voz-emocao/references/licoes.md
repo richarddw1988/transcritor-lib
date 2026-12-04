@@ -108,3 +108,10 @@
   voz). Mais horas de comédia e ação só trazem raiva e alegria; para sussurro e medo, escolha terror, suspense e drama.
   Escuta: Lois melhor, risada 1:39 boa, 1:22 não; adotado pelo usuário no lugar do v4. Resíduo por fala (`residuo.py`):
   11,7% das falas acima de −10 dB (Origem E02, Se Beber 3, Quarteto, Mortal Kombat 2); proposto cortar no v8.
+- **v8 (2026-12-03):** filmes de terror com pouca fala (Um Lugar Silencioso, Dia Um) quase não dão pares: 504 falas,
+  25 com emoção depois dos cortes; para sussurro, procure drama/suspense com muito diálogo baixo e limpo. Risadas pelo
+  áudio EN (detectores v4+v5) rendem 1–30 por título (comédias de cinema: Quase Irmãos 27, Se Beber 9–16) e o filtro de
+  mesmo som nas duas faixas tira pouco (claque das séries quase não passa pelo Demucs). Escolha o passo pela bancada:
+  o último (2400) inverteu pergunta e afirmação. Para dublar com outro adaptador, use cache novo sem os WAV (a chave da
+  voz não tem o adaptador). Na cadeia, `grep falhou` no log pega falhas de rodadas antigas: conte só as novas. O ffprobe
+  em .mp4 devolve "6," (campo vazio no fim): leia só o número.
