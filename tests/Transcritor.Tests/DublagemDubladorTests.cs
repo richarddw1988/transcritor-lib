@@ -360,7 +360,7 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.All(voz.Pedidos, p =>
         {
             Assert.Null(p.Referencia);
-            Assert.Equal("male", p.Instrucao); // sem sotaque na instrução para português (padrão)
+            Assert.Equal("male, portuguese accent", p.Instrucao); // a emoção (ligada por padrão) põe o sotaque, como no treino do adaptador
         });
         Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
     }
@@ -387,11 +387,11 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var amostra = voz.Pedidos[0];
         Assert.Null(amostra.Referencia);
-        Assert.Equal("male", amostra.Instrucao);
+        Assert.Equal("male, portuguese accent", amostra.Instrucao); // sotaque pela emoção, ligada por padrão
         Assert.All(voz.Pedidos.Skip(1), p =>
         {
             Assert.NotNull(p.Referencia);
-            Assert.Null(p.Instrucao);
+            Assert.Equal("portuguese accent", p.Instrucao); // só o sotaque da emoção ligada; nenhuma fala clonada pede outra voz
         });
         // Nada do áudio original vira referência de voz (a mídia só é lida para a mixagem e o nível de cada fala).
         Assert.DoesNotContain(ffmpeg.Chamadas, c => c.Argumentos.Contains("-ss")); // nenhum recorte do original
@@ -1833,6 +1833,85 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Empty(adaptador.Pedidos); // a fala com sentido trocado não é encurtada de novo
         Assert.Equal(longa, r.Falas[1].Texto);
         Assert.False(r.Falas[1].Encurtada);
+    }
+
+    /// <summary>Voz que ri: a semente 3 dá 3 "ha" soprados (como o ator); as outras, um "haaa" cantado.</summary>
+    private sealed class VozQueRi : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "voz-que-ri";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            var x = pedido.Semente == 3 ? RisadaTests.Has(3, comTom: false, semente: 7) : RisadaTests.Has(1, comTom: true);
+            return Task.FromResult(VozGerada.Escrever(x, 24000));
+        }
+    }
+
+    [Fact]
+    public async Task Risada_do_ator_e_gerada_na_voz_dublada_e_fica_a_mais_parecida()
+    {
+        var voz = new VozQueRi();
+        var (dublador, _, _) = Criar(ajustar: o => o.Emocao = true, outraVoz: voz);
+        var ator = RisadaTests.Has(3, comTom: false, taxa: 44100);
+        var original = new Dublador.RisadaOriginal(10.2, 10.9, VozGerada.Escrever(ator, 44100), -30, 0.93);
+        List<Dublador.Unidade> unidades = [new([0], 8, 10, "Hi.", "Oi.", null)];
+
+        var risadas = await dublador.RisadasAsync(
+            [original], unidades, _ => new Dublador.Referencia(Wav(2), "Olá, tudo bem."), [4], new Dublador.MedidasFalas([null], [-20]),
+            [Wav(1)], "pt", CancellationToken.None);
+
+        Assert.Equal(Risada.Sementes, voz.Pedidos.Count);
+        Assert.All(voz.Pedidos, p =>
+        {
+            Assert.Equal("[laughter]", p.Texto);
+            Assert.Equal("Olá, tudo bem.", p.TextoReferencia);
+            Assert.Equal("portuguese accent", p.Instrucao);
+            Assert.InRange(p.Duracao!.Value, 0.4, 0.6); // a duração ativa medida na risada do ator
+        });
+        var r = Assert.Single(risadas);
+        Assert.Equal(10.2, r.Inicio);
+        Assert.Equal(3, r.Ajuste.Semente);
+        Assert.Equal(4, r.Ajuste.Falante);
+        Assert.Equal(3, r.Ajuste.Escolhida!.Ha);
+        Assert.Equal(3, r.Ajuste.Original!.Ha);
+    }
+
+    [Fact]
+    public async Task Risada_clona_a_fala_dublada_do_mesmo_personagem_mais_perto()
+    {
+        var voz = new VozQueRi();
+        var (dublador, _, _) = Criar(ajustar: o => o.Emocao = true, outraVoz: voz);
+        var original = new Dublador.RisadaOriginal(10.2, 10.9, VozGerada.Escrever(RisadaTests.Has(3, comTom: false, taxa: 44100), 44100), -30, 0.93);
+        List<Dublador.Unidade> unidades =
+        [
+            new([0], 2, 4, "A.", "Fala longe.", null), new([1], 5, 7, "B.", "Fala da outra.", null), new([2], 8, 10, "C.", "Fala curta.", null),
+        ];
+
+        // A 3ª (mais perto) tem 1 s, curta para referência; a 2ª é de outro personagem: fica a 1ª.
+        await dublador.RisadasAsync(
+            [original], unidades, _ => new Dublador.Referencia(Wav(2), "Amostra."), [4, 7, 4], null, [Wav(2), Wav(3), Wav(1)], "pt", CancellationToken.None);
+
+        Assert.All(voz.Pedidos, p => Assert.Equal("Fala longe.", p.TextoReferencia));
+    }
+
+    [Fact]
+    public async Task Sem_risada_gerada_fica_a_do_ator_na_taxa_da_trilha()
+    {
+        var (dublador, voz, _) = Criar(ajustar: o => o.Emocao = true);
+        var original = new Dublador.RisadaOriginal(10.2, 10.9, VozGerada.Escrever(RisadaTests.Has(3, comTom: false, taxa: 44100), 44100), -30, 0.93);
+
+        // Sem amostra do personagem (referência vazia), não há com que gerar.
+        var risadas = await dublador.RisadasAsync(
+            [original], [new([0], 8, 10, "Hi.", "Oi.", null)], _ => null, null, null, [Wav(1)], "pt", CancellationToken.None);
+
+        Assert.Empty(voz.Pedidos);
+        var r = Assert.Single(risadas);
+        Assert.Null(r.Ajuste.Semente);
+        Assert.Equal(24000, VozGerada.Amostras(r.Wav).Taxa);
+        Assert.InRange(TrilhaVoz.Duracao(r.Wav), 0.7, 0.85);
     }
 }
 

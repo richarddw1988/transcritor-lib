@@ -96,17 +96,22 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
 3. espera cada serviço responder, confere se os contêineres enxergam a GPU e se o Speaches no ar é a imagem do
    projeto (aviso, se não for: a lib não consegue tirar o Whisper da GPU entre as etapas); depois para o WhisperLiveKit,
    que a lib liga sozinha quando uma sessão de tempo real abre (seção 8). Com `-SoConferir`, o WhisperLiveKit parado
-   conta como certo, e Speaches, Ollama e separador parados são ligados só para a conferência;
+   conta como certo, e Speaches e separador parados são ligados só para a conferência. O Ollama sobe pelo seu próprio
+   compose (`docker compose -f docker/ollama/docker-compose.yml up -d`, projeto `ollama`, fora do `transcritor`), que
+   ele usa junto com outros programas da máquina; os modelos ficam na pasta `D:\Projetos\ollama\models` (bind mount;
+   em outra máquina, ajuste o caminho no `docker/ollama/docker-compose.yml`: se a pasta não existir, o docker a cria vazia
+   e o `ollama pull` deste script baixa os modelos nela);
 4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
    dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
    411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
 5. compila a solução e roda `transcritor servicos`;
-6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario.db`; `-SemDicionario` pula);
-7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/bert`;
+6. baixa o Wiktionary e as listas de frequência e gera o dicionário (`dados/dicionario/dicionario.db`; `-SemDicionario` pula);
+7. converte para ONNX, num contêiner, os dois BERT dos homófonos e da conferência da correção (`dados/modelos/bert`;
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
-No fim, Speaches, Ollama, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
-desliga depois de 5 min sem uso (seção 8).
+No fim, Speaches, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
+desliga depois de 5 min sem uso (seção 8). O Ollama fica no ar (compartilhado): a lib não o liga nem o para, só tira o
+modelo da GPU (`keep_alive` 0) quando precisa dela, e o próprio Ollama o tira depois de 10 min sem uso.
 
 A pasta `dados/` fica dentro do clone: um clone novo precisa dos passos 6 e 7 de novo (o resto fica no Docker).
 
@@ -124,8 +129,8 @@ Opções do script:
 | `-ComAnaliseDeSentido` | Também baixa o `gemma3:12b` (análise de sentido, ~8 GB) |
 | `-ComCorrecao` | Também baixa o `gemma3:12b` da correção de palavras ouvidas errado (~8 GB; o mesmo da análise) e confere os serviços com ela. A correção vem desligada desde 2026-11-24; para usá-la, ligue `CorrigirTranscricao` e `ConfirmarHomofonoComModelo` no `appsettings.json` (seção 6) ou passe `--corrigir` ao `arquivo` |
 | `-ModeloTranscricao`, `-ModeloFrases`, `-ModeloFrasesTempoReal`, `-ModeloPalavras`, `-ModeloAnalise`, `-ModeloCorrecao` | Usa outros modelos (ponha os mesmos no `appsettings.json` do seu app) |
-| `-SemDicionario` | Não baixa o Wiktionary (~600 MB, kaikki.org) nem as listas de frequência (~1,3 MB) e não gera `dados/dicionario.db` (~60 MB, ~40 s); só informa. Sem ele, os homófonos não rodam e a correção fica sem as palavras parecidas. Sem a opção, o script também gera de novo o dicionário de versão anterior. Ver 4.6 |
-| `-SemHomofonos` | Não gera `dados/bert` (~1 GB: os BERT do huggingface.co convertidos para ONNX num contêiner `python:3.12-slim` por `scripts/exportar-bert.py`; ~1,3 GB de download e ~2,5 min na 1ª vez; não precisa de Python no Windows); só informa. Sem eles, nem os homófonos nem a correção pelo modelo rodam (5.5) |
+| `-SemDicionario` | Não baixa o Wiktionary (~600 MB, kaikki.org) nem as listas de frequência (~1,3 MB) e não gera `dados/dicionario/dicionario.db` (~60 MB, ~40 s); só informa. Sem ele, os homófonos não rodam e a correção fica sem as palavras parecidas. Sem a opção, o script também gera de novo o dicionário de versão anterior. Ver 4.6 |
+| `-SemHomofonos` | Não gera `dados/modelos/bert` (~1 GB: os BERT do huggingface.co convertidos para ONNX num contêiner `python:3.12-slim` por `scripts/exportar-bert.py`; ~1,3 GB de download e ~2,5 min na 1ª vez; não precisa de Python no Windows); só informa. Sem eles, nem os homófonos nem a correção pelo modelo rodam (5.5) |
 
 4. Rode os testes (não precisam dos serviços):
    ```powershell
@@ -142,14 +147,28 @@ O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta
 myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
 `DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
 
-**Modelos treinados aqui (vêm no repositório):** o adaptador de emoção v4 (`modelos/emocao-v4`, 40 MB, para
-`dublar --emocao`) o script copia para o volume do `dublador` (pasta `emocao/v4`) quando não está lá; nada a treinar.
+**Modelos treinados aqui (vêm no repositório):** o adaptador de emoção v7 (`modelos/emocao-v7`, 40 MB, usado pela
+emoção da dublagem, ligada por padrão) o script copia para o volume do `dublador` (pasta `emocao/v7`) quando não está lá; nada a treinar.
 Os pesos, a data, o SHA-256 e como foi treinado estão no `README.md` da pasta.
 
 **Estimador de acústica (vem na imagem):** a imagem do `dublador` traz os pesos do estimador de acústica v1
 (`docker/dublador/acustica`, 4,9 MB, treinado aqui por `scripts/treino/acustica`; roda na CPU), que o `POST /acustica`
 usa para achar quem fala por telefone ou computador. Imagem construída antes de 2026-11-30 não o tem: o script a
 constrói de novo; à mão, `docker compose build dublador` e `docker compose up -d dublador`.
+
+**A pasta `dados\` (fora do Git):** guarda o que a lib e os treinos usam e não vai para o repositório. O script
+`.\scripts\checar-espaco.ps1` (só leitura) mostra o espaço livre, o tamanho de cada pasta e o que o Docker pode liberar.
+
+| Pasta | O que guarda |
+|---|---|
+| `videos` | os vídeos originais (títulos DUAL e mídias de teste) |
+| `dicionario` | `dicionario.db` (seção 4.6), os dumps do Wiktionary e as listas de frequência que o geram |
+| `modelos` | `bert` (homófonos, gerado pelo script), `acustica` e `backup` (cópias dos pesos treinados aqui) |
+| `conjuntos` | conjuntos de medida (`coraa`, `fleurs`, `ami`) e `referencias` (os trechos de teste de 10 min e suas medidas) |
+| `treino` | um assunto por pasta: `emocao` (9 títulos), `emocao-v5`, `emocao-v7` (41 títulos), `risada` (detector), `acustica` |
+| `dublagens` | `versoes` (uma pasta por versão dublada nas rodadas de escuta) e `cache` (vozes já geradas) |
+| `testes` | testes à parte (`asd`, `calibracao-avaliador`, páginas de `escuta-emocao`) |
+| `gravacoes` | gravações da voz do usuário (`scripts/gravar-frases.ps1`); nunca viram referência de voz |
 
 O serviço `sincronia` do compose (porta 8004, LatentSync 1.5: redesenha a boca para seguir a voz dublada) foi um
 experimento não adotado; fica no perfil `experimento`, que o `docker compose up -d` não sobe, e não faz parte da lib nem
@@ -167,8 +186,8 @@ dotnet run --project src/Transcritor.Cli -- servicos
 Mostra `[ OK ]` ou `[FALHA]` com o motivo para ffmpeg, Speaches, separador de voz (só com `SepararVoz` diferente de
 `Nunca`), Ollama (e modelos) e WhisperLiveKit. O WhisperLiveKit
 parado aparece como `[ OK ] WhisperLiveKit: parado; liga sozinho quando uma sessão de tempo real abrir` (seção 8).
-Speaches, Ollama e separador parados são ligados para a conferência (a lib liga cada um quando vai usá-lo) e parados
-de novo quando o comando termina.
+Speaches e separador parados são ligados para a conferência (a lib liga cada um quando vai usá-lo) e parados
+de novo quando o comando termina. O Ollama, compartilhado, precisa estar no ar (`docker start ollama`).
 Para tirar os modelos da GPU (ex.: antes de um jogo ou de outro programa pesado), veja a seção 4.9.
 
 ### 4.2 Transcrever (e traduzir) um arquivo
@@ -294,23 +313,23 @@ legendas do OpenSubtitles 2018, CC BY-SA 4.0), que dizem quais palavras são rar
    New-Item -ItemType Directory -Force dados
    ```
    ```powershell
-   curl.exe -L -o dados\kaikki-en.jsonl.gz https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
+   curl.exe -L -o dados\dicionario\kaikki-en.jsonl.gz https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz
    ```
    ```powershell
-   curl.exe -L -o dados\kaikki-pt.jsonl.gz https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl.gz
+   curl.exe -L -o dados\dicionario\kaikki-pt.jsonl.gz https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl.gz
    ```
    ```powershell
-   curl.exe -L -o dados\en_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt
+   curl.exe -L -o dados\dicionario\en_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt
    ```
    ```powershell
-   curl.exe -L -o dados\pt_br_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/pt_br/pt_br_50k.txt
+   curl.exe -L -o dados\dicionario\pt_br_50k.txt https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/pt_br/pt_br_50k.txt
    ```
    ```powershell
    dotnet run --project src/Transcritor.Cli -- dicionario importar
    ```
    `--ingles`, `--portugues`, `--frequencia-ingles`, `--frequencia-portugues` e `--banco` trocam os caminhos
-   (padrões: `dados\kaikki-en.jsonl.gz`, `dados\kaikki-pt.jsonl.gz`, `dados\en_50k.txt`, `dados\pt_br_50k.txt` e
-   `dados\dicionario.db`). Sem as listas de frequência a importação funciona, avisa e a dica de palavras raras
+   (padrões: `dados\dicionario\kaikki-en.jsonl.gz`, `dados\dicionario\kaikki-pt.jsonl.gz`, `dados\dicionario\en_50k.txt`, `dados\dicionario\pt_br_50k.txt` e
+   `dados\dicionario\dicionario.db`). Sem as listas de frequência a importação funciona, avisa e a dica de palavras raras
    (abaixo) não pode ser ligada. A importação também guarda os homófonos que o Wiktionary lista ("cela" ↔ "sela",
    "bare" ↔ "bear"), usados pela correção (seção 5.5); dicionário gerado antes de 2026-11-23 não tem essa lista e
    continua funcionando sem ela; para ter, rode o `dicionario importar` de novo (~40 s).
@@ -342,7 +361,7 @@ versão pela opção `CaminhoDicionario`, segue sem ele; o `preparar-ambiente.ps
 O que tem e quanto custa: [modelos.md](modelos.md#dicionário-local-wiktionary).
 
 Com o dicionário gerado, a tradução de palavra (comando `palavra` e `TraduzirPalavraAsync`) passa a usá-lo, pela
-opção `CaminhoDicionario` (seção 6), que no Cli já aponta para `dados/dicionario.db`. O dicionário só entra quando a
+opção `CaminhoDicionario` (seção 6), que no Cli já aponta para `dados/dicionario/dicionario.db`. O dicionário só entra quando a
 palavra faz parte de uma expressão dele ("gave" em "gave up", "running" em "running out of"): o modelo recebe os
 sentidos da expressão como opções numeradas, marcando os que aparecem na tradução da frase (a passada em
 `--traducao-frase` ou, sem ela, a que a lib fez), e escolhe um. Palavra fora de expressão vai só com a frase e a
@@ -561,18 +580,26 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos. Com `TimbrePorPersonagem` (desligado até a
      escuta), cada personagem com 5 s de fala ou mais ganha antes disso a própria equalização, até ±9 dB por banda, pela
      voz original dele: na v27 a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo.
-  7. **Emoção** (`--emocao`; experimental, desligada por padrão: na escuta as vozes soaram estranhas): antes de gerar as vozes, o `gemma3:12b`
+  7. **Emoção** (ligada por padrão desde 2026-12-02, com o adaptador v7; `--sem-emocao` ou `Emocao: false` desliga): antes de gerar as vozes, o `gemma3:12b`
      etiqueta cada fala com uma emoção (neutral, happy, sad, angry, scared, surprised) e uma entrega (normal, shouting,
      whisper) pela tradução, por 3 falas vizinhas de cada lado e pelo volume e tom da fala original em relação ao normal
      do personagem; grito só fica se a original estiver ≥ 1,5 dB acima do normal ou ≥ 4 semitons mais aguda, sussurro só
      se estiver ≥ 4 dB abaixo (o modelo marcava sussurro pelas palavras). A etiqueta vai no fim da instrução da fala
      (`portuguese accent, angry, shouting`) e o serviço `dublador` liga, só nessas falas, um adaptador do OmniVoice
      treinado com a dublagem brasileira de filmes e séries (`scripts/treino/emocao`, ver [dublagem.md](dublagem.md));
-     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v4) vem no repositório
-     (`modelos/emocao-v4`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
+     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v7) vem no repositório
+     (`modelos/emocao-v7`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
-     gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga quando a
-     configuração liga.
+     gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga e `--emocao` liga
+     quando a configuração desliga. Com a emoção e o fundo separado (`ManterSomSemFala`), a risada do ator fora das falas
+     vira risada na voz dublada do personagem da fala mais perto: os sons de voz curtos (0,25 a 2 s) fora das falas e do
+     canto, a até 1,5 s de uma fala dublada, passam por um detector de risada treinado aqui (CNN de ~60 mil parâmetros,
+     em C# na CPU, pesos em `Recursos/risada.bin`; `scripts/treino/risada`); a risada achada sai do fundo e o serviço gera
+     `[laughter]` com o adaptador, na duração ativa da risada do ator, em 8 sementes, e fica a mais parecida com a dele
+     (duração, número de "ha" e parte com tom); no nível que ela tinha em relação às falas; sem geração, fica a do ator.
+     O `ajustes.json` lista cada uma (`risadas`: `inicio`, `fim`, `falante`, `probabilidade`, `original`, `escolhida`,
+     `semente`, `ganho`). Desde 2026-12-03 o detector é o v4 e o v5 juntos: o som só é risada quando os dois dão 0,7 ou
+     mais (docs/treino.md, seção 4b); `exportar.py` grava as redes e o limiar em `risada.bin`.
   8. **Avaliação automática** (`Avaliacao`, ligada), só com ferramentas locais e sem mandar áudio para fora: depois de
      gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
      0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de
@@ -580,7 +607,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      no Speaches) contra o texto; e se o texto dublado tem o sentido do original (`gemma3:12b`, só texto). Daí saem
      notas de 0 a 10 em naturalidade, entonação e intensidade (comparadas com o ator, com folga para a diferença entre
      os idiomas), ritmo e pausas, ausência de monotonia, fidelidade e qualidade geral, mais os problemas achados e se há
-     problema grave (sentido trocado, voz que não diz o texto, voz de mulher em fala de homem ou o contrário, timbre que
+     problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
+     dublada uma palavra do texto com outro acento, como "delegácia" —, voz de mulher em fala de homem ou o contrário, timbre que
      muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais). **Emoção e ênfase ficam sem nota**: variação
      de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação pelos defeitos medidos**
      (escolha do usuário depois da calibração, 2026-11-29: o UTMOS não acompanhou o ouvido dele): nenhuma fala com
@@ -654,13 +682,13 @@ Ainda não há pacote NuGet: referencie os projetos.
    mais está usando são desligados na hora, em vez de ficarem no ar (o desligamento por tempo ocioso morre com o
    programa).
 
-**Contêineres sob demanda.** Speaches, separador de voz e Ollama ficam parados até a lib precisar deles. O
+**Contêineres sob demanda.** Speaches e separador de voz ficam parados até a lib precisar deles (o Ollama é compartilhado com outros programas da máquina (projeto compose `ollama`, `docker/ollama/docker-compose.yml`, desde 2026-12-03): fica sempre no ar, sem modelo na GPU quando ninguém usa, e a lib só o chama: `ConteinerOllama` vazio). O
 `GerenciadorConteineres` (singleton, `Transcritor.Core.Processos`, registrado pelo `AddTranscritorArquivo` e pelo
 `AddTranscritorTraducao`) liga o contêiner na primeira chamada ao serviço, espera ele responder e o desliga depois de
 5 min sem uso (`OpcoesConteineres.DesligarAposOcioso`, seção 6). A 1ª chamada depois de parado paga a subida (seção 8).
 Vários programas da máquina podem usar o mesmo contêiner: cada um deixa marcas de uso em
 `%LOCALAPPDATA%\Transcritor\conteineres`, e nenhum desliga o que outro está usando ou usou dentro do tempo ocioso. Se
-o serviço roda fora do docker (ex.: Ollama instalado no Windows), deixe o nome do contêiner vazio
+o serviço roda fora do docker ou é compartilhado (o Ollama, por padrão), deixe o nome do contêiner vazio
 (`OpcoesTraducao.ConteinerOllama = ""`) ou desligue tudo com `OpcoesConteineres.Gerenciar = false`. Para um HttpClient
 seu falar com um desses serviços pelo mesmo controle, use `ConteinerSobDemanda` como handler
 (`.AddHttpMessageHandler(sp => new ConteinerSobDemanda(sp.GetRequiredService<GerenciadorConteineres>(), "ollama", "api/version"))`).
@@ -784,8 +812,8 @@ await foreach (var e in tempoReal.IniciarAsync(Fonte.Microfone, Saida.Ambos, ses
   `TipoEvento.Aguardando` e a captura ainda não começou; mostre o `Texto` ao usuário. Ao descartar o
   `ServiceProvider` (fim do programa), um desligamento pendente é feito na hora.
 - `GerenciadorTempoReal.ConteinerNoArAsync` diz se o contêiner está no ar (false: parado, liga na próxima sessão).
-- Com tradução registrada, a sessão também adianta o Ollama: liga o contêiner enquanto espera a vez e o WhisperLiveKit
-  sobe e, com `Saida.Ambos`, carrega o modelo das frases do tempo real (`ModeloFrasesTempoReal`) assim que pega a vez
+- Com tradução registrada, a sessão também adianta o Ollama: (com `ConteinerOllama` preenchido) liga o contêiner enquanto
+  espera a vez e o WhisperLiveKit sobe e, com `Saida.Ambos`, carrega o modelo das frases do tempo real (`ModeloFrasesTempoReal`) assim que pega a vez
   na GPU. Assim a primeira frase não paga a subida do Ollama. Um tradutor seu ganha isso implementando
   `IPreparavelTempoReal`; falha no preparo é ignorada (a tradução de verdade mostra o erro).
 - Cancelar o token para a captura; a sessão termina sem exceção depois de confirmar e traduzir o que faltava.
@@ -796,7 +824,7 @@ await foreach (var e in tempoReal.IniciarAsync(Fonte.Microfone, Saida.Ambos, ses
 ### 5.4 Dicionário
 Não usa DI nem serviços: abra o arquivo gerado na seção 4.6. É só leitura e pode ser usado por várias threads.
 ```csharp
-using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario.db");
+using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario\dicionario.db");
 IReadOnlyList<Verbete> sentidos = dicionario.Procurar("gave", origem: "en", destino: "pt");
 foreach (var v in sentidos)
     Console.WriteLine($"{v.Termo} ({v.Classe}): {v.Traducao} [{v.Sentido}]"); // give (verbo): dar [transfer the possession…]
@@ -806,7 +834,7 @@ foreach (var v in sentidos)
   explicada em inglês, ex.: "pêssego" → "peach (fruit)"). As traduções vêm antes das definições.
 - Arquivo ausente ou de outra versão: `FileNotFoundException`, com o comando para gerar.
 - Para gerar pelo código: `ImportadorWiktionary.ImportarAsync(jsonlIngles, jsonlPortugues, caminhoBanco,
-  new ListasFrequencia(@"dados\en_50k.txt", @"dados\pt_br_50k.txt"))`; sem o 4º argumento o banco fica sem frequência.
+  new ListasFrequencia(@"dados\dicionario\en_50k.txt", @"dados\dicionario\pt_br_50k.txt"))`; sem o 4º argumento o banco fica sem frequência.
 - Frequência: `dicionario.PosicaoFrequencia("nibbled", "en")` devolve a posição na lista (1 = a mais comum), a melhor
   entre a palavra e a forma base, ou nulo se não está na lista; `dicionario.TemFrequencia` diz se o banco tem as listas.
 - Palavras de som parecido: `dicionario.ProcurarParecidas("weather", "en")` devolve `Parecida(Termo, DistanciaPronuncia,
@@ -969,17 +997,17 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | Chave | Padrão | O que é |
 |---|---|---|
 | `OllamaUrl` | `http://localhost:11434` | Ollama |
-| `ConteinerOllama` | `ollama` | Contêiner do Ollama, ligado na 1ª tradução, correção ou análise e desligado sem uso (`Transcritor:Conteineres`); vazio (Ollama fora do docker): a lib só chama |
+| `ConteinerOllama` | vazio | Contêiner do Ollama que a lib liga na 1ª tradução, correção ou análise e desliga sem uso (`Transcritor:Conteineres`). Vazio (padrão desde 2026-12-03): o Ollama é compartilhado (`docker/ollama/docker-compose.yml`) ou roda fora do docker, e a lib só chama a API e tira o modelo da GPU (`keep_alive` 0) |
 | `ModeloFrases` | `translategemma:12b` | Frases do arquivo |
 | `ModeloFrasesTempoReal` | `translategemma:4b` | Frases no tempo real e comando `traduzir` (vazio = `ModeloFrases`) |
 | `ModeloPalavras` | `gemma3:4b` | Palavra solta |
-| `CaminhoDicionario` | nulo (no Cli: `dados/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
+| `CaminhoDicionario` | nulo (no Cli: `dados/dicionario/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
 | `LimiarPalavraRara` | `0` (desligado) | **Experimental.** Nas frases do arquivo, palavra fora das N mais frequentes (ex.: `10000`) vai com as traduções do dicionário nas instruções do modelo. Precisa do dicionário gerado com as listas de frequência (4.6). Ver 4.6 antes de ligar |
 | `CorrigirTranscricao` | `false` | Corrige palavras ouvidas errado no arquivo pelo modelo de conversa, antes de traduzir (seção 5.5). Desligada desde 2026-11-24: quase não muda o WER e custa de 9 a 33 s por frase (`docs/modelos.md`). Precisa do `ModeloCorrecao` no Ollama (`preparar-ambiente.ps1 -ComCorrecao`) e, com `ConferirCorrecaoComBert`, do BERT do idioma (sem ele, não roda). Os homófonos não dependem dela |
 | `ModeloCorrecao` | `gemma3:12b` | Modelo da correção |
 | `LimiteConfiancaCorrecao` | `0.95` | Só palavras com confiança abaixo disto podem ser trocadas; frase sem nenhuma não vai ao modelo |
 | `CorrigirHomofonos` | `true` | Cada palavra com homófono no dicionário ("cela" ↔ "sela") passa pelo BERT, mesmo com confiança alta e mesmo com `CorrigirTranscricao` desligada (5.5). Sem a lista de homófonos ou sem os modelos, não faz nada |
-| `PastaModelosHomofonos` | nulo (no Cli: `dados/bert`) | Pasta dos BERT em ONNX (`en/` e `pt/`, cada uma com `model.onnx` e `vocab.txt`), gerados por `preparar-ambiente.ps1` (sem `-SemHomofonos`) |
+| `PastaModelosHomofonos` | nulo (no Cli: `dados/modelos/bert`) | Pasta dos BERT em ONNX (`en/` e `pt/`, cada uma com `model.onnx` e `vocab.txt`), gerados por `preparar-ambiente.ps1` (sem `-SemHomofonos`) |
 | `ConferirCorrecaoComBert` | `true` | Cada troca proposta pelo modelo de conversa só vale se o BERT preferir a palavra nova (5.5). Ligada, a correção pelo modelo só roda no idioma com o BERT; desligada, roda sem conferir |
 | `LimiteParecida` | `0.5` | Probabilidade mínima, pelo BERT, da palavra nova contra a ouvida; com 0,7 já perdeu uma troca certa |
 | `LimiteHomofono` | `0.99` | Probabilidade mínima da outra grafia para trocar o homófono; abaixo de 0,99 entraram trocas erradas |
@@ -1032,7 +1060,8 @@ detecção escolhe (`TRANSCRITOR_IDIOMAS`, padrão `pt,en`; o WhisperLiveKit ori
 ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o arquivo
 `docker/whisperlivekit/align_att_base.py`, montado por cima do original da v0.2.27.
 
-**`Transcritor:Conteineres`** (Speaches, separador e Ollama; o WhisperLiveKit segue `Transcritor:TempoReal`)
+**`Transcritor:Conteineres`** (Speaches, separador, dublador, avaliador e, se `ConteinerOllama` não for vazio, Ollama; o
+WhisperLiveKit segue `Transcritor:TempoReal`)
 
 | Chave | Padrão | O que é |
 |---|---|---|
@@ -1073,7 +1102,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
-| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz |
+| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz. Com `Emocao`, a risada achada pelo detector sai do fundo e volta gerada na voz dublada (seção 4, item 7) |
 | `ManterCanto` | `true` | Com `ManterSomSemFala` e a legenda embutida (`UsarLegenda`), a frase com metade ou mais do tempo dentro de legenda de canto (linha com ♪ ou #) não é dublada e fica a voz original, como na dublagem profissional (no Malcolm, o Hal cantando era traduzido) |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
 | `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, com o agudo da cauda amortecido acima de 4 kHz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
@@ -1090,7 +1119,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | `SeguirTom` | `false` | Desloca o tom de cada fala dublada para seguir a entonação da original (filtro `rubberband` do ffmpeg; sem ele, não mexe). Desligado: segue o ator na medida (correlação 0,63), mas o usuário ouviu a voz "mudando para agudo, grave e desacelerando" |
 | `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
-| `Emocao` | `false` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
+| `Emocao` | `true` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
 | `SementesPorFala` | `4` | Gera cada fala clonada com esse número de sementes e fica com a de timbre mais perto da amostra do personagem (impressão ECAPA do serviço; sem o serviço de impressão, gera uma só). O usuário ouviu o timbre do mesmo personagem mudar entre falas; na bancada de 19 falas do Malcolm a semelhança entre falas da mesma voz foi de 0,58 (1) para 0,62 (4), com a geração da voz ~4× mais lenta. `1` = uma só |
 | `MelodiaDoAtor` | `false` | Com `SementesPorFala` acima de 1, a escolha da semente pesa também a melodia: fica a fala de faixa de tom (semitons entre os percentis 10 e 90) mais perto da fala do ator, no modo de uma voz por personagem. Na v23 a lib tinha 5,9 st, o ator 8,2 e a profissional 9,7. Efeito não medido; em teste |
@@ -1171,7 +1200,9 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
     `f = open(caminho, "a+b"); f.seek(1 << 20); msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)`; para soltar, fechar
     o arquivo (testado: o Cli esperou a vez até o script soltar). A linha 1 do arquivo diz quem está com a vez; o
     script pode escrever ali o nome dele depois de travar, senão o aviso mostra o último dono gravado.
-- **Contêineres sob demanda** (`Transcritor:Conteineres`): Speaches, separador e Ollama ficam parados, sem ocupar GPU
+- **Ollama compartilhado** (desde 2026-12-03): fica no ar para a lib e outros programas (projeto compose `ollama`); sem
+  modelo carregado ele não ocupa a GPU, e a lib tira o modelo na hora (`keep_alive` 0) antes de outra etapa usar a placa.
+- **Contêineres sob demanda** (`Transcritor:Conteineres`): Speaches e separador ficam parados, sem ocupar GPU
   nem memória da VM do WSL (parados com o modelo fora da GPU, ocupavam ~0,8, ~0,3 e ~0,7 GB de RAM). A lib liga o
   contêiner na primeira chamada ao serviço e espera ele responder: medido em 2026-11-25, 6–17 s o Speaches, 8–17 s o
   Ollama e 4–6 s o separador (a 1ª subida depois de um tempo é a mais lenta), mais a carga do modelo. Depois de 5 min
@@ -1191,13 +1222,16 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 |---|---|---|
 | `[FALHA] … não respondeu em http://localhost:…` | Docker Desktop fechado ou contêiner parado | Abra o Docker Desktop; `docker compose up -d` |
 | `dublar` com `ConverterTimbre` falha com "conversor de timbre não instalado" (501) | Pasta do OpenVoice fora do volume do `dublador` | Seção 3, "Conversor de timbre", ou `ConverterTimbre: Desligada` |
+| Risada gerada na voz dublada sem o jeito do treino (`ajustes.json` com `risadas`, mas o log do `dublador` diz `lora: false` nelas) | Imagem do `dublador` anterior a 2026-12-02, que só ligava o adaptador com emoção na instrução | `docker compose build dublador`; `docker compose up -d dublador` (seção 3) |
 | Personagem de telefone ou videochamada dublado com voz de quem está na sala (`ajustes.json` sem `aparelho`) | Imagem do `dublador` anterior ao estimador de acústica (`POST /acustica` responde 404) | `docker compose build dublador`; `docker compose up -d dublador` (seção 3) |
 | `ModeloNaoInstaladoException` | Modelo não baixado | Rode o comando da mensagem ou `.\scripts\preparar-ambiente.ps1` |
 | Chamadas ao Ollama travam por minutos ao trocar de modelo | VM do WSL com pouca memória | `.wslconfig` com `memory=16GB` (12GB com menos de 32 GB de RAM) e `swap=4GB`; `wsl --shutdown` |
 | Docker Desktop para de responder ("no route to host") num processamento longo com o WhisperLiveKit no ar | Provável: VM do WSL no limite de memória (não confirmado; aconteceu uma vez com 12 GB) | `memory=16GB` no `.wslconfig`; a lib já para o WhisperLiveKit ocioso antes de cada etapa; reinicie o Docker Desktop |
 | Build do WhisperLiveKit falha ou disco cheio | Disco do Docker sem espaço (a imagem tem 22 GB) | Mova o disco do Docker (Settings › Resources › Advanced) |
 | Script diz que o contêiner não enxerga a GPU | Driver antigo ou Docker sem backend WSL2 | Atualize o driver (576+); `docker run --rm --gpus all ubuntu nvidia-smi` deve funcionar |
-| Porta 8000, 8001, 8005 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` e no `appsettings.json` |
+| Porta 8000, 8001, 8005 ou 11434 já em uso | Outro programa (ex.: um Ollama instalado no Windows) | Feche o outro programa ou mude a porta no `docker-compose.yml` (11434: `docker/ollama/docker-compose.yml`) e no `appsettings.json` |
+| Tradução falha com "Ollama não respondeu" e `docker ps` não mostra o `ollama` | O Ollama compartilhado foi parado (a lib não o liga) | `docker compose -f docker/ollama/docker-compose.yml up -d` |
+| `docker compose -f docker/ollama/docker-compose.yml up -d` diz que o nome `ollama` já está em uso | Contêiner `ollama` antigo, do tempo em que era serviço do projeto `transcritor` | `docker rm ollama` (os modelos ficam na pasta `D:\Projetos\ollama\models`, fora do contêiner; o volume antigo `transcritor_ollama`) e rode de novo |
 | Frase repetida várias vezes no JSON, com início = fim | Alucinação do Whisper na transcrição longa | Já tratado com `RepararTrechosSuspeitos=true` (padrão); se sobrar, apague o cache do arquivo e rode de novo |
 | Transcrição para de responder depois de descarregar o Whisper à mão | `DELETE /api/ps/...` trava o Speaches 0.8 original | `docker restart speaches`; use a imagem do projeto (`docker compose build speaches`; `docker compose up -d speaches`) |
 | Tempo real começa em inglês na fala em português (ou o contrário) | Detecção automática, decidida nos 2 primeiros segundos de fala | `--idioma pt` |
@@ -1205,7 +1239,7 @@ ela espera antes de decidir (`TRANSCRITOR_SEGUNDOS_DETECCAO`, 2 s). Valem para o
 | Ollama "não respondeu dentro do tempo limite" ou Docker Desktop respondendo "500 Internal Server Error" | Dois modelos na GPU ao mesmo tempo: outro programa usando o Speaches ou o Ollama, ou o tempo real no ar | A lib já espera a vez e para o tempo real ocioso (seção 8); veja se outro programa está usando os serviços. Docker travado: reinicie o Docker Desktop |
 | Sessão de tempo real fica em "Esperando a vez na GPU" | Um arquivo está no meio de uma etapa (a tradução de um filme leva ~25 min) | Espere a etapa acabar, ou pare o processamento do arquivo (ele continua do cache depois) |
 | Sessão de tempo real falha com "foi ligado mas o WhisperLiveKit não aceitou conexão" | O contêiner subiu mas não carregou o modelo a tempo | `docker logs whisperlivekit`; aumente `TempoMaximoSubida` na 1ª vez (baixa o modelo) |
-| `dublar --emocao` sem diferença na voz (relatório com `emocao`, mas as falas soam neutras) | Adaptador de emoção não instalado no serviço (ele é treinado aqui, não baixado) | `docker logs dublador` deve mostrar "Adaptador de emoção …"; treine e instale pelo `scripts/treino/emocao/README.md` e recrie o contêiner (`docker compose up -d dublador`) |
+| `dublar` sem diferença de emoção na voz (relatório com `emocao`, mas as falas soam neutras) | Adaptador de emoção não instalado no serviço (ele é treinado aqui, não baixado) | `docker logs dublador` deve mostrar "Adaptador de emoção …"; treine e instale pelo `scripts/treino/emocao/README.md` e recrie o contêiner (`docker compose up -d dublador`) |
 | `dublar` grava `….revisar.mkv` e sai com código 3 | A avaliação não liberou (notas abaixo de 8, problema grave ou fidelidade sem conferir) ou o medidor não respondeu | Veja o motivo no fim da saída e as notas e medidas de cada fala no `.avaliacao.json`; ouça as falas reprovadas. Medidor fora do ar: `docker compose up -d avaliador` e `docker logs avaliador`. "Fidelidade não conferida": o Speaches precisa estar no ar |
 | Filme dublado transcrito na língua errada | A lib pega a 1ª faixa de áudio sem `--idioma` | `--idioma en` (ou `pt`) escolhe a faixa marcada com esse idioma |
 | Trecho longo de filme sem nenhuma fala no JSON, ou "no, no, no…" repetido | Loop do Whisper ou janela com música tratada como sem fala | Já tratado com `SegundosPorPedaco=30` (padrão); se aparecer com `0`, volte ao padrão |

@@ -111,7 +111,7 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
   código do pacote (`omnivoice.training`) para seguir uma etiqueta no fim da instrução: `portuguese accent, angry,
   shouting`. Etiquetas: emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper).
 - **Dados:** a faixa da dublagem brasileira dos títulos DUAL de `dados/videos`, sem a mídia de teste (Malcolm S01E01),
-  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treino-emocao`).
+  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treino/emocao`).
   Nunca `dados/gravacoes` (voz do usuário).
 - **Etiquetas:** `gemma3:12b` com o texto, 3 falas vizinhas de cada lado e o volume e o tom medidos como a lib mede
   (canal central a 8 kHz), relativos ao normal da voz; grito e sussurro só ficam se a medida confirmar
@@ -163,7 +163,8 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
    Cada medida fica em cache pelo áudio e pelo texto.
 3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10 (só informativas) e nos problemas graves: naturalidade, entonação e intensidade (comparadas com
    o ator, com folga para a diferença entre os idiomas: só perde nota a dublada que varia bem menos que ele), ritmo
-   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade e geral. Ênfase fica sem
+   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade (com a palavra ouvida com a
+   sílaba forte trocada como grave: a fala ganha outra semente na tentativa seguinte) e geral. Ênfase fica sem
    nota (não há medida validada). Variação de tom e de volume **não** vira nota de emoção.
 4. Liberada pelos defeitos medidos (escolha do usuário depois da calibração: o UTMOS não acompanhou o ouvido dele):
    nenhuma fala com problema grave, a fidelidade conferida em todas e nenhuma sem medida. A mídia vai para o nome
@@ -182,6 +183,23 @@ timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4�
 
 Liberada quer dizer "nenhum defeito medido", não "soa natural" (calibração em docs/modelos.md, "Avaliação automática
 da dublagem").
+
+## Próximo passo: quem fala pelo vídeo (proposta, não aprovada)
+
+A impressão de voz (ECAPA) não decide quem fala em falas de menos de 1 s: no Malcolm, "Towel!" foi para um personagem
+que junta a Kelly, o Hal e outra menina, e falas de outras pessoas foram para a Kelly (números em
+[modelos.md](modelos.md), "Personagem e sentido pela cena"). A proposta é olhar o vídeo:
+
+1. Rostos de cada quadro (YuNet, OpenCV, MIT, < 1 MB), em 720p a cada 2 ou 3 quadros, com rastreamento por sobreposição
+   e corte de cena.
+2. Qual rosto está falando em cada fala (Light-ASD, MIT, ~1 M de parâmetros, mAP 94,1; ou LR-ASD, 94,45, licença a
+   conferir), pelo rosto recortado e o áudio.
+3. Os rostos agrupados por identidade (ex.: facenet-pytorch, MIT) viram os personagens; a voz de cada um continua vindo
+   da fala mais longa dele. Fala fora da tela ou de costas fica com a impressão de voz.
+
+Antes de adotar: medir num teste isolado no Malcolm S01E01 (falas certas por personagem contra o vídeo, VRAM e tempo) e
+registrar em modelos.md. Baixar os pesos precisa da aprovação do usuário. Treinar do zero não compensa; rótulos fracos
+dos títulos DUAL (boca em sincronia com a voz) servem para ajustar o modelo depois.
 
 ## Fora do escopo
 

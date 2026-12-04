@@ -3,7 +3,7 @@
 Ensina o fine-tune pt-BR do OmniVoice (`edwixx/omnivoice-brpt-v15`, a voz da dublagem) a seguir uma etiqueta de emoção
 na instrução: `portuguese accent, angry, shouting`, `portuguese accent, sad`, `portuguese accent, whisper`... Os dados
 são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Dos dados, só o adaptador adotado vai para o
-Git (`modelos/emocao-v4`; as falas ficam em `dados/treino-emocao/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
+Git (`modelos/emocao-v7`; as falas ficam em `dados/treino/emocao/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
 [docs/modelos.md](../../../docs/modelos.md) e [docs/dublagem.md](../../../docs/dublagem.md).
 
 | Arquivo | O que faz |
@@ -13,11 +13,17 @@ Git (`modelos/emocao-v4`; as falas ficam em `dados/treino-emocao/`). Nunca use `
 | `rotular_audio.py` | Emoção de cada fala pelo áudio (emotion2vec+ large, na CPU): `falas/<título>.emo2vec.json`. Rótulo da 2ª rodada (`treinar.py --rotulos audio`) |
 | `treinar.py` | Pares (referência neutra da mesma voz → fala com emoção) e treino LoRA com o código do pacote (`omnivoice.training`: construtor, processador, colador, `OmniTrainer`); `--teste N` só mede memória e tempo |
 | `bancada.py` | As mesmas falas sem adaptador e com cada adaptador, em vozes criadas pela instrução: timbre (ECAPA com a amostra), tom, dinâmica; para escolher o passo antes de dublar |
+| `preparar_sons.py` | Risadas e suspiros da dublagem (adaptador v5): onde a legenda SDH em inglês marca [laughs]/[sighs], o maior trecho de voz fora das palavras na voz separada PT (0,25–2,5 s) vira alvo com o texto `[laughter]`/`[sigh]`; a fala mais perto diz de quem é a voz. Legenda com `_TESTE` no nome é pulada. `treinar.py --sons PASTA --repetir-sons 3 --excluir sorveteiro --neutras 2` |
+| `preparar_risadas.py` | Risadas do v8 achadas pelo **áudio original em inglês**, não pela legenda: na voz separada EN, trechos fora das frases (0,25–2 s) com probabilidade ≥ 0,7 nos detectores v4 e v5 (`dados/treino/risada`, o menor dos dois); o maior trecho de voz fora das palavras PT ao redor vira alvo `[laughter]` com referência neutra da mesma voz. Fica fora a risada PT com parte com tom > 0,6 (cantada) ou com o mesmo som da voz EN (correlação > 0,5: claque ou ator sem dublagem); a soprada (tom ≤ 0,45) é repetida 3×. A SDH só confere. `treinar.py --sons dados/treino/emocao-v8/risadas` (o campo `repetir` de cada som multiplica `--repetir-sons`) |
+| `filtrar_risadas.py` | Risadas de `preparar_risadas.py` filtradas pela forma dos pulsos (v9): ficam as de 3 ou mais pulsos a até 250 ms um do outro com queda de 5 dB ou mais (risada ligada, com respiro), as com ar (planura ≥ 0,01) repetidas 3×; rajada única, cantada e suspiro saem. No v8: 80 de 274, 23 com ar. `python filtrar_risadas.py <risadas> <bases com voz/...> <saída>` |
+| `preparar_risadas_en.py` | Risadas dos **próprios atores, em inglês** (v9): candidatos e probabilidade como `preparar_risadas.py`; o alvo é a risada separada de novo em banda cheia do canal central EN (`/en44/<título>.flac`, extraído antes com ffmpeg no Windows: a imagem não tem ffmpeg) e a referência é uma fala neutra do mesmo personagem (ECAPA ≥ 0,5), o mesmo trecho em inglês transcrito pelo Speaches e recortado da 1ª à última palavra. Fica fora referência com menos de 3 palavras ou 1,2 s e risada com tom fora de −4 a +10 semitons da referência (outra pessoa rindo). Grava `<título>.ref.pt` além dos tokens; `treinar.py` usa o par como está (`ref_propria`) |
+| `pulsos_risada.py` | Forma da risada: pulsos (picos a até 14 dB do topo, vale de 5 dB), duração a −10 dB, ataque, queda em 50 ms, intervalo, parte com tom, planura espectral (ar) e variação do tom. Usado por `filtrar_risadas.py` e nas medidas das risadas geradas |
+| `residuo.py` | Resíduo por fala (canal central menos voz separada, dB) em `falas/<título>.residuo.json`, só CPU; `treinar.py --residuo-max -10` deixa de fora as falas sujas (alvo e referência). Segundo argumento: outra pasta com `central/` e `voz/` (só leitura) |
 | `../../../docker/dublador/lora.py` | O adaptador (sem `peft`): o treino salva `lora.safetensors` + `lora.json`; o servidor carrega e liga por pedido |
 
 ## Passo a passo
 
-Rode com a GPU livre (nenhum outro serviço nem outra sessão usando). `DADOS` = `F:\Projeto\transcritor-lib\dados\treino-emocao`.
+Rode com a GPU livre (nenhum outro serviço nem outra sessão usando). `DADOS` = `F:\Projeto\transcritor-lib\dados\treino\emocao`.
 
 ```powershell
 # 1. Faixa PT-BR de cada título (S01E01 fica de fora: é a mídia de teste da dublagem)
@@ -36,7 +42,8 @@ docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -
 # 5. Etiquetas (Ollama ligado com gemma3:12b; docker compose up -d ollama)
 python scripts\treino\emocao\etiquetar.py DADOS
 
-# 6. Treino (pare o Ollama antes: docker stop ollama)
+# 6. Treino (não pare o Ollama: só descarregue o gemma3:12b, que ocupa ~8 GB de VRAM)
+Invoke-RestMethod http://localhost:11434/api/generate -Method Post -Body '{"model":"gemma3:12b","keep_alive":0}'
 docker run --rm --gpus all --shm-size 4g -e PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True `
   -v transcritor-dublador-hf:/root/.cache/huggingface -v DADOS:/dados `
   -v ${PWD}\scripts\treino\emocao:/s -v ${PWD}\docker\dublador:/app --entrypoint python transcritor/dublador:omnivoice-0.2.4 `

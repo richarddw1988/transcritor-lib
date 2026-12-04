@@ -4,7 +4,7 @@ Roda na imagem do dublador com o código de treino do próprio pacote (omnivoice
 processador das amostras, colador e OmniTrainer):
 
   docker run --rm --gpus all --shm-size 4g -v transcritor-dublador-hf:/root/.cache/huggingface \
-    -v F:\\...\\dados\\treino-emocao:/dados -v ${PWD}\\scripts\\treino\\emocao:/s -v ${PWD}\\docker\\dublador:/app \
+    -v F:\\...\\dados\\treino\\emocao:/dados -v ${PWD}\\scripts\\treino\\emocao:/s -v ${PWD}\\docker\\dublador:/app \
     --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/treinar.py /dados /dados/lora [--passos N] [--teste N]
 
 Cada amostra imita o pedido da dublagem: referência = outra fala da mesma voz (impressão ECAPA >= 0,6), etiquetada
@@ -40,6 +40,8 @@ from omnivoice.training.config import TrainingConfig  # noqa: E402
 MODELO = "edwixx/omnivoice-brpt-v15"
 SOTAQUE = "portuguese accent"
 SEMELHANCA_REFERENCIA = 0.6
+# A fala vizinha de uma risada costuma ser curta e de impressão fraca: com 0,6, só 18 de 75 risadas achavam referência.
+SEMELHANCA_REFERENCIA_SOM = 0.45
 REFERENCIA_MIN, REFERENCIA_MAX = 2.5, 10.0
 MIN_VIZINHOS = 5  # alvo sem outras falas da mesma voz costuma ser fala misturada (duas pessoas) ou ruído
 MAX_TOKENS_ALVO = 375  # 15 s a 25 quadros por segundo
@@ -78,18 +80,34 @@ def pontuado(texto: str) -> str:
 
 
 def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
-                 por_classe: int = 0) -> tuple[list[dict], list[dict], dict]:
+                 por_classe: int = 0, excluir: tuple[str, ...] = (), neutras_por_emocao: float = NEUTRAS_POR_EMOCAO,
+                 sons: list[str] | str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
+                 repetir_reforco: int = 1, residuo_max: float | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
     por_classe: no máximo tantos pares por instrução (0 = sem limite), para a classe grande não abafar as outras.
+    residuo_max: falas com resíduo (residuo.py, dB) acima disso não entram nem como alvo nem como referência.
     """
     rng = random.Random(semente)
     pares, avaliacao = [], []
     todos_emocao, todos_neutras = [], []
     resumo: dict = {"titulos": {}, "instrucoes": {}, "rotulos": rotulos_de, "por_classe": por_classe}
+    # Reforços (reforcos.py): perguntas da dublagem cujo tom sobe no fim e sussurros de verdade (pouca voz sonora) entram
+    # repetir_reforco vezes; as falas etiquetadas "whisper" que não são sussurro passam a "normal".
+    sobem, sussurros, falsos = set(), set(), set()
+    if reforcos:
+        with open(reforcos, encoding="utf-8") as arq:
+            dados_reforco = json.load(arq)
+        sobem = {(t, i) for t, i, _ in dados_reforco["perguntas_sobem"]}
+        sussurros = {(t, i) for t, i, _ in dados_reforco["sussurros"]}
+        falsos = {(t, i) for t, i, _ in dados_reforco["sussurros_falsos"]}
+    obrigatorios: list[dict] = []
     for caminho in sorted(glob.glob(os.path.join(pasta, "falas", "*.rotulos.json"))):
         nome = os.path.basename(caminho)[: -len(".rotulos.json")]
+        if nome in excluir:
+            resumo.setdefault("excluidos", []).append(nome)  # título de teste: nem alvo nem referência
+            continue
         with open(os.path.join(pasta, "falas", f"{nome}.json"), encoding="utf-8") as arq:
             falas = json.load(arq)
         with open(caminho, encoding="utf-8") as arq:
@@ -97,15 +115,23 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         if rotulos_de == "audio":
             with open(os.path.join(pasta, "falas", f"{nome}.emo2vec.json"), encoding="utf-8") as arq:
                 rotulos = [rotulo_audio(e, r) for e, r in zip(json.load(arq), rotulos)]
+        rotulos = [{**r, "entrega": "normal"} if (nome, k) in falsos else r for k, r in enumerate(rotulos)]
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
-        neutras = np.array([r["emocao"] == "neutral" and r["entrega"] == "normal"
+        residuo = os.path.join(pasta, "falas", f"{nome}.residuo.json")
+        sujas = set()
+        if residuo_max is not None and os.path.exists(residuo):
+            with open(residuo, encoding="utf-8") as arq:
+                sujas = {k for k, d in enumerate(json.load(arq)) if d is not None and d > residuo_max}
+            resumo.setdefault("residuo_fora", {})[nome] = len(sujas)
+        neutras = np.array([k not in sujas and r["emocao"] == "neutral" and r["entrega"] == "normal"
                             and REFERENCIA_MIN <= f["fim"] - f["inicio"] <= REFERENCIA_MAX and abs(r["volume_db"] or 0) < 6
-                            for f, r in zip(falas, rotulos)])
+                            for k, (f, r) in enumerate(zip(falas, rotulos))])
         com_emocao, so_neutras, sem_fim = [], [], 0
         for i, (f, r) in enumerate(zip(falas, rotulos)):
-            if r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO:
+            if (r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO
+                    or i in sujas):
                 continue
             if f.get("fim_limpo") is False:
                 # Alvo que não termina em silêncio ensina a terminar seco (ver preparar.py); ainda serve de referência.
@@ -122,28 +148,83 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                        "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
                        "semelhanca": round(float(sem[i, j]), 3)}
                 (com_emocao if emocional else so_neutras).append(par)
+                if (nome, i) in sobem or (nome, i) in sussurros:
+                    obrigatorios.append(par)
         if not por_classe:  # como no adaptador v1: neutras limitadas por título
             rng.shuffle(so_neutras)
-            so_neutras = so_neutras[: int(len(com_emocao) * NEUTRAS_POR_EMOCAO)]
+            so_neutras = so_neutras[: int(len(com_emocao) * neutras_por_emocao)]
+        # Sons sem palavra (preparar_sons.py): risada e suspiro da dublagem, com a referência neutra mais parecida com a
+        # fala vizinha (a mesma pessoa); o texto é a marca não verbal do OmniVoice.
+        n_sons = 0
+        for pasta_sons in ([sons] if isinstance(sons, str) else (sons or [])):
+            if not os.path.exists(os.path.join(pasta_sons, f"{nome}.json")):
+                continue
+            with open(os.path.join(pasta_sons, f"{nome}.json"), encoding="utf-8") as arq:
+                lista_sons = json.load(arq)
+            tokens_sons = torch.load(os.path.join(pasta_sons, f"{nome}.tokens.pt"))
+            ref_sons = os.path.join(pasta_sons, f"{nome}.ref.pt")
+            tokens_ref = torch.load(ref_sons) if os.path.exists(ref_sons) else None
+            for k, som in enumerate(lista_sons):
+                if som.get("ref_propria"):  # preparar_risadas_en.py: risada do ator com fala neutra dele, em inglês
+                    for _ in range(repetir_sons * som.get("repetir", 1)):
+                        com_emocao.append({"titulo": nome, "alvo": f"{os.path.basename(pasta_sons)}{k}", "tokens_alvo": tokens_sons[k],
+                                           "tokens_referencia": tokens_ref[k], "referencia": -1, "texto": som["texto"],
+                                           "texto_referencia": pontuado(som["texto_referencia"]), "instrucao": SOTAQUE,
+                                           "som": som["tipo"], "semelhanca": 1.0})
+                    n_sons += 1
+                    continue
+                v = som["vizinha"]
+                candidatas = np.flatnonzero(neutras & (sem[v] >= SEMELHANCA_REFERENCIA_SOM))
+                if len(candidatas) == 0:
+                    continue
+                j = int(candidatas[np.argmax(sem[v, candidatas])])
+                for _ in range(repetir_sons * som.get("repetir", 1)):  # preparar_risadas.py: a soprada entra mais vezes
+                    com_emocao.append({"titulo": nome, "alvo": f"som{k}", "tokens_alvo": tokens_sons[k], "tokens_referencia": tokens[j],
+                                       "referencia": j, "texto": som["texto"], "texto_referencia": pontuado(falas[j]["texto"]),
+                                       "instrucao": SOTAQUE, "som": som["tipo"], "semelhanca": round(float(sem[v, j]), 3)})
+                n_sons += 1
         todos_emocao += com_emocao
         todos_neutras += so_neutras
-        resumo["titulos"][nome] = {"falas": len(falas), "com_emocao": len(com_emocao), "neutras": len(so_neutras),
-                                   "sem_fim_em_silencio": sem_fim}
+        resumo["titulos"][nome] = {"falas": len(falas), "com_emocao": len(com_emocao) - n_sons * repetir_sons, "neutras": len(so_neutras),
+                                   "sem_fim_em_silencio": sem_fim, "sons": n_sons}
     if por_classe:
         por_instrucao: dict = {}
         for par in todos_emocao:
-            por_instrucao.setdefault(par["instrucao"], []).append(par)
+            por_instrucao.setdefault(par.get("som") or par["instrucao"], []).append(par)
         todos_emocao = []
         for lista in por_instrucao.values():
             rng.shuffle(lista)
             todos_emocao += lista[:por_classe]
         rng.shuffle(todos_neutras)
-        todos_neutras = todos_neutras[: int(len(todos_emocao) * NEUTRAS_POR_EMOCAO)]
+        todos_neutras = todos_neutras[: int(len(todos_emocao) * neutras_por_emocao)]
+    resumo["reforcos"] = {"perguntas_sobem": len(sobem), "sussurros": len(sussurros), "sussurros_falsos": len(falsos),
+                          "pares_reforcados": len(obrigatorios), "repetir": repetir_reforco}
+    todos_emocao += [{**par, "reforco": True} for par in obrigatorios for _ in range(repetir_reforco)]
     for par in todos_emocao + todos_neutras:
         chave = int(hashlib.md5(f"{par['titulo']}/{par['alvo']}".encode()).hexdigest(), 16)
         (avaliacao if chave % 33 == 0 else pares).append(par)
-        resumo["instrucoes"][par["instrucao"]] = resumo["instrucoes"].get(par["instrucao"], 0) + 1
+        chave_resumo = par.get("som") or par["instrucao"]
+        resumo["instrucoes"][chave_resumo] = resumo["instrucoes"].get(chave_resumo, 0) + 1
     return pares, avaliacao, resumo
+
+
+class TokenizadorNaoVerbal:
+    """O tokenizador de texto com a marca não verbal ([laughter], [sigh]) tokenizada sozinha, como na geração
+    (omnivoice.models.omnivoice._tokenize_with_nonverbal_tags); o resto passa direto."""
+
+    def __init__(self, base):
+        self.base = base
+
+    def __getattr__(self, nome):
+        return getattr(self.base, nome)
+
+    def __call__(self, texto, *args, **kwargs):
+        from omnivoice.models.omnivoice import _NONVERBAL_PATTERN, _tokenize_with_nonverbal_tags
+
+        if isinstance(texto, str) and _NONVERBAL_PATTERN.search(texto) and kwargs.get("return_tensors") == "pt":
+            ids = _tokenize_with_nonverbal_tags(texto, self.base)
+            return type("Saida", (), {"input_ids": ids, "attention_mask": torch.ones_like(ids)})()
+        return self.base(texto, *args, **kwargs)
 
 
 def amostra(par: dict, sem_condicao: float = 0.0) -> dict:
@@ -216,6 +297,15 @@ def main() -> None:
     p.add_argument("--por-classe", type=int, default=0, help="máximo de pares por instrução (0 = sem limite)")
     p.add_argument("--guardar", type=int, default=0, help="salva o adaptador a cada N passos (0 = só no fim)")
     p.add_argument("--so-pares", action="store_true", help="só mostra o resumo dos pares, sem treinar")
+    p.add_argument("--excluir", nargs="*", default=[], help="títulos de teste, fora do treino (ex.: sorveteiro)")
+    p.add_argument("--neutras", type=float, default=NEUTRAS_POR_EMOCAO, help="neutras por fala com emoção")
+    p.add_argument("--sons", nargs="+", help="pastas de preparar_sons.py, preparar_risadas.py, filtrar_risadas.py ou "
+                   "preparar_risadas_en.py (som com a marca não verbal)")
+    p.add_argument("--repetir-sons", type=int, default=1, help="quantas vezes cada som entra (são poucos)")
+    p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
+    p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")
+    p.add_argument("--residuo-max", type=float, help="deixa de fora as falas com resíduo (residuo.py) acima deste dB")
+    p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
@@ -224,7 +314,10 @@ def main() -> None:
         torch.cuda.set_per_process_memory_fraction(11 / 12)
     from huggingface_hub import snapshot_download
 
-    pares, avaliacao, resumo = montar_pares(a.dados, rotulos_de=a.rotulos, por_classe=a.por_classe)
+    pares, avaliacao, resumo = montar_pares(a.dados, rotulos_de=a.rotulos, por_classe=a.por_classe, excluir=tuple(a.excluir),
+                                            neutras_por_emocao=a.neutras, sons=a.sons, repetir_sons=a.repetir_sons,
+                                            reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
+                                            residuo_max=a.residuo_max)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
@@ -257,6 +350,15 @@ def main() -> None:
     modelo.to(torch.bfloat16)  # pesos congelados em bf16; o adaptador fica em fp32
     trocados = lora.aplicar(modelo, a.r, a.alpha, dropout=0.05)
     treinaveis = lora.parametros(modelo)
+    if a.inicial:  # continua de um adaptador (mesmo r e alpha): só os pesos, o LoRA já está aplicado
+        from safetensors.torch import load_file
+
+        pesos = load_file(os.path.join(a.inicial, "lora.safetensors"))
+        faltando = set(treinaveis) - set(pesos)
+        if faltando:
+            raise ValueError(f"adaptador inicial sem {len(faltando)} pesos")
+        modelo.load_state_dict({n: p.to(next(modelo.parameters()).device) for n, p in pesos.items()}, strict=False)
+        print(f"começando de {a.inicial}", flush=True)
     for parametro in treinaveis.values():
         parametro.requires_grad_(True)
     # Sem isto, lotes de 6000 tokens passam de 11 GB só de ativações (medido); refaz a ida de cada camada na volta.
@@ -265,7 +367,7 @@ def main() -> None:
           flush=True)
 
     processador = OmniVoiceSampleProcessor(
-        text_tokenizer=tokenizador, num_channels=config.num_audio_codebook, audio_mask_id=config.audio_mask_id,
+        text_tokenizer=TokenizadorNaoVerbal(tokenizador), num_channels=config.num_audio_codebook, audio_mask_id=config.audio_mask_id,
         prompt_ratio_range=config.prompt_ratio_range, mask_ratio_range=config.mask_ratio_range,
         drop_cond_ratio=config.drop_cond_ratio, language_ratio=config.language_ratio,
         use_pinyin_ratio=config.use_pinyin_ratio, instruct_ratio=config.instruct_ratio,
@@ -293,6 +395,8 @@ def main() -> None:
             lora.salvar(self.accelerator.unwrap_model(self.model), os.path.join(a.saida, f"passo-{step}"), {
                 "r": a.r, "alpha": a.alpha, "alvos": list(lora.ALVOS), "modelo": MODELO, "passos": step,
                 "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
+                "excluidos": a.excluir, "neutras": a.neutras, "sons": bool(a.sons), "repetir_sons": a.repetir_sons,
+                "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco,
             })
 
     treinador = TreinadorLora(model=modelo, config=config, train_dataloader=carregador,

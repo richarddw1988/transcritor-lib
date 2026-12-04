@@ -11,8 +11,11 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 |---|---|---|---|---|---|---|
 | Estimador de acústica **v1** | nenhuma (treinado do zero) | achar o personagem que fala por aparelho (telefone, computador) | **em uso** na dublagem (`/acustica` do dublador) | `docker/dublador/acustica/modelo.pt` | 4,9 MB | [scripts/treino/acustica](../scripts/treino/acustica/README.md) |
 | Estimador de acústica v2, v3 sala, v3 bandas | v1 | bandas, sala e aparelho com voz separada / mistura | **não adotados** (ver 5) | `modelos/acustica-v2/`, `acustica-v3-sala/`, `acustica-v3-bandas/` | 4,9 MB cada | idem |
-| Adaptador de emoção **v4** (LoRA) | `edwixx/omnivoice-brpt-v15` | seguir etiqueta de emoção na voz da dublagem | **experimental, desligado** (`dublar --emocao`) | `modelos/emocao-v4/` | 40 MB | [scripts/treino/emocao](../scripts/treino/emocao/README.md), skill `treinar-voz-emocao` |
+| Adaptador de emoção v4 (LoRA) | `edwixx/omnivoice-brpt-v15` | seguir etiqueta de emoção na voz da dublagem | substituído pelo v7 em 2026-12-02 (guardado) | `modelos/emocao-v4/` | 40 MB | [scripts/treino/emocao](../scripts/treino/emocao/README.md), skill `treinar-voz-emocao` |
+| Adaptador de emoção **v7** (LoRA, 2026-12-02) | idem | expressão e entonação fala a fala (sem risada SDH) | **em uso**, ligado por padrão (`dublar --sem-emocao` desliga) | `modelos/emocao-v7/` | 40 MB | idem, `residuo.py` |
 | Adaptador de emoção v1, v2, v3 | idem | idem | **apagados** (trocados pelo seguinte) | não | 40 MB cada | idem |
+| Adaptador de emoção **v5** (LoRA, 2026-12-01) | idem | expressão fala a fala: entonação, emoção, risada e suspiro (`[laughter]`, `[sigh]`) | **em escuta**, não adotado | não (cópia de segurança) | 40 MB | idem, `preparar_sons.py` |
+| Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
 
 Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
@@ -34,20 +37,22 @@ Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 30
 
 ## 3. Títulos e para que cada um serve
 
-| Título (DUAL) | Emoção v4 | Acústica v1–v3 | Whisper LoRA | Medidas da dublagem |
-|---|---|---|---|---|
-| Malcolm S01E01 | fora | **validação** | treino | mídia de teste da dublagem (10 min) |
-| Malcolm S01E02–E04 | treino | treino | treino (E02–E03) / **teste** (E04) | — |
-| Mortal Kombat 2 | treino | treino | treino (1ª metade) / **teste** (2ª) | — |
-| Quando o Céu se Engana | treino | treino | — | — |
-| O Sorveteiro | treino | treino | — | — |
-| Truque de Mestre 3 | treino | **teste sintético retido** | — | — |
-| Welcome to Derry S00E01 | **treino** (título inteiro) | **teste** (5:00–15:00) | — | teste "nunca visto" |
-| Superman (2025) | **treino** (título inteiro) | **teste** (20:00–30:00) | — | teste "nunca visto" |
+| Título (DUAL) | Emoção v4 | Emoção v5 | Acústica v1–v3 | Whisper LoRA | Medidas da dublagem |
+|---|---|---|---|---|---|
+| Malcolm S01E01 | fora | **validação** | **validação** | treino | mídia de teste da dublagem (10 min) |
+| Malcolm S01E02–E04 | treino | treino (+ risadas e suspiros pela SDH) | treino | treino (E02–E03) / **teste** (E04) | — |
+| Mortal Kombat 2 | treino | treino (+ SDH) | treino | treino (1ª metade) / **teste** (2ª) | — |
+| Quando o Céu se Engana | treino | treino | treino | — | — |
+| O Sorveteiro | treino | **teste** (título inteiro fora) | treino | — | — |
+| Truque de Mestre 3 | treino | treino | **teste sintético retido** | — | — |
+| Welcome to Derry S00E01 | **treino** (título inteiro) | treino (+ SDH) | **teste** (5:00–15:00) | — | teste "nunca visto" |
+| Superman (2025) | **treino** (título inteiro) | treino | **teste** (20:00–30:00) | — | teste "nunca visto" |
 
 **Atenção:** Derry e Superman são "nunca vistos" para o estimador de acústica e para as réguas de áudio, mas **o
 adaptador de emoção v4 treinou com os dois títulos inteiros**. Medidas de emoção ou prosódia com `--emocao` nesses dois
 trechos não valem como teste; para isso, use o Malcolm S01E01 ou separe um título novo antes do próximo treino de emoção.
+O v5 deixou o Sorveteiro inteiro fora (declarado antes do treino, 2026-12-01) e partiu do modelo base, não do v4.
+Decisão do usuário (2026-12-01): a lib não usa a legenda SDH para marcar risada; o v5 vale só para expressão e entonação, e as risadas continuam as do ator, no fundo original ("Não, só expressão e entonação").
 
 ## 4. Adaptador de emoção (LoRA do OmniVoice pt-BR)
 
@@ -61,14 +66,17 @@ Perda só no alvo. O serviço carrega o adaptador sem `peft` (`docker/dublador/l
 etiqueta (`DUBLADOR_LORA_MODO=emocao`).
 
 **Dados:** faixa PT-BR dos títulos da seção 3, transcrita pela lib, canal central separado pelo Demucs `htdemucs_ft` a
-24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55). Ficam em `dados/treino-emocao/` do clone principal
-(`F:\Projeto\transcritor-lib\dados\treino-emocao`), fora do Git.
+24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55). Ficam em `dados/treino/emocao/` do clone principal
+(`F:\Projeto\transcritor-lib\dados\treino\emocao`), fora do Git.
 
 | Rodada | Data | Etiquetas | Pares / passos | Tempo / pico de VRAM | Resultado | Destino |
 |---|---|---|---|---|---|---|
 | v1 | 2026-11-28 | `gemma3:12b` pelo texto + volume e tom medidos | 2.305 / 214 (4 épocas, lr 1e-4) | 17,5 min / 3,27 GB | r do tom 0,63 → 0,67; escuta: "as vozes ficaram estranhas"; fim das falas seco (−18 dB) | apagado |
 | v2, v3 | 2026-11-28 | emotion2vec+ large pelo áudio (até 500 por classe); v3 com 10% sem condição (CFG) | 1.000 passos, lr 2e-4 | 90 min / 3,30 GB | tom r 0,06 → 0,10; escuta: "nenhum convence" | apagados |
 | **v4** | 2026-11-28 | como v3, só recortes que terminam em silêncio; + Derry e Sorveteiro | 1.140 / 350 | 53 min / 3,15 GB | fim da fala −41 dB (sem adaptador −42); erro de palavras na bancada 6,5% → 4,8%; escuta: "cortes sumiram", emoção "melhorou um pouco" mas "ainda não convence" | **em `modelos/emocao-v4/`**, desligado por padrão |
+| **v5** | 2026-12-01 | do modelo base (sem o Sorveteiro, que o v4 viu), rótulo pelo áudio, até 500 pares por classe, neutras até 2× as com emoção (entonação fala a fala) e 57 risadas e suspiros da dublagem (marca SDH em inglês, `preparar_sons.py`; texto `[laughter]`/`[sigh]`, cada um 3×) | 1.238 / 700 (passo-350 guardado) | 53,2 min / 3,13 GB (3,40 reservado) | perda de avaliação 5,56 → 5,12; bancada (60 falas: 25 do Malcolm E01, 24 do Sorveteiro, risadas, suspiros): perguntas terminam −3,1 st (base) / −2,4 (v4) / −1,4 (v5), afirmações −1,3 / −1,3 / −2,2; risada com voz (fração de quadros com tom) 0,04 / 0,56 / 0,57; sussurro 0,85 / 1,00 / 0,86 (não sussurra em nenhum); ECAPA com a amostra nas falas com emoção 0,660 / 0,659 / 0,680; fim da fala −20 / −39 / −39 dB; escuta: pendente | cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v5` (não adotado ainda) |
+| v6 | 2026-12-01 | do v5 (lr 1e-4), com reforço 3× das perguntas da dublagem cujo tom sobe no fim (88 de 368 perguntas: na dublagem profissional a pergunta termina caindo, mediana −1,9 st em 120, só 20% sobem) e dos sussurros de verdade (77 de 188 etiquetados "whisper" têm menos de 35% de quadros com tom; os outros 111 passaram a "normal"); 44 pares reforçados (os outros sem referência ou sem rótulo de emoção) | 1.368 / 400 (passo-200 guardado) | 31,3 min / 3,08 GB (3,34 reservado) | perda de avaliação 4,99 → 4,60; bancada (as mesmas 60 falas), base / v4 / v5 / v6: fim das perguntas −3,1 / −2,4 / −1,4 / −2,0 st, afirmações −1,3 / −1,3 / −2,2 / −2,5, risada com voz 0,04 / 0,56 / 0,57 / 0,32, sussurro (fração com tom) 0,85 / 1,00 / 0,86 / 0,83, ECAPA nas falas com emoção 0,660 / 0,659 / 0,680 / 0,671: não resolveu pergunta nem sussurro; escuta: pendente | cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v6` |
+| **v7** | 2026-12-02 | do modelo base, receita do v5 sem risadas e suspiros SDH (decisão do usuário), com 41 títulos novos da dublagem profissional (Se Beber, Não Case! 1–3, HIMYM T8 dublada, Spider-Noir T1, Quarteto Fantástico, Capitão América, Origem T4 E02/E04, Quase Irmãos; Thunderbolts de teste; 29,4 h, 16.745 falas novas) somados aos 9 antigos; rótulo pelo áudio, até 2.000 pares por classe (com 500 a maior parte das falas novas ficaria de fora), neutras até 2×; fora: Sorveteiro e Thunderbolts | 4.066 / 2.400 (passos 600, 1.200, 1.800 guardados) | ~3 h 13 min / pico não medido (o log do treino foi cortado; 5,3 GB em uso na placa) | perda de avaliação 5,18 → 4,81–4,99 (menor 4,68 no passo 1.200, oscila muito); bancada (as mesmas 60 falas), base / v5 / v7-600 / v7-1200 / v7-2400: fim das perguntas −3,1 / −1,4 / −1,6 / −2,6 / −1,2 st, afirmações −1,3 / −2,2 / −1,1 / −1,0 / −2,7, risada com voz 0,04 / 0,57 / 0,59 / 0,55 / 0,70, sussurro (fração com tom) 0,85 / 0,86 / 0,87 / 0,93 / 0,92, ECAPA nas falas com emoção 0,660 / 0,680 / 0,653 / 0,662 / 0,657, fim da fala −20 / −39 / −42 / −47 / −45 dB; tom mediano da tristeza 13,3 / 14,6 / 18,8 / 16,4 / 18,3 st: o 2.400 ganha do v5 em pergunta, afirmação e risada, perde um pouco no timbre, sussurro não resolvido (18 pares de sussurro); escuta do usuário (2026-12-02, Malcolm E01): a entonação da Lois melhorou; a risada de 1:39 ficou boa; a de 1:22 ainda não (curta e com voz cheia: 69% com tom contra 26% no original); 2:37 não é sussurro: a fala original é baixa por ser de longe, e a etiqueta, o personagem e a montagem dos gritos de "Towel!" erram (não a tradução); **adotado** pelo usuário em 2026-12-02 (`modelos/emocao-v7`) | cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v7` (passos 1.200 e 2.400) |
 
 Contagem por título e etiqueta do v4: `modelos/emocao-v4/lora.json` (campo `resumo`).
 
@@ -79,6 +87,134 @@ Contagem por título e etiqueta do v4: `modelos/emocao-v4/lora.json` (campo `res
 **O que sobra:** "surprised" sai demais nas etiquetas; "scared" tem poucos exemplos; a emoção não convence na escuta.
 Próxima tentativa proposta (aguarda aprovação): LoRA de **prosódia/expressão** com a dublagem profissional como alvo
 fala a fala (não só uma etiqueta), separando um título de teste que o treino não veja.
+
+**Resíduo por fala (2026-12-02, `residuo.py`):** quanto do canal central sobra fora da voz separada, 10·log10(energia(central − voz) / energia(voz)) no trecho da fala. Nas 22.264 falas (50 títulos): mediana −29,1 dB, p90 −9,0; acima de −10 dB 2.604 (11,7%), acima de −6 dB 1.311 (5,9%). Mais sujos: Origem E02 (mediana −15,5), Se Beber 3 (−15,8), Quarteto (−17,1), Mortal Kombat 2 (−21,7); mais limpos: HIMYM T8 (~−37), Malcolm (−37 a −39). Com `--residuo-max -10` os pares do v7 passam de 4.066 a 3.684 (grito 105 → 75; sussurro não muda): proposto para o v8.
+
+**Risadas do v8 pelo áudio original (2026-12-03, `preparar_risadas.py`):** 38 títulos com voz EN separada (sem Malcolm E01 e Sorveteiro). Os detectores v4+v5 (mínimo ≥ 0,7) acharam 268 risadas no inglês; 9 saíram por ter o mesmo som na faixa PT (claque ou ator sem dublagem), as demais por tom alto ou sem trecho de voz no PT. Entram 172 no treino, 141 sopradas (repetidas 3×). Por título: HIMYM T8 1–10 por episódio (117 no total), Spider Noir 1–8, Malcolm E02–E04 4/3/7, Mortal Kombat 2 4, Quarteto 5, Derry E00 2. Concordância com a SDH baixa (a SDH marca risadas que a voz separada não tem e vice-versa): ela só confere, não decide.
+
+**Adaptador v8 (2026-12-03, em escuta):** receita do v7 + `--residuo-max -10` + risadas pelo áudio original (`--sons`, `preparar_risadas.py`) + 3 filmes de sussurro/medo (Um Lugar Silencioso, Dia Um, Silent Hill: Regresso para o Inferno). Com a voz EN separada de mais 13 títulos (51 no total), os detectores acharam 431 risadas; 274 passaram nos filtros (210 sopradas) e 179 entraram no treino (as outras caíram no resíduo ou sem referência neutra da mesma voz), 459 pares `[laughter]` com as repetições. O resíduo tirou 2.402 falas; 4.279 pares (neutras 1.449, alegria 925, raiva 794, risada 459, tristeza 244, surpresa 143, grito 184, medo 48, sussurro 33). Os 3 filmes deram 504 falas, mas só 25 com emoção depois dos cortes (Um Lugar Silencioso nenhuma): pouca fala, baixa ou sob música. Treino 2.400 passos, 3 h 34 min, pico na bancada 3,4 GB.
+
+| Régua | v7 | v8 1200 | v8 1800 | v8 2400 |
+|---|---|---|---|---|
+| Bancada: fim da pergunta / afirmação (st) | −1,2 / −2,7 | −1,3 / −1,4 | −0,8 / −2,0 | −3,1 / −0,8 |
+| Bancada: risada com voz | 0,70 | 0,02 | 0,23 | 0,45 |
+| Bancada: ECAPA nas falas com emoção | 0,657 | 0,658 | 0,685 | 0,671 |
+| Bancada: sussurro com voz | 0,92 | 0,87 | 0,89 | 0,91 |
+| Malcolm, 9 risadas na voz da lib (v33d), 16 sementes: sopradas (de 144) | 22 | 34 | 36 | 39 |
+| idem: distância da escolhida até o ator / erro da parte com tom | 0,78 / 0,23 | 0,49 / 0,14 | 0,46 / 0,26 | 0,46 / 0,12 |
+| idem: parte com tom da escolhida em 1:22 (ator 0,34) / 1:39 (ator 0,20) | 0,55 / 0,75 | 0,69 / 0,40 | 0,62 / 0,48 | 0,65 / 0,30 |
+
+O passo 2400 inverte pergunta e afirmação; o 1800 é o candidato. Dublagem v34 (Malcolm E01 10 min, padrão da v33c com o v8 1800): graves 21 (v33c 22), geral 9,0 (9,0), furos contra a legenda 7 (8); 133 min, porque a dublagem refez a adaptação da tradução (cache novo, só com os JSON da v33c: a chave do cache de voz não tem o adaptador, então trocar de adaptador pede cache sem os WAV). Trechos e página das risadas isoladas em `dados/testes/escuta-emocao/`.
+
+**Adaptador v9 (2026-12-04, em escuta; risadas dos próprios atores):** a escuta do v8 achou as risadas geradas secas ou
+cantadas, e a forma dos pulsos (`pulsos_risada.py`) mostrou que só 23 das 261 risadas PT do treino têm a forma da do
+ator (pulsos ligados com respiro e com ar). Receita do v8 com as risadas trocadas: as da dublagem filtradas pela forma
+(`filtrar_risadas.py`: 80 de 274, 23 com ar, repetidas 3×) e as dos atores no inglês (`preparar_risadas_en.py`: canal
+central EN em banda cheia de 18 títulos, referência neutra do mesmo personagem transcrita pelo Speaches; 82 de 192
+achadas, repetidas 2×; saíram 63 sem referência e 32 com tom de outra pessoa). HIMYM, Spider-Noir e Quarteto ficaram
+de fora: a voz EN deles só existe a 16 kHz. 251 pares `[laughter]`; treino 2.400 passos, 3 h 37 min, pico 3,6 GB,
+perda de avaliação 4,68 (o treino caiu uma vez no passo 264 com o reinício do Windows e recomeçou do zero).
+
+| Régua | v7 | v8 1800 | v9 1200 | v9 1800 | v9 2400 |
+|---|---|---|---|---|---|
+| Fim da pergunta / afirmação (st) | −1,2 / −2,7 | −0,8 / −2,0 | −2,8 / −2,0 | −2,8 / −1,1 | −2,0 / −1,5 |
+| Risada: parte com voz | 0,70 | 0,23 | 0,72 | 0,71 | 0,64 |
+| ECAPA com emoção | 0,657 | 0,685 | 0,660 | 0,669 | 0,669 |
+| 9 risadas do Malcolm: distância à forma do ator (32 sementes) | 1,83 | 1,36 | 1,40 | 1,96 | 1,56 |
+| Sementes com ar (planura ≥ 0,01), de 288 | 10 | 26 | 8 | 11 | 6 |
+
+As risadas dos atores não deram ar nem forma: o v9 fica no nível do v8 1800 na forma e abaixo dele no sopro (o ator tem
+planura mediana 0,015; as escolhidas, 0,002–0,003 em todas as versões). Provável: 82 risadas contra ~4 mil falas pesam
+pouco, e o alvo em banda cheia ainda leva música e claque. Página: `dados/testes/escuta-emocao/risadas-v9/` (v7, v8
+1800 e v9 1200 pela forma, em ordem sorteada).
+
+**Pergunta pelo áudio (2026-12-04, não serve):** 43 mil frases de 196 títulos com SDH em inglês e voz separada
+(`scripts/treino/pergunta`), rótulo pelo "?" da legenda, só as sem cara de pergunta no texto (as que o Whisper deixa
+com ponto). Tom do fim da frase em regressão logística (`tom.py`, `treinar.py`): AUC 0,61–0,65 nos títulos de fora;
+a rede do detector de risada no fim da frase (`detector.py`): 0,47–0,48. Nenhum limiar chega a 80% de acerto nas
+marcadas. Falta rótulo de tempo exato (a legenda erra a ponta) e são poucas (773 no treino).
+
+## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
+
+**Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
+para o Malcolm original em inglês"), sem a lib ler legenda. **Modelo:** log-mel de 64 bandas em janelas de 0,96 s a cada
+0,24 s → CNN pequena (60.641 parâmetros) → probabilidade de risada (`scripts/treino/risada/risada.py`). A legenda SDH
+([laughs], [chuckles], (LAUGHS)) só rotula o treino: positiva = janela dentro de uma linha de risada e fora das palavras
+transcritas em inglês; negativas = fala, música e efeito. Treino: Malcolm E02–E04, Mortal Kombat 2 e Derry (13.512
+janelas, 343 de risada; 4,5 min na CPU). Teste fora do treino: Malcolm S01E01 (44 risadas na SDH, 26,8 min) e Sorveteiro
+(13 na SDH em português, 86,7 min). Evento = janelas acima do limiar juntas; acerto = evento numa linha de risada.
+
+| Versão | Entrada | Malcolm E01 (limiar 0,5) | Sorveteiro (0,5) | CPU |
+|---|---|---|---|---|
+| v1 | mistura do canal central em inglês | 9 de 44, 0,30 falso/min; não acha 1:22,5 nem 1:39,7 | 0 de 13, 0,84 falso/min | 8,7 s para 26,8 min |
+| v2 | voz separada do canal central (Demucs) | 25 de 44, 3,09 falsos/min; acha 1:22,5 (83,0–84,0) e 1:39,7 (99,6–100,6) | 9 de 13, 6,88 falsos/min | 8,3 s |
+| v2 só fora das palavras | idem, zerando janelas sobre a fala transcrita | 14 de 44, 2,53 falsos/min (perde 1:39,7) | — | idem |
+| v3 | voz separada; negativos explícitos: outros sons de voz da SDH ([screams], [gasps], [sighs], [exclaims], respiração, "Whee!") e mais fala (22.966 janelas) | 9 de 44, 0,63 falso/min; acha 1:39,7 e não acha 1:22,5; com limiar 0,7: 5 de 44, 0,15/min, nenhuma das duas | 1 de 13, 2,28/min (0,44/min com 0,7) | 8,4 s |
+| v2 × v3 (média geométrica) | as duas juntas | 10 de 44, 0,45 falso/min; acha 1:39,7 e não 1:22,5 | 1 de 13, 1,40/min | 14,8 s |
+
+| v4 | voz separada; + How I Met Your Mother (40 episódios: 5 de cada temporada T1–T3 e T5–T9, legenda em texto), Spider-Noir T1 (8) e Quarteto Fantástico; negativos duros e nada a 1 s das risadas (172.477 janelas, 1.991 de risada) | limiar 0,95: 13 de 44, 0,34 falso/min; 0,9: 17 de 44, 0,78/min; acha 1:39,7 (só com 0,9) e nunca 1:22,5 | 0,95: 1 de 13, 0,81/min | 8,5 s |
+
+How I Met Your Mother fora do treino (S02E01 e S07E01, 10 e 9 risadas na SDH; a claque não é marcada, então os alarmes
+falsos ali incluem a plateia): limiar 0,95, 1 de 10 com 0,14 falso/min e 2 de 9 com 0,51/min; 0,9, 2 de 10 com 0,33/min e
+2 de 9 com 0,93/min.
+
+Meta para pôr na lib (≤ 0,5 alarme falso por minuto com as duas risadas do Malcolm): **não atingida**. Os negativos duros
+cortaram os alarmes, mas a risada de 1:22,5 (baixa, logo depois da fala) some; com 343 janelas de risada em 5 títulos, o
+detector não separa risada de outros sons curtos de voz com segurança.
+
+**Como a lib usa (2026-12-02):** o detector não varre o filme; ouve só os sons de voz curtos (0,25 a 2 s) que a voz
+separada tem fora das falas e do canto, a até 1,5 s de uma fala dublada (`Dublador.SonsDeVoz`), e a risada achada
+volta gerada na voz dublada (aprovada na escuta: "as risadas ficaram ótimas", Malcolm E01 1:22 e 1:39). A rede roda em
+C# (`DetectorRisada.cs`, mesmo logit do PyTorch: −8,6959 no sinal de conferência), com os pesos e o limiar em
+`src/Transcritor.Dublagem/Recursos/risada.bin` (`exportar.py`). Medida nesses candidatos (maior probabilidade nas janelas
+com o centro no trecho; acerto = candidato numa linha de risada da SDH; nos títulos sem transcrição as linhas com fala
+da SDH fazem as vezes das falas):
+
+| Detector, limiar | Malcolm E01, 10 min (22 candidatos, 8 em risada) | Sorveteiro, 86,7 min (451) | HIMYM S02E01 (17) | HIMYM S07E01 (43) |
+|---|---|---|---|---|
+| v2, 0,5 | 1 acerto, 2 falsos | — | — | — |
+| v3, 0,5 | 1 acerto, 0 falso | — | — | — |
+| v4, 0,5 | 6 acertos (1:22 com 0,76, 1:39 com 0,97), 2 falsos (gemido 0:19, fala em espanhol 3:54) | 0 acerto, 46 falsos (0,53/min) | 3 acertos, 1 falso | 1 acerto, 15 falsos (0,69/min) |
+| v4, 0,9 | 1 acerto (perde 1:22), 1 falso | 0 acerto, 10 falsos (0,12/min) | 0 acerto, 1 falso | 1 acerto, 1 falso |
+| v5, 0,5 | 3 acertos (1:22 com 0,76, 1:39 com 1,00, 6:48), 2 falsos (gemido 0:19, 8:30); perde 4:03, 4:35 e 5:52 | 1 acerto, 57 falsos (0,66/min) | 2 acertos, 2 falsos | 1 acerto, 20 falsos (0,93/min) |
+| v5, 0,9 | 2 acertos, 0 falso | 0 acerto, 6 falsos (0,07/min) | 0 acerto, 1 falso | 0 acerto, 1 falso |
+| **v4 e v5 juntos (a menor), 0,7** | 3 acertos (1:22, 1:39, 6:48), 1 falso (gemido 0:19; 0,1/min) | 0 acerto, 10 falsos (0,12/min) | 1 acerto, 1 falso (0,05/min) | 1 acerto, 6 falsos (0,28/min) |
+| v4 e v5 juntos, 0,5 | 3 acertos, 1 falso | 0 acerto, 26 falsos (0,30/min) | 2 acertos, 1 falso | 1 acerto, 11 falsos (0,51/min) |
+
+Meta nos candidatos para ligar: as duas risadas do Malcolm e até 0,5 falso por minuto no Sorveteiro e nos dois HIMYM
+fora do treino. Nenhum sozinho passa: o v4 dá 0,53 e 0,69/min com 0,5 (com 0,9 perde 1:22); o v5 (2026-12-02, todos os
+episódios de HIMYM com legenda: 565.536 janelas, 5.832 de risada; 16 min na GPU, pico de 431 MiB; F1 de validação
+0,302) varre o filme melhor (Malcolm: 15 de 44 com 0,6 falso/min no limiar 0,95, contra 13 de 44 com 0,34 no v4), mas nos
+candidatos fica pior (0,66 e 0,93/min). Os dois juntos, com limiar 0,7, passam (0,10 a 0,28/min, com 1:22 e 1:39) e vão
+na lib desde 2026-12-03, escolha do usuário; custo: perde 3 risadas menores do Malcolm (4:03, 4:35, 5:52) e o gemido de
+0:19 vira risada. Nos HIMYM parte dos "falsos" deve ser a claque, que a legenda não marca. O treino do v5 precisou
+guardar as janelas em float16 (em float32 passava de 14 GB e o contêiner morria calado).
+
+Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem palavra (grito, "Whee!", respiração),
+que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo
+com SDH, os dados de risada são poucos (343 janelas). Pesos em `F:\Projeto\transcritor-lib\dados\treino\risada\v1` e `v2` (fora do Git).
+
+**Risada "cantada" na lib (investigação de 2026-12-03, `F:/Projeto/transcritor-lib/dados/treino/emocao-v5/risada_ref.py`, `risada_sel.py`,
+`risada_conv.py`, `risada_multi.py` e a dublagem v33e):** na lib (v33b/v33c) a risada gerada sai com 58 a 90% de quadros
+com tom, contra 36 a 44% nos .v7b aprovados e 19 a 21% no ator. Mudando uma coisa por vez a partir do .v7b, nas risadas
+de 1:22 e 1:39 do Malcolm E01, 8 sementes cada (soprada = menos de 45% com tom):
+
+| Condição | Sopradas | Mediana com tom |
+|---|---|---|
+| igual ao .v7b (referência = fala do Malcolm na trilha da v31) | 5 de 16 | 0,60 |
+| só a referência trocada pela mesma fala na voz da lib de hoje (v33d) | 0 de 16 | 0,72 |
+| só a duração pedida pela lib (1:22: 0,59 s em vez de 0,74 s) | 1 de 8 | 0,71 |
+| referência = a fala da lib com menos tom | 1 de 24 | — |
+| referência da lib com a conversão de timbre da v31 (OpenVoice, 0,3, alvo = o ator) | 1 de 16 | 0,72 |
+| 4 falas da lib × 8 sementes, escolha pela `Risada.Distancia` | 0 de 64 (menor 0,50) | — |
+| dublagem inteira com todas as opções da v31 (v33e, 110 min) | 1:22 → 0,64; 1:39 → 0,67 | — |
+
+Causa: a voz da referência. A fala da v31 (versão antiga da lib, outra voz do Malcolm) faz o OmniVoice soprar; a voz que
+a lib gera hoje faz cantar, e nem as opções da v31 nem a conversão de timbre reproduzem a da v31; qual característica
+dela pesa não foi isolado. Duas diferenças menores: em 1:22 a lib acha a risada 0,22 s depois (82,5 contra 82,28 s) e
+pede 0,59 s, e mais curta sai mais cantada; o "ha" do .v7b usava média com zeros nas bordas (conta um "ha" a mais:
+1:39 tem 2 lá e 1 na lib), e com 1 a `Distancia` prefere a semente de som único, a mais cantada. Decisão do usuário
+(2026-12-03): fica como está (v33c, risada no lugar certo, ainda cantada) por ora.
 
 ## 5. Estimador de acústica
 
@@ -92,7 +228,7 @@ vozes secas passam por canais sorteados (`canal.py`: equalização, telefone, al
 aprende a devolver os parâmetros sorteados. Não precisa de rótulo nem de baixar nada (imagem do avaliador).
 
 **Dados:** 4.821 vozes secas do cache do OmniVoice + 3.011 falas da dublagem profissional (4,55 h), preparadas por
-`dados.py` em `F:\Projeto\acustica-dados` (fora do Git). Pares inglês × profissional e fundos reais da v2/v3: `preparar_v2.py` e `fundos_v3.py`.
+`dados.py` em `F:\Projeto\transcritor-lib\dados\treino\acustica` (fora do Git). Pares inglês × profissional e fundos reais da v2/v3: `preparar_v2.py` e `fundos_v3.py`.
 
 | Versão | Mudança | Treino | Resultado | Destino |
 |---|---|---|---|---|
@@ -110,7 +246,7 @@ personagem continuam pela medida direta, não pelo estimador.
 **Onde está:** v1 em `docker/dublador/acustica/modelo.pt` (Git, 5.161.798 bytes, SHA-256
 `5d18373c7c60c62340f73d7c77b56e816a01fdffe74122937b55493528ce5b68`), entra na imagem do dublador. Pesos e métricas de
 todas as versões em `modelos/acustica-v1`, `acustica-v2`, `acustica-v3-sala` e `acustica-v3-bandas` (Git; originais em
-`F:\Projeto\acustica-modelo` e cópia em `F:\Projeto\backup-modelos`).
+`F:\Projeto\transcritor-lib\dados\modelos\acustica` e cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup`).
 
 ## 6. Whisper com LoRA de legendas
 
@@ -131,14 +267,14 @@ original); o modelo convertido para o Speaches foi apagado e o adaptador não fo
 | Scripts de treino e medida | `scripts/treino/`, `scripts/medir/` | sim | — |
 | Pesos em uso (acústica v1, emoção v4) | `docker/dublador/acustica/`, `modelos/emocao-v4/` | sim |  — |
 | Pesos não adotados (acústica v2, v3 sala, v3 bandas) e métricas de todas | `modelos/acustica-*/` | sim | — |
-| Recortes e etiquetas da emoção | `F:\Projeto\transcritor-lib\dados\treino-emocao` | não (mídia) | refazer do `dados/videos` (~1 h de preparo, pico 5,02 GB) |
-| Recortes da acústica | `F:\Projeto\acustica-dados` | não (mídia) | `dados.py` |
-| Medidas de validação e teste | `F:\Projeto\referencias` | não | `scripts/medir`, `validar*.py` |
+| Recortes e etiquetas da emoção | `F:\Projeto\transcritor-lib\dados\treino\emocao` | não (mídia) | refazer do `dados/videos` (~1 h de preparo, pico 5,02 GB) |
+| Recortes da acústica | `F:\Projeto\transcritor-lib\dados\treino\acustica` | não (mídia) | `dados.py` |
+| Medidas de validação e teste | `F:\Projeto\transcritor-lib\dados\conjuntos\referencias` | não | `scripts/medir`, `validar*.py` |
 | Bases baixadas (OmniVoice, Whisper) | volumes Docker `transcritor-dublador-hf`, `transcritor-treino-hf` | não | baixam de novo |
 | Títulos DUAL | `dados/videos` | não | **não se recriam: guardar fora** |
 
 Todos os pesos treinados (~65 MB) estão em `modelos/` (README e `SHA256SUMS.txt`) e no `docker/dublador/acustica`, no
-Git e no GitHub; `F:\Projeto\backup-modelos` continua como cópia. Fora do Git, o que não se recria são só os títulos DUAL: copie `dados/videos` para um HD externo ou nuvem.
+Git e no GitHub; `F:\Projeto\transcritor-lib\dados\modelos\backup` continua como cópia. Fora do Git, o que não se recria são só os títulos DUAL: copie `dados/videos` para um HD externo ou nuvem.
 
 **Restaurar num clone limpo:** `.\scripts\preparar-ambiente.ps1` constrói a imagem do dublador (com a acústica v1) e
 copia o adaptador de emoção para o volume. Conferir com `docker logs dublador` ("Adaptador de emoção …").

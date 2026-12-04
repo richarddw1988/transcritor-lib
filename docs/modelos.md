@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-30. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-12-04. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -25,17 +25,17 @@ dublagem: o usuário escolheu medidas locais, sem API paga e sem mandar áudio p
 | Avaliação automática da dublagem: mede cada fala dublada no próprio áudio, contra a voz do ator; só a dublagem sem defeito grave medido (sentido, texto, gênero, timbre, corte, velocidade) fica no nome pedido; o UTMOS só informa, e sem modelo de emoção validado ela é "aprovada na parte acústica" (`dublar`, `avaliar-dublagem`) | UTMOS22 strong (`tarepan/SpeechMOS` v1.2.0, MIT) para a naturalidade; tom (pYIN), intensidade e pausas medidos no sinal (librosa); gênero e timbre pelos modelos do dublador; o que a voz diz pelo Whisper do Speaches; sentido do texto pelo `gemma3:12b` | avaliador (imagem do projeto, `docker/avaliador`) + dublador, Speaches e Ollama | `Transcritor:Dublagem:Avaliacao` (`NotaMinima`, `Tentativas`); limites em `CriterioAvaliacao` | 411 MB de pesos do UTMOS; ~0,5 GB na GPU (medido, 2026-11-29) | **calibrado em 2026-11-29: o UTMOS não segue a escuta do usuário** (1 de 13 na comparação de vozes, Spearman −0,09) e nenhuma dublagem chega à nota 8; o sentido acha a fala trocada de 0:16. 3,3 s por fala; ver "Avaliação automática da dublagem" |
 | Personagem que fala por aparelho (telefone, computador, tela) na dublagem | estimador de acústica v1 treinado aqui (`scripts/treino/acustica`: CNN+GRU em log-mel de 80 bandas a 24 kHz, 1,25 M parâmetros) | dublador (`/acustica`, pesos na imagem: `docker/dublador/acustica`) | — (ligado quando o serviço o tem; sem ele, nenhum filtro de aparelho) | 4,9 MB; CPU, sem VRAM; ~9 ms por fala | Malcolm S01E01 (10 min, mistura original): as 5 falas da videochamada com corte e 1 de 110 falas dos outros personagens; decisão por personagem (maioria das falas, mínimo 2), filtro dos cortes medianos |
 | Gênero e idade de cada personagem da dublagem (voz de mulher, homem ou criança) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (CC-BY-NC-SA 4.0, uso não comercial) | dublador (`/impressao`) | — (ligado quando o serviço o tem; sem ele, o gênero vem do tom) | 1,27 GB (só o safetensors); 1,65 GB de VRAM no pico | AMI (400 trechos, 11 pessoas): gênero certo em 100% dos trechos (o tom: 96,5%); cortados em 0,9 s / 0,5 s: 388 de 391 / 378 de 384 com chance de 0,8 ou mais; 188 frases do Malcolm em 28 s |
-| Emoção da voz da dublagem, **experimental, desligada por padrão** (`--emocao` liga) | adaptador LoRA treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v4: pico de 3,15 GB, 53 min | adaptador v4 (2026-11-28); Malcolm (10 min) sobre a v21: tom x original r 0,06 → 0,05, furos 7 → 7, volume 0,31 → 0,34; 99 de 220 falas etiquetadas; bancada (127 falas): erro de palavras 6,5% → 4,8%, fim da fala −42 → −41 dB; escuta: cortes do fim das frases sumiram, a emoção "melhorou um pouco" mas "ainda não convence" (ver "Emoção na voz, 3ª rodada") |
+| Emoção da voz da dublagem, **ligada por padrão** desde 2026-12-02 (`--sem-emocao` ou `Emocao: false` desliga) | adaptador LoRA **v7** treinado aqui sobre o `edwixx/omnivoice-brpt-v15` (`scripts/treino/emocao`, `modelos/emocao-v7`) + `gemma3:12b` para as etiquetas | dublador (`DUBLADOR_LORA` → `emocao/v7`) e Ollama | `Transcritor:Dublagem:Emocao` | 40 MB; treino do v7: 2.400 passos, ~3 h 13 min (pico não medido) | adaptador v7 (2026-12-02, no lugar do v4): bancada de 60 falas, v5 → v7: fim das perguntas −1,4 → −1,2 st, afirmações −2,2 → −2,7, risada com voz 0,57 → 0,70, ECAPA com emoção 0,680 → 0,657, sussurro sem efeito; escuta do usuário (2026-12-02, Malcolm E01): a entonação da Lois melhorou; a risada de 1:39 ficou boa; a de 1:22 ainda não (curta e com voz cheia: 69% com tom contra 26% no original); 2:37 não é sussurro: a fala original é baixa por ser de longe, e a etiqueta, o personagem e a montagem dos gritos de "Towel!" erram (não a tradução) (ver [treino.md](treino.md), seção 4) |
 | Passar para o jeito falado, encurtar, alongar e dividir a tradução da dublagem, e conferir se a versão curta manteve a ação | `gemma3:12b` | Ollama | `Transcritor:Traducao:ModeloDublagem` | 8,2 GB | jeito falado no Malcolm (10 min): marcas de escrita/fala 42/2 → 13/45 (profissional 13/43), chrF contra a profissional 44,5 → 45,5, ~2 min (ver "Tradução no jeito falado"); encurtar não medido; conferência da curta (2026-11-29, 20 pares, 2 vezes cada): 17 de 20, nenhuma curta boa recusada, passam as que perdem objeto ou sujeito; ~3,3 s por curta |
 
 Imagens Docker: `transcritor/speaches:0.8.3-descarregar` (Speaches 0.8.3, `ghcr.io/speaches-ai/speaches:0.8.3-cuda-12.6.3`,
-com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:latest`,
+com o `DELETE /api/ps` corrigido; ver [docker/speaches/Dockerfile](../docker/speaches/Dockerfile)), `ollama/ollama:0.40.16` (fixada em 2026-12-03, a versão em uso; desde então num compose próprio, projeto `ollama`, [docker/ollama](../docker/ollama/docker-compose.yml), compartilhado com outros programas da máquina, como o ia-english; modelos na pasta `D:\Projetos\ollama\models` (bind mount; o volume antigo `transcritor_ollama` ficou como reserva, sem uso), com `OLLAMA_NOPRUNE`, no máximo 2 modelos carregados e 1 pedido por vez; a lib não o liga nem para, só tira o modelo da GPU),
 `transcritor/whisperlivekit:0.2.27` (construída do repositório oficial, tag `v0.2.27`, CUDA 12.9, com o arquivo da
 detecção de idioma corrigido montado por cima; ver [docker/whisperlivekit](../docker/whisperlivekit/align_att_base.py)). Medidor da dublagem: `transcritor/avaliador:utmos22` (sobre a do separador, com `librosa==0.10.2.post1` e o código do
 UTMOS22 strong copiado na imagem, sem `torch.hub`; ver [docker/avaliador](../docker/avaliador/servidor.py)), só os pesos
 (411 MB, conferidos pelo SHA-256 e lidos como tensores) no volume `transcritor-avaliador-cache`.
 A imagem anterior, `transcritor/avaliador:qwen2.5-omni-7b`, e o volume `transcritor-avaliador-hf` (~30 GB, o Qwen2.5-Omni
-7B) não são mais usados.
+7B) não são mais usados e foram apagados em 2026-12-03 (limpeza de espaço). Para refazer: `docker build` da imagem a partir do `docker/avaliador` no commit anterior a 2026-11-29 e baixar `Qwen/Qwen2.5-Omni-7B` do huggingface.co (~21 GB) para o volume na primeira chamada. Também apagadas nessa limpeza as imagens de teste `transcritor/dublador:risada-teste`, `transcritor/dublador:teste-cache`, `transcritor/dublador:omnivoice-0.2.3` (a anterior à 0.2.4; refaz com `docker compose build dublador` no commit dela), `teste-asd:1` (refaz pelo `Dockerfile` de `dados/testes/asd`) e `ghcr.io/speaches-ai/speaches:latest-cuda-12.6.3` (sem uso; a lib usa a 0.8.3).
 
 ### Dublagem
 
@@ -951,7 +951,7 @@ aceleração da v21): a voz gerada com o adaptador termina mais seca, caindo 12 
 105,43 s), contra 60 a 80 ms na v21. Causa provável, não confirmada:
 os recortes do treino terminam a ~0,15 s do fim da fala, e o adaptador aprendeu fins abruptos.
 **Não adotados:** os adaptadores v2 e v3 foram apagados (treinados aqui, nada a baixar: os comandos estão em
-[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino-emocao`). A emoção
+[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino/emocao`). A emoção
 continua experimental e desligada, com o adaptador v1 no serviço.
 
 **Emoção na voz, 3ª rodada: recortes terminando em silêncio e mais dois títulos** (2026-11-28; experimental,
@@ -1007,8 +1007,8 @@ das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", 
 "Not on my watch." → "Não, por aqui."): é do encurtamento da dublagem, com ou sem emoção, e não foi corrigido aqui.
 **Decisão:** a emoção continua experimental e desligada. O v4 passa a ser o adaptador do serviço (`DUBLADOR_LORA` →
 `emocao/v4` no `docker-compose.yml`) no lugar do v1, que termina as falas secas (−18 dB) e foi apagado do volume e de
-`dados/treino-emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
-`dados/treino-emocao/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
+`dados/treino/emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
+`dados/treino/emocao/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
 SHA-256 `46c73215e2559db5f1420214a8867223a60be6de38b5026b9b8ea7e83e054034`) e o `preparar-ambiente.ps1` o copia para o
 volume; os estimadores de acústica de todas as versões (só a v1 em uso) estão em `modelos/acustica-*`.
 
@@ -1233,9 +1233,9 @@ v28e (commit c81d553) foi medida em três conjuntos com as réguas de [scripts/m
 medem voz e fundo **separados** (a razão voz/fundo engana com a sala ligada). Conjuntos: **Malcolm S01E01** (10 min,
 validação) e os testes nunca vistos **Welcome to Derry S00E01** (5:00–15:00) e **Superman 2025** (20:00–30:00), dublados
 com a configuração da v28e e sem dicas manuais. **Derry e Superman ficam fora de qualquer treino do pós-processamento
-acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treino-emocao` e entraram no
+acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treino/emocao` e entraram no
 treino do adaptador de emoção v4 (desligado por padrão). Cópias da v27, da v28e e dos três conjuntos (mídia, relatórios,
-medidas) em `F:\Projeto\referencias` (fora do repositório).
+medidas) em `F:\Projeto\transcritor-lib\dados\conjuntos\referencias` (fora do repositório).
 
 | Régua (v28e) | Malcolm: original / profissional / lib | Derry | Superman |
 |---|---|---|---|
@@ -1252,6 +1252,48 @@ Leitura: a lib fica mais escura que o original em 3–6 kHz nos três (1 a 3 dB;
 com a cauda mais cheia em 20–50 ms e mais curta em 150 ms (a sala sintética é igual em todo filme: RT60 0,49–0,58 s
 contra 0,75–0,98 do original), e o fim das falas sai da boca com mais frequência nos títulos novos (46–49% a menos de
 0,1 s, a profissional 56–65%). O nível da voz por fala fica perto do da profissional.
+
+### Personagem e sentido pela cena (2026-11-30): medido, não adotado
+
+Escuta da v29 do Malcolm: "toalha" (2:32) com voz de ninguém, a Kelly estranha e 2:01 ("…começando a entender") estranha.
+Conferido no vídeo (`quadros.py`): "Towel!" é da Kelly, mas foi para um personagem de 4 falas de 3 pessoas (a Kelly em
+2:32, o Hal em 5:54–5:55 e uma menina em 9:57), cuja voz veio da fala da menina; "All right ×3" (2:32,8) e "And I also do
+depressed apathy" (9:59) foram para a Kelly sem ser dela (semelhança 0,56 e 0,45 com ela). 2:01 é tradução errada
+("thin out" → "entender") que a avaliação marcou, mas a nova tentativa não retraduz.
+
+- **Falas curtas para o personagem mais parecido da cena** (simulado com a impressão de cada fala, sem dublar): 10
+  falas de menos de 1 s em grupos pequenos espalhados mudariam; 2 certas ("Towel!" → Kelly, "No, no." → Hal), 1
+  provável, 4 erradas ("Three…" e "Bop." → Kelly, "Hal, please." e "I am stood straight." → Hal) e 3 sem conferência.
+  Em fala de menos de 1 s a impressão de voz não decide quem fala. Não adotado.
+- **Traduzir de novo com o `gemma3:12b`** (com e sem a imagem): ver a tabela de tradução em "Modelos testados". Não
+  adotado.
+- **Contorno final do tom** contra o do ator (2:01): a atriz sobe no fim (+4,0 st, ironia), a profissional fica reta
+  (−0,1) e a v29 desce (−2,3), com um pico de +7,6 st no meio; seguir o fim da atriz deixaria a fala com cara de
+  pergunta. Não adotado.
+- **Quem fala pelo vídeo, teste isolado (2026-11-30, aprovado pelo usuário, fora da lib):** YuNet
+  (`face_detection_yunet_2023mar.onnx`, OpenCV Zoo, MIT, 232.589 bytes, SHA-256
+  `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`) em 640×360 a 25 quadros/s, trilhas por
+  sobreposição dentro de cada cena, Light-ASD (github.com/Junhua-Liao/Light-ASD, MIT, `pretrain_AVA_CVPR.model`,
+  4.175.289 bytes, SHA-256 `d44bc3ea7baa8e0946fa3921311714a630ed8b90a1928fab0dbe30d918909317`) e facenet-pytorch 2.6.0
+  (MIT; `20180402-114759-vggface2.pt`, 111.898.327 bytes, SHA-256
+  `281cebca8662831adb987a874bdcb36e73f5b1c6dc5ee5878f305e985625d99b`) para agrupar os rostos (cosseno ≥ 0,55), num
+  contêiner à parte (`F:\Projeto\transcritor-lib\dados\testes\asd`, imagem `teste-asd:1` sobre a do medidor). Nos 10 min do Malcolm: 15.000
+  quadros, 160 cenas, 484 trilhas de rosto, 64 grupos; 7,6 min no total (rostos 3,8 min na CPU, recortes 1,5 min,
+  Light-ASD 2,0 min, facenet 16 s); pico de VRAM 316 MiB no Light-ASD e 140 MiB no facenet (a GPU inteira foi de
+  1,1 a 3,1 GB com o contexto do CUDA). Em 140 das 195 falas um rosto na tela está falando (pontuação > 0); nas 137 cujo
+  grupo de rosto tem personagem, 130 concordam com a v29 (curtas: 45 de 48). Das 7 discordâncias conferidas no vídeo, o
+  vídeo erra pelo menos 3 ("Thank you, Craig." e "Hal, thank you." da Lois foram para o Hal, que estava de frente; um
+  rapaz foi para o grupo do Hal) e 2 ficam sem conferência. Os casos difíceis da escuta não se resolvem: "Towel!" (a
+  Kelly entra com a mão nos olhos, pontuação −2,1), "All right ×3" (fora da tela), "Stand up straight." a "Three…"
+  (5:52,9–5:55,7, cena de grupo, todas negativas), "Bop.", "Hal, please." (−0,01), "Just" (9:53) e 9:59 (sem rosto);
+  só 9:57 tem o rosto da menina falando (grupo próprio). **Não integrado:** os erros que sobram são justamente falas de
+  quem não está de frente ou está com a boca coberta. Amostra de 20 falas comuns conferidas no vídeo: não feita (a
+  concordância com a v29 vale como conferência cruzada, não como verdade).
+- **Próximo passo proposto, ainda não aprovado:** quem fala pelo vídeo, com detector de rosto YuNet (OpenCV, MIT,
+  < 1 MB), Light-ASD (CVPR 2023, MIT, ~1 M de parâmetros, mAP 94,1 no AVA-ActiveSpeaker) e agrupamento dos rostos por
+  identidade (ex.: facenet-pytorch, MIT), com a impressão de voz para fala fora da tela. VRAM e tempo não medidos
+  (estimativa da pesquisa: < 0,5 GB com o YuNet, sozinho na GPU; 3 a 6 min para 10 min de vídeo). Detalhes em
+  [dublagem.md](dublagem.md), "Próximo passo: quem fala pelo vídeo".
 
 ### Estimador de acústica (Fase 1, 2026-11-30): treinado, ainda não integrado
 
@@ -1358,7 +1400,81 @@ personagem marcado por engano). Banda da voz da videochamada além do filme (60�
 −2,6 −0,2 −8,4. Diferença média para o original: v28e 1,7 dB, v29 1,9 dB: acerta 150 Hz–1 kHz, corta grave demais
 (−5,2 dB em 60–150) e, como a v28e, não tem a queda de 3–6 kHz do original. Os outros personagens, cauda (RT60 0,51 s
 contra 0,55), nível da voz (+1,3 dB contra +1,4), sincronia e furos (0 contra a legenda) ficaram como na v28e. Avaliação
-automática: 35 graves (v28e: 36), geral 8,8. Escuta: não feita.
+automática: 35 graves (v28e: 36), geral 8,8. Escuta (2026-11-30): 2:01 ("…começando a entender") "segue estranha",
+"toalha" com voz de nenhum personagem e a Kelly "estranha, não parece sincronizado" (causas em "Personagem e sentido
+pela cena").
+
+v30 do Malcolm (2026-11-30; v29 + sussurro pela medida da voz original, commit d7ed969, com as 3 tentativas padrão; 59
+min): a avaliação passou de 35 falas graves (v29, 1 tentativa) para 19 (geral 8,8 → 8,8 → 8,9 nas tentativas); 15 falas
+mudaram de texto nas tentativas (encurtadas que voltaram a completas: "O que você vê?" → "Que que você tá olhando?",
+"Jamie vai dar?" → "Será que o Jamie vai dar?"); 2:01 continua grave (tradução). Sussurro: 2 falas (2:37,9 "Okay, let's
+tidy up." da Kelly e 4:08,2 do personagem 4; a "Three…" de 5:55,7 não, porque o personagem 6 tem só 4 falas e vale o
+normal da mídia). Efeito medido pequeno: a fração vozeada da voz dublada em 2:37,9 caiu de 0,88 para 0,81 (original
+0,65; sussurro de verdade fica abaixo de 0,3) e o nível ficou igual (−2,0 dB do normal contra −2,2; original −17,9),
+porque o ganho de intensidade compensa a voz gerada mais baixa. Réguas v29 → v30 (`medir.py`): furos 13 → 12 (6 de
+cobertura parcial, 5 com a fala dublada quase sem som de voz, 1 sem fala: "Bop." em 6:47,9), chrF 45,4 → 45,5, volume
+0,70 → 0,68, tom r 0,01 → 0,03, tom do personagem x ator 1,63 → 1,47 st, timbre 1-3k/3-6k/6-8k −8,8/−13,6/−16,2 →
+−8,8/−13,5/−16,1, voz acima do fundo 15,4 → 15,2 dB, cauda −13,6/−19,4/−25,4/−31,1 → −13,5/−19,3/−26,2/−31,1. Escuta: não
+feita.
+
+Escuta da v30 (2026-11-30): 2:01 resolvido ("resolvemos o erro da fala"; o texto é o mesmo, mudou a voz da 2ª/3ª
+tentativa: pico no meio da frase +7,6 → +5,6 st, fim −2,3 → −4,3 st, faixa de tom 12,8 → 11,8 st, perto da profissional
+11,2, e aceleração 1,18× → 1,10×). Sobra: "a risada do cara do início não bate com a voz" (o Malcolm, entre 0:49 e 1:46: as risadas de 1:22,6–1:23,3
+e 1:39,5–1:40,6, "[chuckles]" na legenda SDH, ficam fora das falas e `ManterSomSemFala` mantém o som original nelas;
+na v30 o nível da voz separada nessas janelas é igual ao do original, quadro a quadro: é a risada do ator, com o timbre
+dele, logo depois da voz dublada) e "as vozes
+parecem fechadas, como se fosse em um microfone gravado, acho que está ecoando". Medido: a voz gerada pelo OmniVoice
+pt-BR não tem nada acima de 8 kHz (8–10 e 10–12 kHz a −46 e −60 dB do 1–3 kHz na trilha da voz; o cache inteiro igual,
+então não é o conversor de timbre), contra −19 e −23 dB na voz original; na mistura da v30, 8–10 kHz a −28 dB contra −19
+do original e −11,5 da profissional; o médio-grave (150 Hz–1 kHz) da voz dublada fica 6 a 7 dB acima do da original nas
+falas de 14 a 44 s (contra 1–3 kHz); a cauda 20/50 ms fica 3 a 4 dB acima da original (sala com reflexões). Trechos de
+comparação montados como a lib mistura (`F:\Projeto\transcritor-lib\dados\dublagens\versoes\v30\comparacao`, 14–44 s): atual, sem as
+reflexões, sem sala, com agudos (a faixa de 4–8 kHz da voz copiada 4 kHz acima, −6 dB: 8–10 kHz de −49 para −19 dB),
+agudos + médio-grave −5 dB, e isso sem reflexões; e para a risada (79–101 s), a v30 e a risada do ator passada pelo
+conversor de timbre do serviço (`POST /timbre`, OpenVoice V2) com a voz dublada do Malcolm como referência
+(`F:\Projeto\transcritor-lib\dados\dublagens\versoes\v30
+isada`). Escuta (2026-12-01): o usuário escolheu "sem as reflexões" (nem os agudos nem o médio-grave mais baixo); a opção
+`ReflexoesSala` (desligada por padrão, ligada só nas rodadas v27–v30) saiu da lib.
+
+v31 do Malcolm (2026-12-01; v30 sem as reflexões de parede, commit e5c12b1, 3 tentativas; 63,7 min): 20 falas graves
+(v30: 19), furos 12 (12), chrF 45,5 (45,5), volume 0,76 (0,68), tom r 0,06 (0,03), tom do personagem x ator 1,77 st
+(1,47), timbre 1-3k/3-6k/6-8k −8,9/−13,8/−16,2 (−8,8/−13,5/−16,1), voz acima do fundo 15,2 dB (15,2), cauda
+20/50/100/150 ms −13,5/−19,7/−25,3/−31,2 dB (v30 −13,5/−19,3/−26,2/−31,1; original −16,3/−23,1/−28,5/−29,2). A régua da
+cauda (níveis 20 a 150 ms depois do fim de cada fala, em quadros de 10 ms, na voz separada) quase não muda sem as
+reflexões (7 a 34 ms, de −9 a −15 dB): o excesso de 3 a 4 dB em 20–50 ms vem da cauda da sala (`NivelSala` −14 e
+`ReverberacaoSala` 0,40 nas rodadas), não delas; o que o usuário ouviu de diferente nas reflexões não aparece nesta
+régua. Escuta: pendente.
+
+Risada e grito do original com o timbre da voz dublada (2026-12-01): na comparação da v30 o usuário achou a risada do
+Malcolm convertida melhor ("tem que melhorar um pouco"). Na lib, o som de voz curto (0,25 a 2 s) fora das falas e do
+canto da legenda, a até 1,5 s de uma fala dublada e no máximo 20 dB abaixo da fala, passa pelo conversor de timbre
+(`POST /timbre`, OpenVoice V2) com a amostra do personagem da fala mais perto e entra na trilha da voz; o fundo ali fica
+o separado. Simulado nos 10 min (voz original separada da v30): 32 sons, entre eles as duas risadas (1:22,6–1:23,2 e
+1:39,7–1:40,1); os de 2,1 a 2,7 s fora das falas (fala de fundo, música) ficam de fora pelo limite de 2 s. Na risada
+convertida do teste: nível casado com a original pela diferença das medianas, o agudo acima de 8 kHz cai como na voz
+gerada (8–10 kHz a −36 e −43 dB do 1–3 kHz, contra −21 e −18 na risada original), o médio-grave fica 5 dB acima e o
+começo da primeira entrava de golpe (−40 dB nos primeiros 20 ms): a lib põe rampa de 30 ms nas duas pontas. Escuta:
+pendente (v32).
+
+v32 do Malcolm (2026-12-01; v31 + risada e grito com o timbre da voz dublada, commit 52d3a6d, 3 tentativas; 58,2 min):
+41 sons de voz convertidos (ajustes.json, `sonsDeVoz`; as duas risadas do Malcolm em 1:22,5–1:23,2 e 1:39,7–1:40,1). Na
+voz separada desses 41 trechos, a correlação com a voz original caiu de 0,60 (v31: o som do ator) para 0,05 (o som novo)
+e o nível ficou perto do original (mediana −0,7 dB, p10 −8,8, p90 +10,0 dB; 12 sons com o ganho no limite de 15 dB).
+Risadas do Malcolm: −44,9 e −50,0 dB contra −43,6 e −46,2 do original. Fora desses trechos nada muda: graves 21 (v31:
+20), furos 12 (12), chrF 45,5 (45,5), timbre −8,8/−13,7/−16,2 (−8,9/−13,8/−16,2), voz acima do fundo 15,5 dB (15,2), cauda
+−13,1/−18,7/−25,9/−30,4 (−13,5/−19,7/−25,3/−31,2), tom do personagem x ator 1,70 st (1,77). Sons em personagem errado
+continuam no personagem errado: o "Whee!" dos meninos (0:17,4–0:20,9) vai com a voz da fala mais perto (personagem 1,
+feminina). Escuta (2026-12-01): a 1ª risada "não combina com a voz" (tom da convertida ~267 Hz contra 128 Hz da voz
+dublada; semelhança ECAPA 0,06); gerada com `[laughter]` na voz clonada, "nessa pegada"; protótipo da escolha da semente
+pelo tom e deslocamento até a voz dublada nos 41 sons: |tom − voz dublada| mediano 3,2 → 0,5 st (7 sons sem tom
+medível).
+
+**Regras retiradas (2026-12-01).** A pedido do usuário ("tire isso tudo então", confirmado: "Tirar as três"), saíram
+da lib o sussurro pela medida (d7ed969), a sala sem as reflexões de parede (e5c12b1; volta a opção `ReflexoesSala`,
+desligada por padrão) e a risada/grito convertidos para a voz dublada (52d3a6d); a risada gerada com `[laughter]` ficou
+só no protótipo, fora da lib. Preferência por modelo treinado em vez de regra por caso. As medidas acima ficam como
+registro (v30 a v32 e o protótipo, em `F:\Projeto\transcritor-lib\dados\dublagens\versoes`).
+
 
 ### Reparo de trechos na transcrição de arquivo
 
@@ -1780,6 +1896,7 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
 | `gemma3:4b` | correção da transcrição | mesmo WER que o 12b na fala do usuário (8,0% → 7,1%), mas repetiu palavra ("quite quite") | não usado | abaixo |
 | `gemma3:12b` | correção da transcrição | ver [Correção de palavras ouvidas errado](#correção-de-palavras-ouvidas-errado) | **opcional** (ligada por padrão de 2026-11-23 a 2026-11-24; desligada depois da 4ª rodada) | abaixo |
 | `gemma3:12b` | análise de sentido | 72/72 blocos e traduções certos no teste; expressões com nota | **em uso (opcional)** | [etapa-4.md](etapa-4.md) |
+| `gemma3:12b` com imagem (quadro do meio da fala) | revisar a tradução da dublagem com a cena (2026-11-30, Malcolm S01E01: o pedido do jeito falado da lib + "corrija a tradução que não tem o sentido do original nesta cena"); e sem imagem, traduzir de novo com as falas vizinhas | com imagem, 2 vezes cada: "beginning to thin out" (a Lois raspa os pelos das costas do Hal; profissional "ficar ralos") → "começando a emagrecer" (sem imagem: "…a entender a real", "…a clarear"); "Beneath me" → "Debaixo de mim" (sem imagem: "Ah, moleza."); "Não tenho medo seu" → "…medo de você"; em 11 falas boas, 7 iguais, 3 com o mesmo sentido, 1 duvidosa ("não zoa dele") e 1 estragada ("Isso não é que eu tiro boas notas."); 2,6–6 s por fala; GPU inteira 10,4–10,6 GB (~9,3 GB do Ollama com a imagem) | **não adotado**: não acerta os casos e estraga falas boas | abaixo, "Personagem e sentido pela cena" |
 | `google-bert/bert-base-cased` | homófonos e conferência da correção (inglês) | 0 trocas indevidas no audiolivro; barrou "leave" → "live" | **em uso** | abaixo |
 | `neuralmind/bert-base-portuguese-cased` (BERTimbau base) | homófonos e conferência da correção (português) | "cela" → "sela"; erra "concerto"; 6 trocas indevidas em 320 palavras de exemplos do Wiktionary | **em uso** | abaixo |
 | `neuralmind/bert-large-portuguese-cased` (BERTimbau large) | homófonos (português) | também erra "concerto", perde "sessão" → "seção" no limite; 4 trocas indevidas; 2,7× mais lento | não usado | abaixo |
@@ -1795,7 +1912,15 @@ Pesquisados em 2026-11-26 (pt-BR local, cabe em 12 GB, Docker); o usuário autor
 | OmniVoice + `edwixx/omnivoice-brpt-v15` | único com duração alvo em segundos (`duration`), clonagem com 3–10 s, 16,8 mil h de português no treino | **em uso** (ver "Dublagem") |
 | OmniVoice pt-BR + adaptador LoRA de emoção (treinado aqui, 2026-11-28) | emoção por etiqueta na instrução, sem baixar modelo; 2.305 pares da dublagem brasileira de 7 títulos | **trocado pelo v4 e apagado** (escuta 2026-11-28: "as vozes ficaram estranhas"; terminava as falas secas, −18 dB); r 0,63 → 0,67, erro de palavras 5,1% → 4,5% (ver "Emoção na voz") |
 | Adaptador de emoção v2/v3 (rótulo pelo áudio, emotion2vec+; v3 com o ramo sem condição do CFG; 2026-11-28) | 1.779 pares, 1.000 passos; v3: lr 2e-4, 10% sem condição, 90 min, pico de 3,30 GB | **não adotado, apagado** (escuta 2026-11-28: "nenhum convence"); sobre a v21: tom x original r 0,06 → 0,10, volume 0,31 → 0,37, furos 7 → 6, timbre igual (ver "Emoção na voz, 2ª rodada") |
-| Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **experimental, desligado por padrão** (`--emocao` liga; é o adaptador do serviço); escuta 2026-11-28: "cortes sumiram", a emoção "ainda não convence", "mas melhorou um pouco"; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
+| Adaptador de emoção v4 (receita do v3 com recortes terminando em silêncio e mais 2 títulos; 2026-11-28) | 1.140 pares, 350 passos; treino de 700 passos: 53 min, pico de 3,15 GB | **substituído pelo v7 em 2026-12-02** (era o adaptador do serviço; guardado em `modelos/emocao-v4`); escuta 2026-11-28: "cortes sumiram", a emoção "ainda não convence", "mas melhorou um pouco"; fim da fala −17 → −41 dB (sem adaptador −42), erro de palavras 4,8%; sobre a v21 as réguas ficam iguais (tom x original r 0,05) (ver "Emoção na voz, 3ª rodada") |
+| Adaptador de emoção v5 (do modelo base, sem o Sorveteiro; neutras até 2× para a entonação fala a fala; 57 risadas e suspiros da dublagem achados pela legenda SDH, com `[laughter]`/`[sigh]`; 2026-12-01) | 1.238 pares, 700 passos, 53,2 min, pico de 3,13 GB (3,40 reservado); perda de avaliação 5,56 → 5,12 | **em escuta, não adotado; só expressão e entonação** (o usuário não quer a risada marcada pela legenda SDH) (cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v5`); bancada de 60 falas (Malcolm E01 e Sorveteiro, fora do treino), base / v4 / v5: fim das perguntas −3,1 / −2,4 / −1,4 st e das afirmações −1,3 / −1,3 / −2,2 st (pergunta ainda termina caindo), risada com voz 0,04 / 0,56 / 0,57, sussurro sem efeito (fração com voz 0,85 / 1,00 / 0,86), ECAPA nas falas com emoção 0,660 / 0,659 / 0,680, fim da fala −20 / −39 / −39 dB; ver [treino.md](treino.md), seção 4 |
+| Adaptador de emoção v6 (do v5, reforço das perguntas que sobem e dos sussurros de verdade; 2026-12-01) | 1.368 pares, 400 passos, 31,3 min, pico de 3,08 GB | **não adotado** (cópia em `F:\Projeto\transcritor-lib\dados\modelos\backup\emocao-v6`): fim das perguntas −2,0 st (v5 −1,4), sussurro sem efeito (0,83), risada com voz 0,32 (v5 0,57); na dublagem profissional as perguntas terminam caindo (mediana −1,9 st, 20% sobem); ver [treino.md](treino.md), seção 4 |
+| Adaptador de emoção v8 (receita do v7 + resíduo −10 dB + risadas pelo áudio original + 3 filmes de sussurro/medo; 2026-12-03) | 4.279 pares, 2.400 passos, 3 h 34 min, pico 3,4 GB na bancada | **em escuta** (2026-12-03; candidato: passo 1800): bancada contra o v7, fim da pergunta/afirmação −0,8/−2,0 st (v7 −1,2/−2,7; o passo 2400 inverte: −3,1/−0,8), risada com voz 0,23 (0,70), ECAPA com emoção 0,685 (0,657), sussurro sem efeito (0,89); 9 risadas do Malcolm na voz da lib: sementes sopradas 36/144 (v7 22), distância da escolhida até o ator 0,46 (0,78); 1:39 com tom 0,48 (0,75; ator 0,20), 1:22 segue cantada (0,62; ator 0,34); dublagem v34: graves 21 (v33c 22), geral 9,0, furos 7 (8) (ver [treino.md](treino.md), seção 4) |
+| Adaptador de emoção v9 (receita do v8 com risadas da dublagem filtradas pela forma + 82 risadas dos próprios atores no inglês; 2026-12-04) | 2.400 passos, 3 h 37 min, pico 3,6 GB | **em escuta** (2026-12-04): sem ganho medido sobre o v8 1800 — 9 risadas do Malcolm pela forma: distância 1,40 (v8 1800 1,36; v7 1,83), sementes com ar 8/288 (26), risada com voz 0,72 (0,23), ECAPA com emoção 0,660 (0,685), fim da pergunta −2,8 st (−0,8) (ver [treino.md](treino.md), seção 4) |
+| Detector de pergunta pelo áudio (rede do detector de risada no fim da frase; 2026-12-04) | 13 mil janelas, 0,5 min | **não adotado**: AUC 0,47–0,48 nos títulos de fora (tom do fim em regressão logística, 0,61–0,65); nada na lib |
+| Adaptador de emoção v7 (do base, receita do v5 sem risadas SDH, +41 títulos dublados novos; 2026-12-02) | 4.066 pares, 2.400 passos, ~3 h 13 min, pico não medido | **em uso** desde 2026-12-02 (adotado pelo usuário; `modelos/emocao-v7`, adaptador do serviço; a emoção passou a ficar ligada por padrão, escolha do usuário): passo 2.400 com fim das perguntas −1,2 st (v5 −1,4), afirmações −2,7 (v5 −2,2), risada com voz 0,70 (v5 0,57), ECAPA com emoção 0,657 (v5 0,680), sussurro sem efeito (0,92); ver [treino.md](treino.md), seção 4; escuta do usuário (2026-12-02, Malcolm E01): a entonação da Lois melhorou; a risada de 1:39 ficou boa; a de 1:22 ainda não (curta e com voz cheia: 69% com tom contra 26% no original); 2:37 não é sussurro: a fala original é baixa por ser de longe, e a etiqueta, o personagem e a montagem dos gritos de "Towel!" erram (não a tradução) |
+| Risada gerada na voz dublada com o v7, medida no original (2026-12-02; `[laughter]` na voz do personagem, duração da risada do ator medida na voz separada em inglês, 8 sementes) | sem custo de modelo novo (o próprio dublador com o v7); 8 gerações por risada | **aprovada na escuta** (2026-12-02, trechos .v7b de 1:22 e 1:39: "as risadas ficaram ótimas"); **na lib, ligada desde 2026-12-03** com o detector v4 e v5 juntos (limiar 0,7; ver [treino.md](treino.md), seção 4b): nas 9 risadas dos 10 min do Malcolm E01 achadas no original (3 marcadas na SDH ficaram de fora por cair sobre palavras), escolher a semente pela semelhança com a risada do ator (duração ativa, número de "ha", parte com tom) no lugar do ECAPA: distância média 1,53 → 0,92, erro de duração 0,26 → 0,22 s, de "ha" 1,11 → 0,56, de parte com tom 0,37 → 0,22 (o ECAPA na risada fica entre −0,14 e 0,22, sem sentido); a risada gerada sai mais curta que a pedida (ativa ~0,3 s para 0,56 s no original, em média); 1:22: original 0,74 s, 4 "ha", 34% com tom; escolhida 0,28 s, 3 "ha", 36% (antes: 0,46 s, 2, 80%); na lib a risada sai "cantada" (v33c: 71% e 58% com tom em 1:22 e 1:39, ator 19 e 21%): a causa é a voz da referência (a fala da v31 dá 5 de 16 sementes sopradas, a voz da lib de hoje 0 de 16), não as opções nem a duração; fica assim por ora (escolha do usuário, 2026-12-03; ver [treino.md](treino.md), seção 4b) |
+| Detector de risada no áudio original (CNN de 60 mil parâmetros, log-mel; treinado aqui, rótulo pela SDH; 2026-12-01) | v1 na mistura e v2 na voz separada do canal central em inglês; teste Malcolm E01 e Sorveteiro | **em uso desde 2026-12-03: v4 e v5 juntos, limiar 0,7** (C#, `Recursos/risada.bin`, escolha do usuário): nos sons de voz fora das falas, como a lib usa, juntos acham 1:22, 1:39 e 6:48 do Malcolm com 0,1 falso/min (o gemido de 0:19), 0,12/min no Sorveteiro e 0,05 e 0,28 nos HIMYM; sozinhos não passam na meta (≤ 0,5): v4 0,53 e 0,69/min, v5 (todos os episódios de HIMYM com legenda, 5.832 janelas de risada, 16 min na GPU, pico 431 MiB) 0,66 e 0,93/min; antes, varrendo o filme todo: v2 acha as risadas do Malcolm (1:22,5 e 1:39,7) e 25 de 44 no E01, mas com 3,1 alarmes falsos por minuto (Sorveteiro 6,9); v1 9 de 44 com 0,3 por minuto; v3 com grito, susto e respiração como negativos: 9 de 44 com 0,63 por minuto, sem a risada de 1:22,5 (meta: ≤ 0,5 por minuto com as duas); v4 com How I Met Your Mother, Spider-Noir e Quarteto Fantástico (1.991 janelas de risada): 13 de 44 com 0,34 por minuto no limiar 0,95, ainda sem a risada de 1:22,5; ~8 s de CPU para 27 min; ver [treino.md](treino.md), seção 4b |
 | edge-tts (Microsoft) | usado no `dublar.py` | não usado: online |
 | Qwen3-TTS 12Hz 1.7B VoiceDesign e CustomVoice (Apache-2.0; 4,52 GB cada; 2026-11-29) | emoção pela instrução em texto (direção de ator); comparação de 15 falas com emoção do Malcolm (`scripts/comparar-voz`) | **em escuta, não adotado** (falta a escuta do usuário); não tem duração alvo nem clona a amostra da lib: a voz muda de fala para fala (mesma voz ECAPA 0,13 na VoiceDesign, 0,38 na CustomVoice; OmniVoice 0,57) e a VoiceDesign saiu com voz de mulher em 4 de 12 falas de homem (raiva/grito, tom ~400 Hz), a CustomVoice em 2; ~9–11 s por fala (OmniVoice ~3–4 s); pico de 4,2 GB |
 | Chatterbox Multilingual pt-BR dedicado (`ResembleAI/Chatterbox-Multilingual-pt-br`, MIT, T3 pt_br + S3Gen v3; 3,2 GB; 2026-11-29) | clona a amostra da voz (como a lib) e tem `exaggeration`; mesma comparação de 15 falas | **em escuta, não adotado**; mantém o timbre da amostra (ECAPA 0,62, mesma voz 0,59; OmniVoice 0,69 / 0,57); exaggeration 0,7 / cfg 0,3 contra 0,5 / 0,5: variação de tom 4,35 contra 3,74 st, dinâmica igual (19,7 / 19,6 dB); sem duração alvo; ~3,7 s por fala, pico de 3,5 GB; marca d'água inaudível (Perth) em toda saída |
@@ -1822,7 +1947,7 @@ precisaria de notas humanas que não existem.
 
 Como a lib mede (manual, 4.10, item 8; [dublagem.md](dublagem.md)): a voz do ator vem separada da música pelo Demucs, e a
 dublada é a trilha só com a voz que o `dublar` guarda. Cada fala vai como dois trechos de 16 kHz (0,15 s antes e
-depois). Notas (`CriterioAvaliacao`, versão 3; só informativas, a liberação é pelos problemas graves):
+depois). Notas (`CriterioAvaliacao`, versão 4; só informativas, a liberação é pelos problemas graves):
 
 | Nota | Medida | Regra |
 |---|---|---|
@@ -1831,7 +1956,7 @@ depois). Notas (`CriterioAvaliacao`, versão 3; só informativas, a liberação 
 | Intensidade | faixa de intensidade (p90 − p10, dB) | o mesmo, com esperado entre 3 e 10 dB |
 | Sem monotonia | faixa de tom da própria fala | 1 semitom = 0, 3 semitons = 10 |
 | Ritmo | sílabas por segundo, aceleração do encaixe, maior pausa | 10, menos 3 por sílaba/s fora de 3,5–7,5, 20 por ponto de aceleração acima de 1,15, 5 por segundo de pausa acima de 0,7 s (ou da do ator + 0,4) |
-| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2 |
+| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2; versão 4 (2026-12-04): palavra de 6 letras ou mais ouvida com outro acento ("delegácia" no lugar de "delegacia", v34, 3:05; o chrF dava 10) limita a 4 e é grave. Nas 12 dublagens do Malcolm guardadas acha só essa e "ultrapássemos" (7:41), nenhum homógrafo |
 | Emoção, ênfase | — | sem nota (sem modelo validado) |
 | Geral | média das notas medidas acima | — |
 
@@ -1940,7 +2065,7 @@ GFDL), para dar à tradução os sentidos reais de cada palavra. Opcional; como 
 | Item | Medido em 2026-11-21 (dumps de 2026-10-30) |
 |---|---|
 | Download | `kaikki.org-dictionary-English.jsonl.gz` 534 MB (1.499.161 verbetes) + `kaikki.org-dictionary-Portuguese.jsonl.gz` 60 MB (447.028 verbetes) |
-| Importação | 27 s; gera `dados/dicionario.db` com 60 MB. Com as chaves de pronúncia e as listas de frequência (2026-11-22): 37 s, 61 MB |
+| Importação | 27 s; gera `dados/dicionario/dicionario.db` com 60 MB. Com as chaves de pronúncia e as listas de frequência (2026-11-22): 37 s, 61 MB |
 | Frequência | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) 2018 (`en_50k.txt` e `pt_br_50k.txt`, OpenSubtitles, CC BY-SA 4.0, ~0,6 MB cada): 99.268 palavras com posição |
 | Conteúdo | 204.093 traduções (en → pt e as mesmas invertidas, pt → en, cada uma com o sentido em inglês), 106.867 definições curtas de palavras em português, 403.880 flexões ligadas à forma base |
 | Consulta | todas as 2.348 palavras do audiolivro de 17 min: média 0,32 ms, mediana 0,26 ms, p99 1,07 ms (banco aberto); a 1ª consulta, abrindo o arquivo, ~3 ms |
@@ -2168,7 +2293,7 @@ Os erros, por tipo:
   Nas 42, toda palavra do roteiro que ficou errada volta com confiança de 0,16 ou mais quando o roteiro é a dica.
 
 **3ª rodada, FLEURS** (2026-11-23): divisão `dev` do [google/fleurs](https://huggingface.co/datasets/google/fleurs)
-(CC BY 4.0; frases da Wikipédia lidas por vários falantes; ~400 MB, baixados em `dados/fleurs/`, fora do Git),
+(CC BY 4.0; frases da Wikipédia lidas por vários falantes; ~400 MB, baixados em `dados/conjuntos/fleurs/`, fora do Git),
 medida com `avaliar-fala --corrigir` e as opções padrão. A referência é a transcrição original do TSV.
 
 | Item | Português (`pt_br`) | Inglês (`en_us`) |

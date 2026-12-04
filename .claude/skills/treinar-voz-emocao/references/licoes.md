@@ -102,3 +102,23 @@
   verbo ("Que que você tá olhando?" → "O que você vê?"). Antes de mandar ouvir uma rodada com emoção, compare no relatório
   as falas `encurtada` com as da rodada sem emoção e leia as que mudaram de texto: troca de sentido na curta aparece
   como defeito da dublagem com emoção, embora seja do encurtamento.
+- v7 (2026-12-02): 41 títulos dublados novos (29,4 h) somados aos 9 antigos deram 4.066 pares (v5: 1.238); o ganho na
+  bancada foi pequeno (pergunta −1,2 st, afirmação −2,7, risada com voz 0,70; timbre 0,657 contra 0,680 do v5) e o
+  sussurro seguiu sem efeito: 559 falas etiquetadas "whisper" viraram só 31 pares (falta referência neutra da mesma
+  voz). Mais horas de comédia e ação só trazem raiva e alegria; para sussurro e medo, escolha terror, suspense e drama.
+  Escuta: Lois melhor, risada 1:39 boa, 1:22 não; adotado pelo usuário no lugar do v4. Resíduo por fala (`residuo.py`):
+  11,7% das falas acima de −10 dB (Origem E02, Se Beber 3, Quarteto, Mortal Kombat 2); proposto cortar no v8.
+- **v8 (2026-12-03):** filmes de terror com pouca fala (Um Lugar Silencioso, Dia Um) quase não dão pares: 504 falas,
+  25 com emoção depois dos cortes; para sussurro, procure drama/suspense com muito diálogo baixo e limpo. Risadas pelo
+  áudio EN (detectores v4+v5) rendem 1–30 por título (comédias de cinema: Quase Irmãos 27, Se Beber 9–16) e o filtro de
+  mesmo som nas duas faixas tira pouco (claque das séries quase não passa pelo Demucs). Escolha o passo pela bancada:
+  o último (2400) inverteu pergunta e afirmação. Para dublar com outro adaptador, use cache novo sem os WAV (a chave da
+  voz não tem o adaptador). Na cadeia, `grep falhou` no log pega falhas de rodadas antigas: conte só as novas. O ffprobe
+  em .mp4 devolve "6," (campo vazio no fim): leia só o número.
+- **v9 (2026-12-04):** risada do ator em inglês como alvo (82, com referência neutra dele) não deu ar nem forma: no
+  nível do v8 1800 e com menos sementes sopradas. Poucas contra ~4 mil falas; meça a forma (`pulsos_risada.py`) das
+  risadas que entram antes de treinar. A imagem do dublador não tem ffmpeg: extraia o canal EN no Windows (FLAC 44,1
+  kHz) e leia por trecho. Faixa EN estéreo (Quase Irmãos, Origem, Um Lugar Silencioso): `pan=FC` dá silêncio; confira
+  os canais antes. A referência neutra pela ECAPA da voz dublada a 0,6 deixou metade sem referência; 0,5 serviu.
+  Treino longo: o Windows pode reiniciar à noite e o Docker Desktop voltar com o disco no padrão (C:); ver
+  `CustomWslDistroDir` em `%APPDATA%\Docker\settings-store.json` (o nosso: F:\Docker\wsl).

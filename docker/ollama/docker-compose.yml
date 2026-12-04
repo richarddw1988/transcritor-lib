@@ -1,0 +1,43 @@
+# Ollama compartilhado: projeto compose "ollama", fora do projeto "transcritor", para servir a transcritor-lib e outros
+# programas da máquina (ex.: ia-english) num só contêiner e numa só cópia dos modelos.
+#
+#   docker compose -f docker/ollama/docker-compose.yml up -d     (o preparar-ambiente.ps1 faz isso)
+#
+# Fica sempre no ar (restart unless-stopped) e sem modelo na GPU quando ninguém usa: cada modelo sai da GPU depois de
+# OLLAMA_KEEP_ALIVE sem pedidos (e a lib o tira na hora quando precisa da GPU, POST /api/generate com keep_alive 0).
+# A lib não liga nem para este contêiner (Transcritor:Traducao:ConteinerOllama vazio): só chama a API.
+#
+# Os modelos ficam na pasta compartilhada D:\Projetos\ollama\models (desde 2026-12-03, pedido do usuário; os da lib e os
+# do ia-english juntos). O volume antigo "transcritor_ollama" ficou como reserva, sem uso. OLLAMA_NOPRUNE: o Ollama não
+# apaga blob da pasta ao iniciar. Imagem fixada na versão em uso (0.40.16); para trocar, meça antes (docs/modelos.md).
+# Outros contêineres chegam em http://host.docker.internal:11434.
+
+name: ollama
+
+services:
+  ollama:
+    image: ollama/ollama:0.40.16
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      OLLAMA_KEEP_ALIVE: "10m"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_NOPRUNE: "1"
+    volumes:
+      - D:/Projetos/ollama/models:/root/.ollama/models
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

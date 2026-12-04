@@ -15,7 +15,7 @@ assim e como decidir.
   baixado. Se faltar algo (pacote, modelo), peça permissão com nome, origem e tamanho.
 - **Caber em 12 GB** junto com o resto, e a GPU só quando ninguém mais estiver usando: siga a skill `gpu-compartilhada`.
 - **Nunca** use `dados/gravacoes` (voz do usuário) nem como dado nem como referência de voz.
-- Dados e adaptadores ficam em `dados/treino-emocao/` (fora do Git). Só scripts, docs e números vão para o commit.
+- Dados e adaptadores ficam em `dados/treino/emocao/` (fora do Git). Só scripts, docs e números vão para o commit.
 - Não escreva número que não mediu: "não medido".
 
 ## O fluxo
@@ -56,5 +56,6 @@ assim e como decidir.
 
 ## Ao terminar
 
-Avise a sessão que esperava a GPU ("GPU livre"), apague de `dados/treino-emocao/lora/` os passos que não vão ser usados
+Limpe (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. Cada rodada fica em `dados\treino\emocao-vN`.
+Avise a sessão que esperava a GPU ("GPU livre"), apague de `dados/treino/emocao/lora/` os passos que não vão ser usados
 e acrescente em `references/licoes.md` o que pouparia tempo na próxima vez.

@@ -32,8 +32,15 @@ internal sealed partial class Dublador(
     ISeparadorFundo? separador = null,
     IImpressaoVoz? impressao = null,
     IConversorTimbre? conversorTimbre = null,
-    IEstimadorAcustica? estimadorAcustica = null) : IDublador
+    IEstimadorAcustica? estimadorAcustica = null,
+    IDetectorRisada? detectorRisada = null) : IDublador
 {
+    /// <summary>
+    /// O detector de risada: o dado ou, sem ele, o embutido na lib quando já passou na meta (limiar abaixo de 1 em
+    /// risada.bin; o exportado com limiar 1 fica só preparado, sem achar risada nenhuma).
+    /// </summary>
+    private IDetectorRisada? Detector => detectorRisada ?? (DetectorRisada.Padrao.Limiar < 1 ? DetectorRisada.Padrao : null);
+
     /// <summary>Taxa da voz gerada (OmniVoice: 24 kHz).</summary>
     internal const int TaxaVoz = 24000;
 
@@ -102,11 +109,14 @@ internal sealed partial class Dublador(
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
             var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
             var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
-            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas) = ManterFundo(info, faixa)
+            // Risada do ator fora das falas: com a emoção ligada, sai do fundo e volta gerada na voz dublada (RisadasAsync).
+            var procurarRisadas = _opcoes.Emocao && _opcoes.ManterSomSemFala && Detector is not null;
+            var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas, risadasOriginais) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(
                     pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas,
-                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null).ConfigureAwait(false)
-                : ([], null, null, null, null);
+                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem || procurarRisadas ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null,
+                    procurarRisadas ? [.. cantadas.Select(i => (frases[i].Inicio, frases[i].Fim))] : null).ConfigureAwait(false)
+                : ([], null, null, null, null, []);
 
             var modo = ModoEfetivo(info, faixa);
             var falantes = modo == ModoVoz.PorFalante && pedido.ReferenciaVoz is null
@@ -156,6 +166,9 @@ internal sealed partial class Dublador(
                 }
             }
 
+            var risadas = await RisadasAsync(risadasOriginais, unidades, referencias, falantes?.Rotulos, medidasFalas, vozes, destino, cancellationToken)
+                .ConfigureAwait(false);
+            var proximaRisada = 0;
             EncaixarNaBoca(unidades, vozes, boca);
             var encaixes = EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i]))).ToList(), info.Duracao, _opcoes);
@@ -207,6 +220,12 @@ internal sealed partial class Dublador(
                 {
                     var u = unidades[i];
                     var e = encaixes[i];
+                    for (; proximaRisada < risadas.Count && risadas[proximaRisada].Inicio < e.Inicio; proximaRisada++)
+                    {
+                        var r = risadas[proximaRisada];
+                        t.Acrescentar(r.Wav, r.Inicio, TrilhaVoz.Duracao(r.Wav) + TrilhaVoz.Fade);
+                    }
+
                     var wav = vozes[i];
                     if (e.Aceleracao > EncaixeTempo.Tolerancia || e.Aceleracao < 1 / EncaixeTempo.Tolerancia || e.Cortada)
                     {
@@ -265,6 +284,12 @@ internal sealed partial class Dublador(
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
 
+                for (; proximaRisada < risadas.Count; proximaRisada++)
+                {
+                    var r = risadas[proximaRisada];
+                    t.Acrescentar(r.Wav, r.Inicio, TrilhaVoz.Duracao(r.Wav) + TrilhaVoz.Fade);
+                }
+
                 t.Fechar(info.Duracao);
             }
 
@@ -315,7 +340,7 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
-            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count > 0)
+            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count + risadas.Count > 0)
             {
                 // Para conferir na escuta e na medida o que cada personagem e cada cena recebeu.
                 var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Union(aparelhos.Keys).Order().ToDictionary(
@@ -325,7 +350,9 @@ internal sealed partial class Dublador(
                         Aparelho = aparelhos.TryGetValue(r, out var c) ? new AparelhoPersonagem(Math.Round(c.Baixo), Math.Round(c.Alto)) : null,
                     });
                 await File.WriteAllTextAsync(
-                    saida + ".ajustes.json", JsonSerializer.Serialize(new Ajustes(personagens, ajustesCenas), Json), cancellationToken).ConfigureAwait(false);
+                    saida + ".ajustes.json",
+                    JsonSerializer.Serialize(new Ajustes(personagens, ajustesCenas) { Risadas = risadas.Count > 0 ? [.. risadas.Select(r => r.Ajuste)] : null }, Json),
+                    cancellationToken).ConfigureAwait(false);
             }
             string? soVoz = null;
             if (pedido.GuardarVoz)
@@ -1457,16 +1484,20 @@ internal sealed partial class Dublador(
     /// nas palavras, sem outra passada do separador. Com <see cref="OpcoesDublagem.ManterSomSemFala"/>, fora das
     /// <paramref name="falas"/> (originais e dubladas) a parte volta a ser a mistura original (<see cref="LimpezaFundo"/>).
     /// </summary>
-    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, MedidasFalas? Falas)> SepararFundoAsync(
+    private async Task<(IReadOnlyList<string> Partes, double[]? EspectroVoz, double? NivelVoz, double?[]? NiveisCenas, MedidasFalas? Falas, List<RisadaOriginal> Risadas)> SepararFundoAsync(
         string midia, int faixa, double duracao, IReadOnlyList<(double Inicio, double Fim)> palavras,
         IReadOnlyList<(double Inicio, double Fim)> falas, string pasta,
         IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken, List<(double Inicio, double Fim)>? cenas = null,
-        List<(double Inicio, double Fim)>? falasDubladas = null)
+        List<(double Inicio, double Fim)>? falasDubladas = null, List<(double Inicio, double Fim)>? cantadas = null)
     {
+        var risadas = new List<RisadaOriginal>();
         if (separador is null)
         {
-            return ([], null, null, null, null);
+            return ([], null, null, null, null, risadas);
         }
+
+        // Com cantadas (não nulo) a dublagem procura as risadas do ator fora das falas (ver DublarAsync).
+        var detector = cantadas is not null && falasDubladas is { Count: > 0 } ? Detector : null;
 
         var espectrosFalas = falasDubladas is null ? null : new double[]?[falasDubladas.Count];
         var quadrosFalas = (falasDubladas ?? []).Select(_ => new List<double>()).ToArray();
@@ -1483,9 +1514,17 @@ internal sealed partial class Dublador(
                 .ConfigureAwait(false);
             var arquivo = Path.Combine(pasta, $"fundo{partes.Count:D4}.wav");
             var fundo = await separador.SepararFundoAsync(wav, cancellationToken).ConfigureAwait(false);
-            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal || espectrosFalas is not null)
+            var falasDoFundo = falas;
+            if (_opcoes.IgualarTimbre || _opcoes.VolumeDaVozOriginal || espectrosFalas is not null || detector is not null)
             {
                 var (vozOriginal, taxaVoz) = Timbre.Diferenca(wav, fundo);
+                if (detector is not null)
+                {
+                    var achadas = RisadasNaParte(detector, vozOriginal, taxaVoz, inicio, falas, falasDubladas!, cantadas!);
+                    risadas.AddRange(achadas);
+                    falasDoFundo = [.. falas, .. achadas.Select(r => (r.Inicio, r.Fim))];
+                }
+
                 var naParte = palavras.Where(p => p.Fim > inicio && p.Inicio < inicio + tamanho).ToList();
                 if (_opcoes.IgualarTimbre && Timbre.Espectro(vozOriginal, taxaVoz, naParte.Select(p => (p.Inicio - inicio, p.Fim - inicio))) is { } espectro)
                 {
@@ -1518,7 +1557,7 @@ internal sealed partial class Dublador(
             if (_opcoes.ReduzirFundoNasPalavras > 0 || _opcoes.PisoFundo is not null || _opcoes.ManterSomSemFala)
             {
                 fundo = _opcoes.ManterSomSemFala
-                    ? LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo, wav, falas)
+                    ? LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo, wav, falasDoFundo)
                     : LimpezaFundo.Limpar(fundo, inicio, palavras, _opcoes.ReduzirFundoNasPalavras, _opcoes.PisoFundo);
             }
 
@@ -1530,7 +1569,214 @@ internal sealed partial class Dublador(
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
         return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz),
             quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null,
-            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)]));
+            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)]), risadas);
+    }
+
+    /// <summary>Risada do ator achada na voz separada, fora das falas: o trecho, o som dele e o nível (dB).</summary>
+    internal sealed record RisadaOriginal(double Inicio, double Fim, byte[] Wav, double? Nivel, double Probabilidade);
+
+    /// <summary>Risada pronta para a trilha da voz.</summary>
+    internal sealed record RisadaGerada(double Inicio, byte[] Wav, RisadaAjuste Ajuste);
+
+    /// <summary>
+    /// Risada na trilha (<c>ajustes.json</c>): onde, de qual personagem, a probabilidade do detector, as medidas da do ator
+    /// e da escolhida, a semente (nula: ficou a do ator, porque nenhuma gerada saiu) e o ganho aplicado.
+    /// </summary>
+    internal sealed record RisadaAjuste(
+        double Inicio, double Fim, int? Falante, double Probabilidade, Risada.Medida? Original, Risada.Medida? Escolhida, int? Semente, double Ganho);
+
+    /// <summary>
+    /// Quadros de voz separada a menos que isto (dB) abaixo da mediana da voz nas falas dubladas da parte não contam como
+    /// som de voz. No Malcolm (1:22,6 e 1:39,5) as risadas ficam de 4 a 20 dB abaixo da fala dele.
+    /// </summary>
+    internal const double SomDeVozAbaixoDb = 20;
+
+    /// <summary>
+    /// Som de voz só conta perto de uma fala dublada (segundos), onde se sabe de quem é: as risadas do Malcolm começam 0,1 a
+    /// 0,2 s depois da fala; longe das falas o que sobra na voz separada é música e efeito.
+    /// </summary>
+    internal const double SomDeVozDistancia = 1.5;
+
+    /// <summary>
+    /// Duração mínima e máxima (s) de um som de voz: menos é estalo; mais, canto ou fala sem transcrição. Nos 10 min do
+    /// Malcolm as risadas têm 0,3 a 1 s; os trechos de 2,1 a 2,7 s fora das falas eram fala de fundo e música.
+    /// </summary>
+    internal const double SomDeVozMinimo = 0.25, SomDeVozMaximo = 2.0;
+
+    /// <summary>
+    /// Trechos de som de voz sem palavra (risada, grito, suspiro) na voz separada de uma parte: quadros de 20 ms acima de
+    /// <see cref="SomDeVozAbaixoDb"/> dB abaixo da mediana da voz nas falas dubladas da parte, fora de todas as falas e das
+    /// frases cantadas, juntando pausas de até 0,15 s, de <see cref="SomDeVozMinimo"/> a <see cref="SomDeVozMaximo"/> s e a até
+    /// <see cref="SomDeVozDistancia"/> s de uma fala dublada. São os candidatos que o detector de risada ouve.
+    /// </summary>
+    internal static List<(double Inicio, double Fim)> SonsDeVoz(
+        ReadOnlySpan<short> voz, int taxa, double inicioParte, IReadOnlyList<(double Inicio, double Fim)> falas,
+        IReadOnlyList<(double Inicio, double Fim)> falasDubladas, IReadOnlyList<(double Inicio, double Fim)> cantadas)
+    {
+        var h = Math.Max(1, (int)(0.02 * taxa));
+        var n = voz.Length / h;
+        var db = new double[n];
+        for (var q = 0; q < n; q++)
+        {
+            double s = 0;
+            for (var k = 0; k < h; k++)
+            {
+                double a = voz[(q * h) + k];
+                s += a * a;
+            }
+
+            db[q] = 10 * Math.Log10((s / h / (32768.0 * 32768.0)) + 1e-12);
+        }
+
+        double T(int q) => inicioParte + (q * 0.02);
+        var nasFalas = Enumerable.Range(0, n).Where(q => falasDubladas.Any(f => T(q) >= f.Inicio && T(q) < f.Fim)).Select(q => db[q]).Order().ToList();
+        if (nasFalas.Count < 10)
+        {
+            return [];
+        }
+
+        // Mediana dos quadros com voz (a metade mais forte) nas falas: as pausas dentro delas não puxam para baixo.
+        var limiar = nasFalas[nasFalas.Count * 3 / 4] - SomDeVozAbaixoDb;
+        bool Livre(double t) => !falas.Any(f => t >= f.Inicio - 0.1 && t < f.Fim + 0.1) && !cantadas.Any(c => t >= c.Inicio && t < c.Fim);
+        var trechos = new List<(double Inicio, double Fim)>();
+        for (var q = 0; q < n; q++)
+        {
+            if (db[q] < limiar || !Livre(T(q)))
+            {
+                continue;
+            }
+
+            if (trechos.Count > 0 && T(q) - trechos[^1].Fim <= 0.15)
+            {
+                trechos[^1] = (trechos[^1].Inicio, T(q) + 0.02);
+            }
+            else
+            {
+                trechos.Add((T(q), T(q) + 0.02));
+            }
+        }
+
+        return [.. trechos.Where(t => t.Fim - t.Inicio >= SomDeVozMinimo && t.Fim - t.Inicio <= SomDeVozMaximo
+            && falasDubladas.Any(f => t.Inicio - f.Fim <= SomDeVozDistancia && f.Inicio - t.Fim <= SomDeVozDistancia))];
+    }
+
+    /// <summary>Os sons de voz da parte (<see cref="SonsDeVoz"/>) que o detector diz que são risada, com o som e o nível de cada um.</summary>
+    internal static List<RisadaOriginal> RisadasNaParte(
+        IDetectorRisada detector, short[] voz, int taxa, double inicioParte, IReadOnlyList<(double Inicio, double Fim)> falas,
+        IReadOnlyList<(double Inicio, double Fim)> falasDubladas, IReadOnlyList<(double Inicio, double Fim)> cantadas)
+    {
+        var saida = new List<RisadaOriginal>();
+        foreach (var (a, b) in SonsDeVoz(voz, taxa, inicioParte, falas, falasDubladas, cantadas))
+        {
+            var p = detector.Probabilidade(voz, taxa, a - inicioParte, b - inicioParte);
+            if (p < detector.Limiar)
+            {
+                continue;
+            }
+
+            var de = (int)((a - inicioParte) * taxa);
+            var trecho = voz.AsSpan(de, Math.Min(voz.Length - de, (int)((b - a) * taxa)));
+            saida.Add(new RisadaOriginal(a, b, VozGerada.Escrever(trecho, taxa), VozGerada.Nivel(trecho, taxa), p));
+        }
+
+        return saida;
+    }
+
+    /// <summary>
+    /// Cada risada do ator (<see cref="RisadasNaParte"/>) gerada na voz dublada do personagem da fala dublada mais perto:
+    /// "[laughter]" clonando a amostra dele, com a duração ativa medida na risada do ator (<see cref="Risada.Medir"/>), em
+    /// <see cref="Risada.Sementes"/> sementes, e fica a mais parecida com a do ator (<see cref="Risada.Distancia"/>: duração,
+    /// "ha", parte com tom; o timbre não diz nada numa risada). Entra onde o ator ri, no nível que a risada tinha em relação
+    /// às falas originais (a mesma diferença sobre a mediana das falas dubladas), com bordas suaves. Se nenhuma geração sair,
+    /// fica a risada do ator, no mesmo nível. Escuta do usuário (2026-12-02, Malcolm E01 1:22 e 1:39): "ficaram ótimas".
+    /// </summary>
+    internal async Task<List<RisadaGerada>> RisadasAsync(
+        List<RisadaOriginal> originais, List<Unidade> unidades, Func<int, Referencia?> referencias, int[]? rotulos, MedidasFalas? medidas,
+        byte[][] vozes, string destino, CancellationToken cancellationToken)
+    {
+        var saida = new List<RisadaGerada>();
+        if (originais.Count == 0 || unidades.Count == 0)
+        {
+            return saida;
+        }
+
+        var medianaOriginal = medidas is null ? (double?)null : VozGerada.Mediana(medidas.Niveis);
+        var medianaDublada = VozGerada.Mediana(vozes.Select(VozGerada.Nivel));
+        foreach (var risada in originais.OrderBy(r => r.Inicio))
+        {
+            var j = Enumerable.Range(0, unidades.Count)
+                .MinBy(i => Math.Max(0, Math.Max(unidades[i].Inicio - risada.Fim, risada.Inicio - unidades[i].Fim)));
+            var (amostras, taxa) = VozGerada.Amostras(risada.Wav);
+            var original = Risada.Medir(amostras, taxa);
+            byte[]? melhor = null;
+            Risada.Medida? escolhida = null;
+            int? semente = null;
+            var menor = double.MaxValue;
+            if (original is not null && (FalaDeReferencia(unidades, vozes, rotulos, j, risada.Inicio) ?? referencias(j)) is { Wav.Length: > 0 } referencia)
+            {
+                for (var s = 0; s < Risada.Sementes; s++)
+                {
+                    byte[] wav;
+                    try
+                    {
+                        wav = VozGerada.Aparar(await voz.FalarAsync(
+                            new PedidoVoz("[laughter]", destino, referencia.Wav, referencia.Texto, Math.Max(Risada.DuracaoMinima, original.Duracao), Sotaque(destino), s),
+                            cancellationToken).ConfigureAwait(false));
+                    }
+                    catch (TranscritorException)
+                    {
+                        break; // serviço sem a voz: fica a risada do ator
+                    }
+
+                    var (g, tg) = VozGerada.Amostras(wav);
+                    if (g.Length == 0 || Risada.Medir(g, tg) is not { } m)
+                    {
+                        continue;
+                    }
+
+                    var d = Risada.Distancia(m, original);
+                    if (d < menor)
+                    {
+                        (melhor, escolhida, semente, menor) = (wav, m, s, d);
+                    }
+                }
+            }
+
+            // A risada do ator fica quando nenhuma gerada sai; na taxa da trilha, como as falas.
+            var som = melhor ?? VozGerada.Escrever([.. DetectorRisada.Reamostrar(amostras, taxa, TaxaVoz).Select(v => (short)Math.Clamp(v * 32768, short.MinValue, short.MaxValue))], TaxaVoz);
+            var alvo = risada.Nivel is { } nivel && medianaOriginal is { } mo ? medianaDublada + (nivel - mo) : medianaDublada - 10;
+            var ganho = Math.Min(VozGerada.GanhoMaximo, alvo - (VozGerada.Nivel(som) ?? alvo));
+            var pronta = VozGerada.BordasSuaves(VozGerada.Ganho(som, ganho), 0.03);
+            saida.Add(new RisadaGerada(
+                risada.Inicio, pronta,
+                new RisadaAjuste(
+                    Math.Round(risada.Inicio, 2), Math.Round(risada.Fim, 2), rotulos?[j], Math.Round(risada.Probabilidade, 3), Arredondar(original),
+                    Arredondar(escolhida), semente, Math.Round(ganho, 1))));
+        }
+
+        return saida;
+
+        static Risada.Medida? Arredondar(Risada.Medida? m) => m is null ? null : m with { Duracao = Math.Round(m.Duracao, 2), TomParte = Math.Round(m.TomParte, 2) };
+    }
+
+    /// <summary>Duração (s) da fala dublada que serve de referência à risada: menos não dá timbre, mais é amostra longa demais.</summary>
+    internal const double ReferenciaRisadaMinima = 1.5, ReferenciaRisadaMaxima = 6;
+
+    /// <summary>
+    /// A fala dublada do mesmo personagem da fala <paramref name="j"/> (com rótulos; sem eles, qualquer uma) que começa mais
+    /// perto da risada, com <see cref="ReferenciaRisadaMinima"/> a <see cref="ReferenciaRisadaMaxima"/> s, já gerada: a
+    /// risada clonada da voz falando sai soprada como a do ator; clonada da amostra do personagem saía "cantada" (v33b do
+    /// Malcolm: 67–90% com tom, contra 19–54% no ator e 36–48% nos trechos aprovados, que usavam a fala dublada). Nula sem
+    /// nenhuma.
+    /// </summary>
+    internal static Referencia? FalaDeReferencia(List<Unidade> unidades, byte[][] vozes, int[]? rotulos, int j, double inicioRisada)
+    {
+        var k = Enumerable.Range(0, unidades.Count)
+            .Where(i => (rotulos is null || rotulos[i] == rotulos[j]) && vozes[i] is { Length: > 0 }
+                && TrilhaVoz.Duracao(vozes[i]) is >= ReferenciaRisadaMinima and <= ReferenciaRisadaMaxima)
+            .Select(i => (int?)i)
+            .MinBy(i => Math.Abs(unidades[i!.Value].Inicio - inicioRisada));
+        return k is { } i ? new Referencia(vozes[i], unidades[i].Texto) : null;
     }
 
     /// <summary>Medidas da voz original separada em cada fala dublada: espectro (<see cref="Timbre.Espectro"/>) e nível (dB).</summary>
@@ -1550,7 +1796,11 @@ internal sealed partial class Dublador(
     internal sealed record AjusteCena(double Inicio, double Fim, double Ganho);
 
     /// <summary>O que a dublagem ajustou por personagem e por cena (<c>&lt;saída&gt;.ajustes.json</c>).</summary>
-    internal sealed record Ajustes(Dictionary<string, AjustePersonagem> Personagens, List<AjusteCena> Cenas);
+    internal sealed record Ajustes(Dictionary<string, AjustePersonagem> Personagens, List<AjusteCena> Cenas)
+    {
+        /// <summary>Risadas do ator geradas na voz dublada (<see cref="RisadasAsync"/>); nulo sem nenhuma.</summary>
+        public List<RisadaAjuste>? Risadas { get; init; }
+    }
 
     /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
     internal const double VolumePersonagemMaximo = 6;

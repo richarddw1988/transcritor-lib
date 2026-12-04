@@ -14,7 +14,7 @@ A `voz` foi decidida pelo tom mediano do original (`medir.py genero`) e conferid
 tom de homem para 250–440 Hz (falas 1, 7–9), então o tom sozinho erra.
 
 Os modelos novos ficam no volume `transcritor-comparar-voz-hf` (não no do dublador). `$S` = pasta de saída
-(ex.: `dados\escuta-emocao\comparacao-vozes`), `$C` = esta pasta, `$R` = raiz do repositório. Antes de usar a GPU,
+(ex.: `dados\testes\escuta-emocao\comparacao-vozes`), `$C` = esta pasta, `$R` = raiz do repositório. Antes de usar a GPU,
 siga a skill `gpu-compartilhada`.
 
 ```powershell
