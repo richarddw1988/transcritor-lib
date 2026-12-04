@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-12-03. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-12-04. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -1945,7 +1945,7 @@ precisaria de notas humanas que não existem.
 
 Como a lib mede (manual, 4.10, item 8; [dublagem.md](dublagem.md)): a voz do ator vem separada da música pelo Demucs, e a
 dublada é a trilha só com a voz que o `dublar` guarda. Cada fala vai como dois trechos de 16 kHz (0,15 s antes e
-depois). Notas (`CriterioAvaliacao`, versão 3; só informativas, a liberação é pelos problemas graves):
+depois). Notas (`CriterioAvaliacao`, versão 4; só informativas, a liberação é pelos problemas graves):
 
 | Nota | Medida | Regra |
 |---|---|---|
@@ -1954,7 +1954,7 @@ depois). Notas (`CriterioAvaliacao`, versão 3; só informativas, a liberação 
 | Intensidade | faixa de intensidade (p90 − p10, dB) | o mesmo, com esperado entre 3 e 10 dB |
 | Sem monotonia | faixa de tom da própria fala | 1 semitom = 0, 3 semitons = 10 |
 | Ritmo | sílabas por segundo, aceleração do encaixe, maior pausa | 10, menos 3 por sílaba/s fora de 3,5–7,5, 20 por ponto de aceleração acima de 1,15, 5 por segundo de pausa acima de 0,7 s (ou da do ator + 0,4) |
-| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2 |
+| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2; versão 4 (2026-12-04): palavra de 6 letras ou mais ouvida com outro acento ("delegácia" no lugar de "delegacia", v34, 3:05; o chrF dava 10) limita a 4 e é grave. Nas 12 dublagens do Malcolm guardadas acha só essa e "ultrapássemos" (7:41), nenhum homógrafo |
 | Emoção, ênfase | — | sem nota (sem modelo validado) |
 | Geral | média das notas medidas acima | — |
 

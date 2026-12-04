@@ -163,7 +163,8 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
    Cada medida fica em cache pelo áudio e pelo texto.
 3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10 (só informativas) e nos problemas graves: naturalidade, entonação e intensidade (comparadas com
    o ator, com folga para a diferença entre os idiomas: só perde nota a dublada que varia bem menos que ele), ritmo
-   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade e geral. Ênfase fica sem
+   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade (com a palavra ouvida com a
+   sílaba forte trocada como grave: a fala ganha outra semente na tentativa seguinte) e geral. Ênfase fica sem
    nota (não há medida validada). Variação de tom e de volume **não** vira nota de emoção.
 4. Liberada pelos defeitos medidos (escolha do usuário depois da calibração: o UTMOS não acompanhou o ouvido dele):
    nenhuma fala com problema grave, a fidelidade conferida em todas e nenhuma sem medida. A mídia vai para o nome

@@ -123,6 +123,29 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Fact]
+    public void Palavra_com_a_silaba_forte_trocada_e_grave_mesmo_com_o_chrF_alto()
+    {
+        // Malcolm, v34, 3:05: o Whisper ouviu "delegácia" (o usuário, "deledegácia"); o chrF dava fidelidade 10.
+        const string texto = "Sou o único filho de vocês que não tem um registro na delegacia.";
+        const string ouvido = "Sou o único filho de vocês que não tem um registro na delegácia.";
+        var m = Boa(ouvido) with { Concordancia = CriterioAvaliacao.Concordancia(ouvido, texto) };
+
+        var n = CriterioAvaliacao.Notas(Fala(59, 184.01, 186.38, "I'm your only kid without a file at the police station.", texto), m, null);
+
+        Assert.True(m.Concordancia >= CriterioAvaliacao.ConcordanciaDez);
+        Assert.True(n.ProblemaGrave);
+        Assert.Equal(CriterioAvaliacao.AcentoTrocadoNota, n.Fidelidade);
+        Assert.Contains(n.Problemas, p => p.Contains("\"delegácia\"", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Ele está aqui.", "Ele esta aqui.")]            // palavra curta: o acento muda a palavra
+    [InlineData("Você tá olhando o quê?", "O que você está olhando?")]
+    [InlineData("A secretaria fechou.", "A secretaria fechou.")]
+    public void Acento_trocado_nao_pega_palavra_curta_nem_texto_igual(string ouvido, string texto) =>
+        Assert.Null(CriterioAvaliacao.AcentoTrocado(ouvido, texto));
+
+    [Fact]
     public void Voz_de_mulher_em_fala_de_homem_e_timbre_que_muda_sao_graves()
     {
         var genero = CriterioAvaliacao.Notas(Fala(0, 0, 1.5), Boa() with { MulherDublada = 0.9, MulherOriginal = 0.05 }, null);

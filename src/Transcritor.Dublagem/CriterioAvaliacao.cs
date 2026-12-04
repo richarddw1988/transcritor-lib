@@ -14,7 +14,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 3;
+    internal const int Versao = 4;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -139,6 +139,12 @@ internal static partial class CriterioAvaliacao
             {
                 problemas.Add($"palavras engolidas ou trocadas (ouvido: \"{m.Transcrito}\")");
             }
+        }
+
+        if (m.Transcrito is { } ouvido && AcentoTrocado(ouvido, fala.Texto) is { } troca)
+        {
+            fidelidade = Math.Min(fidelidade ?? AcentoTrocadoNota, AcentoTrocadoNota);
+            Grave($"palavra com a sílaba forte trocada (ouvido: \"{troca.Ouvida}\", texto: \"{troca.Escrita}\")");
         }
 
         // Sem transcrição, o sentido conferido no texto não basta para dar nota: a voz pode não dizer o texto.
@@ -268,6 +274,48 @@ internal static partial class CriterioAvaliacao
 
             return string.Join(' ', palavras);
         }
+    }
+
+    /// <summary>Palavra mais curta que isto (letras) não entra em <see cref="AcentoTrocado"/>: "e"/"é", "esta"/"está".</summary>
+    internal const int AcentoTrocadoLetras = 6;
+
+    /// <summary>Fidelidade máxima da fala com palavra de sílaba forte trocada (<see cref="AcentoTrocado"/>).</summary>
+    internal const double AcentoTrocadoNota = 4;
+
+    /// <summary>
+    /// Palavra que o Whisper ouviu na voz dublada igual a uma do texto a menos do acento ("delegácia" no lugar de
+    /// "delegacia"): o chrF quase não cai (uma letra) e a fidelidade ficava 10, mas a voz pôs a força na sílaba errada
+    /// (v34 do Malcolm, 3:05: o usuário ouviu "deledegácia"). Nas 12 dublagens do Malcolm guardadas (2026-12-04) só
+    /// aparecem esta e "ultrapássemos" (7:41), as duas palavras que não existem, nenhuma troca de homógrafo; palavras
+    /// curtas ficam de fora (<see cref="AcentoTrocadoLetras"/>), onde o acento muda a palavra ("esta"/"está").
+    /// </summary>
+    /// <returns>A primeira troca achada, ou nulo.</returns>
+    internal static (string Ouvida, string Escrita)? AcentoTrocado(string ouvido, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        var escritas = Palavras(texto);
+        var porBase = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var w in escritas)
+        {
+            porBase.TryAdd(SemAcento(w), w);
+        }
+
+        foreach (var w in Palavras(ouvido))
+        {
+            if (w.Length >= AcentoTrocadoLetras && !escritas.Contains(w) && porBase.TryGetValue(SemAcento(w), out var escrita))
+            {
+                return (w, escrita);
+            }
+        }
+
+        return null;
+
+        static HashSet<string> Palavras(string t) =>
+            [.. SemPontuacao().Split(t.ToLowerInvariant().Normalize(NormalizationForm.FormC)).Where(p => p.Length > 0)];
+
+        static string SemAcento(string p) =>
+            string.Concat(p.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
     }
 
     /// <summary>Formas faladas do português e como o Whisper costuma escrevê-las.</summary>

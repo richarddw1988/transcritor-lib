@@ -200,3 +200,17 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   (só pelo volume), deu ao falante 1 (o mesmo do "Hey Dewey") e montou um "Toalha!" só (os três "Towel!" da
   transcrição ficaram espremidos em 0,7 s). Antes de culpar a tradução, confira na SDH e na voz separada quem fala,
   quando e a que distância; sussurro se confirma pela parte com tom (<35%), não pelo volume.
+- Escuta da v34 (2026-12-04), diagnóstico só com arquivos (sem GPU), réguas rápidas que bastaram:
+  - **Pergunta sem "?"** (0:21 "You've been stealing money from the church"): o Whisper pôs ponto; a legenda tem "?" e
+    o tom do ator sobe +6 st no fim (a profissional sobe também); a dublada cai −2 st. A lib não olha o tom do original
+    para pontuar. Meça o contorno (autocorrelação a 16 kHz, mediana dos últimos 0,5 s menos o resto) na voz separada.
+  - **Mudo**: procure silêncio digital (≤ −90 dB em janelas de 50 ms) na faixa dublada inteira: na v34 há 7 trechos
+    (ex.: 176,85–177,45 s, a fala dublada acabou 0,6 s antes do ator e o fundo da cena calma foi a zero). O buraco de
+    0:33 não é zero (−47 dB): a voz original some a partir de ~33,0 s e a dublada só entra em 33,29.
+  - **Grito sem emoção** (0:33, 3:46): a etiqueta estava certa (angry, shouting); o tom gerado ficou −11 st (mulher,
+    186 contra 362 Hz) e −5 st (Malcolm) abaixo do ator. Confira `avaliacao.json` (`medidas.dublada/original.tomMedianaHz`)
+    antes de culpar a etiqueta.
+  - **Timbre trocado em fala curta com emoção** (4:18 "Tá louca!", 0,7 s, angry): 216 Hz contra ~138 do mesmo
+    personagem, UTMOS 1,87. E o "louca" veio do falante anterior ter saído com voz feminina (menino de 245 Hz, 4:12).
+  - **Palavra deformada** ("delegácia", 3:05): o Whisper da faixa dublada já ouve errado (`medidas.transcrito`), mas a
+    nota de fidelidade dá 10: a conferência por palavra não pega troca de acento.
