@@ -82,12 +82,17 @@ def pontuado(texto: str) -> str:
 def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  por_classe: int = 0, excluir: tuple[str, ...] = (), neutras_por_emocao: float = NEUTRAS_POR_EMOCAO,
                  sons: list[str] | str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
-                 repetir_reforco: int = 1, residuo_max: float | None = None) -> tuple[list[dict], list[dict], dict]:
+                 repetir_reforco: int = 1, residuo_max: float | None = None,
+                 raiva_forte: tuple[float, float] | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
     por_classe: no máximo tantos pares por instrução (0 = sem limite), para a classe grande não abafar as outras.
     residuo_max: falas com resíduo (residuo.py, dB) acima disso não entram nem como alvo nem como referência.
+    raiva_forte: (dB, semitons) acima do normal da voz (volume_db, tom_st de etiquetar.py). Raiva ou grito com volume e
+        tom pelo menos esses vira reforço (entra repetir_reforco vezes); raiva "normal" com volume e tom abaixo do normal
+        da voz passa a neutra (adaptador v10: a escuta da v34 achou raiva sem força em 0:33, 3:46 e 4:18, com o tom
+        gerado 5 a 11 semitons abaixo do ator).
     """
     rng = random.Random(semente)
     pares, avaliacao = [], []
@@ -116,6 +121,17 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             with open(os.path.join(pasta, "falas", f"{nome}.emo2vec.json"), encoding="utf-8") as arq:
                 rotulos = [rotulo_audio(e, r) for e, r in zip(json.load(arq), rotulos)]
         rotulos = [{**r, "entrega": "normal"} if (nome, k) in falsos else r for k, r in enumerate(rotulos)]
+        fortes = set()
+        if raiva_forte:
+            db_min, st_min = raiva_forte
+            for k, r in enumerate(rotulos):
+                v, st = r.get("volume_db") or 0, r.get("tom_st") or 0
+                if (r["emocao"] == "angry" or r["entrega"] == "shouting") and v >= db_min and st >= st_min:
+                    fortes.add(k)
+                elif r["emocao"] == "angry" and r["entrega"] == "normal" and v <= 0 and st <= 0:
+                    rotulos[k] = {**r, "emocao": "neutral"}
+                    resumo["raivas_fracas"] = resumo.get("raivas_fracas", 0) + 1
+            resumo["raivas_fortes"] = resumo.get("raivas_fortes", 0) + len(fortes)
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
@@ -148,7 +164,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                        "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
                        "semelhanca": round(float(sem[i, j]), 3)}
                 (com_emocao if emocional else so_neutras).append(par)
-                if (nome, i) in sobem or (nome, i) in sussurros:
+                if (nome, i) in sobem or (nome, i) in sussurros or i in fortes:
                     obrigatorios.append(par)
         if not por_classe:  # como no adaptador v1: neutras limitadas por título
             rng.shuffle(so_neutras)
@@ -305,6 +321,8 @@ def main() -> None:
     p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
     p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")
     p.add_argument("--residuo-max", type=float, help="deixa de fora as falas com resíduo (residuo.py) acima deste dB")
+    p.add_argument("--raiva-forte", nargs=2, type=float, metavar=("DB", "ST"),
+                   help="raiva/grito com volume e tom pelo menos isso acima do normal da voz vira reforço (v10: 3 2)")
     p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
@@ -317,7 +335,8 @@ def main() -> None:
     pares, avaliacao, resumo = montar_pares(a.dados, rotulos_de=a.rotulos, por_classe=a.por_classe, excluir=tuple(a.excluir),
                                             neutras_por_emocao=a.neutras, sons=a.sons, repetir_sons=a.repetir_sons,
                                             reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
-                                            residuo_max=a.residuo_max)
+                                            residuo_max=a.residuo_max,
+                                            raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
@@ -396,7 +415,7 @@ def main() -> None:
                 "r": a.r, "alpha": a.alpha, "alvos": list(lora.ALVOS), "modelo": MODELO, "passos": step,
                 "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
                 "excluidos": a.excluir, "neutras": a.neutras, "sons": bool(a.sons), "repetir_sons": a.repetir_sons,
-                "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco,
+                "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
             })
 
     treinador = TreinadorLora(model=modelo, config=config, train_dataloader=carregador,

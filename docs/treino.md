@@ -128,6 +128,13 @@ planura mediana 0,015; as escolhidas, 0,002–0,003 em todas as versões). Prov�
 pouco, e o alvo em banda cheia ainda leva música e claque. Página: `dados/testes/escuta-emocao/risadas-v9/` (v7, v8
 1800 e v9 1200 pela forma, em ordem sorteada).
 
+**Adaptador v10 (2026-12-04, em treino; raiva e grito com a força do ator):** na escuta da v34–v36 os gritos e a raiva
+de 0:33, 3:46 e 4:18 saíram fracos perto do original. Receita do v8 com `--raiva-forte 3 2 --repetir-reforco 2`: raiva
+ou grito com volume ≥ 3 dB e tom ≥ 2 st acima do normal da voz vai para os reforços (2×); raiva sem grito com volume e
+tom ≤ 0 (raiva pelo áudio, mas dita baixo) vira neutra. Nos dados do v8: 1.035 raivas fortes, 660 fracas; 4.505 pares
+de treino, 113 de avaliação (raiva 716, raiva com grito 120, grito 101, alegria 1.008, risada 468, neutras 1.637).
+Resultado: não medido ainda.
+
 **Pergunta pelo áudio (2026-12-04, não serve):** 43 mil frases de 196 títulos com SDH em inglês e voz separada
 (`scripts/treino/pergunta`), rótulo pelo "?" da legenda, só as sem cara de pergunta no texto (as que o Whisper deixa
 com ponto). Tom do fim da frase em regressão logística (`tom.py`, `treinar.py`): AUC 0,61–0,65 nos títulos de fora;
