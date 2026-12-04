@@ -550,7 +550,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      se a fala terminaria antes de a boca fechar mesmo 10% mais lenta, o `gemma3:12b` reescreve a tradução mais longa
      (mesmo sentido, sem informação nova, sem repetir nem abreviar e sem muleta como "né", "viu" ou "realmente", que soava
      estranho; o pedido traz exemplos de como alongar sem elas, como "Será que eles querem vir?"; mira 95% do tempo da
-     boca, no máximo o dobro do tamanho; a versão recusada é pedida de novo com uma palavra nova a menos, até 2 vezes) e
+     boca, no máximo o dobro do tamanho; o mesmo verbo em outro tempo, "pode" → "poderá", não conta como palavra perdida;
+     a versão recusada é pedida de novo com uma palavra nova a menos, até 2 vezes) e
      fica a versão que muda menos o ritmo (`Alongar`). Toda fala cuja voz acaba antes da boca entra no `ajustes.json`
      (`adaptacoes`: `inicio`, `fim`, `texto`, `razao` voz ÷ boca, `decisao` — alongada, todas as longas recusadas, voltou
      à completa, cabe no ritmo lento, uma palavra só... —, `tentativas` com o motivo de cada recusa e `razaoAlongada`).

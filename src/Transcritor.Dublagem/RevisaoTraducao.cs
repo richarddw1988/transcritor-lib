@@ -152,12 +152,20 @@ internal static partial class RevisaoTraducao
         return semAcento.Length > 5 ? semAcento[..5] : semAcento;
     }
 
-    /// <summary>Palavras de conteúdo da tradução que sumiram na versão nova.</summary>
+    /// <summary>
+    /// Palavras de conteúdo da tradução que sumiram na versão nova. A raiz de uma contida no começo da raiz da outra conta
+    /// como a mesma palavra: o mesmo verbo em outro tempo ("pode" e "poderá"). No Malcolm (v35, 2:54), o alongamento de
+    /// "Ele não pode vir com a gente, tem dever de casa." foi recusado duas vezes só por "poderá", e a voz da Kelly
+    /// acabou 0,76 s antes da boca.
+    /// </summary>
     internal static IReadOnlyList<string> ConteudoFaltando(string traducao, string nova)
     {
-        var nas = new HashSet<string>(Palavras(nova).Where(p => p.Length >= 4).Select(Raiz), StringComparer.Ordinal);
-        return Palavras(traducao).Where(p => p.Length >= 4 && !nas.Contains(Raiz(p))).ToList();
+        var nas = Palavras(nova).Where(p => p.Length >= 4).Select(Raiz).ToList();
+        return Palavras(traducao).Where(p => p.Length >= 4 && !nas.Any(r => MesmaRaiz(r, Raiz(p)))).ToList();
     }
+
+    private static bool MesmaRaiz(string a, string b) =>
+        a.StartsWith(b, StringComparison.Ordinal) || b.StartsWith(a, StringComparison.Ordinal);
 
     /// <summary>
     /// Muletas que soam estranhas acrescentadas pelo alongamento: no Malcolm, "Eles realmente querem vir, né?" (de "Do...

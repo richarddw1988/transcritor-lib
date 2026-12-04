@@ -1383,6 +1383,9 @@ public sealed class DublagemDubladorTests : IDisposable
 
     [Theory]
     [InlineData("Ele não pode vir.", "Ele não pode vir mesmo.", 2, "aceita")]
+    // v35, 2:54 (Kelly): o mesmo verbo em outro tempo não é palavra perdida.
+    [InlineData("Ele não pode vir com a gente, tem dever de casa.", "Ele não poderá vir com a gente, pois tem dever de casa.", 8, "aceita")]
+    [InlineData("O dia real do aniversário é meu.", "O dia verdadeiro do aniversário, ele é meu.", 3, "perdeu palavra de conteúdo")]
     [InlineData("Ele não pode vir.", "Ele não pode vir, né.", 2, "muleta nova")]
     [InlineData("Ele não pode vir.", "Ele não pode vir mesmo", 2, "pontuação do fim mudou")]
     [InlineData("Ele não pode vir.", "Ele não pode vir de jeito nenhum hoje à noite.", 2, "6 palavras novas (de 1 a 3)")]
