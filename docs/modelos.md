@@ -36,6 +36,7 @@ UTMOS22 strong copiado na imagem, sem `torch.hub`; ver [docker/avaliador](../doc
 (411 MB, conferidos pelo SHA-256 e lidos como tensores) no volume `transcritor-avaliador-cache`.
 A imagem anterior, `transcritor/avaliador:qwen2.5-omni-7b`, e o volume `transcritor-avaliador-hf` (~30 GB, o Qwen2.5-Omni
 7B) não são mais usados e foram apagados em 2026-12-03 (limpeza de espaço). Para refazer: `docker build` da imagem a partir do `docker/avaliador` no commit anterior a 2026-11-29 e baixar `Qwen/Qwen2.5-Omni-7B` do huggingface.co (~21 GB) para o volume na primeira chamada. Também apagadas nessa limpeza as imagens de teste `transcritor/dublador:risada-teste`, `transcritor/dublador:teste-cache`, `transcritor/dublador:omnivoice-0.2.3` (a anterior à 0.2.4; refaz com `docker compose build dublador` no commit dela), `teste-asd:1` (refaz pelo `Dockerfile` de `dados/testes/asd`) e `ghcr.io/speaches-ai/speaches:latest-cuda-12.6.3` (sem uso; a lib usa a 0.8.3).
+Limpeza de 2026-12-04 (OK do usuário): apagado o volume `transcritor_ollama` (22,9 GB, a cópia antiga dos modelos do Ollama; o serviço usa `D:\Projetos\ollama\models`, com os 11 modelos), o áudio em inglês extraído para o adaptador v9 (`dados/treino/emocao-v9/en44`, 7 GB; refaz com `extrair_en.py` da pasta, ~20 min), as janelas da 1ª tentativa do detector de pergunta (`janelas.npz`, janela errada), a dublagem v34 e o cache dela (`cache-v8`).
 
 ### Dublagem
 
