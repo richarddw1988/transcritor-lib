@@ -74,7 +74,12 @@ internal sealed partial class Dublador(
         Directory.CreateDirectory(pasta);
         try
         {
-            var frases = await TraduzirFaltantesAsync(pedido.Transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
+            // Pergunta que o Whisper deixou com ponto e a legenda marca com "?" vira pergunta antes de traduzir.
+            var transcricao = pedido.Transcricao with
+            {
+                Frases = await PerguntasPelaLegendaAsync(pedido.Midia, info, falado, pedido.Transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
+            };
+            var frases = await TraduzirFaltantesAsync(transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
 
@@ -138,12 +143,13 @@ internal sealed partial class Dublador(
             await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
 
             var encurtar = Encurtaveis(unidades, vozes, info.Duracao);
-            var alongar = Alongaveis(unidades, vozes, info.Duracao);
+            var adaptacoes = new SortedDictionary<int, AdaptacaoAjuste>();
+            var alongar = Alongaveis(unidades, vozes, info.Duracao, adaptacoes);
             if (encurtar.Count + alongar.Count > 0)
             {
                 await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
                 await EncurtarAsync(unidades, encurtar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
-                await AlongarAsync(unidades, alongar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
+                await AlongarAsync(unidades, alongar, falado, destino, progresso, cancellationToken, adaptacoes).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
                 ConcordarGeneros(unidades, falantes);
                 var adaptadas = encurtar.Concat(alongar).Order().ToList();
@@ -157,8 +163,18 @@ internal sealed partial class Dublador(
                     // A curta é comparada no tempo que a completa pode usar sem ser encurtada; a alongada, no da boca.
                     var curtaNaBoca = unidades[i].Encurtada && Curta(unidades[i]);
                     var tempo = unidades[i].Encurtada && !curtaNaBoca ? TempoSemEncurtar(unidades, i, info.Duracao) : Boca(unidades, i, info.Duracao);
-                    if (!UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempo, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
-                            curtaNaBoca ? _opcoes.AceleracaoMaxima : null))
+                    var usar = UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempo, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
+                        curtaNaBoca ? _opcoes.AceleracaoMaxima : null);
+                    if (adaptacoes.TryGetValue(i, out var registro) && unidades[i].Alongada)
+                    {
+                        adaptacoes[i] = registro with
+                        {
+                            RazaoAlongada = Math.Round(VozGerada.DuracaoAudivel(vozes[i]) / tempo, 3),
+                            Decisao = usar ? "alongada" : "voltou à completa (a alongada muda mais o ritmo)",
+                        };
+                    }
+
+                    if (!usar)
                     {
                         vozes[i] = completas[i];
                         unidades[i] = unidades[i] with { Texto = unidades[i].Completa ?? unidades[i].Texto, Encurtada = false, Alongada = false };
@@ -340,7 +356,7 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
-            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count + risadas.Count > 0)
+            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count + risadas.Count + adaptacoes.Count > 0)
             {
                 // Para conferir na escuta e na medida o que cada personagem e cada cena recebeu.
                 var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Union(aparelhos.Keys).Order().ToDictionary(
@@ -351,7 +367,13 @@ internal sealed partial class Dublador(
                     });
                 await File.WriteAllTextAsync(
                     saida + ".ajustes.json",
-                    JsonSerializer.Serialize(new Ajustes(personagens, ajustesCenas) { Risadas = risadas.Count > 0 ? [.. risadas.Select(r => r.Ajuste)] : null }, Json),
+                    JsonSerializer.Serialize(
+                        new Ajustes(personagens, ajustesCenas)
+                        {
+                            Risadas = risadas.Count > 0 ? [.. risadas.Select(r => r.Ajuste)] : null,
+                            Adaptacoes = adaptacoes.Count > 0 ? [.. adaptacoes.Values] : null,
+                        },
+                        Json),
                     cancellationToken).ConfigureAwait(false);
             }
             string? soVoz = null;
@@ -833,6 +855,70 @@ internal sealed partial class Dublador(
             ? Cantadas(frases.Select(f => (f.Inicio, f.Fim)).ToList(), Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
             : [];
     }
+
+    /// <summary>
+    /// Frases com o ponto final trocado por "?" onde a legenda embutida no idioma falado marca pergunta
+    /// (<see cref="PerguntasPelaLegenda"/>); as mesmas frases sem legenda ou com <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
+    /// </summary>
+    private async Task<IReadOnlyList<Frase>> PerguntasPelaLegendaAsync(
+        string midia, InfoMidia info, string falado, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not { } legenda)
+        {
+            return frases;
+        }
+
+        var srt = Path.Combine(pasta, "perguntas.srt");
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? PerguntasPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
+            : frases;
+    }
+
+    /// <summary>Folga (segundos) entre o tempo da frase e o da legenda para a legenda contar como dela.</summary>
+    internal const double FolgaPergunta = 0.5;
+
+    /// <summary>
+    /// Pergunta sem "?" na transcrição: a frase que termina em ponto (ou sem pontuação) vira pergunta quando uma frase da
+    /// legenda perto dela (<see cref="FolgaPergunta"/>) termina em "?" com as mesmas duas últimas palavras; a tradução já
+    /// feita ganha o "?" no lugar do ponto (em português a pergunta de sim ou não tem as mesmas palavras da afirmação).
+    /// No Malcolm S01E01, 0:21: o Whisper escreveu "You've been stealing money from the church.", a legenda tem "?" e o
+    /// ator sobe 6 semitons no fim; a dublagem saiu afirmação. Nos 10 min de teste, é a única frase que muda. Ouvir a
+    /// pergunta pelo áudio não serviu (AUC 0,47–0,65 nos títulos de fora; docs/treino.md, "Pergunta pelo áudio").
+    /// </summary>
+    internal static IReadOnlyList<Frase> PerguntasPelaLegenda(IReadOnlyList<Frase> frases, IReadOnlyList<Core.Legendas.ItemLegenda> legenda)
+    {
+        var perguntas = legenda
+            .SelectMany(l => System.Text.RegularExpressions.Regex.Matches(Core.Legendas.LegendaSrt.TextoFalado(l), @"[^.?!]+[.?!]+")
+                .Where(m => m.Value.TrimEnd().EndsWith('?'))
+                .Select(m => (l.Inicio, l.Fim, Palavras: PalavrasPergunta(m.Value))))
+            .Where(p => p.Palavras.Count > 0)
+            .ToList();
+        if (perguntas.Count == 0)
+        {
+            return frases;
+        }
+
+        return frases.Select(f =>
+        {
+            var texto = f.Texto.TrimEnd();
+            var palavras = PalavrasPergunta(texto);
+            if (palavras.Count == 0 || texto.EndsWith('?') || texto.EndsWith('!') || texto.EndsWith("...", StringComparison.Ordinal)
+                || !perguntas.Any(p => f.Inicio < p.Fim + FolgaPergunta && f.Fim > p.Inicio - FolgaPergunta
+                    && Math.Min(2, Math.Min(p.Palavras.Count, palavras.Count)) is var k
+                    && p.Palavras.Skip(p.Palavras.Count - k).SequenceEqual(palavras.Skip(palavras.Count - k), StringComparer.Ordinal)))
+            {
+                return f;
+            }
+
+            var ultimas = f.Palavras.Count == 0 ? f.Palavras : [.. f.Palavras.Take(f.Palavras.Count - 1), f.Palavras[^1] with { Texto = ComPergunta(f.Palavras[^1].Texto) }];
+            return f with { Texto = ComPergunta(texto), Traducao = f.Traducao is { } t && !t.TrimEnd().EndsWith('!') ? ComPergunta(t.TrimEnd()) : f.Traducao, Palavras = ultimas };
+        }).ToList();
+    }
+
+    private static string ComPergunta(string texto) => texto.TrimEnd().TrimEnd('.') + "?";
+
+    private static List<string> PalavrasPergunta(string texto) =>
+        [.. System.Text.RegularExpressions.Regex.Matches(texto.Replace('’', '\'').ToLowerInvariant(), @"[\p{L}0-9']+").Select(m => m.Value)];
 
     /// <summary>Pausa (segundos) entre falas que separa duas cenas para o volume por cena.</summary>
     internal const double PausaCenaVolume = 3;
@@ -1800,6 +1886,23 @@ internal sealed partial class Dublador(
     {
         /// <summary>Risadas do ator geradas na voz dublada (<see cref="RisadasAsync"/>); nulo sem nenhuma.</summary>
         public List<RisadaAjuste>? Risadas { get; init; }
+
+        /// <summary>Falas cuja voz acaba antes da boca e o que o alongamento decidiu em cada uma; nulo sem nenhuma.</summary>
+        public List<AdaptacaoAjuste>? Adaptacoes { get; init; }
+    }
+
+    /// <summary>
+    /// Fala cuja voz natural acaba antes da boca (<c>ajustes.json</c>): a razão voz ÷ boca, o que o alongamento decidiu e
+    /// por quê, as versões longas pedidas (com a recusa de cada uma) e a razão da alongada. Na v34 do Malcolm a Kelly
+    /// (2:54) acabava 0,6 s antes da boca e o relatório não dizia se o alongamento tinha sido tentado.
+    /// </summary>
+    internal sealed record AdaptacaoAjuste(double Inicio, double Fim, string Texto, double Razao, string Decisao)
+    {
+        /// <summary>Versões longas devolvidas pelo modelo, na ordem, com "aceita" ou o motivo da recusa.</summary>
+        public List<string>? Tentativas { get; init; }
+
+        /// <summary>Voz alongada ÷ boca; nula sem alongada.</summary>
+        public double? RazaoAlongada { get; init; }
     }
 
     /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
@@ -2007,19 +2110,26 @@ internal sealed partial class Dublador(
     /// fechar. Fala de uma palavra não entra: costuma ser pedaço de frase ("Eles", de "Do... them want to come?"), e o
     /// modelo a completava com sentido novo ("Eles fizeram, então.").
     /// </summary>
-    private List<int> Alongaveis(List<Unidade> unidades, byte[][] vozes, double duracaoTotal)
+    private List<int> Alongaveis(List<Unidade> unidades, byte[][] vozes, double duracaoTotal, SortedDictionary<int, AdaptacaoAjuste>? registro = null)
     {
-        if (!_opcoes.Alongar || adaptador is null)
-        {
-            return [];
-        }
-
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
             var razao = VozGerada.DuracaoAudivel(vozes[i]) / Boca(unidades, i, duracaoTotal);
-            if (!unidades[i].SemAdaptar && razao < _opcoes.DesaceleracaoMaxima && RevisaoTraducao.Palavras(unidades[i].Texto).Count >= 2
-                && !VozGerada.SemFala(vozes[i], unidades[i].Texto))
+            if (razao >= 1)
+            {
+                continue;
+            }
+
+            var motivo = !_opcoes.Alongar || adaptador is null ? "alongar desligado"
+                : unidades[i].SemAdaptar ? "sem adaptar (avaliação anterior)"
+                : razao >= _opcoes.DesaceleracaoMaxima ? $"cabe no ritmo lento (razão ≥ {_opcoes.DesaceleracaoMaxima.ToString(CultureInfo.InvariantCulture)})"
+                : RevisaoTraducao.Palavras(unidades[i].Texto).Count < 2 ? "uma palavra só"
+                : VozGerada.SemFala(vozes[i], unidades[i].Texto) ? "voz sem fala"
+                : null;
+            registro?.Add(i, new AdaptacaoAjuste(
+                Math.Round(unidades[i].Inicio, 3), Math.Round(unidades[i].Fim, 3), unidades[i].Texto, Math.Round(razao, 3), motivo ?? "alongar pedido"));
+            if (motivo is null)
             {
                 unidades[i] = unidades[i] with { Excesso = razao };
                 lista.Add(i);
@@ -2031,7 +2141,7 @@ internal sealed partial class Dublador(
 
     private async Task AlongarAsync(
         List<Unidade> unidades, List<int> indices, string origem, string destino, IProgress<ProgressoProcessamento>? progresso,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, SortedDictionary<int, AdaptacaoAjuste>? registro = null)
     {
         var aceitas = new List<int>();
         for (var n = 0; n < indices.Count; n++)
@@ -2047,6 +2157,7 @@ internal sealed partial class Dublador(
             var longa = await adaptador!.AlongarAsync(new PedidoAlongar(u.Original, u.Texto, origem, destino, minimo, maximo), cancellationToken)
                 .ConfigureAwait(false);
             longa = RevisaoTraducao.ParaFala(longa ?? string.Empty);
+            var tentativas = new List<string> { Tentativa(u, longa, maximo) };
             // Recusada (em 0:36 do Malcolm, pedindo 4 a 6 palavras: "…e tirar esse bebê, então."), pede de novo com uma
             // palavra a menos: em 3 rodadas, 1 ou 2 tentativas deram "…e tirar esse bebê daqui.". Sem nova tentativa a voz
             // acabava 1,3 s antes da boca da mãe; citando a resposta recusada no pedido, o modelo a repetia nas 3 rodadas.
@@ -2057,12 +2168,19 @@ internal sealed partial class Dublador(
                 longa = await adaptador.AlongarAsync(new PedidoAlongar(u.Original, u.Texto, origem, destino, minimo, maximo), cancellationToken)
                     .ConfigureAwait(false);
                 longa = RevisaoTraducao.ParaFala(longa ?? string.Empty);
+                tentativas.Add(Tentativa(u, longa, maximo));
             }
 
-            if (AceitarLonga(u.Original, u.Texto, longa, maximo))
+            var aceita = AceitarLonga(u.Original, u.Texto, longa, maximo);
+            if (aceita)
             {
                 unidades[i] = u with { Texto = longa, Alongada = true, Completa = u.Texto };
                 aceitas.Add(i);
+            }
+
+            if (registro is not null && registro.TryGetValue(i, out var r))
+            {
+                registro[i] = r with { Decisao = aceita ? "alongada" : "todas as longas recusadas", Tentativas = tentativas };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
@@ -2070,6 +2188,28 @@ internal sealed partial class Dublador(
 
         indices.Clear();
         indices.AddRange(aceitas);
+    }
+
+    /// <summary>Versão longa devolvida e o que <see cref="AceitarLonga"/> achou dela, para o <c>ajustes.json</c>.</summary>
+    private static string Tentativa(Unidade u, string longa, int maximo) =>
+        $"{longa} → {(AceitarLonga(u.Original, u.Texto, longa, maximo) ? "aceita" : MotivoRecusa(u.Original, u.Texto, longa, maximo))}";
+
+    /// <summary>Primeiro motivo pelo qual <see cref="AceitarLonga"/> recusa a versão longa (na ordem em que ela confere).</summary>
+    internal static string MotivoRecusa(string original, string completa, string longa, int maximoNovas)
+    {
+        if (string.IsNullOrWhiteSpace(longa))
+        {
+            return "vazia";
+        }
+
+        var novas = RevisaoTraducao.Palavras(longa).Count - RevisaoTraducao.Palavras(completa).Count;
+        static bool Fecha(string t) => t.TrimEnd().TrimEnd('"', '\'', '”', '’') is { Length: > 0 } f && ".!?…".Contains(f[^1], StringComparison.Ordinal);
+        return novas < 1 || novas > maximoNovas + 1 ? $"{novas} palavras novas (de 1 a {maximoNovas + 1})"
+            : RevisaoTraducao.ConteudoFaltando(completa, longa).Count > 0 ? "perdeu palavra de conteúdo"
+            : RevisaoTraducao.ConteudoNovo(completa, longa).Count > 1 ? "mais de uma palavra de conteúdo nova"
+            : RevisaoTraducao.MuletasNovas(completa, longa).Count > 0 ? "muleta nova"
+            : Fecha(completa) != Fecha(longa) ? "pontuação do fim mudou"
+            : "repetição, número novo, resposta do modelo, abreviação ou termo faltando";
     }
 
     /// <summary>

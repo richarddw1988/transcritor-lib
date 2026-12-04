@@ -1349,6 +1349,51 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Pergunta_da_legenda_troca_o_ponto_da_frase_e_da_traducao()
+    {
+        // Malcolm S01E01, 0:21: o Whisper pôs ponto; a legenda (21,355–23,690) tem "?" e o ator sobe 6 semitons no fim.
+        var legenda = new List<ItemLegenda>
+        {
+            new(4, 21.355, 23.69, ["You've been stealing money", "from the church?"]),
+            new(5, 33.0, 37.5, ["You're going to put your hands", "inside of mommy and take out this baby."]),
+            new(6, 40.0, 41.0, ["- Do them want to come?", "- Him can't come."]),
+        };
+        static Frase F(double a, double z, string texto, string? traducao) =>
+            new(a, z, texto, traducao, [new(texto.Split(' ')[^1], z - 0.3, z)]);
+        var frases = new List<Frase>
+        {
+            F(21.01, 23.29, "You've been stealing money from the church.", "Você tem estado roubando dinheiro da igreja."),
+            F(33.14, 37.66, "You're going to put your hands inside of mommy and take out this baby.", "Você vai colocar a mão dentro da mamãe e tirar esse bebê."),
+            F(39.9, 40.5, "Do them want to come.", null),
+            F(40.6, 41.0, "Him can't come.", "Ele não pode vir."),
+            F(60.0, 61.0, "From the church.", "Da igreja."),
+        };
+
+        var saida = Dublador.PerguntasPelaLegenda(frases, legenda);
+
+        Assert.Equal("You've been stealing money from the church?", saida[0].Texto);
+        Assert.Equal("Você tem estado roubando dinheiro da igreja?", saida[0].Traducao);
+        Assert.Equal("church?", saida[0].Palavras[^1].Texto);
+        Assert.Same(frases[1], saida[1]);
+        Assert.Equal("Do them want to come?", saida[2].Texto);
+        Assert.Null(saida[2].Traducao);
+        Assert.Same(frases[3], saida[3]);
+        Assert.Same(frases[4], saida[4]); // longe da legenda
+    }
+
+    [Theory]
+    [InlineData("Ele não pode vir.", "Ele não pode vir mesmo.", 2, "aceita")]
+    [InlineData("Ele não pode vir.", "Ele não pode vir, né.", 2, "muleta nova")]
+    [InlineData("Ele não pode vir.", "Ele não pode vir mesmo", 2, "pontuação do fim mudou")]
+    [InlineData("Ele não pode vir.", "Ele não pode vir de jeito nenhum hoje à noite.", 2, "6 palavras novas (de 1 a 3)")]
+    public void Motivo_da_recusa_da_versao_longa(string completa, string longa, int maximo, string motivo)
+    {
+        var aceita = Dublador.AceitarLonga("He can't come.", completa, longa, maximo);
+
+        Assert.Equal(motivo, aceita ? "aceita" : Dublador.MotivoRecusa("He can't come.", completa, longa, maximo));
+    }
+
+    [Fact]
     public void Mesmo_personagem_no_canto_mantido_e_ignorado()
     {
         IReadOnlyList<MesmoPersonagem> pedidos = [new(443, 7), new(348, 7), new(10, 444.3)];

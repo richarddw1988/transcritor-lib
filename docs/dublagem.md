@@ -63,6 +63,12 @@ Barata, sem modelo: razão de tamanho fora de 0,5–2,0, n-gramas repetidos (loo
 Com modelo (opcional, a medir custo e acerto): "a tradução diz o mesmo que o original?" — sim/não + motivo.
 As falhas são traduzidas de novo, sem as frases vizinhas como contexto.
 
+Pergunta sem "?": o Whisper às vezes termina uma pergunta com ponto (Malcolm 0:21, "You've been stealing money from
+the church."; o ator sobe 6 semitons no fim) e a dublagem saía afirmação. Com legenda embutida no idioma falado, a
+frase que termina como uma frase da legenda com "?" vira pergunta antes de traduzir (`Dublador.PerguntasPelaLegenda`;
+nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo áudio ainda não serve
+(docs/treino.md, "Pergunta pelo áudio").
+
 ### 3. Encaixe no tempo sem acumular atraso
 
 - A voz é gerada com `duration` = tempo da fala natural ÷ aceleração necessária (nunca acima de `AceleracaoMaxima`).
