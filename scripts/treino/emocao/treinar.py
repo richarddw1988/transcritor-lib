@@ -81,7 +81,7 @@ def pontuado(texto: str) -> str:
 
 def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  por_classe: int = 0, excluir: tuple[str, ...] = (), neutras_por_emocao: float = NEUTRAS_POR_EMOCAO,
-                 sons: str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
+                 sons: list[str] | str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
                  repetir_reforco: int = 1, residuo_max: float | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
@@ -156,11 +156,23 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         # Sons sem palavra (preparar_sons.py): risada e suspiro da dublagem, com a referência neutra mais parecida com a
         # fala vizinha (a mesma pessoa); o texto é a marca não verbal do OmniVoice.
         n_sons = 0
-        if sons and os.path.exists(os.path.join(sons, f"{nome}.json")):
-            with open(os.path.join(sons, f"{nome}.json"), encoding="utf-8") as arq:
+        for pasta_sons in ([sons] if isinstance(sons, str) else (sons or [])):
+            if not os.path.exists(os.path.join(pasta_sons, f"{nome}.json")):
+                continue
+            with open(os.path.join(pasta_sons, f"{nome}.json"), encoding="utf-8") as arq:
                 lista_sons = json.load(arq)
-            tokens_sons = torch.load(os.path.join(sons, f"{nome}.tokens.pt"))
+            tokens_sons = torch.load(os.path.join(pasta_sons, f"{nome}.tokens.pt"))
+            ref_sons = os.path.join(pasta_sons, f"{nome}.ref.pt")
+            tokens_ref = torch.load(ref_sons) if os.path.exists(ref_sons) else None
             for k, som in enumerate(lista_sons):
+                if som.get("ref_propria"):  # preparar_risadas_en.py: risada do ator com fala neutra dele, em inglês
+                    for _ in range(repetir_sons * som.get("repetir", 1)):
+                        com_emocao.append({"titulo": nome, "alvo": f"{os.path.basename(pasta_sons)}{k}", "tokens_alvo": tokens_sons[k],
+                                           "tokens_referencia": tokens_ref[k], "referencia": -1, "texto": som["texto"],
+                                           "texto_referencia": pontuado(som["texto_referencia"]), "instrucao": SOTAQUE,
+                                           "som": som["tipo"], "semelhanca": 1.0})
+                    n_sons += 1
+                    continue
                 v = som["vizinha"]
                 candidatas = np.flatnonzero(neutras & (sem[v] >= SEMELHANCA_REFERENCIA_SOM))
                 if len(candidatas) == 0:
@@ -287,7 +299,8 @@ def main() -> None:
     p.add_argument("--so-pares", action="store_true", help="só mostra o resumo dos pares, sem treinar")
     p.add_argument("--excluir", nargs="*", default=[], help="títulos de teste, fora do treino (ex.: sorveteiro)")
     p.add_argument("--neutras", type=float, default=NEUTRAS_POR_EMOCAO, help="neutras por fala com emoção")
-    p.add_argument("--sons", help="pasta de preparar_sons.py ou preparar_risadas.py (som com a marca não verbal)")
+    p.add_argument("--sons", nargs="+", help="pastas de preparar_sons.py, preparar_risadas.py, filtrar_risadas.py ou "
+                   "preparar_risadas_en.py (som com a marca não verbal)")
     p.add_argument("--repetir-sons", type=int, default=1, help="quantas vezes cada som entra (são poucos)")
     p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
     p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")

@@ -115,3 +115,10 @@
   o último (2400) inverteu pergunta e afirmação. Para dublar com outro adaptador, use cache novo sem os WAV (a chave da
   voz não tem o adaptador). Na cadeia, `grep falhou` no log pega falhas de rodadas antigas: conte só as novas. O ffprobe
   em .mp4 devolve "6," (campo vazio no fim): leia só o número.
+- **v9 (2026-12-04):** risada do ator em inglês como alvo (82, com referência neutra dele) não deu ar nem forma: no
+  nível do v8 1800 e com menos sementes sopradas. Poucas contra ~4 mil falas; meça a forma (`pulsos_risada.py`) das
+  risadas que entram antes de treinar. A imagem do dublador não tem ffmpeg: extraia o canal EN no Windows (FLAC 44,1
+  kHz) e leia por trecho. Faixa EN estéreo (Quase Irmãos, Origem, Um Lugar Silencioso): `pan=FC` dá silêncio; confira
+  os canais antes. A referência neutra pela ECAPA da voz dublada a 0,6 deixou metade sem referência; 0,5 serviu.
+  Treino longo: o Windows pode reiniciar à noite e o Docker Desktop voltar com o disco no padrão (C:); ver
+  `CustomWslDistroDir` em `%APPDATA%\Docker\settings-store.json` (o nosso: F:\Docker\wsl).

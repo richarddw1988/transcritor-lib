@@ -106,6 +106,34 @@ fala a fala (não só uma etiqueta), separando um título de teste que o treino 
 
 O passo 2400 inverte pergunta e afirmação; o 1800 é o candidato. Dublagem v34 (Malcolm E01 10 min, padrão da v33c com o v8 1800): graves 21 (v33c 22), geral 9,0 (9,0), furos contra a legenda 7 (8); 133 min, porque a dublagem refez a adaptação da tradução (cache novo, só com os JSON da v33c: a chave do cache de voz não tem o adaptador, então trocar de adaptador pede cache sem os WAV). Trechos e página das risadas isoladas em `dados/testes/escuta-emocao/`.
 
+**Adaptador v9 (2026-12-04, em escuta; risadas dos próprios atores):** a escuta do v8 achou as risadas geradas secas ou
+cantadas, e a forma dos pulsos (`pulsos_risada.py`) mostrou que só 23 das 261 risadas PT do treino têm a forma da do
+ator (pulsos ligados com respiro e com ar). Receita do v8 com as risadas trocadas: as da dublagem filtradas pela forma
+(`filtrar_risadas.py`: 80 de 274, 23 com ar, repetidas 3×) e as dos atores no inglês (`preparar_risadas_en.py`: canal
+central EN em banda cheia de 18 títulos, referência neutra do mesmo personagem transcrita pelo Speaches; 82 de 192
+achadas, repetidas 2×; saíram 63 sem referência e 32 com tom de outra pessoa). HIMYM, Spider-Noir e Quarteto ficaram
+de fora: a voz EN deles só existe a 16 kHz. 251 pares `[laughter]`; treino 2.400 passos, 3 h 37 min, pico 3,6 GB,
+perda de avaliação 4,68 (o treino caiu uma vez no passo 264 com o reinício do Windows e recomeçou do zero).
+
+| Régua | v7 | v8 1800 | v9 1200 | v9 1800 | v9 2400 |
+|---|---|---|---|---|---|
+| Fim da pergunta / afirmação (st) | −1,2 / −2,7 | −0,8 / −2,0 | −2,8 / −2,0 | −2,8 / −1,1 | −2,0 / −1,5 |
+| Risada: parte com voz | 0,70 | 0,23 | 0,72 | 0,71 | 0,64 |
+| ECAPA com emoção | 0,657 | 0,685 | 0,660 | 0,669 | 0,669 |
+| 9 risadas do Malcolm: distância à forma do ator (32 sementes) | 1,83 | 1,36 | 1,40 | 1,96 | 1,56 |
+| Sementes com ar (planura ≥ 0,01), de 288 | 10 | 26 | 8 | 11 | 6 |
+
+As risadas dos atores não deram ar nem forma: o v9 fica no nível do v8 1800 na forma e abaixo dele no sopro (o ator tem
+planura mediana 0,015; as escolhidas, 0,002–0,003 em todas as versões). Provável: 82 risadas contra ~4 mil falas pesam
+pouco, e o alvo em banda cheia ainda leva música e claque. Página: `dados/testes/escuta-emocao/risadas-v9/` (v7, v8
+1800 e v9 1200 pela forma, em ordem sorteada).
+
+**Pergunta pelo áudio (2026-12-04, não serve):** 43 mil frases de 196 títulos com SDH em inglês e voz separada
+(`scripts/treino/pergunta`), rótulo pelo "?" da legenda, só as sem cara de pergunta no texto (as que o Whisper deixa
+com ponto). Tom do fim da frase em regressão logística (`tom.py`, `treinar.py`): AUC 0,61–0,65 nos títulos de fora;
+a rede do detector de risada no fim da frase (`detector.py`): 0,47–0,48. Nenhum limiar chega a 80% de acerto nas
+marcadas. Falta rótulo de tempo exato (a legenda erra a ponta) e são poucas (773 no treino).
+
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
