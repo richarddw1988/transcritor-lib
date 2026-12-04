@@ -59,7 +59,7 @@ def preparar(pasta_risada, frases, saida):
     for l in sorted(linhas, key=lambda l: l["titulo"]):
         if l["titulo"] != atual:
             atual, audio = l["titulo"], ler(os.path.join(pasta_risada, "voz", l["titulo"] + ".wav"))
-        fim = fim_da_voz(audio, l["inicio"], l["fim"])
+        fim = fim_da_voz(audio, l["inicio"], l["fim_legenda"])
         if fim is None:
             continue
         b = int((fim + DEPOIS) * R.TAXA)

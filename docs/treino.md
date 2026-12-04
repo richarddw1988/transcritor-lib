@@ -131,8 +131,19 @@ pouco, e o alvo em banda cheia ainda leva música e claque. Página: `dados/test
 **Pergunta pelo áudio (2026-12-04, não serve):** 43 mil frases de 196 títulos com SDH em inglês e voz separada
 (`scripts/treino/pergunta`), rótulo pelo "?" da legenda, só as sem cara de pergunta no texto (as que o Whisper deixa
 com ponto). Tom do fim da frase em regressão logística (`tom.py`, `treinar.py`): AUC 0,61–0,65 nos títulos de fora;
-a rede do detector de risada no fim da frase (`detector.py`): 0,47–0,48. Nenhum limiar chega a 80% de acerto nas
-marcadas. Falta rótulo de tempo exato (a legenda erra a ponta) e são poucas (773 no treino).
+a rede do detector de risada no fim da frase (`detector.py`): 0,47–0,48, mas esse número não vale: o `preparar.py`
+gravava a medida do tom com o mesmo nome do fim da legenda (`fim`) e a rede ouviu a janela errada (corrigido:
+`fim_legenda`). Nenhum limiar chega a 80% de acerto nas marcadas.
+
+2ª tentativa (`v2.py`, mesmo dia): 12.903 frases (todas as 3.226 perguntas sem cara de pergunta e 3 afirmações por
+pergunta), fim da frase pelo tempo das palavras do Whisper (Speaches, 40 trechos por pedido com 2 s de silêncio entre
+eles; 11.106 com a última palavra da legenda achada, 2 h 50 min) e emotion2vec+ large quadro a quadro na janela de
+1,2 s antes a 0,2 s depois do fim (média da janela e dos últimos 0,4 s), com regressão logística ou rede de 64
+neurônios por cima (6.240 frases no treino, 4 min de emotion2vec na GPU). AUC nos títulos de fora: 0,65–0,66 (HIMYM
+8ª e 9ª temporadas) e 0,60–0,61 (outros títulos), o mesmo nível do tom sozinho; nenhum limiar chega a 80% de acerto
+nas marcadas (pesando as afirmações de volta à proporção real, 10,6 por pergunta). Não ligado na lib: a legenda com
+"?" (`Dublador.PerguntasPelaLegenda`) segue sendo o único jeito. Provável teto do rótulo: muita frase com "?" na
+legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
 
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 

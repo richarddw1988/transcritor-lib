@@ -94,7 +94,9 @@ def main():
             m = tom.medidas(tempos, tons)
             if m is None:
                 continue
-            linhas.append({"titulo": nome, "inicio": round(a, 2), "fim": round(z, 2), "texto": t, "pergunta": t.endswith("?"),
+            # "fim" é a medida do tom (tom.medidas); o fim do item da legenda vai em "fim_legenda". Até 2026-12-04 os dois
+            # tinham o mesmo nome e o do tom apagava o da legenda (o detector.py da 1ª tentativa recortou a janela errada).
+            linhas.append({"titulo": nome, "inicio": round(a, 2), "fim_legenda": round(z, 2), "texto": t, "pergunta": t.endswith("?"),
                            "interrogativa": interrogativa(t), **{k: round(v, 2) for k, v in m.items()},
                            "forma": [round(v, 2) for v in tom.forma(tempos, tons)],
                            "duracao_voz": round(float(tempos[-1] - tempos[0]), 2)})
