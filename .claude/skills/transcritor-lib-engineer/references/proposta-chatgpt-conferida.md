@@ -52,6 +52,12 @@ normalização, olhando VRAM e tempo.
    contêiner com a versão de torch que temos. Medir pela régua da skill (filme e episódio pela lib inteira primeiro).
    Fontes: https://huggingface.co/blog/ibm-granite/granite-speech-5 e
    https://www.marktechpost.com/2026/10/22/ibm-granite-speech-5-0-2b-release/
+   **Levantado em 05/12/2026 (sem baixar):** Apache 2.0; 2 bi de parâmetros (codificador Conformer + granite-4.0-1b
+   com LoRA); BF16 em safetensors (tamanho não publicado, ~4–5 GB estimados por 2 bi × 2 bytes), Q8_0 com 3,2–3,3 GB
+   (Ollama `ibm/granite5-speech:2b`, llama.cpp); **não devolve tempo por palavra nem confiança**; trechos de até ~2 min;
+   WER em português não publicado (só pontuação no CommonVoice PT); inglês 5,06% de média no Open ASR Leaderboard.
+   VRAM: não publicada, não medida. Fonte: cartão em https://huggingface.co/ibm-granite/granite-speech-5.0-2b e
+   https://ollama.com/ibm/granite5-speech.
 2. **Treinar o large-v3 de novo, com trechos sem fala de texto vazio e mais títulos DUAL** — é o "treinar antes de
    baixar" e já está anotado em `docs/modelos.md` como o caminho para tentar de novo o LoRA do Whisper.
 3. **Exportar WebVTT** além do SRT (`transcritor legenda`): pequeno, sem modelo novo; só se o player ou outro uso pedir.
