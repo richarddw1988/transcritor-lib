@@ -38,3 +38,5 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 - Mídias de teste e `*.transcricao.json` não vão para o Git (`.gitignore`).
 - Dublagem (ouvir, medir, corrigir, dublar de novo): siga a skill do projeto `.claude/skills/avaliar-dublagem`
   (roteiro, réguas e scripts de medida) e atualize as lições dela ao fim de cada rodada.
+- Engenharia do resto da lib (ASR, tradução, contrato JSON, API, serviços, modelo novo): siga a skill
+  `.claude/skills/transcritor-lib-engineer` (regras, mapa do código e o que já foi testado).
