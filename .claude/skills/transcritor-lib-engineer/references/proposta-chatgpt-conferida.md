@@ -58,6 +58,7 @@ normalização, olhando VRAM e tempo.
    WER em português não publicado (só pontuação no CommonVoice PT); inglês 5,06% de média no Open ASR Leaderboard.
    VRAM: não publicada, não medida. Fonte: cartão em https://huggingface.co/ibm-granite/granite-speech-5.0-2b e
    https://ollama.com/ibm/granite5-speech.
+   **Decisão do Richardd (05/12/2026): não testar agora.** Rever se sair versão com tempo por palavra ou WER em português.
 2. **Treinar o large-v3 de novo, com trechos sem fala de texto vazio e mais títulos DUAL** — é o "treinar antes de
    baixar" e já está anotado em `docs/modelos.md` como o caminho para tentar de novo o LoRA do Whisper.
 3. **Exportar WebVTT** além do SRT (`transcritor legenda`): pequeno, sem modelo novo; só se o player ou outro uso pedir.
