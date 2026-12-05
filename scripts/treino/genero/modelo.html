@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Marcar gênero e idade das vozes</title>
+<style>
+  :root { --fundo:#f6f5f2; --cartao:#fff; --texto:#1d1d1b; --suave:#6b6a65; --linha:#e2e0da; --marca:#2f5d8a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--fundo); color:var(--texto); }
+  header { position:sticky; top:0; z-index:2; background:var(--fundo); border-bottom:1px solid var(--linha); padding:12px 20px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .ajuda { color:var(--suave); font-size:13px; }
+  .barra { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .barra button { font:inherit; padding:5px 12px; border:1px solid var(--linha); background:#fff; border-radius:6px; cursor:pointer; }
+  #estado { font-size:13px; color:var(--suave); }
+  #progresso { font-weight:600; }
+  main { max-width:900px; margin:0 auto; padding:16px 20px 80px; }
+  .fala { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+  .fala.atual { outline:2px solid var(--marca); }
+  .fala.feita { opacity:.65; }
+  .topo { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--suave); }
+  .texto { margin:6px 0 8px; font-size:16px; }
+  audio { width:100%; height:34px; }
+  .opcoes { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .opcoes button { font:inherit; padding:6px 14px; border:1px solid var(--linha); background:#fff; border-radius:6px; cursor:pointer; }
+  .opcoes button.sim { background:var(--marca); color:#fff; border-color:var(--marca); }
+  kbd { font:12px ui-monospace, monospace; border:1px solid var(--linha); border-radius:3px; padding:0 4px; background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quem está falando? <span id="progresso"></span></h1>
+  <div class="ajuda">Ouça cada fala e diga quem fala. Atalhos na fala marcada em azul: <kbd>espaço</kbd> toca,
+    <kbd>1</kbd> menino, <kbd>2</kbd> menina, <kbd>3</kbd> homem, <kbd>4</kbd> mulher, <kbd>5</kbd> não sei (passa para a próxima e toca),
+    <kbd>↑</kbd>/<kbd>↓</kbd> muda de fala. Menino/menina: criança ou adolescente antes de a voz mudar.</div>
+  <div class="barra">
+    <button id="salvar">Salvar em arquivo…</button>
+    <button id="abrir">Continuar de um arquivo…</button>
+    <button id="baixar">Baixar JSON</button>
+    <span id="estado">As marcações ficam guardadas neste navegador; escolha um arquivo para gravar a cada clique.</span>
+  </div>
+</header>
+<main id="lista"></main>
+<input type="file" id="arquivo" accept=".json" hidden>
+<script>
+const FALAS = /*FALAS*/[];
+const ROTULOS = [["menino","Menino"],["menina","Menina"],["homem","Homem"],["mulher","Mulher"],["nao_sei","Não sei"]];
+const CHAVE = "marcar-genero-v1";
+let marcas = JSON.parse(localStorage.getItem(CHAVE) || "{}");
+let arquivo = null, atual = 0;
+const lista = document.getElementById("lista");
+const estado = document.getElementById("estado");
+
+function documento() {
+  const saida = {};
+  for (const f of FALAS) if (marcas[f.id]) saida[f.id] = { rotulo: marcas[f.id], titulo: f.titulo, indice: f.indice,
+    inicio: f.inicio, fim: f.fim, texto: f.texto, hz: f.hz };
+  return { pagina: "marcar-genero", atualizado: new Date().toISOString(), total: FALAS.length,
+    marcadas: Object.keys(saida).length, marcas: saida };
+}
+async function gravar() {
+  localStorage.setItem(CHAVE, JSON.stringify(marcas));
+  if (!arquivo) return;
+  try {
+    const w = await arquivo.createWritable();
+    await w.write(JSON.stringify(documento(), null, 1)); await w.close();
+    estado.textContent = `Gravado em ${arquivo.name} às ${new Date().toLocaleTimeString()}.`;
+  } catch (e) { estado.textContent = "Não consegui gravar no arquivo: " + e.message; }
+}
+function progresso() {
+  const n = FALAS.filter(f => marcas[f.id]).length;
+  document.getElementById("progresso").textContent = `· ${n} de ${FALAS.length}`;
+}
+function montar() {
+  lista.innerHTML = "";
+  FALAS.forEach((f, i) => {
+    const d = document.createElement("div");
+    d.className = "fala"; d.id = "f" + i;
+    d.innerHTML = `<div class="topo"><span>${i + 1}. ${f.titulo} · ${fmt(f.inicio)}</span><span>${f.hz} Hz</span></div>
+      <div class="texto"></div><audio preload="none" controls src="${f.audio}"></audio><div class="opcoes"></div>`;
+    d.querySelector(".texto").textContent = f.texto;
+    const op = d.querySelector(".opcoes");
+    ROTULOS.forEach(([r, nome], k) => {
+      const b = document.createElement("button");
+      b.textContent = `${k + 1} ${nome}`; b.dataset.r = r;
+      b.onclick = () => marcar(i, r, false);
+      op.appendChild(b);
+    });
+    d.addEventListener("click", () => { atual = i; destacar(false); });
+    lista.appendChild(d);
+    pintar(i);
+  });
+  progresso();
+}
+function fmt(s) { const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
+function pintar(i) {
+  const d = document.getElementById("f" + i), r = marcas[FALAS[i].id];
+  d.classList.toggle("feita", !!r);
+  d.querySelectorAll(".opcoes button").forEach(b => b.classList.toggle("sim", b.dataset.r === r));
+}
+function destacar(rolar = true) {
+  document.querySelectorAll(".fala.atual").forEach(d => d.classList.remove("atual"));
+  const d = document.getElementById("f" + atual);
+  d.classList.add("atual");
+  if (rolar) d.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+function tocar(i) {
+  document.querySelectorAll("audio").forEach(a => { if (!a.paused) a.pause(); });
+  const a = document.querySelector(`#f${i} audio`); a.currentTime = 0; a.play();
+}
+function marcar(i, r, avancar) {
+  marcas[FALAS[i].id] = r; pintar(i); progresso(); gravar();
+  if (avancar && i + 1 < FALAS.length) { atual = i + 1; destacar(); tocar(atual); }
+}
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === " ") { e.preventDefault(); tocar(atual); }
+  else if (e.key >= "1" && e.key <= "5") marcar(atual, ROTULOS[+e.key - 1][0], true);
+  else if (e.key === "ArrowDown") { e.preventDefault(); atual = Math.min(FALAS.length - 1, atual + 1); destacar(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); atual = Math.max(0, atual - 1); destacar(); }
+});
+document.getElementById("salvar").onclick = async () => {
+  if (!window.showSaveFilePicker) { estado.textContent = "Este navegador não grava direto; use “Baixar JSON”."; return; }
+  arquivo = await showSaveFilePicker({ suggestedName: "marcacoes.json", types: [{ description: "JSON", accept: { "application/json": [".json"] } }] });
+  gravar();
+};
+document.getElementById("baixar").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(documento(), null, 1)], { type: "application/json" }));
+  a.download = "marcacoes.json"; a.click();
+};
+document.getElementById("abrir").onclick = () => document.getElementById("arquivo").click();
+document.getElementById("arquivo").onchange = async e => {
+  const doc = JSON.parse(await e.target.files[0].text());
+  for (const [id, m] of Object.entries(doc.marcas || {})) marcas[id] = m.rotulo;
+  localStorage.setItem(CHAVE, JSON.stringify(marcas));
+  FALAS.forEach((_, i) => pintar(i)); progresso();
+  estado.textContent = `Carregadas ${Object.keys(doc.marcas || {}).length} marcações.`;
+};
+montar(); destacar(false);
+</script>
+</body>
+</html>

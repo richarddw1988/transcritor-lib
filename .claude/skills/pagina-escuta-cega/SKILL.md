@@ -1,0 +1,38 @@
+---
+name: pagina-escuta-cega
+description: Montar uma página local de escuta cega (A/B/C sorteado, original fixo, chave escondida no fim, escolhas salvas num JSON) para o usuário comparar versões da dublagem, risadas, adaptadores de emoção ou vozes da transcritor-lib. Use sempre que for mandar algo para o usuário ouvir e decidir entre versões ("qual soa melhor", "ouvir a v37 contra a v36", "comparar o adaptador novo"), ou quando ele pedir para marcar/rotular falas de ouvido.
+---
+
+# Página de escuta cega
+
+Fale em português do Brasil. O usuário decide de ouvido; a página tira o viés de saber qual é a versão nova.
+
+## Quando
+
+- Comparar versões da dublagem nos mesmos tempos (v36 × v37), adaptadores de emoção (risadas v7 × v8 × v9), vozes.
+- Para **rotular** falas (gênero, idade, emoção) em vez de comparar, use o modelo de
+  `scripts/treino/genero/modelo.html` + `montar.py` (saída em `dados/testes/marcar-genero`) (botões por rótulo, atalhos 1–5, grava a cada clique).
+
+## Como
+
+1. Escreva um `roteiro.json` (formato no começo de `scripts/montar_pagina.py`): título, pasta de saída **dentro de
+   `dados\testes\<assunto>\`**, semente, a pergunta que o usuário deve responder, as fixas (o original em inglês, faixa 2
+   no Malcolm E01; e, se ajudar, "só a voz do original") e as versões (dublagens: faixa 1 = dublada).
+2. `python .claude/skills/pagina-escuta-cega/scripts/montar_pagina.py roteiro.json` — recorta com ffmpeg, sorteia as
+   letras por trecho e grava `index.html`, `audio/` e `chave.json` (a chave também fica no fim da página, fechada).
+3. Confira antes de mandar: abra num servidor local (`python -m http.server 8791 --bind 127.0.0.1` na pasta), toque um
+   áudio de cada trecho e clique numa escolha (deve aparecer marcada). Pare o servidor depois.
+4. Mande ao usuário o caminho do `index.html`, os tempos e **o que ouvir** em cada trecho, sem dizer qual letra é qual.
+   Ele abre com duplo clique; "Salvar em arquivo…" grava as escolhas a cada clique (sugira a própria pasta da página);
+   "Baixar JSON" vai para Downloads.
+5. Ao receber o JSON: copie para a pasta da página (`escolhas.json`), conte as escolhas por versão (o campo `versao` já
+   vem decodificado) e registre o resultado onde a régua pede (`docs/modelos.md`, `docs/treino.md` ou as lições da
+   skill `avaliar-dublagem`).
+
+## Cuidados
+
+- Trechos de 6–12 s, começando um pouco antes da fala (o ouvido precisa do contexto); o mesmo recorte para todas as versões.
+- Nunca use `dados/gravacoes` (voz do usuário).
+- Mesmo volume entre versões: se uma versão for mais alta, a escolha vira "a mais alta". Se precisar, normalize
+  (ex.: `loudnorm`) e diga isso na página.
+- A página não manda nada para fora: nada de servidor externo nem CDN.

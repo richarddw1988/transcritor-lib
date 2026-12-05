@@ -128,12 +128,35 @@ planura mediana 0,015; as escolhidas, 0,002–0,003 em todas as versões). Prov�
 pouco, e o alvo em banda cheia ainda leva música e claque. Página: `dados/testes/escuta-emocao/risadas-v9/` (v7, v8
 1800 e v9 1200 pela forma, em ordem sorteada).
 
-**Adaptador v10 (2026-12-04, em treino; raiva e grito com a força do ator):** na escuta da v34–v36 os gritos e a raiva
+**Adaptador v10 (2026-12-04, em escuta; raiva e grito com a força do ator):** na escuta da v34–v36 os gritos e a raiva
 de 0:33, 3:46 e 4:18 saíram fracos perto do original. Receita do v8 com `--raiva-forte 3 2 --repetir-reforco 2`: raiva
 ou grito com volume ≥ 3 dB e tom ≥ 2 st acima do normal da voz vai para os reforços (2×); raiva sem grito com volume e
 tom ≤ 0 (raiva pelo áudio, mas dita baixo) vira neutra. Nos dados do v8: 1.035 raivas fortes, 660 fracas; 4.505 pares
 de treino, 113 de avaliação (raiva 716, raiva com grito 120, grito 101, alegria 1.008, risada 468, neutras 1.637).
-Resultado: não medido ainda.
+O treino caiu no passo 1235 (o Docker caiu às 17:51) e foi retomado do passo 1200 com lr 1e-4 por mais 1.200 passos
+(`lora2/`; 1 h 34 min; perda de avaliação 4,92). Bancada (60 falas; raiva = as 12 com angry, contra as neutras):
+
+| Régua | v7 | v8 1800 | v10 1200 | v10 1800 | v10 2400 |
+|---|---|---|---|---|---|
+| Raiva menos neutras: tom / pico de volume | +0,9 st / +0,5 dB | −0,6 / +2,2 | +1,2 / +1,0 | **+1,9 / +3,6** | +1,8 / +2,2 |
+| Fim da pergunta / afirmação (st) | −1,2 / −2,7 | −0,8 / −2,0 | −1,2 / −2,4 | −1,2 / −3,5 | −2,2 / −2,4 |
+| ECAPA nas falas com emoção | 0,657 | 0,685 | 0,649 | 0,668 | 0,666 |
+| Risada: parte com voz | 0,70 | 0,23 | 0,70 | 0,00 | 0,39 |
+
+Dublagem v37 (Malcolm E01 10 min, v36 com o v10 1800; cache só com os JSON da v35): 3 tentativas automáticas, 2 h 11 min,
+graves 21 (v36 22), geral 8,97 (8,96). Nas falas de raiva, na voz dublada separada, v37 menos v36: 0:33 +1,5 st e +0,1 dB,
+3:46 +0,8 st e +0,3 dB, 4:18 −1,0 st e +0,4 dB, 8:15 +0,9 st, 8:18 −1,5 st; o ator grita bem mais (0:33 a 324 Hz contra
+201 Hz na v37). Na dublagem o efeito é pequeno: o volume quase não muda (a mixagem iguala o ganho de cada fala). Escuta do
+usuário: pendente (`dados/testes/escuta-dublagem/v37/`). O padrão continua o v7.
+
+**Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
+títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
+`montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
+que bastem para ensinar idade. O "menino" do caso 4:12 é um homem adulto (quadros do vídeo). O detector da audeering
+acerta 92,1% (homens chamados de mulher 16 de 84, mulheres de homem 2 de 144, sem o E01). Uma regressão logística no
+embedding médio que a cabeça de gênero já usa (`calibrar.py`, deixando um grupo de títulos de fora por vez) dá 93,4%
+(homens→mulher 7, mulheres→homem 8); no Malcolm E01, que nunca entrou no treino, 90,9% → 95,5% (22 falas) e o 4:12
+passa de P(homem) 0,29 para 0,73. Ganho pequeno e amostra pequena: proposto, não ligado na lib.
 
 **Pergunta pelo áudio (2026-12-04, não serve):** 43 mil frases de 196 títulos com SDH em inglês e voz separada
 (`scripts/treino/pergunta`), rótulo pelo "?" da legenda, só as sem cara de pergunta no texto (as que o Whisper deixa

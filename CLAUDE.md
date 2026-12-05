@@ -40,3 +40,8 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
   solta em `F:\Projeto`: tudo fica em `dados\` (fora do Git).
 - Dublagem (ouvir, medir, corrigir, dublar de novo): siga a skill do projeto `.claude/skills/avaliar-dublagem`
   (roteiro, réguas e scripts de medida) e atualize as lições dela ao fim de cada rodada.
+- Outras skills do projeto (`.claude/skills`, versionadas): `gpu-compartilhada` (dividir a GPU), `treinar-voz-emocao`
+  (adaptador de emoção), `pagina-escuta-cega` (mandar versões para o usuário ouvir e decidir), `retomar-apos-queda`
+  (queda de energia/Docker/sessão), `voice-performance-lab` (análise acústica de um trecho de voz: Praat, curva de tom,
+  roteiro de correção do TTS; dependências em `.venv-medidas`, ver `.claude/skills/avaliar-dublagem/scripts/voz_praat.py`).
+  O usuário liberou criar skills novas que ajudem no projeto (2026-12-05): em português, curtas, com os scripts que já usamos.

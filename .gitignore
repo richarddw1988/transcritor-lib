@@ -24,3 +24,4 @@ prompt_project.txt
 # Python
 __pycache__/
 *.pyc
+.venv-medidas/
