@@ -66,10 +66,14 @@ Sempre compare, nos mesmos trechos:
 O que já foi medido (Malcolm S01E01, 0:33/3:46/4:18/8:12, dez/2026), r = correlação da curva de tom com a do ator:
 - v37 (etiqueta, adaptador v10): metade da faixa de tom do ator e pico no lugar errado, r −0,21 a 0,4;
 - dublagem profissional BR: r 0,5–0,84 (dá para chegar lá);
-- **marcas no texto** (MAIÚSCULAS, "!", frase em pedaços com emoção própria): r −0,31 a 0,38 — o OmniVoice ignora;
-- **melhor de 8 sementes** pela curva: r −0,06 a 0,33 — ajuda pouco;
-- **curva do ator imposta pelo Praat** na melhor semente: r 0,69–0,98, faixa 8–12 st, HNR igual à base. O r alto é
-  esperado (copia a curva); a pergunta é se soa natural — só a escuta responde.
+- 1ª rodada (marcas no texto, melhor de 8 sementes, curva imposta): **gerada sem o modelo pt-BR** (o script não mandava
+  `"modelo"` ao dublador, que caiu no OmniVoice puro); os números dela não valem, refeitos na v38 abaixo;
+- **v38 (2026-12-06, modelo certo), 6 trechos, r médio com o ator**: sem emoção −0,01; etiqueta (v10) +0,18; adaptador
+  **v11** (marcas `palavra^+2` / `*ênfase*` no texto, tiradas do inglês pela posição relativa) −0,03; curva do ator
+  imposta pelo Praat sobre o v10: 0,95 (copia a curva), HNR 10–15 dB. Página `dados/testes/escuta-dublagem/entonacao-v38/`;
+- bancada do v11 fora do treino (marcas da própria dublagem profissional): r 0,46 com marcas, 0,38 sem, v10 0,42 — o
+  modelo quase não obedece às marcas no texto (4.505 pares, 1.500 passos). Próximo passo de treino, se a escuta pedir:
+  condição contínua (embedding da curva somado à condição) em vez de marcas no texto.
 Atualize esta lista a cada rodada.
 
 ## Passo 4 — avaliar
@@ -85,6 +89,10 @@ Depois, página de escuta às cegas: original fixo + versões sorteadas (A/B/C e
 salva o JSON. Nada vira padrão sem essa escuta.
 
 ## Armadilhas já encontradas
+
+- Chamando o dublador direto (scripts de teste), mande `"modelo": "edwixx/omnivoice-brpt-v15"` como a lib manda: sem
+  isso o servidor gera com o `k2-fsa/OmniVoice` puro e o adaptador nem carrega (a 1ª rodada de testes se perdeu assim;
+  sinal: todos os braços com números idênticos).
 
 - Voz errada (mulher num homem de voz aguda): o gênero é votado pela média do grupo do personagem; quando o grupo
   junta duas pessoas, o voto sai errado. Conserto proposto: votar por fala quando o grupo diverge. Confira o gênero

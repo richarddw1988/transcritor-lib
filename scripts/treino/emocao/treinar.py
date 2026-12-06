@@ -83,7 +83,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  por_classe: int = 0, excluir: tuple[str, ...] = (), neutras_por_emocao: float = NEUTRAS_POR_EMOCAO,
                  sons: list[str] | str | None = None, repetir_sons: int = 1, reforcos: str | None = None,
                  repetir_reforco: int = 1, residuo_max: float | None = None,
-                 raiva_forte: tuple[float, float] | None = None) -> tuple[list[dict], list[dict], dict]:
+                 raiva_forte: tuple[float, float] | None = None,
+                 prosodia: str | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
@@ -93,6 +94,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         tom pelo menos esses vira reforço (entra repetir_reforco vezes); raiva "normal" com volume e tom abaixo do normal
         da voz passa a neutra (adaptador v10: a escuta da v34 achou raiva sem força em 0:33, 3:46 e 4:18, com o tom
         gerado 5 a 11 semitons abaixo do ator).
+    prosodia: pasta de prosodia.py (adaptador v11); o alvo ganha o texto com as marcas de tom e ênfase por palavra
+        (`texto_marcado`), que amostra() usa em vez do texto puro (salvo a fração `sem_marca`).
     """
     rng = random.Random(semente)
     pares, avaliacao = [], []
@@ -132,6 +135,11 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                     rotulos[k] = {**r, "emocao": "neutral"}
                     resumo["raivas_fracas"] = resumo.get("raivas_fracas", 0) + 1
             resumo["raivas_fortes"] = resumo.get("raivas_fortes", 0) + len(fortes)
+        marcadas = [None] * len(falas)
+        if prosodia and os.path.exists(os.path.join(prosodia, f"{nome}.prosodia.json")):
+            with open(os.path.join(prosodia, f"{nome}.prosodia.json"), encoding="utf-8") as arq:
+                marcadas = [m["texto"] if m else None for m in json.load(arq)]
+            resumo["marcadas"] = resumo.get("marcadas", 0) + sum(1 for m in marcadas if m)
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
@@ -162,7 +170,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             for j in (melhores if emocional else melhores[:1]):
                 par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
                        "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
-                       "semelhanca": round(float(sem[i, j]), 3)}
+                       "semelhanca": round(float(sem[i, j]), 3), "texto_marcado": marcadas[i]}
                 (com_emocao if emocional else so_neutras).append(par)
                 if (nome, i) in sobem or (nome, i) in sussurros or i in fortes:
                     obrigatorios.append(par)
@@ -243,8 +251,10 @@ class TokenizadorNaoVerbal:
         return self.base(texto, *args, **kwargs)
 
 
-def amostra(par: dict, sem_condicao: float = 0.0) -> dict:
+def amostra(par: dict, sem_condicao: float = 0.0, sem_marca: float = 0.2) -> dict:
     ref, alvo = par["tokens_referencia"].long(), par["tokens_alvo"].long()
+    if par.get("texto_marcado") and random.random() >= sem_marca:
+        par = {**par, "texto": par["texto_marcado"]}
     if sem_condicao and random.random() < sem_condicao:
         # Ramo sem condição do CFG: na geração o OmniVoice também prevê só com os tokens da fala (sem texto, referência
         # nem instrução) e amplia a diferença; o adaptador fica ligado nesse ramo, então precisa treiná-lo. Sem
@@ -264,15 +274,16 @@ def amostra(par: dict, sem_condicao: float = 0.0) -> dict:
 class Lotes(IterableDataset):
     """Lotes de amostras de tamanho parecido, até `tokens_lote` tokens (preenchidos) por lote, embaralhados por época."""
 
-    def __init__(self, pares, processador, colador, tokens_lote, semente=0, repetir=True, sem_condicao=0.0):
+    def __init__(self, pares, processador, colador, tokens_lote, semente=0, repetir=True, sem_condicao=0.0, sem_marca=0.2):
         self.pares, self.processador, self.colador, self.sem_condicao = pares, processador, colador, sem_condicao
+        self.sem_marca = sem_marca
         self.tokens_lote, self.semente, self.repetir, self.epoca = tokens_lote, semente, repetir, 0
 
     def set_epoch(self, epoca):
         self.epoca = epoca
 
     def _lotes(self, rng):
-        processadas = [self.processador(amostra(p, self.sem_condicao)) for p in self.pares]
+        processadas = [self.processador(amostra(p, self.sem_condicao, self.sem_marca)) for p in self.pares]
         ordem = sorted(range(len(processadas)), key=lambda i: processadas[i]["length"] + rng.random() * 40)
         lotes, atual, maior = [], [], 0
         for i in ordem:
@@ -323,6 +334,8 @@ def main() -> None:
     p.add_argument("--residuo-max", type=float, help="deixa de fora as falas com resíduo (residuo.py) acima deste dB")
     p.add_argument("--raiva-forte", nargs=2, type=float, metavar=("DB", "ST"),
                    help="raiva/grito com volume e tom pelo menos isso acima do normal da voz vira reforço (v10: 3 2)")
+    p.add_argument("--prosodia", help="pasta de prosodia.py: texto do alvo com marcas de tom e ênfase por palavra (v11)")
+    p.add_argument("--sem-marca", type=float, default=0.2, help="fração das amostras com marcas que treina sem elas")
     p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
@@ -336,7 +349,8 @@ def main() -> None:
                                             neutras_por_emocao=a.neutras, sons=a.sons, repetir_sons=a.repetir_sons,
                                             reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
                                             residuo_max=a.residuo_max,
-                                            raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None)
+                                            raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None,
+                                            prosodia=a.prosodia)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
@@ -392,12 +406,12 @@ def main() -> None:
         use_pinyin_ratio=config.use_pinyin_ratio, instruct_ratio=config.instruct_ratio,
         only_instruct_ratio=config.only_instruct_ratio)
     colador = PaddingDataCollator(processador, config.batch_tokens)
-    lotes_treino = Lotes(pares, processador, colador, a.tokens_lote, sem_condicao=a.sem_condicao)
+    lotes_treino = Lotes(pares, processador, colador, a.tokens_lote, sem_condicao=a.sem_condicao, sem_marca=a.sem_marca)
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
     print(f"lotes por época: {por_epoca}; passos: {config.steps}", flush=True)
     carregador = DataLoader(lotes_treino, batch_size=None, num_workers=0)
-    carregador_aval = DataLoader(Lotes(avaliacao, processador, colador, a.tokens_lote, semente=1, repetir=False),
+    carregador_aval = DataLoader(Lotes(avaliacao, processador, colador, a.tokens_lote, semente=1, repetir=False, sem_marca=a.sem_marca),
                                  batch_size=None, num_workers=0) if avaliacao and not a.teste else None
 
     otimizador = torch.optim.AdamW(treinaveis.values(), lr=a.lr, weight_decay=0.0)
@@ -416,6 +430,7 @@ def main() -> None:
                 "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
                 "excluidos": a.excluir, "neutras": a.neutras, "sons": bool(a.sons), "repetir_sons": a.repetir_sons,
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
+                "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
             })
 
     treinador = TreinadorLora(model=modelo, config=config, train_dataloader=carregador,

@@ -149,6 +149,35 @@ graves 21 (v36 22), geral 8,97 (8,96). Nas falas de raiva, na voz dublada separa
 201 Hz na v37). Na dublagem o efeito é pequeno: o volume quase não muda (a mixagem iguala o ganho de cada fala). Escuta do
 usuário: pendente (`dados/testes/escuta-dublagem/v37/`). O padrão continua o v7.
 
+**v11 — a voz seguindo a curva do ator dentro da frase (2026-12-06, não adotado; escuta pendente).** A escuta da v37
+pediu raiva que cresce, pico no começo e ênfase em palavras; uma etiqueta por fala não carrega isso. O v11 põe a curva
+no texto do alvo: cada palavra ganha o nível de tom em degraus de 3 st em relação ao normal da voz ("preço^+2") e as 1–2
+palavras de ênfase ficam entre asteriscos ("*quarto*") (`prosodia.py`; o normal da voz é a mediana das 15 falas de
+impressão ECAPA mais parecida; saltos de oitava do Praat dobrados). No treino as marcas vêm da própria fala da dublagem
+profissional (o modelo aprende a obedecer); na dublagem viriam do inglês do ator. 22.631 de 22.768 falas marcadas;
+`treinar.py --prosodia` (20% das amostras sem as marcas), receita do v10 com `--neutras 4`, começando do v10 1800:
+4.505 pares, 1.500 passos, 2 h 30 (6 s/passo), pico 3,3 GB, perda de avaliação 5,02 → 4,74. O servidor liga o adaptador
+quando o texto traz marcas (`MARCAS_PROSODIA` em `docker/dublador/servidor.py`).
+
+Bancada (`bancada_prosodia.py`, sorveteiro, fora do treino, 40 falas, referência de outra fala neutra da mesma voz, texto
+marcado pela curva da própria dublagem): r do tom por palavra com a profissional
+
+| Braço | r do tom | faixa gerada (original 5,3 st) | pico na palavra certa | HNR | ECAPA |
+|---|---|---|---|---|---|
+| sem adaptador | 0,24 | 6,6 | 0,50 | 10,8 | 0,632 |
+| v10 | 0,42 | 6,3 | 0,63 | 10,9 | 0,642 |
+| v11 500 | 0,43 | 5,3 | 0,60 | 11,1 | 0,638 |
+| v11 1000 | 0,42 | 6,1 | 0,53 | 11,3 | 0,636 |
+| **v11 1500 com marcas** | **0,46** | 6,0 | 0,65 | 11,4 | 0,631 |
+| v11 1500 sem marcas | 0,38 | 5,6 | 0,53 | 11,0 | 0,644 |
+
+As marcas valem +0,08 de r no próprio v11, mas só +0,04 sobre o v10: o modelo quase não obedece. Nos 6 trechos da escuta
+(`dados/testes/entonacao/gerar_v38.py`, marcas tiradas do inglês pela posição relativa das palavras), r médio com o
+ator: sem emoção −0,01, etiqueta v10 +0,18, v11 com as marcas do ator −0,03; a curva do ator imposta pelo Praat sobre o
+v10: 0,95 (copiada, por construção), HNR 10–15 dB. Página às cegas `dados/testes/escuta-dublagem/entonacao-v38/`.
+Ensinar a curva pelo texto não pegou com este volume de dados; o próximo passo depende da escuta (Praat soa natural? então
+a curva entra pós-geração; senão, condição contínua — embedding de curva somado à condição — em vez de marcas no texto).
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

@@ -73,6 +73,8 @@ POR_LETRA = 0.03  # segundos por letra ou número do texto: menos que isso tamb�
 LORA = os.environ.get("DUBLADOR_LORA", "")
 LORA_MODO = os.environ.get("DUBLADOR_LORA_MODO", "emocao")
 EMOCOES = {"neutral", "happy", "sad", "angry", "scared", "surprised"}
+# Marcas de tom e ênfase por palavra do adaptador v11 (scripts/treino/emocao/prosodia.py): "preço^+2", "*quarto*".
+MARCAS_PROSODIA = re.compile(r"\^[+-]\d|\*[^*\s]+\*")
 ENTREGAS = {"shouting", "whisper"}  # "whisper" também é da biblioteca, mas a ordem fica a do treino
 
 _trava = threading.Lock()
@@ -395,7 +397,7 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             elif LORA_MODO == "sempre":
                 usar_lora = bool(pedido.get("referencia"))
             elif LORA_MODO == "emocao":
-                usar_lora = _com_emocao(pedido.get("instrucao")) or "[laughter]" in texto
+                usar_lora = _com_emocao(pedido.get("instrucao")) or "[laughter]" in texto or bool(MARCAS_PROSODIA.search(texto))
             lora.ligar(modelo, usar_lora)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;

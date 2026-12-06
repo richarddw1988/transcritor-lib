@@ -122,3 +122,8 @@
   os canais antes. A referência neutra pela ECAPA da voz dublada a 0,6 deixou metade sem referência; 0,5 serviu.
   Treino longo: o Windows pode reiniciar à noite e o Docker Desktop voltar com o disco no padrão (C:); ver
   `CustomWslDistroDir` em `%APPDATA%\Docker\settings-store.json` (o nosso: F:\Docker\wsl).
+- Teste direto no dublador (bancada própria, scripts de rodada): o pedido precisa de `"modelo": "edwixx/omnivoice-brpt-v15"`;
+  sem ele o servidor usa o `k2-fsa/OmniVoice` puro e o adaptador não carrega (lora.json pede o modelo pt-BR). Sinal:
+  braços com adaptadores diferentes dando números idênticos (2026-12-06, perdeu uma bancada inteira).
+- v11 (marcas de tom/ênfase por palavra no texto): o modelo aprende pouco a obedecer (r 0,38 → 0,46 na bancada, v10 0,42).
+  A espera longa de treino deve acordar a cada ≤45 min: o Remote Control encerra a sessão parada há 60 min.
