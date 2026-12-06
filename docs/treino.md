@@ -157,6 +157,10 @@ acerta 92,1% (homens chamados de mulher 16 de 84, mulheres de homem 2 de 144, se
 embedding médio que a cabeça de gênero já usa (`calibrar.py`, deixando um grupo de títulos de fora por vez) dá 93,4%
 (homens→mulher 7, mulheres→homem 8); no Malcolm E01, que nunca entrou no treino, 90,9% → 95,5% (22 falas) e o 4:12
 passa de P(homem) 0,29 para 0,73. Ganho pequeno e amostra pequena: proposto, não ligado na lib.
+Conferido por personagem no E01 (`conferir_falantes.py`, média das chances como `Falantes.cs` faz): não resolve o homem
+de 4:12. O personagem 9 da v37 junta 4 falas, de duas pessoas, e nelas a média calibrada de P(homem) fica em 0,29; só a
+fala de 253,4 s passa de 0,35 para 0,58. E o personagem 2 (também misturado, 0,32 → 0,52) trocaria para homem. O
+problema é o agrupamento e o voto por personagem, não só o detector.
 
 **Pergunta pelo áudio (2026-12-04, não serve):** 43 mil frases de 196 títulos com SDH em inglês e voz separada
 (`scripts/treino/pergunta`), rótulo pelo "?" da legenda, só as sem cara de pergunta no texto (as que o Whisper deixa
