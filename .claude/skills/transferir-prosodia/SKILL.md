@@ -1,0 +1,102 @@
+---
+name: transferir-prosodia
+description: Fazer a voz dublada da transcritor-lib seguir a interpretação do ator original dentro da frase (curva de tom, volume, ênfase em palavras, pausas), não só uma etiqueta de emoção por fala. Use quando o usuário disser que a raiva/emoção "não cresce", "falta ênfase na palavra", "tons alternados na discussão", "analise o áudio em inglês", pedir ProsodyTrack, transferência de prosódia/estilo, comparar curva do ator com a dublagem, ou propor motor novo (F5-TTS, StyleTTS 2) para expressão.
+---
+
+# Transferência de prosódia (inglês → dublagem PT-BR)
+
+Fale em português do Brasil. Esta skill nasceu da escuta da v37 (dez/2026) e de uma proposta do ChatGPT que o usuário
+trouxe; ela guarda só o que foi conferido com a lib. Complementa `avaliar-dublagem` (rodada de escuta e régua geral) e
+`treinar-voz-emocao` (adaptador LoRA de emoção).
+
+## O problema, em uma frase
+
+A lib manda **uma etiqueta de emoção por fala** ao OmniVoice ("raiva", "grito"). A curva dentro da frase — raiva que
+cresce no fim, pico no começo e queda, ênfase numa palavra — se perde. Uma descrição (JSON, texto) não obriga o
+gerador a obedecer: a informação precisa entrar como condição que o modelo usa, ou ser imposta e medida.
+
+## Regras que valem aqui
+
+- Modelos acima de regras: nada de flag/opção nova por cenário (ver CLAUDE.md e a memória "dublagem-sem-bypass").
+  Um caminho que funcionar entra na lib como comportamento medido, depois da escuta do usuário.
+- **Treinar antes de baixar.** Ordem obrigatória para fazer a voz seguir a curva:
+  1. o que o OmniVoice já aceita (texto, sementes, referência, curva imposta e medida);
+  2. adaptador LoRA do OmniVoice **condicionado na curva por palavra**, treinado com as dublagens profissionais DUAL;
+  3. só então motor novo (F5-TTS, StyleTTS 2): antes de baixar, mostre tamanho, licença e VRAM contra 12 GB junto
+     com os outros, e espere o OK.
+- Não simular emoção só com volume ou velocidade; não confundir voz naturalmente aguda com emoção (sempre semitons
+  relativos à mediana **do próprio falante**).
+- Não escreva número não medido. O número orienta; **quem aprova é o ouvido do usuário** (página às cegas).
+- GPU: siga `gpu-compartilhada`. Ollama nunca é parado.
+
+## Passo 1 — medir o original por palavra (ProsodyTrack)
+
+Para cada fala do trecho, na voz separada do inglês:
+- palavras com início/fim (tempos de palavra do Whisper da lib);
+- F0 pelo Praat (`praat-parselmouth`, janela ~10 ms) em **semitons relativos à mediana do falante**:
+  `st = 12·log2(F0 / mediana(F0))`; por palavra: média, máximo e inclinação;
+- volume RMS em dB por palavra, normalizado pela média da fala (o volume da gravação não é a emoção);
+- duração da palavra, pausa depois dela, faixa de tom da fala (p95 − p5 em st);
+- **ênfase**: palavras com tom e/ou volume bem acima da fala (marcar as 1–3 maiores).
+
+Formato (um JSON por trecho, em `dados/testes/<rodada>/`, fora do Git até virar estrutura da lib):
+
+```json
+{ "fala": 12, "falante": "9", "inicio": 258.4, "fim": 261.1,
+  "faixa_st": 13.2,
+  "palavras": [ { "en": "quarter", "ini": 259.8, "fim": 260.2, "st": 7.9, "st_max": 10.1,
+                  "db": 3.2, "pausa": 0.0, "enfase": 0.9, "pt": "quarto" } ] }
+```
+
+## Passo 2 — mapear para o português e conferir a tradução
+
+- Cada palavra enfatizada no inglês precisa ter a palavra equivalente na fala PT (gemma ou posição relativa). Se a
+  palavra da ênfase **sumiu da tradução**, isso é erro de tradução, não de voz (caso real: "And now THIS ONCE" perdeu
+  o "desta vez"). Corrija pela régua da `avaliar-dublagem`.
+- A curva não se copia sílaba a sílaba: o alvo é **forma e posição do pico** na palavra PT equivalente, adaptada à
+  duração das palavras em português.
+
+## Passo 3 — gerar com três braços (ablação)
+
+Sempre compare, nos mesmos trechos:
+- **A** sem emoção (adaptador padrão, sem etiqueta);
+- **B** etiqueta de emoção como hoje;
+- **C** condicionado na curva do ator (o caminho em teste).
+
+O que já foi medido (Malcolm S01E01, 0:33/3:46/4:18/8:12, dez/2026), r = correlação da curva de tom com a do ator:
+- v37 (etiqueta, adaptador v10): metade da faixa de tom do ator e pico no lugar errado, r −0,21 a 0,4;
+- dublagem profissional BR: r 0,5–0,84 (dá para chegar lá);
+- **marcas no texto** (MAIÚSCULAS, "!", frase em pedaços com emoção própria): r −0,31 a 0,38 — o OmniVoice ignora;
+- **melhor de 8 sementes** pela curva: r −0,06 a 0,33 — ajuda pouco;
+- **curva do ator imposta pelo Praat** na melhor semente: r 0,69–0,98, faixa 8–12 st, HNR igual à base. O r alto é
+  esperado (copia a curva); a pergunta é se soa natural — só a escuta responde.
+Atualize esta lista a cada rodada.
+
+## Passo 4 — avaliar
+
+Por fala, original × dublagem, nas palavras mapeadas:
+- correlação da curva de tom (r) e do volume;
+- faixa de tom (st) comparada à do ator;
+- o pico cai na palavra PT equivalente? (sim/não);
+- duração relativa e posição das pausas;
+- qualidade da voz (HNR, jitter, shimmer pelo Praat) não pode cair; timbre (ECAPA) não pode cair;
+- emotion2vec como vetor (similaridade), nunca como aprovação sozinho (acerto medido 0,79 na emoUERJ).
+Depois, página de escuta às cegas: original fixo + versões sorteadas (A/B/C e a versão atual), o usuário escolhe e
+salva o JSON. Nada vira padrão sem essa escuta.
+
+## Armadilhas já encontradas
+
+- Voz errada (mulher num homem de voz aguda): o gênero é votado pela média do grupo do personagem; quando o grupo
+  junta duas pessoas, o voto sai errado. Conserto proposto: votar por fala quando o grupo diverge. Confira o gênero
+  antes de medir a curva, senão a comparação não vale.
+- Mixagem que iguala o ganho por fala apaga o volume extra de um grito; meça o volume depois da mixagem final.
+- Tradução que troca o sentido ("fan" → "torcida" em vez de "ventilador") estraga a ênfase antes da voz.
+
+## Referências (para estudo, não para baixar)
+
+- Emotion2Vec (Findings ACL 2024) — representação emocional do áudio.
+- StyleTTS 2 — separação de estilo/prosódia e conteúdo.
+- F5-TTS (ACL 2025) — geração por flow matching, candidato a motor.
+- Federico et al., Interspeech 2020 — alinhamento prosódico na dublagem.
+- "Dubbing in Practice" (TACL 2023) — transferência de emoção e ênfase em dublagens humanas.
+- "The Sound of Emotional Prosody" (2023) — não há mapeamento universal acústica → emoção; combinar evidências.
