@@ -70,7 +70,9 @@ O que já foi medido (Malcolm S01E01, 0:33/3:46/4:18/8:12, dez/2026), r = correl
   `"modelo"` ao dublador, que caiu no OmniVoice puro); os números dela não valem, refeitos na v38 abaixo;
 - **v38 (2026-12-06, modelo certo), 6 trechos, r médio com o ator**: sem emoção −0,01; etiqueta (v10) +0,18; adaptador
   **v11** (marcas `palavra^+2` / `*ênfase*` no texto, tiradas do inglês pela posição relativa) −0,03; curva do ator
-  imposta pelo Praat sobre o v10: 0,95 (copia a curva), HNR 10–15 dB. Página `dados/testes/escuta-dublagem/entonacao-v38/`;
+  imposta pelo Praat sobre o v10: 0,95 (copia a curva), HNR 10–15 dB. Página `dados/testes/escuta-dublagem/entonacao-v38/`. **Escuta: a curva imposta (D) não foi
+  escolhida em nenhum trecho** (8:12b "picotado e desregulado"); C (v11) 1×, v37 2×, v10 1×, sem emoção 1×; "melhorou,
+  mas ainda não está próximo do real". Curva imposta por PSOLA está descartada;
 - bancada do v11 fora do treino (marcas da própria dublagem profissional): r 0,46 com marcas, 0,38 sem, v10 0,42 — o
   modelo quase não obedece às marcas no texto (4.505 pares, 1.500 passos). Próximo passo de treino, se a escuta pedir:
   condição contínua (embedding da curva somado à condição) em vez de marcas no texto.

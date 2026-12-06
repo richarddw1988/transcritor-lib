@@ -175,7 +175,10 @@ As marcas valem +0,08 de r no próprio v11, mas só +0,04 sobre o v10: o modelo 
 (`dados/testes/entonacao/gerar_v38.py`, marcas tiradas do inglês pela posição relativa das palavras), r médio com o
 ator: sem emoção −0,01, etiqueta v10 +0,18, v11 com as marcas do ator −0,03; a curva do ator imposta pelo Praat sobre o
 v10: 0,95 (copiada, por construção), HNR 10–15 dB. Página às cegas `dados/testes/escuta-dublagem/entonacao-v38/`.
-Ensinar a curva pelo texto não pegou com este volume de dados; o próximo passo depende da escuta (Praat soa natural? então
+Escuta do usuário (2026-12-06, `escolhas.json` na pasta da página): escolheu C (v11) em 0:33, v37 em 3:46 e 8:12a, B
+(v10) em 4:18a, A (sem emoção) em 4:18b ("continua neutro") e nenhuma em 8:12b ("a maioria está picotado e
+desregulado"); nas outras, "melhorou, mas ainda não está próximo do real". A curva imposta pelo Praat (D) não foi
+escolhida em nenhum trecho. Ensinar a curva pelo texto não pegou com este volume de dados; o próximo passo depende da escuta (Praat soa natural? então
 a curva entra pós-geração; senão, condição contínua — embedding de curva somado à condição — em vez de marcas no texto).
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
