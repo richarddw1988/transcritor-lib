@@ -4,7 +4,10 @@ marcado pela curva da própria dublagem profissional; mede a correlação do tom
 profissional (Praat), a faixa de tom, o pico na palavra certa, o HNR e a impressão ECAPA com a referência.
 
 Fala com o dublador já ligado (porta 8003) com o adaptador do braço:
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_prosodia.py dados/treino <saida.json> <nome> [--sem-marcas] [--sem-lora]
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_prosodia.py dados/treino <saida.json> <nome> [--sem-marcas] [--sem-lora] [--curva]
+
+--curva (adaptador v12): texto sem marcas e a curva de tom e volume por quadro da própria fala profissional
+(emocao-v12/curvas, de curvas.py) no campo "curva" do pedido.
 """
 import base64, io, json, os, sys, urllib.request, wave
 import numpy as np
@@ -16,12 +19,13 @@ import voz_praat  # noqa: E402
 
 T = sys.argv[1]
 SAIDA, NOME = sys.argv[2], sys.argv[3]
-SEM_MARCAS, SEM_LORA = "--sem-marcas" in sys.argv, "--sem-lora" in sys.argv
+SEM_MARCAS, SEM_LORA, CURVA = "--sem-marcas" in sys.argv, "--sem-lora" in sys.argv, "--curva" in sys.argv
 TITULO, N = "sorveteiro", 40
 
 falas = json.load(open(f"{T}/emocao-v8/falas/{TITULO}.json", encoding="utf-8"))
 rot = json.load(open(f"{T}/emocao-v8/falas/{TITULO}.rotulos.json", encoding="utf-8"))
 pro = json.load(open(f"{T}/emocao-v11/prosodia/{TITULO}.prosodia.json", encoding="utf-8"))
+curvas = json.load(open(f"{T}/emocao-v12/curvas/{TITULO}.curva.json", encoding="utf-8")) if CURVA else None
 ecapa = np.load(f"{T}/emocao-v8/falas/{TITULO}.ecapa.npy")
 trans = json.load(open(f"{T}/emocao/midias/{TITULO}.pt.mka.transcricao.json", encoding="utf-8"))["frases"]
 x, sr = ler_wav(f"{T}/emocao/voz/{TITULO}.wav")
@@ -56,11 +60,13 @@ res = []
 for i, j in alvos:
     f, z = falas[i], pro[i]
     ref = x[int(falas[j]["inicio"] * sr):int(falas[j]["fim"] * sr)]
-    texto = f["texto"] if SEM_MARCAS else z["texto"]
+    texto = f["texto"] if SEM_MARCAS or CURVA else z["texto"]
     dur = round(f["fim"] - f["inicio"], 2)
     pedido = {"texto": texto, "idioma": "pt", "referencia": base64.b64encode(wav_bytes(ref, sr)).decode(),
               "texto_referencia": falas[j]["texto"], "instrucao": "portuguese accent", "duracao": dur, "semente": 0,
               "lora": not SEM_LORA, "modelo": "edwixx/omnivoice-brpt-v15"}
+    if CURVA and curvas[i]:
+        pedido["curva"] = curvas[i]
     w = wave.open(io.BytesIO(post("/falar", pedido)))
     g = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768
     # tempos de palavra na voz gerada: proporcionais aos da original (mesma duração pedida)

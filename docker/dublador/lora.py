@@ -46,13 +46,16 @@ def aplicar(modelo: nn.Module, r: int, alpha: float, dropout: float = 0.0, alvos
 
 
 def parametros(modelo: nn.Module) -> dict[str, torch.Tensor]:
-    return {n: p for n, p in modelo.named_parameters() if ".lora_" in n}
+    """Pesos treináveis do adaptador: os do LoRA e, no v12, os do codificador da curva (curva.py)."""
+    return {n: p for n, p in modelo.named_parameters() if ".lora_" in n or n.startswith("lora_curva.")}
 
 
 def ligar(modelo: nn.Module, ativo: bool) -> None:
     for m in modelo.modules():
         if isinstance(m, LinearLora):
             m.ativo = ativo
+    if hasattr(modelo, "_curva_ativa"):
+        modelo._curva_ativa = ativo
 
 
 def salvar(modelo: nn.Module, pasta: str, info: dict) -> None:
@@ -72,6 +75,10 @@ def carregar(modelo: nn.Module, pasta: str) -> dict:
     with open(os.path.join(pasta, "lora.json"), encoding="utf-8") as arq:
         info = json.load(arq)
     aplicar(modelo, info["r"], info["alpha"], 0.0, tuple(info.get("alvos", ALVOS)))
+    if info.get("curvas"):  # adaptador v12: codificador da curva do ator
+        import curva
+
+        curva.instalar(modelo)
     pesos = load_file(os.path.join(pasta, "lora.safetensors"))
     faltando = set(parametros(modelo)) - set(pesos)
     if faltando:

@@ -127,3 +127,8 @@
   braços com adaptadores diferentes dando números idênticos (2026-12-06, perdeu uma bancada inteira).
 - v11 (marcas de tom/ênfase por palavra no texto): o modelo aprende pouco a obedecer (r 0,38 → 0,46 na bancada, v10 0,42).
   A espera longa de treino deve acordar a cada ≤45 min: o Remote Control encerra a sessão parada há 60 min.
+- v12 (curva contínua por um codificador): módulo novo junto do LoRA salvo pelo `lora.parametros` (nome `lora_curva.`);
+  começando de um adaptador antigo, o `--inicial` não exige os pesos dele; última camada em zero e lr próprio (1e-3) ou
+  ele não sai do lugar. Confira a norma dos pesos dele no 1º passo salvo (no v12: 0 → 1,9 em 500 passos). A perda de
+  avaliação oscila ±0,2 entre medições (113 pares, máscara sorteada): não decida por ela. Teste a geração com o
+  codificador em CPU com pesos aleatórios antes do treino longo (pega erro do servidor sem gastar GPU).

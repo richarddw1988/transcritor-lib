@@ -101,6 +101,20 @@ salva o JSON. Nada vira padrão sem essa escuta.
   antes de medir a curva, senão a comparação não vale.
 - Mixagem que iguala o ganho por fala apaga o volume extra de um grito; meça o volume depois da mixagem final.
 - Tradução que troca o sentido ("fan" → "torcida" em vez de "ventilador") estraga a ênfase antes da voz.
+- Duração forçada na janela da dublagem com texto longo (125 letras em 7,4 s) sai atropelada ("picotado e
+  desregulado", v38 8:12b): gere como a lib (duração natural limitada a 0,9–1,15 da janela) e encurte o texto que não
+  cabe. A duração natural do OmniVoice conta as marcas `^+2`/`*palavra*` como letras: com marcas, meça sem elas.
+- Conte os saltos de amostra (|Δ| > 0,3) de cada voz gerada antes de mandar ouvir: o PSOLA (curva imposta) e alguns
+  gritos do adaptador abrem estalos.
+
+## Resultados até aqui (2026-12-06)
+
+- v11, marcas por palavra no texto: bancada r 0,46 (v10 0,42); nos 6 trechos da escuta, com marcas do inglês, r −0,03
+  na v38 e 0,20 na v39. Escolhido só em 0:33.
+- Curva do ator imposta pelo Praat (PSOLA) depois da geração: copia a curva, mas nunca foi escolhida na escuta. Descartada.
+- v12, curva contínua (tom e volume a cada 40 ms) por um codificador somado à entrada (`docker/dublador/curva.py`,
+  campo `curva` do `/falar`): bancada r 0,47 e pico certo 0,73 (sem curva 0,35); nos 6 trechos r 0,24 e a faixa de tom
+  mais larga (9,6 st). Escuta da v39 pendente (`dados/testes/escuta-dublagem/entonacao-v39`).
 
 ## Referências (para estudo, não para baixar)
 

@@ -181,6 +181,35 @@ desregulado"); nas outras, "melhorou, mas ainda não está próximo do real". A 
 escolhida em nenhum trecho. Ensinar a curva pelo texto não pegou com este volume de dados; o próximo passo depende da escuta (Praat soa natural? então
 a curva entra pós-geração; senão, condição contínua — embedding de curva somado à condição — em vez de marcas no texto).
 
+**v12 — a curva do ator como sinal contínuo (2026-12-06, não adotado; escuta pendente).** Em vez de marcas no texto, a
+curva entra no modelo: tom (semitons acima do normal da voz) e volume (dB em relação à média da fala) a cada 40 ms, o
+passo dos tokens de áudio (`curvas.py`, Praat, no mesmo recorte que virou os tokens do alvo; 22,7 mil falas em ~1 min
+de CPU). `docker/dublador/curva.py` suaviza a curva (280 ms no tom, 360 ms no volume: o contorno da frase, não o ritmo
+das sílabas), preenche os buracos, estica para o tamanho do alvo e passa por um codificador pequeno (conv de 5 quadros
++ linear para 1024, última camada começando em zero), somado ao embedding de entrada nas posições do alvo; o ramo sem
+condição do CFG fica sem a curva. `treinar.py --curvas` (20% das amostras sem a curva, tempo da curva deformado até 15%
+no treino, lr 1e-3 no codificador), mesma receita do v11 sem as marcas, começando do mesmo v10 que o v11 (`lora2/passo-600`): 4.505 pares, 1.500
+passos, 3 h 52 (9,3 s/passo), pico 3,3 GB, perda de avaliação 4,91 → 4,73. No servidor, o campo `curva` do `/falar`.
+
+| Braço (bancada, sorveteiro, curva da própria dublagem) | r do tom | faixa gerada (original 5,3 st) | pico na palavra certa | HNR | ECAPA |
+|---|---|---|---|---|---|
+| v10 | 0,42 | 6,3 | 0,63 | 10,9 | 0,642 |
+| v11 1500 com marcas | 0,46 | 6,0 | 0,65 | 11,4 | 0,631 |
+| v12 500 com curva | 0,42 | 5,8 | 0,65 | 10,9 | 0,628 |
+| v12 1000 com curva | 0,45 | 5,6 | 0,65 | 11,2 | 0,641 |
+| **v12 1500 com curva** | **0,47** | 5,5 | **0,73** | 11,0 | 0,632 |
+| v12 1500 sem curva | 0,35 | 5,5 | 0,55 | 11,4 | 0,640 |
+
+A curva vale +0,12 de r no próprio v12 (as marcas valiam +0,08 no v11), mas só +0,05 sobre o v10. Nos 6 trechos da
+escuta (`dados/testes/entonacao/gerar_v39.py`, curva tirada do inglês do ator e esticada para a fala PT; duração natural
+limitada a 0,9–1,15 da janela, sem forçar a janela como na v38): r médio com o ator v10 0,07, v11 0,20, v12 0,24 (0,75
+no 4:18b); faixa de tom v10 7,5, v11 6,5, v12 9,6 st (ator 6–14). O v12 abriu um estalo áspero no "E agora" do 8:12b.
+Página às cegas `dados/testes/escuta-dublagem/entonacao-v39/`.
+
+O "picotado" do 8:12b na v38 era do teste, não da lib: 125 letras forçadas em 7,4 s (duração fixa), uma pausa de 1 s
+no meio no v11 e estalos do PSOLA na curva imposta. A duração "natural" do OmniVoice conta as marcas do v11 como letras
+(até 17,6 s para uma fala de 6,4 s): com marcas, o pedido sem duração não serve de medida.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

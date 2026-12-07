@@ -17,7 +17,10 @@ API (porta 8003):
                                      happy, sad, angry, scared, surprised; entrega: shouting, whisper)
                          lora        liga (true) ou desliga (false) o adaptador de emoção neste pedido; sem o campo,
                                      segue DUBLADOR_LORA_MODO
-                         semente     semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
+                         curva       só com adaptador treinado com curvas (v12): {"st": [...], "db": [...]}, tom (st acima
+                                     do normal da voz; null sem voz) e volume (dB em relação à média; null em silêncio)
+                                     do ator por quadro de 40 ms; é esticada para a duração da fala (curva.py)
+                         semente    semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
                        Resposta: WAV PCM 16 bits, 24 kHz, mono.
   POST /impressao   -> corpo: WAV com a fala de uma pessoa (qualquer taxa). Resposta JSON:
                          vetor  impressão da voz (ECAPA, 192 números, normalizada): falas da mesma pessoa ficam perto
@@ -41,7 +44,7 @@ Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. 
 Adaptador de emoção (LoRA, opcional): DUBLADOR_LORA = pasta com lora.json e lora.safetensors (de
 scripts/treino/emocao/treinar.py). Vale só para o modelo com que foi treinado. DUBLADOR_LORA_MODO: "emocao" (padrão:
 liga só quando a instrução traz uma emoção ou entrega, ou o texto é a risada "[laughter]" que a lib gera no lugar da do
-ator), "sempre" (liga em todo pedido com referência) ou "nunca".
+ator, ou o pedido traz marcas de prosódia ou "curva"), "sempre" (liga em todo pedido com referência) ou "nunca".
 
 Conversor de timbre (opcional): DUBLADOR_OPENVOICE = pasta com o código do OpenVoice (subpasta src, com o pacote
 openvoice) e o conversor V2 (subpasta ckpt, com config.json e checkpoint.pth), copiada para o volume; não é baixado aqui.
@@ -397,8 +400,17 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             elif LORA_MODO == "sempre":
                 usar_lora = bool(pedido.get("referencia"))
             elif LORA_MODO == "emocao":
-                usar_lora = _com_emocao(pedido.get("instrucao")) or "[laughter]" in texto or bool(MARCAS_PROSODIA.search(texto))
+                usar_lora = (_com_emocao(pedido.get("instrucao")) or "[laughter]" in texto
+                             or bool(MARCAS_PROSODIA.search(texto)) or bool(pedido.get("curva")))
             lora.ligar(modelo, usar_lora)
+        if hasattr(modelo, "_curva_geracao"):
+            # Adaptador v12: curva do ator por quadro de 40 ms ({"st": [...], "db": [...]}, ver curva.py), esticada
+            # para o tamanho do alvo dentro do modelo.
+            import curva
+
+            c = pedido.get("curva") if usar_lora else None
+            modelo._curva_geracao = (torch.from_numpy(curva.quadros(c["st"], c["db"], len(c["st"])))
+                                     if c and len(c.get("st") or []) >= 3 else None)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;
             # "whisper" fica, porque a biblioteca já o entende.
