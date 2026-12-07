@@ -102,7 +102,7 @@ de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
 **Tradução/adaptação** (trocar a instrução ou o LLM da adaptação, passar ao LLM o que foi medido no ator):
 `scripts/traducao_medida.py` compara a versão nova com a da lib nas mesmas falas — ênfase preservada (e a posição dela
 contra o inglês), erro de gênero de quem ouve, sílabas por segundo contra o ator, sílabas por trecho entre pausas e
-fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuação. Gemma é uma tarefa de GPU: siga
+fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuação. O "guia" do LLM (equivalente a uma skill para ele) são pares reais inglês → dublagem profissional de um episódio fora do teste (`scripts/exemplos_adaptacao.py`), passados como exemplos com `--exemplos`; só entra na lib se os números melhorarem e o usuário ouvir. Gemma é uma tarefa de GPU: siga
 `gpu-compartilhada` e descarregue com keep_alive 0 no fim.
 
 ## 6. Entregar

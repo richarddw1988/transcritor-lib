@@ -15,6 +15,8 @@ Uso: .venv-medidas/Scripts/python -X utf8 .claude/skills/avaliar-dublagem/script
 (uma fala a cada PASSO; 7 pedidos por fala, ~1 min cada no gemma3:12b com temperatura 0). Descarregue o gemma no fim
 (keep_alive 0; nunca pare o contêiner do Ollama). Para outra mídia, troque as três entradas abaixo (voz separada do
 inglês, transcrição com palavras e o .dublagem.json da versão a comparar).
+--exemplos <json> (de exemplos_adaptacao.py) acrescenta a versão "guia": o mesmo pedido da "medida" com pares reais
+inglês -> dublagem profissional antes (few-shot). Os pares passam antes pela conferência de sentido; ficam até 6.
 """
 import json
 import re
@@ -47,9 +49,9 @@ TRADUZIR = (
     "carrying the emphasis>\"}.")
 
 
-def ollama(sistema, usuario, esquema=None, tokens=200):
+def ollama(sistema, usuario, esquema=None, tokens=200, antes=()):
     corpo = {"model": MODELO, "stream": False, "options": {"temperature": 0, "num_predict": tokens}, "format": esquema or "json",
-             "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
+             "messages": [{"role": "system", "content": sistema}, *antes, {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
     q = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
     try:
         return json.loads(json.loads(urllib.request.urlopen(q, timeout=300).read())["message"]["content"])
@@ -83,8 +85,20 @@ def segmentos(f, ws):
     return [(" ".join(w["texto"] for w in g), round(g[-1]["fim"] - g[0]["inicio"], 2)) for g in grupos]
 
 
-SAIDA = sys.argv[1]
-PASSO = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+ARGS = [a for a in sys.argv[1:]]
+EXEMPLOS = ARGS.pop(ARGS.index("--exemplos") + 1) if "--exemplos" in ARGS else None
+ARGS = [a for a in ARGS if a != "--exemplos"]
+SAIDA = ARGS[0]
+PASSO = int(ARGS[1]) if len(ARGS) > 1 else 1
+GUIA = []
+if EXEMPLOS:
+    for ex in json.load(open(EXEMPLOS, encoding="utf-8"))["exemplos"]:
+        ok = ollama(SENTIDO, {"original_language": "en", "original": ex["original"], "dub_language": "pt", "dub": ex["dub"]}, tokens=80)
+        if ok.get("same_meaning") is True and len(GUIA) < 12:
+            GUIA += [{"role": "user", "content": json.dumps({"original": ex["original"], "speaker_gender": "unknown", "listener_gender": "unknown",
+                                                              "emphasized_word": ex["emphasized_word"], "segments": ex["segments"]}, ensure_ascii=False)},
+                     {"role": "assistant", "content": json.dumps({"translation": ex["dub"], "emphasis": None}, ensure_ascii=False)}]
+    print(f"guia: {len(GUIA) // 2} exemplos aprovados", flush=True)
 resultado = []
 anterior = None
 for k, f in enumerate(f37):
@@ -105,6 +119,11 @@ for k, f in enumerate(f37):
                              "speaker_gender": fala_g, "listener_gender": ouve_g, "emphasized_word": enfase,
                              "segments": [{"text": t, "seconds": d} for t, d in seg]}, tokens=250)
     versoes = {"v37": f["texto"], "medida": (nova.get("translation") or "").strip()}
+    if GUIA:
+        com_guia = ollama(TRADUZIR, {"original": f["original"], "previous_lines": ctx_antes, "next_lines": ctx_dep,
+                                     "speaker_gender": fala_g, "listener_gender": ouve_g, "emphasized_word": enfase,
+                                     "segments": [{"text": t, "seconds": d} for t, d in seg]}, tokens=250, antes=GUIA)
+        versoes["guia"] = (com_guia.get("translation") or "").strip()
     linha = {"inicio": f["inicio"], "original": f["original"], "falante": fala_g, "ouvinte": ouve_g, "enfase_en": enfase,
              "pos_en": round(pos_en, 2), "segmentos": seg, "versoes": {}}
     for nome, txt in versoes.items():
@@ -124,7 +143,7 @@ for k, f in enumerate(f37):
         m["genero_ouvinte_pt"] = g.get("listener_gender")
         m["erro_genero"] = (ouve_g != "unknown" and m["genero_ouvinte_pt"] in ("male", "female") and m["genero_ouvinte_pt"] != ouve_g)
         m["silabas_s_razao"] = round(silabas_pt(limpo) / max(dur_en, 0.3) / max(juiz.silabas(juiz.normalizar(f["original"])) / max(dur_en, 0.3), 0.1), 2)
-        if nome == "medida" and "|" in txt and len(seg) > 1:
+        if nome != "v37" and "|" in txt and len(seg) > 1:
             partes = [p for p in txt.split("|")]
             if len(partes) == len(seg):
                 sp = np.array([silabas_pt(p) for p in partes], float); te = np.array([d for _, d in seg], float)
@@ -139,7 +158,7 @@ for k, f in enumerate(f37):
     anterior = f
 
 resumo = {}
-for nome in ("v37", "medida"):
+for nome in ("v37", "medida", *(["guia"] if GUIA else [])):
     v = [ln["versoes"][nome] for ln in resultado]
     gen = [x for x, ln in zip(v, resultado) if ln["ouvinte"] != "unknown" and x["genero_ouvinte_pt"] in ("male", "female")]
     resumo[nome] = {"falas": len(v), "enfase_preservada": round(np.mean([x["enfase_pt"] is not None for x in v]), 3),
@@ -147,7 +166,7 @@ for nome in ("v37", "medida"):
                     "falas_com_genero_do_ouvinte": len(gen), "erros_de_genero": sum(x["erro_genero"] for x in v),
                     "silabas_s_razao_mediana": round(float(np.median([x["silabas_s_razao"] for x in v])), 2),
                     "mesmo_sentido": round(np.mean([x["mesmo_sentido"] is True for x in v]), 3)}
-    if nome == "medida":
+    if nome != "v37":
         e = [x["erro_trechos"] for x in v if isinstance(x.get("erro_trechos"), float)]
         resumo[nome]["erro_trechos_medio"] = round(float(np.mean(e)), 3) if e else None
         resumo[nome]["falas_com_trechos"] = len(e)
