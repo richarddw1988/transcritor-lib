@@ -87,6 +87,21 @@ Por fala, original × dublagem, nas palavras mapeadas:
 - duração relativa e posição das pausas;
 - qualidade da voz (HNR, jitter, shimmer pelo Praat) não pode cair; timbre (ECAPA) não pode cair;
 - emotion2vec como vetor (similaridade), nunca como aprovação sozinho (acerto medido 0,79 na emoUERJ).
+**Juiz obrigatório antes de qualquer página** (`scripts/juiz.py`; exemplo completo em
+`dados/testes/entonacao/gerar_v40.py`, validação em `validar_juiz.py`). Pedido do usuário (2026-12-07) depois da v39,
+que foi para a escuta com frases inventadas, fim cortado e voz de mulher num homem:
+1. Gere N sementes por fala (8) **como a lib**: duração natural (sem `duracao`), encaixe na janela por mudança de
+   ritmo do ffmpeg (0,9–1,3×), referência com o texto que ela diz de verdade, `"modelo": "edwixx/omnivoice-brpt-v15"`.
+2. `juiz.barreira` em cada uma (Speaches ligado; dublador ligado para o gênero): reprova palavra a mais (vazamento do
+   texto da referência), palavra a menos, fim cortado ou seco, gênero errado, mais de 25 estalos, saturação, voz falhada
+   (HNR/jitter fora da referência), atropelo (> 8 sílabas/s), pausa > 0,7 s no meio, voz > 1,2× a janela.
+3. Entre as aprovadas, a de maior `juiz.nota` (tom, volume, pico, ênfase, velocidade e faixa contra o ator, palavra a
+   palavra). Grave o relatório `{"versoes": {nome: {trecho: {"problemas": [...], ...}}}}`.
+4. A página (`pagina-escuta-cega`) só monta com o relatório e todas as versões aprovadas; a versão atual da lib pode
+   entrar reprovada com `"atual": true` (diga o problema dela na mensagem).
+Validação nas escutas do usuário (v38 e v39, 10 trechos com escolha): a barreira pegou 10 dos 12 defeitos que ele
+anotou; a nota acertou a versão escolhida em 3 de 10 (2 de 10 sem a barreira) — serve para ordenar sementes da mesma
+versão, não para decidir entre versões. Quem decide é a escuta.
 Depois, página de escuta às cegas: original fixo + versões sorteadas (A/B/C e a versão atual), o usuário escolhe e
 salva o JSON. Nada vira padrão sem essa escuta.
 
@@ -106,6 +121,12 @@ salva o JSON. Nada vira padrão sem essa escuta.
   cabe. A duração natural do OmniVoice conta as marcas `^+2`/`*palavra*` como letras: com marcas, meça sem elas.
 - Conte os saltos de amostra (|Δ| > 0,3) de cada voz gerada antes de mandar ouvir: o PSOLA (curva imposta) e alguns
   gritos do adaptador abrem estalos.
+
+- **Texto da referência errado = frase inventada.** Na v38/v39 a referência (arquivo do cache da v37, que era uma fala e
+  não a amostra desenhada) ia com o texto da `AmostraVoz` ("…adquirir os materiais opcionais do curso"): o OmniVoice
+  falava o pedaço que "faltava" no começo da fala ("Os materiais do curso, você vai…"). Transcreva a referência e mande
+  o texto dela; o juiz pega o vazamento e a lib também (`CriterioAvaliacao.VazamentoReferencia`).
+- Duração pedida maior que a natural abre espaço para o modelo continuar o texto da referência: encaixe pelo ffmpeg.
 
 ## Resultados até aqui (2026-12-06)
 

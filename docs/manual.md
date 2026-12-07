@@ -613,7 +613,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      os idiomas), ritmo e pausas, ausência de monotonia, fidelidade e qualidade geral, mais os problemas achados e se há
      problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
      dublada uma palavra do texto com outro acento, como "delegácia" —, voz de mulher em fala de homem ou o contrário, timbre que
-     muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais). **Emoção e ênfase ficam sem nota**: variação
+     muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais, voz que fala palavras da frase da amostra de
+     referência que não estão no texto, última palavra do texto que não se ouve no fim). **Emoção e ênfase ficam sem nota**: variação
      de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação pelos defeitos medidos**
      (escolha do usuário depois da calibração, 2026-11-29: o UTMOS não acompanhou o ouvido dele): nenhuma fala com
      problema grave, a fidelidade conferida em todas e nenhuma fala sem medida. As notas, inclusive a naturalidade do

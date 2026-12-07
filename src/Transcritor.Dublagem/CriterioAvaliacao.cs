@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Transcritor.Core;
 using Transcritor.Core.Contratos;
 
 namespace Transcritor.Dublagem;
@@ -145,6 +146,21 @@ internal static partial class CriterioAvaliacao
         {
             fidelidade = Math.Min(fidelidade ?? AcentoTrocadoNota, AcentoTrocadoNota);
             Grave($"palavra com a sílaba forte trocada (ouvido: \"{troca.Ouvida}\", texto: \"{troca.Escrita}\")");
+        }
+
+        if (m.Transcrito is { } ouvidoTexto)
+        {
+            var vazadas = VazamentoReferencia(ouvidoTexto, fala.Texto);
+            if (vazadas.Count > 0)
+            {
+                fidelidade = Math.Min(fidelidade ?? 2, 2);
+                Grave($"a voz falou o texto da amostra de referência (\"{string.Join(' ', vazadas)}\")");
+            }
+
+            if (FimNaoOuvido(ouvidoTexto, fala.Texto) is { } ultima)
+            {
+                Grave($"fim cortado: a última palavra (\"{ultima}\") não foi ouvida");
+            }
         }
 
         // Sem transcrição, o sentido conferido no texto não basta para dar nota: a voz pode não dizer o texto.
@@ -317,6 +333,61 @@ internal static partial class CriterioAvaliacao
         static string SemAcento(string p) =>
             string.Concat(p.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
     }
+
+    /// <summary>Letras mínimas de uma palavra da amostra para contar como vazamento ("do", "a" e "é" não contam).</summary>
+    internal const int VazamentoLetras = 4;
+
+    /// <summary>
+    /// Palavras da frase da amostra de voz (<see cref="Dublador.AmostraVoz"/>, o texto da referência clonada) que o Whisper
+    /// ouviu na voz dublada e que não estão no texto da fala. O OmniVoice às vezes continua falando o texto da referência
+    /// em vez do da fala, sobretudo no começo e quando a duração pedida sobra (testes da entonação, 2026-12-06: "Os
+    /// materiais do curso, você vai mesmo colocar a sua mão…", "…opcionais do curso. E agora, desta vez…"). Conta como
+    /// vazamento 2 palavras assim ou 1 nas 2 primeiras ou 2 últimas palavras ouvidas (onde o vazamento aparece);
+    /// lista vazia = sem vazamento.
+    /// </summary>
+    internal static IReadOnlyList<string> VazamentoReferencia(string ouvido, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        var amostra = PalavrasSemAcento(Dublador.AmostraVoz(Idiomas.Portugues) + " " + Dublador.AmostraVoz("en"))
+            .Where(p => p.Length >= VazamentoLetras).ToHashSet(StringComparer.Ordinal);
+        var escritas = PalavrasSemAcento(texto).ToHashSet(StringComparer.Ordinal);
+        var ouvidas = PalavrasSemAcento(ouvido);
+        var vazadas = Enumerable.Range(0, ouvidas.Count).Where(k => amostra.Contains(ouvidas[k]) && !escritas.Contains(ouvidas[k])).ToList();
+        return vazadas.Count >= 2 || vazadas.Any(k => k < 2 || k >= ouvidas.Count - 2) ? [.. vazadas.Select(k => ouvidas[k])] : [];
+    }
+
+    /// <summary>
+    /// A última palavra do texto (de 3 letras ou mais, sem número nem nome próprio) quando ela não está entre as 3 últimas
+    /// ouvidas pelo Whisper (comparando sem acento as 4 primeiras letras, com as formas faladas por extenso): o fim da
+    /// voz foi cortado ou engolido (escuta da v39: "cortou o louco", "cortou o que ele fala no final"). Nulo = ouvida.
+    /// </summary>
+    internal static string? FimNaoOuvido(string ouvido, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        var brutas = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (brutas.Length < 2)
+        {
+            return null;
+        }
+
+        var ultimaBruta = SemPontuacao().Replace(brutas[^1], string.Empty);
+        if (ultimaBruta.Length < 3 || ultimaBruta.Any(char.IsDigit) || char.IsUpper(ultimaBruta[0]))
+        {
+            return null;
+        }
+
+        var ultima = PalavrasSemAcento(Faladas.GetValueOrDefault(ultimaBruta.ToLowerInvariant(), ultimaBruta))[^1];
+        var ouvidas = PalavrasSemAcento(string.Join(' ', ouvido.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => Faladas.GetValueOrDefault(SemPontuacao().Replace(w, string.Empty).ToLowerInvariant(), w))));
+        string Raiz(string p) => p[..Math.Min(4, p.Length)];
+        return ouvidas.TakeLast(3).Any(w => Raiz(w) == Raiz(ultima)) ? null : ultimaBruta;
+    }
+
+    private static List<string> PalavrasSemAcento(string t) =>
+        [.. SemPontuacao().Split(string.Concat(t.ToLowerInvariant().Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))).Where(p => p.Length > 0)];
 
     /// <summary>Formas faladas do português e como o Whisper costuma escrevê-las.</summary>
     private static readonly Dictionary<string, string> Faladas = new(StringComparer.Ordinal)

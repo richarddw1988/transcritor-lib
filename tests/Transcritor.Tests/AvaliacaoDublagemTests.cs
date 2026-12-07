@@ -146,6 +146,43 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.Null(CriterioAvaliacao.AcentoTrocado(ouvido, texto));
 
     [Fact]
+    public void Texto_da_amostra_de_referencia_falado_na_voz_e_grave()
+    {
+        // Testes da entonação (2026-12-06, v39, 0:33): o OmniVoice falou o fim da frase da amostra antes da fala.
+        const string texto = "Você vai mesmo colocar a sua mão dentro da mamãe e tirar esse bebê de dentro dela.";
+        const string ouvido = "Os materiais do curso, você vai mesmo colocar a sua mão dentro da mãe e tirar esse bebê de dentro dela.";
+        var m = Boa(ouvido) with { Concordancia = CriterioAvaliacao.Concordancia(ouvido, texto) };
+
+        var n = CriterioAvaliacao.Notas(Fala(1, 33.29, 37.67, "You're really gonna put your hand inside mom?", texto), m, null);
+
+        Assert.True(m.Concordancia >= CriterioAvaliacao.ConcordanciaGrave); // o chrF sozinho não reprovava
+        Assert.True(n.ProblemaGrave);
+        Assert.Contains(n.Problemas, p => p.Contains("amostra de referência", StringComparison.Ordinal) && p.Contains("materiais curso", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Do curso, você vai mesmo colocar a sua mão dentro da mamãe.", "Você vai mesmo colocar a sua mão dentro da mamãe.", "curso")]
+    [InlineData("Opcionais do curso. E agora, desta vez, eu quero decidir como a gente comemora.", "E agora, desta vez, eu quero decidir como a gente comemora.", "opcionais curso")]
+    [InlineData("É adquirir os materiais opcionais do plasma.", "A TV da vovó era plasma.", "adquirir materiais opcionais")]
+    public void Vazamento_da_amostra_aparece_nas_bordas_ou_em_varias_palavras(string ouvido, string texto, string esperadas) =>
+        Assert.Equal(esperadas, string.Join(' ', CriterioAvaliacao.VazamentoReferencia(ouvido, texto)));
+
+    [Theory]
+    [InlineData("A melhor forma de fazer isso é com calma.", "A melhor forma de fazer isso é com calma.")] // palavra da amostra que está no texto
+    [InlineData("Eu acho que essa forma de falar é estranha demais para mim.", "Eu acho que esse jeito de falar é estranho demais para mim.")] // uma só, no meio
+    public void Palavra_da_amostra_que_esta_no_texto_ou_sozinha_no_meio_nao_e_vazamento(string ouvido, string texto) =>
+        Assert.Empty(CriterioAvaliacao.VazamentoReferencia(ouvido, texto));
+
+    [Theory]
+    [InlineData("Ela comprou essa televisão em 2015, tá louco", "Ela comprou essa televisão em 2015, tá louco!", null)]
+    [InlineData("Isso deveria ter sido feito do lado de fora e longe do", "Isso deveria ter sido feito do lado de fora e longe do ventilador.", "ventilador")]
+    [InlineData("Eu vou pra casa.", "Eu vou pra casa agora.", "agora")]
+    [InlineData("Eles foram para lá.", "Eles foram pra lá.", null)] // "lá" curta demais para conferir
+    [InlineData("Eu falei com a Annette.", "Eu falei com o Annete.", null)] // nome próprio
+    public void Fim_nao_ouvido(string ouvido, string texto, string? esperada) =>
+        Assert.Equal(esperada, CriterioAvaliacao.FimNaoOuvido(ouvido, texto));
+
+    [Fact]
     public void Voz_de_mulher_em_fala_de_homem_e_timbre_que_muda_sao_graves()
     {
         var genero = CriterioAvaliacao.Notas(Fala(0, 0, 1.5), Boa() with { MulherDublada = 0.9, MulherOriginal = 0.05 }, null);

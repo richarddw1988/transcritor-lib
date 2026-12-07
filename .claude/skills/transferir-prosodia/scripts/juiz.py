@@ -1,0 +1,256 @@
+"""Juiz automático da voz dublada contra o ator, para rodar ANTES de mandar qualquer coisa para o usuário ouvir.
+
+1) Barreira (`barreira`): reprova a geração (gere outra semente) se
+   - o Whisper da lib (Speaches, porta 8000) ouvir palavra a mais (vazamento do texto da referência: o OmniVoice
+     continua falando o texto da amostra quando sobra duração), palavra a menos ou o fim cortado;
+   - o gênero da voz (detector do dublador, /impressao) não for o do personagem;
+   - houver estalos (saltos de amostra > 0,3) ou saturação;
+   - a voz sair falhada (HNR bem abaixo / jitter bem acima da referência);
+   - a fala sair atropelada (sílabas por segundo) ou com pausa longa no meio.
+2) Nota de interpretação (`nota`), palavra a palavra contra o ator em inglês (palavras mapeadas pela posição relativa no
+   tempo): r do tom por palavra, r do volume por palavra, palavra do pico de tom, contraste da palavra que o ator
+   enfatiza, velocidade (perfil de sílabas por segundo ao longo da fala) e faixa de tom. 0 a 1.
+
+Precisa do Speaches (docker start speaches) e, para o gênero, do dublador (porta 8003). Dependências: .venv-medidas
+(parselmouth, numpy). Uso como módulo (ver dados/testes/entonacao/validar_juiz.py e gerar_v40.py).
+"""
+import difflib
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unicodedata
+import urllib.request
+import wave
+
+import numpy as np
+
+SPEACHES = "http://localhost:8000"
+DUBLADOR = "http://localhost:8003"
+MODELO_WHISPER = "Systran/faster-whisper-large-v3"
+SALTO, MAX_SALTOS = 0.3, 25  # grito tem frente de onda íngreme; o PSOLA e o fim picotado passam de 60
+MAX_SILABAS_S = 8.0  # fala corrida em PT fica em 5-7
+PAUSA_MAX = 0.7  # s de silêncio entre palavras no meio da fala
+PESOS = {"r_tom": 0.3, "r_volume": 0.1, "pico": 0.15, "enfase": 0.15, "velocidade": 0.15, "faixa": 0.15}
+
+
+# ---------------------------------------------------------------- áudio
+def wav_bytes(x, sr):
+    o = io.BytesIO(); w = wave.open(o, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+    w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes()); w.close(); return o.getvalue()
+
+
+def ler_wav(caminho):
+    with wave.open(caminho) as w:
+        sr = w.getframerate()
+        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768
+        if w.getnchannels() > 1:
+            x = x.reshape(-1, w.getnchannels()).mean(1)
+    return x, sr
+
+
+# ---------------------------------------------------------------- texto
+def normalizar(t):
+    t = unicodedata.normalize("NFD", t.lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    t = re.sub(r"[\^][+-]\d|\*", " ", t)  # marcas do v11
+    return re.findall(r"[a-z0-9]+", t)
+
+
+def silabas(palavras):
+    return sum(max(1, len(re.findall(r"[aeiouy]+", p))) for p in palavras)
+
+
+def transcrever(x, sr):
+    """Palavras ouvidas pelo Whisper da lib: [{"texto", "inicio", "fim"}]."""
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+        f.write(wav_bytes(x, sr)); nome = f.name
+    try:
+        r = subprocess.run(["curl", "-s", f"{SPEACHES}/v1/audio/transcriptions", "-F", f"file=@{nome}",
+                            "-F", f"model={MODELO_WHISPER}", "-F", "language=pt", "-F", "response_format=verbose_json",
+                            "-F", "timestamp_granularities[]=word", "-F", "temperature=0"],
+                           capture_output=True, timeout=600)
+        j = json.loads(r.stdout.decode("utf-8"))
+    finally:
+        os.unlink(nome)
+    return [{"texto": w["word"].strip(), "inicio": w["start"], "fim": w["end"]} for w in j.get("words", [])]
+
+
+def conferir_texto(pedido, ouvido, texto_referencia=""):
+    """Compara palavra a palavra. Devolve (problemas, alinhamento) — número escrito por extenso conta como o número."""
+    a, b = normalizar(pedido), normalizar(" ".join(w["texto"] for w in ouvido))
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    a_mais, a_menos = [], []
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            continue
+        pa, pb = a[i1:i2], b[j1:j2]
+        if any(p.isdigit() for p in pa) or any(p.isdigit() for p in pb):
+            continue  # "2015" x "dois mil e quinze"
+        if op == "replace" and len(pa) == len(pb):
+            parecidas = [difflib.SequenceMatcher(None, x, y).ratio() >= 0.6 for x, y in zip(pa, pb)]
+            pa = [x for x, ok in zip(pa, parecidas) if not ok]; pb = [y for y, ok in zip(pb, parecidas) if not ok]
+        a_menos += pa; a_mais += pb
+    problemas = []
+    ref = set(normalizar(texto_referencia)) - set(a)
+    vazou = [p for p in a_mais if p in ref and len(p) > 2]
+    if vazou:
+        problemas.append(f"vazou o texto da referência: {' '.join(vazou)}")
+    if len(a_mais) - len(vazou) >= 2:
+        problemas.append(f"palavras a mais: {' '.join(p for p in a_mais if p not in vazou)}")
+    if a_menos:
+        fim = a[-2:]
+        if any(p in a_menos for p in fim[-1:]):
+            problemas.append(f"fim cortado (falta '{a[-1]}')")
+        if len(a_menos) >= 2 or not any(p in a_menos for p in fim[-1:]):
+            problemas.append(f"palavras a menos: {' '.join(a_menos)}")
+    return problemas, {"pedido": a, "ouvido": b, "a_mais": a_mais, "a_menos": a_menos}
+
+
+# ---------------------------------------------------------------- barreira
+def impressao(x, sr):
+    q = urllib.request.Request(f"{DUBLADOR}/impressao", data=wav_bytes(x, sr), method="POST")
+    return json.loads(urllib.request.urlopen(q, timeout=300).read())
+
+
+def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None, ouvido=None, janela=None):
+    """Problemas que reprovam a voz (lista vazia = passou) e as medidas. genero: "homem"/"mulher" ou None.
+    ref_qualidade: voz_praat.medidas da referência (hnr_db, jitter). ouvido: transcrição já feita (senão transcreve)."""
+    import voz_praat
+
+    ouvido = transcrever(x, sr) if ouvido is None else ouvido
+    problemas, alinh = conferir_texto(pedido, ouvido, texto_referencia)
+    med = {"ouvido": " ".join(w["texto"] for w in ouvido)}
+    saltos = int(np.sum(np.abs(np.diff(x)) > SALTO)); pico = float(np.abs(x).max())
+    med.update(saltos=saltos, pico=round(pico, 3))
+    if saltos > MAX_SALTOS:
+        problemas.append(f"{saltos} estalos")
+    if pico >= 0.99:
+        problemas.append("saturada")
+    # fim seco: a voz ainda alta nos últimos 30 ms (cortada no meio da palavra)
+    q = int(0.03 * sr); fim_db = 20 * np.log10(np.sqrt(np.mean(x[-q:] ** 2)) + 1e-9) - 20 * np.log10(pico + 1e-9)
+    med["fim_db"] = round(float(fim_db), 1)
+    if fim_db > -18:
+        problemas.append(f"termina seco ({fim_db:.0f} dB do pico nos últimos 30 ms)")
+    if ouvido:
+        dur = ouvido[-1]["fim"] - ouvido[0]["inicio"]
+        sps = silabas(alinh["pedido"]) / max(dur, 0.3)
+        pausas = [b["inicio"] - a["fim"] for a, b in zip(ouvido, ouvido[1:])]
+        med.update(silabas_s=round(sps, 1), maior_pausa=round(max(pausas, default=0), 2))
+        if sps > MAX_SILABAS_S:
+            problemas.append(f"atropelada ({sps:.1f} sílabas/s)")
+        if max(pausas, default=0) > PAUSA_MAX:
+            problemas.append(f"pausa de {max(pausas):.1f} s no meio")
+    if janela and len(x) / sr > 1.2 * janela:
+        problemas.append(f"longa demais ({len(x) / sr:.1f} s para {janela:.1f} s)")
+    q_ = voz_praat.medidas(x, sr)
+    med.update(hnr=q_["hnr_db"], jitter=q_["jitter"])
+    if ref_qualidade and q_["hnr_db"] is not None and ref_qualidade.get("hnr_db") is not None:
+        if q_["hnr_db"] < ref_qualidade["hnr_db"] - 6 or (q_["jitter"] or 0) > max(3.0, 2.5 * (ref_qualidade.get("jitter") or 1)):
+            problemas.append(f"voz falhada (HNR {q_['hnr_db']} x {ref_qualidade['hnr_db']}, jitter {q_['jitter']})")
+    if genero:
+        try:
+            g = impressao(x, sr)["genero"]
+            med["genero"] = {k: round(v, 2) for k, v in g.items()}
+            outro = "mulher" if genero == "homem" else "homem"
+            if g.get(outro, 0) > g.get(genero, 0):
+                problemas.append(f"voz de {outro} (P={g[outro]:.2f})")
+        except Exception as e:  # dublador desligado: sem a checagem
+            med["genero"] = f"sem medida ({e.__class__.__name__})"
+    return problemas, med
+
+
+# ---------------------------------------------------------------- nota contra o ator
+def _por_palavra(x, sr, palavras):
+    import parselmouth
+
+    st, db, dur = [], [], []
+    for p in palavras:
+        s = x[int(p["inicio"] * sr):int(p["fim"] * sr)]
+        dur.append(p["fim"] - p["inicio"])
+        if len(s) < sr * 0.04:
+            st.append(np.nan); db.append(np.nan); continue
+        f = parselmouth.Sound(s, sampling_frequency=sr).to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=650).selected_array["frequency"]
+        f = f[f > 0]
+        st.append(float(np.median(12 * np.log2(f))) if len(f) >= 3 else np.nan)
+        db.append(float(20 * np.log10(np.sqrt(np.mean(s ** 2)) + 1e-9)))
+    st = np.array(st); ok = ~np.isnan(st)
+    if ok.sum() >= 2:  # salto de oitava do detector
+        med = np.median(st[ok]); longe = ok & (np.abs(st - med) > 9)
+        st[longe] -= 12 * np.round((st[longe] - med) / 12)
+    return st, np.array(db), np.array(dur)
+
+
+def _r(a, b):
+    ok = ~np.isnan(a) & ~np.isnan(b)
+    if ok.sum() < 4 or np.std(a[ok]) == 0 or np.std(b[ok]) == 0:
+        return np.nan
+    return float(np.corrcoef(a[ok], b[ok])[0, 1])
+
+
+def _z(v):
+    return (v - np.nanmean(v)) / (np.nanstd(v) + 1e-6)
+
+
+def perfil_ator(x_en, sr_en, palavras_en):
+    """Medidas por palavra do ator (calcule uma vez por fala)."""
+    st, db, dur = _por_palavra(x_en, sr_en, palavras_en)
+    t0, t1 = palavras_en[0]["inicio"], palavras_en[-1]["fim"]
+    pos = np.array([((p["inicio"] + p["fim"]) / 2 - t0) / (t1 - t0) for p in palavras_en])
+    sil = np.array([silabas(normalizar(p["texto"]) or ["a"]) for p in palavras_en], float)
+    return {"st": st, "db": db, "dur": dur, "pos": pos, "sil": sil, "t0": t0, "t1": t1,
+            "texto": " ".join(p["texto"] for p in palavras_en)}
+
+
+def _velocidade(pos, sil, dur, bins=4):
+    """Sílabas por segundo em `bins` partes iguais da fala (pela posição relativa)."""
+    v = []
+    for k in range(bins):
+        m = (pos >= k / bins) & (pos < (k + 1) / bins)
+        v.append(sil[m].sum() / dur[m].sum() if m.any() and dur[m].sum() > 0 else np.nan)
+    return np.array(v)
+
+
+def nota(x, sr, ouvido, ator):
+    """Nota de interpretação 0-1 da voz gerada (com as palavras do Whisper) contra o perfil do ator, e as partes."""
+    if len(ouvido) < 3:
+        return 0.0, {"erro": "poucas palavras"}
+    st, db, dur = _por_palavra(x, sr, ouvido)
+    t0, t1 = ouvido[0]["inicio"], ouvido[-1]["fim"]
+    pos = np.array([((p["inicio"] + p["fim"]) / 2 - t0) / max(t1 - t0, 1e-3) for p in ouvido])
+    # para cada palavra PT, a palavra EN mais forte no mesmo trecho relativo da fala
+    bordas = np.concatenate([[0], (pos[1:] + pos[:-1]) / 2, [1.0001]])
+    en_st, en_db = [], []
+    for k in range(len(ouvido)):
+        m = (ator["pos"] >= bordas[k]) & (ator["pos"] < bordas[k + 1])
+        idx = np.flatnonzero(m) if m.any() else [int(np.argmin(np.abs(ator["pos"] - pos[k])))]
+        en_st.append(np.nanmax(ator["st"][idx]) if np.any(~np.isnan(ator["st"][idx])) else np.nan)
+        en_db.append(np.nanmax(ator["db"][idx]) if np.any(~np.isnan(ator["db"][idx])) else np.nan)
+    en_st, en_db = np.array(en_st), np.array(en_db)
+    p = {}
+    r = _r(st, en_st); p["r_tom"] = 0.5 if np.isnan(r) else (r + 1) / 2
+    r = _r(db, en_db); p["r_volume"] = 0.5 if np.isnan(r) else (r + 1) / 2
+    # pico de tom no mesmo lugar
+    if np.any(~np.isnan(st)) and np.any(~np.isnan(ator["st"])):
+        d = abs(pos[int(np.nanargmax(st))] - ator["pos"][int(np.nanargmax(ator["st"]))])
+        p["pico"] = float(max(0.0, 1 - d / 0.3))
+    else:
+        p["pico"] = 0.5
+    # ênfase: a palavra que o ator destaca (tom + volume + duração por sílaba) também se destaca no PT?
+    ze = np.nan_to_num(_z(ator["st"])) + np.nan_to_num(_z(ator["db"])) + np.nan_to_num(_z(ator["dur"] / ator["sil"]))
+    alvo = ator["pos"][int(np.argmax(ze))]
+    k = int(np.argmin(np.abs(pos - alvo)))
+    sil_pt = np.array([silabas(normalizar(w["texto"]) or ["a"]) for w in ouvido], float)
+    zp = np.nan_to_num(_z(st)) + np.nan_to_num(_z(db)) + np.nan_to_num(_z(dur / sil_pt))
+    vizinhas = zp[max(0, k - 1):k + 2]
+    p["enfase"] = float(np.clip((vizinhas.max() + 0.5) / 3.5, 0, 1))
+    # velocidade: perfil de sílabas/s ao longo da fala
+    r = _r(_velocidade(pos, sil_pt, dur), _velocidade(ator["pos"], ator["sil"], ator["dur"]))
+    p["velocidade"] = 0.5 if np.isnan(r) else (r + 1) / 2
+    fx = lambda v: np.nanpercentile(v, 90) - np.nanpercentile(v, 10) if np.sum(~np.isnan(v)) >= 3 else np.nan
+    a, b = fx(st), fx(ator["st"])
+    p["faixa"] = 0.5 if np.isnan(a) or np.isnan(b) or b <= 0 else float(min(1.0, a / b))
+    total = sum(PESOS[k_] * p[k_] for k_ in PESOS)
+    return round(float(total), 3), {k_: round(float(v), 3) for k_, v in p.items()}

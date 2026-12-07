@@ -210,6 +210,18 @@ O "picotado" do 8:12b na v38 era do teste, não da lib: 125 letras forçadas em 
 no meio no v11 e estalos do PSOLA na curva imposta. A duração "natural" do OmniVoice conta as marcas do v11 como letras
 (até 17,6 s para uma fala de 6,4 s): com marcas, o pedido sem duração não serve de medida.
 
+Escuta da v39 (2026-12-07, `escolhas.json` na pasta da página): v12 em 4:18b, 8:12a e 8:12b; v11 em 4:18a; v37 em
+3:46; nenhuma em 0:33. Ele achou frases inventadas ("do curso", "materiais opcionais do curso"), fim cortado, voz de
+mulher no homem de 4:12 e falta de ênfase e da velocidade de cada palavra do ator. As frases inventadas eram do teste:
+a referência (uma fala do cache da v37, não a amostra desenhada) ia com o texto da `AmostraVoz`, e o OmniVoice falava
+o que "faltava" dela. Daí o juiz automático (skill `transferir-prosodia`, `scripts/juiz.py`: barreira pelo Whisper,
+gênero, estalos, voz falhada e atropelo; nota contra o ator palavra a palavra) e a recusa da página de escuta sem ele.
+Validado nas escutas da v38 e da v39 (`dados/testes/entonacao/validar_juiz.py`): a barreira pegou 10 dos 12 defeitos
+anotados; a nota acertou a escolha em 3 de 10 trechos (fraca para escolher entre versões; serve para ordenar
+sementes). v40 (`gerar_v40.py`: referência com o texto certo, duração natural e ritmo pelo ffmpeg, 8 sementes, só as
+aprovadas): v12 com 44 de 48 sementes aprovadas, nota média da escolhida 0,76; v10 45 de 48, 0,66. A v37 reprova no
+4:12 (voz de mulher). Página `dados/testes/escuta-dublagem/entonacao-v40/`.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

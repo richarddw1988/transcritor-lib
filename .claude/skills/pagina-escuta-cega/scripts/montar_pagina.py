@@ -13,7 +13,9 @@ roteiro.json:
   "fixas": [ {"nome": "Original (inglês)", "arquivo": "...mkv", "faixa": 2} ],   (tocam antes, com nome; opcional)
   "versoes": [ {"nome": "v36", "arquivo": "...v36.pt.revisar.mkv", "faixa": 1},
                {"nome": "v37", "arquivo": "...v37.pt.revisar.mkv", "faixa": 1} ],
-  "trechos": [ {"id": "0m33", "inicio": 31.5, "fim": 37.5, "nota": "fala com raiva"} ]
+  "trechos": [ {"id": "0m33", "inicio": 31.5, "fim": 37.5, "nota": "fala com raiva"} ],
+  "juiz": "...juiz.json"   (obrigatório: {"versoes": {<nome da versão>: {<id do trecho>: {"problemas": [...]}}}}, do juiz
+                            da skill transferir-prosodia; versão com problema recusa a página, menos a marcada "atual": true)
 }
 "arquivo" pode ser vídeo (pega a faixa de áudio "faixa", contada a partir de 0 entre as faixas de áudio) ou WAV; ou, em
 vez de "arquivo", "pasta": uma pasta com <id>.wav já recortados (ex.: risadas geradas), tocados inteiros.
@@ -26,6 +28,29 @@ import subprocess
 import sys
 
 r = json.load(open(sys.argv[1], encoding="utf-8"))
+
+# Nenhuma página sem o juiz (skill transferir-prosodia, scripts/juiz.py): toda versão precisa estar no relatório do juiz,
+# aprovada em todos os trechos. A versão em uso hoje na lib pode entrar reprovada com "atual": true (é a régua de
+# comparação); o problema dela sai no console (não na página, para não entregar a letra) e vai na mensagem ao usuário. Pedido do usuário (2026-12-07), depois de uma página com frases
+# inventadas, fim cortado e voz de mulher num homem que ninguém tinha conferido.
+if "juiz" not in r or not os.path.exists(r["juiz"]):
+    sys.exit('Recusado: o roteiro precisa de "juiz": <relatório do juiz> (rode o juiz da skill transferir-prosodia antes).')
+juiz = json.load(open(r["juiz"], encoding="utf-8"))["versoes"]
+avisos_juiz, recusas = {}, []
+for v in r["versoes"]:
+    for t in r["trechos"]:
+        rel = juiz.get(v["nome"], {}).get(t["id"])
+        if rel is None:
+            recusas.append(f'{v["nome"]} / {t["id"]}: não passou pelo juiz')
+        elif rel.get("problemas"):
+            if v.get("atual"):
+                avisos_juiz.setdefault(t["id"], []).append(f'{v["nome"]}: {"; ".join(rel["problemas"])}')
+            else:
+                recusas.append(f'{v["nome"]} / {t["id"]}: {"; ".join(rel["problemas"])}')
+if recusas:
+    sys.exit("Recusado, o juiz reprovou:\n  " + "\n  ".join(recusas))
+for tid, avs in avisos_juiz.items():
+    print(f"aviso {tid}: versão atual reprovada pelo juiz: {' | '.join(avs)}")
 saida = r["saida"]
 os.makedirs(os.path.join(saida, "audio"), exist_ok=True)
 rng = random.Random(r.get("semente", 0))

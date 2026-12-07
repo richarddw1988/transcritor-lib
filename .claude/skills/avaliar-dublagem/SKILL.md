@@ -101,6 +101,11 @@ de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
 
 ## 6. Entregar
 
+- **Nunca mande página de escuta sem o juiz aprovar** (skill `transferir-prosodia`, `scripts/juiz.py`: transcrição
+  palavra a palavra contra o texto, gênero, estalos, voz falhada, atropelo): o `montar_pagina.py` se recusa sem o
+  relatório. Conte os estalos e confira o texto ouvido antes de qualquer envio. Scripts que chamam o dublador por fora
+  da lib mandam `"modelo": "edwixx/omnivoice-brpt-v15"` e a referência com o texto que ela diz de verdade.
+
 - Trecho para ouvir (3 min, 720p):
   `ffmpeg -v error -y -i AVAL/M.vN.pt.mkv -t 180 -map 0:v:0 -map 0:a:0 -vf scale=-2:720 -c:v libx264 -preset medium -crf 27 -c:a aac -b:a 128k AVAL/trecho.vN.720p.mkv`
   e mande com a ferramenta de envio de arquivo. Apague as versões e PCMs de rodadas anteriores que não forem mais

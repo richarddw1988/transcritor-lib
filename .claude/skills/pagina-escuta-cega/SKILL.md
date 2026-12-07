@@ -15,6 +15,12 @@ Fale em português do Brasil. O usuário decide de ouvido; a página tira o vié
 
 ## Como
 
+0. **Juiz antes** (obrigatório desde 2026-12-07): toda voz gerada para a página passa pela barreira do juiz da skill
+   `transferir-prosodia` (`scripts/juiz.py`) e o roteiro aponta o relatório em `"juiz"`; o script se recusa a montar
+   se faltar o relatório ou se alguma versão tiver problema (a versão atual da lib pode entrar com `"atual": true`).
+   A v39 foi para a escuta com frases da amostra de referência faladas, fim cortado e voz de mulher num homem: o
+   usuário achou de ouvido o que o juiz pega.
+
 1. Escreva um `roteiro.json` (formato no começo de `scripts/montar_pagina.py`): título, pasta de saída **dentro de
    `dados\testes\<assunto>\`**, semente, a pergunta que o usuário deve responder, as fixas (o original em inglês, faixa 2
    no Malcolm E01; e, se ajudar, "só a voz do original") e as versões (dublagens: faixa 1 = dublada).
