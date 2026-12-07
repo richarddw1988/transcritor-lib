@@ -2,6 +2,7 @@
 (sorveteiro), cada fala é gerada com a referência de outra fala neutra da mesma voz (a dublagem faz igual) e o texto
 marcado pela curva da própria dublagem profissional; mede a correlação do tom por palavra da voz gerada com o da
 profissional (Praat), a faixa de tom, o pico na palavra certa, o HNR e a impressão ECAPA com a referência.
+Cada voz passa pela barreira do juiz (juiz.bancada, precisa do Speaches); o resumo é só das aprovadas.
 
 Fala com o dublador já ligado (porta 8003) com o adaptador do braço:
   .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_prosodia.py dados/treino <saida.json> <nome> [--sem-marcas] [--sem-lora] [--curva]
@@ -16,6 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".claude", "skills", "avaliar-dublagem", "scripts"))
 from prosodia import ler_wav, medir_palavras  # noqa: E402
 import voz_praat  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".claude", "skills", "transferir-prosodia", "scripts"))
+import juiz  # noqa: E402
 
 T = sys.argv[1]
 SAIDA, NOME = sys.argv[2], sys.argv[3]
@@ -84,11 +87,14 @@ for i, j in alvos:
     pr = voz_praat.medidas(g, 24000)
     fx = lambda v: float(np.nanpercentile(v, 90) - np.nanpercentile(v, 10)) if np.sum(~np.isnan(v)) >= 3 else np.nan
     res.append({"fala": i, "r_tom": r(vo, vg), "faixa_gerada": fx(np.array(vg)), "faixa_original": fx(np.array(vo)),
-                "pico_certo": abs(pico - pico_g) <= 1, "hnr": pr["hnr_db"], "ecapa": e})
+                "pico_certo": abs(pico - pico_g) <= 1, "hnr": pr["hnr_db"], "ecapa": e,
+                "juiz": juiz.bancada(g, 24000, texto.replace("^", ""), falas[j]["texto"])})
     print(i, {k: (round(v, 2) if isinstance(v, float) else v) for k, v in res[-1].items()}, flush=True)
-m = lambda k: round(float(np.nanmean([d[k] for d in res])), 3)
-resumo = {"braco": NOME, "falas": len(res), "r_tom": m("r_tom"), "faixa_gerada": m("faixa_gerada"), "faixa_original": m("faixa_original"),
-          "pico_certo": round(float(np.mean([d["pico_certo"] for d in res])), 3), "hnr": m("hnr"), "ecapa": m("ecapa")}
+reprovadas = sum(not d["juiz"]["aprovada"] for d in res)
+res_ok = [d for d in res if d["juiz"]["aprovada"]] or res
+m = lambda k: round(float(np.nanmean([d[k] for d in res_ok])), 3)
+resumo = {"braco": NOME, "falas": len(res), "reprovadas": reprovadas, "r_tom": m("r_tom"), "faixa_gerada": m("faixa_gerada"), "faixa_original": m("faixa_original"),
+          "pico_certo": round(float(np.mean([d["pico_certo"] for d in res_ok])), 3), "hnr": m("hnr"), "ecapa": m("ecapa")}
 print(json.dumps(resumo, ensure_ascii=False))
 todos = json.load(open(SAIDA, encoding="utf-8")) if os.path.exists(SAIDA) else {}
 todos[NOME] = {"resumo": resumo, "falas": res}

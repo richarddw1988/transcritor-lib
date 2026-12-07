@@ -11,7 +11,8 @@ Mede em cada voz gerada e na profissional: faixa de tom (p90 − p10 dos quadros
 referência (st), faixa de volume (dB) e o volume da fala em relação à referência. A pergunta: quanto do contraste da
 profissional chega em cada braço.
 
-Dublador ligado (porta 8003) com o adaptador v12 (curvas), Speaches não precisa.
+Cada voz gerada passa pela barreira do juiz (juiz.bancada); o resumo é só das aprovadas, com "reprovadas" ao lado.
+Dublador ligado (porta 8003) com o adaptador v12 (curvas) e Speaches (8000, para o juiz).
   .venv-medidas\\Scripts\\python scripts/treino/emocao/auditoria_emocao.py dados/treino <saida.json> [N]
 """
 import base64
@@ -25,6 +26,9 @@ import wave
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".claude", "skills", "transferir-prosodia", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".claude", "skills", "avaliar-dublagem", "scripts"))
+import juiz  # noqa: E402
 from curvas import medir as medir_curva  # noqa: E402
 from prosodia import ler_wav  # noqa: E402
 
@@ -102,6 +106,8 @@ for i, n, e in casos:
         y, taxa = falar(i, n if qual == "n" else e, lora, cur, guia)
         m = medidas(y, taxa)
         ref = ref_n if qual == "n" else ref_e
+        if m:
+            m["juiz"] = juiz.bancada(y, taxa, falas[i]["texto"], falas[n if qual == "n" else e]["texto"])
         if m and ref_n:
             m["tom_acima_da_neutra"] = m["tom"] - ref_n["tom"]; m["nivel_acima_da_neutra"] = m["nivel"] - ref_n["nivel"]
         linha[nome] = m
@@ -112,7 +118,8 @@ for i, n, e in casos:
 
 resumo = {}
 for k in ["profissional", *BRACOS]:
-    v = [ln[k] for ln in linhas if ln.get(k)]
+    v = [ln[k] for ln in linhas if ln.get(k) and ln[k].get("juiz", {}).get("aprovada", True)]
     resumo[k] = {m: round(float(np.nanmean([a[m] for a in v if m in a])), 2) for m in ("faixa_tom", "faixa_vol", "tom_acima_da_neutra", "nivel_acima_da_neutra")}
+    resumo[k]["reprovadas"] = sum(1 for ln in linhas if ln.get(k) and not ln[k].get("juiz", {}).get("aprovada", True))
 print(json.dumps(resumo, indent=1), flush=True)
 json.dump({"resumo": resumo, "falas": linhas}, open(SAIDA, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)

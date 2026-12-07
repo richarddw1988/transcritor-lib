@@ -15,6 +15,10 @@
 
 Precisa do Speaches (docker start speaches) e, para o gênero, do dublador (porta 8003). Dependências: .venv-medidas
 (parselmouth, numpy). Uso como módulo (ver dados/testes/entonacao/validar_juiz.py e gerar_v40.py).
+
+3) Bancadas de números (sem escuta) também passam pela barreira: `bancada(x, sr, texto, texto_referencia)` dá
+   {"aprovada", "problemas"} por voz; a média da bancada é só das aprovadas, com o número de reprovadas ao lado (uma
+   voz com vazamento ou picote distorce faixa de tom, pausa e destaque). Conferido por checar_scripts.py.
 """
 import difflib
 import io
@@ -216,6 +220,12 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
         except Exception as e:  # dublador desligado: sem a checagem
             med["genero"] = f"sem medida ({e.__class__.__name__})"
     return problemas, med
+
+
+def bancada(x, sr, texto, texto_referencia="", ouvido=None):
+    """Barreira para bancada de números (sem gênero nem qualidade da referência): {"aprovada", "problemas"}."""
+    problemas, _ = barreira(x, sr, texto, texto_referencia=texto_referencia, ouvido=ouvido)
+    return {"aprovada": not problemas, "problemas": problemas}
 
 
 # ---------------------------------------------------------------- nota contra o ator

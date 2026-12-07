@@ -36,7 +36,10 @@ assim e como decidir.
 4. **Servidor** — copie `passo-N/` para o volume `transcritor-dublador-hf` (`/root/.cache/huggingface/emocao/vN`),
    `DUBLADOR_LORA` no compose, imagem com `lora.py`. Modo `emocao` (padrão): o adaptador só liga nas falas com
    etiqueta; as neutras saem iguais a antes.
-5. **Bancada** (`bancada.py`) com os passos salvos (`--guardar`) contra a versão sem adaptador: timbre (ECAPA com a
+5. **Bancada** — toda voz gerada para número passa por `juiz.bancada` (skill `transferir-prosodia`) e a média é só das
+   aprovadas; `bancada_atuacao.py` (11 tipos, fora do treino) e `bancada_prosodia.py`/`auditoria_emocao.py` já fazem.
+   O `bancada.py` roda no contêiner com os passos salvos (`--guardar`) contra a versão sem adaptador; julgue as vozes
+   que ele grava com `gerar_com_juiz.py` (braço só de juiz) antes de concluir. Timbre (ECAPA com a
    amostra) não pode cair; tom das falas com etiqueta menos o das neutras deve ir na direção da emoção (raiva e
    alegria acima, tristeza abaixo). O emotion2vec na voz gerada quase não acha emoção: não decida por ele.
 6. **Medir antes de adotar** (skill `avaliar-dublagem`, mesmos 10 min do Malcolm S01E01, `dublar ... --emocao`

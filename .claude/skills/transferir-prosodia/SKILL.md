@@ -90,7 +90,7 @@ Por fala, original × dublagem, nas palavras mapeadas:
 **Juiz obrigatório antes de qualquer página** (`scripts/juiz.py`). Para gerar e julgar, use
 `scripts/gerar_com_juiz.py roteiro.json` (formato no começo do script: modelo explícito, referência com o texto real,
 braço que só julga a versão atual); ele grava `<saida>/juiz.json` no formato que `montar_pagina.py` pede. Origem e
-validação: `dados/testes/entonacao/gerar_v40.py` e `validar_juiz.py`. Pedido do usuário (2026-12-07) depois da v39,
+validação: `dados/testes/entonacao/gerar_v40.py` e `validar_juiz.py`. **Bancada de números** (sem escuta) também passa: `juiz.bancada(y, sr, texto, texto_ref)` por voz, média só das aprovadas e as reprovadas contadas (`bancada_atuacao.py`). `scripts/checar_scripts.py` acusa script que gera voz sem juiz ou sem o modelo explícito (roda sozinho no gancho de Write/Edit do projeto; script feito por heredoc no Bash, rode à mão). Pedido do usuário (2026-12-07) depois da v39,
 que foi para a escuta com frases inventadas, fim cortado e voz de mulher num homem:
 1. Gere N sementes por fala (8) **como a lib**: duração natural (sem `duracao`), encaixe na janela por mudança de
    ritmo do ffmpeg (0,9–1,3×), referência com o texto que ela diz de verdade, `"modelo": "edwixx/omnivoice-brpt-v15"`.

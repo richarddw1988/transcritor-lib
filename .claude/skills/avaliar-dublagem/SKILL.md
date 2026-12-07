@@ -1,6 +1,6 @@
 ---
 name: avaliar-dublagem
-description: Rodada de melhoria da dublagem da transcritor-lib (comando `dublar`, projeto Transcritor.Dublagem) com régua medida. Use sempre que o usuário ouvir um trecho dublado e listar problemas por tempo ("0:19 trocou a voz", "1:06 fica mudo", "voz de microfone", "não soou natural", "melhorou muito, mas…"), pedir para dublar ou redublar a mídia de teste, comparar com a dublagem profissional ou com a legenda, medir furos, sincronia, gênero das vozes, volume, timbre ou naturalidade da tradução, ou mexer em qualquer coisa de Transcritor.Dublagem que mude o que se ouve — mesmo que ele não fale em "avaliar".
+description: Rodada de melhoria da dublagem da transcritor-lib (comando `dublar`, projeto Transcritor.Dublagem) com régua medida. Use sempre que o usuário ouvir um trecho dublado e listar problemas por tempo ("0:19 trocou a voz", "1:06 fica mudo", "voz de microfone", "não soou natural", "melhorou muito, mas…"), pedir para dublar ou redublar a mídia de teste, comparar com a dublagem profissional ou com a legenda, medir furos, sincronia, gênero das vozes, volume, timbre ou naturalidade da tradução (inclusive testar outra instrução/LLM de adaptação: gênero de quem fala e de quem ouve, ênfase, sílabas por trecho), ou mexer em qualquer coisa de Transcritor.Dublagem que mude o que se ouve — mesmo que ele não fale em "avaliar".
 ---
 
 # Rodada de avaliação da dublagem
@@ -98,6 +98,12 @@ o `.revisar` se o arquivo não aparecer. A liberação é pelos problemas graves
 
 Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
 de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
+
+**Tradução/adaptação** (trocar a instrução ou o LLM da adaptação, passar ao LLM o que foi medido no ator):
+`scripts/traducao_medida.py` compara a versão nova com a da lib nas mesmas falas — ênfase preservada (e a posição dela
+contra o inglês), erro de gênero de quem ouve, sílabas por segundo contra o ator, sílabas por trecho entre pausas e
+fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuação. Gemma é uma tarefa de GPU: siga
+`gpu-compartilhada` e descarregue com keep_alive 0 no fim.
 
 ## 6. Entregar
 

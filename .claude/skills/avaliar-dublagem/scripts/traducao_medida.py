@@ -1,0 +1,156 @@
+"""Teste: tradução da dublagem pelo gemma3:12b recebendo o que foi MEDIDO no áudio do ator (não decide atuação):
+gênero de quem fala e de quem ouve (separados), a palavra que o ator enfatiza e os trechos entre pausas com o tempo de
+cada um. Comparado com o texto da v37 (o que a lib gerou) nas falas do Malcolm S01E01 (fora do treino da voz).
+
+Réguas (as mesmas para as duas versões):
+  - ênfase preservada: um pedido à parte acha no PT a palavra equivalente à enfatizada (null = perdeu) e a posição
+    relativa dela contra a do inglês;
+  - gênero: um pedido à parte diz se o PT tem adjetivo/particípio sobre quem ouve e de que gênero; erro = contra o
+    gênero de quem ouve (quando conhecido);
+  - sílabas por segundo contra o ator (razão) e, na versão nova, a parte de sílabas de cada trecho contra a parte de
+    tempo do ator (erro médio);
+  - fidelidade: a conferência de sentido da lib (AdaptadorDublagemOllama.InstrucaoSentido).
+Precisa do Ollama (11434) com gemma3:12b (o Speaches não: o tempo vem da energia e da transcrição do inglês).
+Uso: .venv-medidas/Scripts/python -X utf8 .claude/skills/avaliar-dublagem/scripts/traducao_medida.py <saida.json> [PASSO]
+(uma fala a cada PASSO; 7 pedidos por fala, ~1 min cada no gemma3:12b com temperatura 0). Descarregue o gemma no fim
+(keep_alive 0; nunca pare o contêiner do Ollama). Para outra mídia, troque as três entradas abaixo (voz separada do
+inglês, transcrição com palavras e o .dublagem.json da versão a comparar).
+"""
+import json
+import re
+import sys
+import urllib.request
+
+import numpy as np
+
+import os
+R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..")).replace("\\", "/")
+for c in (".claude/skills/transferir-prosodia/scripts", ".claude/skills/avaliar-dublagem/scripts"):
+    sys.path.insert(0, f"{R}/{c}")
+import juiz  # noqa: E402
+
+MODELO = "gemma3:12b"
+SENTIDO = ("You check a film dub. Given an original line and the line that was dubbed in another language, decide whether the "
+           "dubbed line keeps the meaning and intent of the original: the same speech act (question, order, insult, joke...) "
+           "and the same content. It may be shorter, colloquial or drop filler words. It fails if it says something "
+           "different, asks a different question, inverts the meaning or loses the main point. "
+           "Reply only JSON: {\"same_meaning\": true|false, \"reason\": \"<a few words>\"}.")
+TRADUZIR = (
+    "You translate film dialogue from English to Brazilian Portuguese for dubbing. The acting comes from the actor's voice; "
+    "you only get facts measured from the audio, to write a line that an actor can say in the same way. Rules: keep the "
+    "meaning and intent; natural, colloquial Brazilian Portuguese. Grammatical gender: adjectives and participles about "
+    "the SPEAKER agree with speaker_gender; about the LISTENER ('you') agree with listener_gender; if listener_gender is "
+    "unknown, prefer a natural construction without gender. Keep an equivalent of emphasized_word, the word the actor "
+    "stresses, preferably in the same part of the line. The line is said in segments separated by pauses: write the "
+    "translation in the same segments, joined by ' | ', each roughly as long to say as its seconds (do not force the "
+    "same number of syllables); if a pause falls inside a name or a fixed expression, keep it whole in one segment. Reply only JSON: {\"translation\": \"...\", \"emphasis\": \"<the Portuguese word "
+    "carrying the emphasis>\"}.")
+
+
+def ollama(sistema, usuario, esquema=None, tokens=200):
+    corpo = {"model": MODELO, "stream": False, "options": {"temperature": 0, "num_predict": tokens}, "format": esquema or "json",
+             "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
+    q = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
+    try:
+        return json.loads(json.loads(urllib.request.urlopen(q, timeout=300).read())["message"]["content"])
+    except Exception as e:  # resposta ilegível
+        return {"erro": str(e)}
+
+
+en, sr = juiz.ler_wav(f"{R}/dados/treino/risada/voz/malcolm_e01.wav")
+tr = json.load(open(f"{R}/dados/treino/risada/transcricoes/malcolm_e01.json", encoding="utf-8"))
+pal = [w for f in tr["frases"] for w in f["palavras"]]
+f37 = json.load(open(f"{R}/dados/dublagens/versoes/v37/e01leg_10min.v37.pt.revisar.mkv.dublagem.json", encoding="utf-8"))
+GEN = {"male": "male", "female": "female"}
+
+
+def silabas_pt(t):
+    return juiz.silabas(juiz.normalizar(t.replace("|", " ")))
+
+
+def segmentos(f, ws):
+    """Trechos entre pausas (silêncio pela energia, juiz.silencios) do inglês: [(texto, segundos)]."""
+    a = ws[0]["inicio"]; b = ws[-1]["fim"]
+    x = en[int(a * sr):int(b * sr)]
+    cortes = [a + t + d / 2 for t, d in juiz.silencios(x, sr) if d >= 0.2]
+    grupos, atual = [], []
+    for w in ws:
+        if cortes and w["inicio"] > cortes[0] and atual:
+            grupos.append(atual); atual = []
+            cortes.pop(0)
+        atual.append(w)
+    grupos.append(atual)
+    return [(" ".join(w["texto"] for w in g), round(g[-1]["fim"] - g[0]["inicio"], 2)) for g in grupos]
+
+
+SAIDA = sys.argv[1]
+PASSO = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+resultado = []
+anterior = None
+for k, f in enumerate(f37):
+    if k % PASSO:
+        anterior = f; continue
+    ws = [w for w in pal if f["inicio"] - 0.1 <= w["inicio"] < f["fim"]]
+    if len(ws) < 3 or not f.get("original"):
+        anterior = f; continue
+    ator = juiz.perfil_ator(en, sr, ws)
+    ze = np.nan_to_num(juiz._z(ator["st"])) + np.nan_to_num(juiz._z(ator["db"])) + np.nan_to_num(juiz._z(ator["dur"] / ator["sil"]))
+    ie = int(np.argmax(ze)); enfase, pos_en = ws[ie]["texto"].strip(".,!?"), float(ator["pos"][ie])
+    fala_g = GEN.get(f.get("voz"), "unknown")
+    ouve_g = GEN.get(anterior.get("voz"), "unknown") if anterior and anterior.get("falante") != f.get("falante") else "unknown"
+    seg = segmentos(f, ws)
+    dur_en = ws[-1]["fim"] - ws[0]["inicio"]
+    ctx_antes = [g["original"] for g in f37[max(0, k - 3):k]]; ctx_dep = [g["original"] for g in f37[k + 1:k + 3]]
+    nova = ollama(TRADUZIR, {"original": f["original"], "previous_lines": ctx_antes, "next_lines": ctx_dep,
+                             "speaker_gender": fala_g, "listener_gender": ouve_g, "emphasized_word": enfase,
+                             "segments": [{"text": t, "seconds": d} for t, d in seg]}, tokens=250)
+    versoes = {"v37": f["texto"], "medida": (nova.get("translation") or "").strip()}
+    linha = {"inicio": f["inicio"], "original": f["original"], "falante": fala_g, "ouvinte": ouve_g, "enfase_en": enfase,
+             "pos_en": round(pos_en, 2), "segmentos": seg, "versoes": {}}
+    for nome, txt in versoes.items():
+        limpo = txt.replace(" | ", " ").replace("|", " ")
+        m = {"texto": txt}
+        e = ollama("You align a translation. Reply only JSON {\"word\": \"<the word in the Portuguese line that translates the "
+                   "given English word, exactly as written there>\"} or {\"word\": null} if no word carries its meaning.",
+                   {"english_line": f["original"], "english_word": enfase, "portuguese_line": limpo}, tokens=40)
+        w = e.get("word")
+        palavras = limpo.split()
+        idx = next((i for i, p in enumerate(palavras) if w and juiz.normalizar(p) == juiz.normalizar(w)), None)
+        m["enfase_pt"] = w if idx is not None else None
+        m["dist_pos"] = None if idx is None else round(abs((idx + 0.5) / len(palavras) - pos_en), 2)
+        g = ollama("You read Brazilian Portuguese. Reply only JSON {\"listener_gender\": \"male\"|\"female\"|\"none\"}: the "
+                   "grammatical gender of any adjective, participle or noun in the line that refers to the person being "
+                   "spoken to ('você'/'tu'); 'none' if there is none.", {"line": limpo}, tokens=20)
+        m["genero_ouvinte_pt"] = g.get("listener_gender")
+        m["erro_genero"] = (ouve_g != "unknown" and m["genero_ouvinte_pt"] in ("male", "female") and m["genero_ouvinte_pt"] != ouve_g)
+        m["silabas_s_razao"] = round(silabas_pt(limpo) / max(dur_en, 0.3) / max(juiz.silabas(juiz.normalizar(f["original"])) / max(dur_en, 0.3), 0.1), 2)
+        if nome == "medida" and "|" in txt and len(seg) > 1:
+            partes = [p for p in txt.split("|")]
+            if len(partes) == len(seg):
+                sp = np.array([silabas_pt(p) for p in partes], float); te = np.array([d for _, d in seg], float)
+                m["erro_trechos"] = round(float(np.abs(sp / sp.sum() - te / te.sum()).mean()), 3)
+            else:
+                m["erro_trechos"] = "trechos diferentes"
+        s = ollama(SENTIDO, {"original_language": "en", "original": f["original"], "dub_language": "pt", "dub": limpo}, tokens=80)
+        m["mesmo_sentido"] = s.get("same_meaning")
+        linha["versoes"][nome] = m
+    resultado.append(linha)
+    print(round(f["inicio"], 1), enfase, "|", {n: (v["texto"][:70], v["enfase_pt"], v["mesmo_sentido"], v["erro_genero"]) for n, v in linha["versoes"].items()}, flush=True)
+    anterior = f
+
+resumo = {}
+for nome in ("v37", "medida"):
+    v = [ln["versoes"][nome] for ln in resultado]
+    gen = [x for x, ln in zip(v, resultado) if ln["ouvinte"] != "unknown" and x["genero_ouvinte_pt"] in ("male", "female")]
+    resumo[nome] = {"falas": len(v), "enfase_preservada": round(np.mean([x["enfase_pt"] is not None for x in v]), 3),
+                    "dist_posicao_enfase": round(float(np.mean([x["dist_pos"] for x in v if x["dist_pos"] is not None])), 3),
+                    "falas_com_genero_do_ouvinte": len(gen), "erros_de_genero": sum(x["erro_genero"] for x in v),
+                    "silabas_s_razao_mediana": round(float(np.median([x["silabas_s_razao"] for x in v])), 2),
+                    "mesmo_sentido": round(np.mean([x["mesmo_sentido"] is True for x in v]), 3)}
+    if nome == "medida":
+        e = [x["erro_trechos"] for x in v if isinstance(x.get("erro_trechos"), float)]
+        resumo[nome]["erro_trechos_medio"] = round(float(np.mean(e)), 3) if e else None
+        resumo[nome]["falas_com_trechos"] = len(e)
+print(json.dumps(resumo, indent=1, ensure_ascii=False))
+json.dump({"resumo": resumo, "falas": resultado}, open(SAIDA, "w", encoding="utf-8"),
+          ensure_ascii=False, indent=1, default=float)

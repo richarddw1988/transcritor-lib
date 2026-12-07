@@ -6,6 +6,8 @@ texto, a etiqueta da fala e a curva da própria profissional (o "ator" aqui):
 Medidas na voz gerada e na profissional (palavras pelo Whisper do Speaches; pausas pela energia):
   subida de tom e de volume contra a referência; maior pausa; a palavra mais lenta (vezes a mediana); a palavra de
   maior destaque é a mesma da profissional?
+Cada voz gerada passa pela barreira do juiz (juiz.bancada: vazamento, palavra a menos, picote, estalos...): as médias
+do tipo são só das aprovadas, com "reprovadas" ao lado.
 Dublador (8003) com o adaptador do braço e Speaches (8000) ligados.
   .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_atuacao.py dados/treino <conjunto.json> <saida.json> <braço> --curva v12|v13
 """
@@ -61,7 +63,7 @@ def nivel_tom(y, sr):
     return float(db[db > db.max() - 35].mean()), (float(np.median(12 * np.log2(hz[hz > 0]))) if (hz > 0).sum() > 5 else np.nan)
 
 
-def medir(y, sr, ref_nivel, ref_tom):
+def medir(y, sr, ref_nivel, ref_tom, texto=None, texto_ref=""):
     nv, tm = nivel_tom(y, sr)
     ouvido = juiz.transcrever(y, sr)
     m = {"subida_db": round(nv - ref_nivel, 2), "subida_st": round(tm - ref_tom, 2) if not np.isnan(tm) else None,
@@ -73,6 +75,8 @@ def medir(y, sr, ref_nivel, ref_tom):
         ze = np.nan_to_num(juiz._z(ator["st"])) + np.nan_to_num(juiz._z(ator["db"])) + np.nan_to_num(juiz._z(dps))
         m["destaque"] = juiz.normalizar(ouvido[int(np.argmax(ze))]["texto"])
         m["destaque_pos"] = round(float(ator["pos"][int(np.argmax(ze))]), 2)
+    if texto is not None:
+        m["juiz"] = juiz.bancada(y, sr, texto, texto_ref, ouvido=ouvido)
     return m
 
 
@@ -104,16 +108,17 @@ for tipo, itens in conj["tipos"].items():
         rn, rt = nivel_tom(trecho(d, ref), d["sr"])
         pro = medir(trecho(d, i), d["sr"], rn, rt)
         y, sr = falar(d, i, ref, curva)
-        ger = medir(y, sr, rn, rt)
+        ger = medir(y, sr, rn, rt, d["falas"][i]["texto"], d["falas"][ref]["texto"])
         ger["mesmo_destaque"] = ger.get("destaque") == pro.get("destaque")
         linhas.append({"titulo": it["titulo"], "indice": i, "texto": d["falas"][i]["texto"], "profissional": pro, "gerada": ger})
         print(BRACO, tipo, i, {k: pro.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes")}, "->",
-              {k: ger.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes", "mesmo_destaque")}, flush=True)
+              {k: ger.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes", "mesmo_destaque")}, ger["juiz"]["problemas"], flush=True)
+    ok = [ln for ln in linhas if ln["gerada"]["juiz"]["aprovada"]]
     def media(lado, k):
-        v = [ln[lado][k] for ln in linhas if ln[lado].get(k) is not None]
+        v = [ln[lado][k] for ln in ok if ln[lado].get(k) is not None]
         return round(float(np.mean(v)), 2) if v else None
-    saida["tipos"][tipo] = {"n": len(linhas), **{f"{k}_{lado}": media(lado, k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes") for lado in ("profissional", "gerada")},
-                            "mesmo_destaque": round(float(np.mean([ln["gerada"]["mesmo_destaque"] for ln in linhas])), 2) if linhas else None,
+    saida["tipos"][tipo] = {"n": len(linhas), "reprovadas": len(linhas) - len(ok), **{f"{k}_{lado}": media(lado, k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes") for lado in ("profissional", "gerada")},
+                            "mesmo_destaque": round(float(np.mean([ln["gerada"]["mesmo_destaque"] for ln in ok])), 2) if ok else None,
                             "falas": linhas}
 json.dump(saida, open(SAIDA, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
 print(json.dumps({k: {a: b for a, b in v.items() if a != "falas"} for k, v in saida["tipos"].items()}, ensure_ascii=False, indent=1))

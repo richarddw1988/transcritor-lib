@@ -15,7 +15,11 @@ etiqueta. Sem adaptador ("base"), o servidor tira da instrução as etiquetas qu
 Grava `<saida>/<variante>/<id>.wav` e `<saida>/medidas.json`: por fala, semelhança ECAPA com a amostra (timbre), tom
 mediano e variação de tom (semitons), dinâmica de volume (p90 − p10, dB), nível do fim da fala (últimos 40 ms contra
 o da fala: perto de 0 = termina seco), duração e tempo de geração.
+
+Roda no contêiner, sem o Speaches: antes de tirar conclusão (ou mandar ouvir), julgue as vozes gravadas no host com
+`gerar_com_juiz.py` (braço só de juiz: {"pasta": "<saida>/<variante>", "textos": {...}}; skill transferir-prosodia).
 """
+# juiz: dispensa (roda no contêiner; as vozes gravadas passam pelo gerar_com_juiz.py no host, ver acima)
 
 import base64
 import io
