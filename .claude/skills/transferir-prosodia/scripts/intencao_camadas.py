@@ -58,24 +58,25 @@ ironia; palavra agressiva não basta para dizer irritação. {"Você recebe o á
 6. Confiança: alta (contexto claro, sinais consistentes), media (provável, há alternativas), baixa (poucos elementos),
 insuficiente. Em dúvida, no máximo duas alternativas e o que as diferenciaria.
 7. Responda só o JSON pedido. "dublagem": como começar, onde respirar, pausas, palavras a enfatizar, onde subir ou baixar o
-volume, velocidade, onde mudar a entonação, como terminar (nada vago como "falar com raiva")."""
+volume, velocidade, onde mudar a entonação, como terminar (nada vago como "falar com raiva").
+Seja conciso: contexto em até 2 frases, justificativa em até 3, dublagem em até 4; no máximo 4 trechos e 2 alternativas."""
 ESQUEMA = {"type": "object", "required": ["contexto", "intencao", "emocoes", "segmentos", "justificativa", "alternativas", "dublagem"],
            "properties": {
-               "contexto": {"type": "string"},
+               "contexto": {"type": "string", "maxLength": 300},
                "intencao": {"type": "object", "required": ["principal", "secundarias", "confianca"], "properties": {
                    "principal": {"type": "string", "enum": INTENCOES},
-                   "secundarias": {"type": "array", "items": {"type": "string", "enum": INTENCOES}},
+                   "secundarias": {"type": "array", "maxItems": 2, "items": {"type": "string", "enum": INTENCOES}},
                    "confianca": {"type": "string", "enum": ["alta", "media", "baixa", "insuficiente"]}}},
-               "emocoes": {"type": "array", "items": {"type": "object", "required": ["emocao", "intensidade"], "properties": {
+               "emocoes": {"type": "array", "maxItems": 4, "items": {"type": "object", "required": ["emocao", "intensidade"], "properties": {
                    "emocao": {"type": "string", "enum": EMOCOES}, "intensidade": {"type": "integer", "minimum": 0, "maximum": 5}}}},
-               "segmentos": {"type": "array", "items": {"type": "object", "required": ["trecho", "emocoes", "expressao_vocal", "intensidade"],
-                   "properties": {"trecho": {"type": "string"}, "emocoes": {"type": "array", "items": {"type": "string", "enum": EMOCOES}},
-                                  "expressao_vocal": {"type": "array", "items": {"type": "string", "enum": VOCAL}},
+               "segmentos": {"type": "array", "maxItems": 4, "items": {"type": "object", "required": ["trecho", "emocoes", "expressao_vocal", "intensidade"],
+                   "properties": {"trecho": {"type": "string", "maxLength": 120}, "emocoes": {"type": "array", "maxItems": 3, "items": {"type": "string", "enum": EMOCOES}},
+                                  "expressao_vocal": {"type": "array", "maxItems": 4, "items": {"type": "string", "enum": VOCAL}},
                                   "intensidade": {"type": "integer", "minimum": 0, "maximum": 5}}}},
-               "justificativa": {"type": "string"},
-               "alternativas": {"type": "array", "items": {"type": "object", "properties": {
-                   "intencao": {"type": "string", "enum": INTENCOES}, "o_que_diferenciaria": {"type": "string"}}}},
-               "dublagem": {"type": "string"}}}
+               "justificativa": {"type": "string", "maxLength": 450},
+               "alternativas": {"type": "array", "maxItems": 2, "items": {"type": "object", "properties": {
+                   "intencao": {"type": "string", "enum": INTENCOES}, "o_que_diferenciaria": {"type": "string", "maxLength": 200}}}},
+               "dublagem": {"type": "string", "maxLength": 500}}}
 
 
 def vram_mib():
@@ -119,7 +120,7 @@ for k, it in enumerate(itens):
         b64, ini_audio = audio_janela(it)
         msg["images"] = [b64]
     msg["content"] = usuario(it, ini_audio)
-    corpo = {"model": MODELO, "stream": False, "think": False, "format": ESQUEMA, "options": {"temperature": 0, "num_predict": 1500, "num_ctx": 8192},
+    corpo = {"model": MODELO, "stream": False, "think": False, "format": ESQUEMA, "options": {"temperature": 0, "num_predict": 2000, "num_ctx": 8192},
              "messages": [{"role": "system", "content": SISTEMA}, msg]}
     t0 = time.time()
     try:
