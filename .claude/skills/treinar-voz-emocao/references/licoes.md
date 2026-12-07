@@ -132,3 +132,18 @@
   ele não sai do lugar. Confira a norma dos pesos dele no 1º passo salvo (no v12: 0 → 1,9 em 500 passos). A perda de
   avaliação oscila ±0,2 entre medições (113 pares, máscara sorteada): não decida por ela. Teste a geração com o
   codificador em CPU com pesos aleatórios antes do treino longo (pega erro do servidor sem gastar GPU).
+- **Auditoria do "não ouço emoção" (2026-12-07, antes do v13):**
+  - a curva do treino precisa ser relativa à **referência do par** (`treinar.py --tons`). O "normal" de `prosodia.py`
+    (mediana das falas de voz parecida pela ECAPA) junta falas com a mesma emoção e apaga a subida: nos gritos/raiva,
+    0,01 st acima do "normal", contra 1,04 st (p75 3,7) acima da referência neutra; e o volume da curva era relativo à
+    própria fala. A dublagem manda a curva do ator relativa ao normal dele: o modelo nunca tinha visto isso;
+  - ampliar a curva na geração (1,5×, 2×) abre a faixa mas quebra a voz (estalos, picote; 0 de 8 sementes no 8:12b):
+    o modelo só obedece dentro do que treinou;
+  - referência emotiva da mesma voz não mudou a subida (0,80 contra 0,67 st, 6 falas) e CFG 3 não ajudou (0,11 st):
+    não vale trocar a referência da lib por isso; adaptador ligado × desligado: 0,67 × 0,48 st, faixa 7,2 × 6,1 st;
+  - dentro da fala, a faixa de tom do treino BR é a mesma em raiva e neutra (7,5 × 7,4 st): a emoção da dublagem BR
+    aparece no nível (tom/volume da fala), não na faixa; o ator EN do Malcolm tem 8,3 st;
+  - a perda do OmniVoice é a média por camada de código (`OmniVoice.forward`); dá para pesar quadros (o v13 usa
+    `--peso-enfase 1`: peso 2 onde a curva sai ±3 st ou +4 dB) calculando a perda no `forward_com_curva`;
+  - pausa e duração de palavra pelos tempos do Whisper não servem (ele estica a palavra sobre o silêncio): meça pela
+    energia; na voz separada o chão fica a −25/−35 dB do pico, use 18 dB abaixo da mediana da fala.
