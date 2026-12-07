@@ -230,6 +230,25 @@ pausa > 0,7 s ou silêncio ≥ 0,25 s onde o texto não tem pontuação reprova.
 picotado do 8:12a da v39 (um dos 2 defeitos que faltavam); as vozes do v12 da v40 continuam aprovadas. Geração de
 teste com juiz virou script da skill (`transferir-prosodia/scripts/gerar_com_juiz.py`).
 
+**v13 (2026-12-07, não adotado):** v12 + ritmo (progresso da palavra e pausa por quadro, `--ritmo`, codificador com 6
+entradas) + curva relativa à referência do par (`--tons`) + peso na palavra enfatizada (`--peso-enfase 1.0`), começando
+do v12 1500. 4.505 pares, 1.500 passos, 2 h 13 min, pico 3,9 GB reservado; perda de avaliação 4,86–5,04 (final 4,67).
+Teste v41 (6 trechos do Malcolm, 8 sementes, juiz; a nota e o r do tom com o ator são da voz escolhida):
+
+| Braço | Referência | Nota | r tom | Aprovadas por trecho (de 8) |
+|---|---|---|---|---|
+| v13 | real (fala do personagem) | 0,74 | 0,74 | 7, 8, 8, 6, 1, 0 |
+| v13 | da lib (amostra desenhada) | 0,71 | 0,71 | 8, 7, 7, 8, 0, 1 |
+| v12 | real | 0,73 | 0,70 | 7, 8, 8, 8, 7, 2 |
+| v12 | da lib | 0,76 | 0,73 | 8, 7, 8, 7, 0, 8 |
+| v37 (lib) | da lib | 0,58 | 0,57 | — |
+
+Com a referência que a dublagem usa (a da lib), o v12 fica à frente; a referência real inflava o v13. O ritmo do v13
+picota o 8:12 (0–1 de 8 aprovadas). Por isso o v14 parte do v12 (qualidade da voz, sem o ritmo). Réguas corrigidas no
+caminho: o juiz das bancadas reprovava toda pausa de interpretação (agora aceita a pausa no mesmo ponto da fala do ator,
+`juiz.pausas_relativas`), e com `--ref lib` o volume da voz gerada era medido contra a fala real (+6 a +11 dB sem
+sentido; agora contra a amostra que ela ouviu).
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
