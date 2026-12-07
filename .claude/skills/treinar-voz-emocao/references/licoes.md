@@ -147,3 +147,14 @@
     `--peso-enfase 1`: peso 2 onde a curva sai ±3 st ou +4 dB) calculando a perda no `forward_com_curva`;
   - pausa e duração de palavra pelos tempos do Whisper não servem (ele estica a palavra sobre o silêncio): meça pela
     energia; na voz separada o chão fica a −25/−35 dB do pico, use 18 dB abaixo da mediana da fala.
+
+## "Não ouço emoção" — o que o treino errava (2026-12-07, medido na v37 e nos rótulos do treino)
+- v37 (182 falas, tom relativo ao normal do personagem): nos 28 gritos o original sobe +4,8 st e a dublada +0,3 st;
+  nas 45 falas com emoção sem grito nem o ator muda o tom (−0,1 st). Meça sempre "o grito sobe?" antes de adotar.
+- A referência do treino (fala neutra REAL do dublador) não é a da lib (amostra sintética desenhada lendo a frase fixa
+  `Dublador.AmostraVoz`, a mesma para todas as falas do personagem). Bancadas e páginas com referência real medem um
+  cenário melhor que o da lib: ponha sempre um braço com a referência da lib.
+- Nos alvos BR, raiva/tristeza/alegria "normal" quase não mudam tom e volume (+0,6 / −0,7 / +1,8 st; ~0 dB); só o
+  grito muda (+6,6 st). Essas emoções estão na qualidade da voz (tensão, ar, rouquidão) e no ritmo: a curva sem
+  qualidade de voz não dá ao adaptador como aprendê-las.
+- Rótulo do treino vem do áudio (emotion2vec); o da lib, do gemma lendo o texto. Concordância não medida.
