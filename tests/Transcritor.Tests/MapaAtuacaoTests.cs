@@ -142,4 +142,15 @@ public sealed class MapaAtuacaoTests
         Assert.Equal(IntencaoPragmatica.Literal, m.Intencao.Tipo);
         Assert.True(m.Intencao.Confianca >= 0.7);
     }
+
+    [Theory]
+    [InlineData(IntencaoPragmatica.Ironia, 0.8, NivelConfianca.Alta)]
+    [InlineData(IntencaoPragmatica.Ironia, 0.6, NivelConfianca.Media)]
+    [InlineData(IntencaoPragmatica.Literal, 0.3, NivelConfianca.Baixa)]
+    [InlineData(IntencaoPragmatica.Literal, 0.1, NivelConfianca.Insuficiente)]
+    [InlineData(IntencaoPragmatica.Indeterminado, 0.9, NivelConfianca.Insuficiente)]
+    public void Confianca_em_quatro_niveis(IntencaoPragmatica tipo, double confianca, NivelConfianca nivel)
+    {
+        Assert.Equal(nivel, new IntencaoAtuacao(tipo, confianca, null, null, []).Nivel);
+    }
 }

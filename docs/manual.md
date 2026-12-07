@@ -982,10 +982,21 @@ Console.WriteLine($"{a.Instrucoes.TextoEnfase} | {a.Interpretacao.Comportamento}
   sugerido e valência literal, de um modelo de linguagem que leu a fala e as vizinhas). Nenhuma pista decide sozinha:
   sem `pistasTexto`, ou só com o texto apontando, fica `Indeterminado`. Os limites
   (`MapaDeAtuacao.IntencaoTextoMinimo` e vizinhos) são provisórios até a calibração com falas marcadas de ouvido.
+  `Intencao.Nivel` dá a confiança em quatro níveis (`NivelConfianca`: alta, média, baixa, insuficiente) e
+  `Intencao.Secundarias` as intenções secundárias, quando houver. Na 1ª régua (40 falas do Malcolm marcadas pelo usuário,
+  2026-12-07) a pista vocal sozinha ficou abaixo do acaso (AUC 0,31: as ironias do Malcolm saem secas) — não use a voz
+  sozinha para confirmar ironia.
+- **Trechos** (`a.Trechos`, `TrechoAtuacao`): quando a fala muda no meio, cada trecho tem as palavras, os tempos, as
+  emoções com intensidade de 0 a 5, a expressão vocal e a intensidade. A lib não os mede sozinha: vêm da marcação do
+  usuário ou de um modelo (ponha com `with`). Vazio = a fala inteira é um trecho só.
 ```csharp
 var pistas = new PistasIntencaoTexto(ChanceNaoLiteral: 0.8, Sugerida: IntencaoPragmatica.Sarcasmo, ValenciaLiteral: 0.9);
 AtuacaoFala comIntencao = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), emocoes, pistas);
-Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Confianca:F2}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Nivel}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+var comTrechos = comIntencao with
+{
+    Trechos = [new TrechoAtuacao("eu falei", 0, 1, 0.0, 0.8) { Emocoes = new Dictionary<string, int> { ["raiva"] = 3 }, ExpressaoVocal = ["Voz elevada"], Intensidade = 3 }],
+};
 ```
 
 ## 6. Configuração

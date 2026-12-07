@@ -161,13 +161,60 @@ public enum IntencaoPragmatica
 /// <param name="ValenciaLiteral">Sentimento do sentido literal, de −1 (negativo) a +1 (positivo); nulo se não dado.</param>
 public sealed record PistasIntencaoTexto(double ChanceNaoLiteral, IntencaoPragmatica? Sugerida = null, double? ValenciaLiteral = null);
 
+/// <summary>Confiança em quatro níveis (o método de anotação: alta, média, baixa, insuficiente).</summary>
+public enum NivelConfianca
+{
+    /// <summary>Sem evidência para dizer.</summary>
+    Insuficiente,
+
+    /// <summary>Poucos elementos.</summary>
+    Baixa,
+
+    /// <summary>Provável, há alternativas.</summary>
+    Media,
+
+    /// <summary>Contexto claro e sinais consistentes.</summary>
+    Alta,
+}
+
 /// <summary>Camada 2, intenção pragmática com confiança e as pistas que pesaram.</summary>
-/// <param name="Tipo">A intenção; <see cref="IntencaoPragmatica.Indeterminado"/> sem evidência.</param>
+/// <param name="Tipo">A intenção principal; <see cref="IntencaoPragmatica.Indeterminado"/> sem evidência (o "não sei").</param>
 /// <param name="Confianca">0 a 1.</param>
 /// <param name="PistaVocal">0 a 1: ênfase exagerada, palavra alongada, tom fora do normal (nula sem palavras).</param>
 /// <param name="Descompasso">0 a 1: distância entre o sentimento literal do texto e o da voz (nulo sem os dois).</param>
 /// <param name="Pistas">As pistas que pesaram, em palavras.</param>
-public sealed record IntencaoAtuacao(IntencaoPragmatica Tipo, double Confianca, double? PistaVocal, double? Descompasso, IReadOnlyList<string> Pistas);
+public sealed record IntencaoAtuacao(IntencaoPragmatica Tipo, double Confianca, double? PistaVocal, double? Descompasso, IReadOnlyList<string> Pistas)
+{
+    /// <summary>Intenções secundárias, quando há mais de uma (a principal é <see cref="Tipo"/>).</summary>
+    public IReadOnlyList<IntencaoPragmatica> Secundarias { get; init; } = [];
+
+    /// <summary><see cref="Confianca"/> em quatro níveis: alta ≥ 0,75, média ≥ 0,5, baixa ≥ 0,25; abaixo, ou sem
+    /// intenção determinada, insuficiente.</summary>
+    public NivelConfianca Nivel => Tipo == IntencaoPragmatica.Indeterminado ? NivelConfianca.Insuficiente
+        : Confianca >= 0.75 ? NivelConfianca.Alta : Confianca >= 0.5 ? NivelConfianca.Media : Confianca >= 0.25 ? NivelConfianca.Baixa : NivelConfianca.Insuficiente;
+}
+
+/// <summary>
+/// Um trecho da fala com o mesmo comportamento (o método de anotação: agrupar palavras, não uma emoção por palavra):
+/// emoções com intensidade e expressão vocal. Vem de quem analisou a fala (a marcação do usuário ou um modelo); a lib
+/// não o mede sozinha.
+/// </summary>
+/// <param name="Texto">As palavras do trecho.</param>
+/// <param name="PrimeiraPalavra">Índice da 1ª palavra do trecho em <see cref="AtuacaoFala.Palavras"/>.</param>
+/// <param name="UltimaPalavra">Índice da última (inclusive).</param>
+/// <param name="Inicio">Começo (s, relativo à fala).</param>
+/// <param name="Fim">Fim (s).</param>
+public sealed record TrechoAtuacao(string Texto, int PrimeiraPalavra, int UltimaPalavra, double Inicio, double Fim)
+{
+    /// <summary>Emoções do trecho (várias) com intensidade de 0 a 5.</summary>
+    public IReadOnlyDictionary<string, int> Emocoes { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>Expressão vocal (volume, velocidade, entonação, características da voz, recursos expressivos).</summary>
+    public IReadOnlyList<string> ExpressaoVocal { get; init; } = [];
+
+    /// <summary>Intensidade do trecho de 0 a 5.</summary>
+    public int Intensidade { get; init; }
+}
 
 /// <summary>Mapa de atuação de uma fala: medidas, interpretação e instruções, em camadas separadas.</summary>
 public sealed record AtuacaoFala(MedidasAtuacao Medidas, IReadOnlyList<PalavraAtuacao> Palavras, InterpretacaoAtuacao Interpretacao, InstrucoesAtuacao Instrucoes)
@@ -175,4 +222,8 @@ public sealed record AtuacaoFala(MedidasAtuacao Medidas, IReadOnlyList<PalavraAt
     /// <summary>Intenção pragmática (ironia, sarcasmo...), analisada à parte da emoção e do jeito de falar; sem pistas do
     /// texto fica <see cref="IntencaoPragmatica.Indeterminado"/>.</summary>
     public IntencaoAtuacao Intencao { get; init; } = new(IntencaoPragmatica.Indeterminado, 0, null, null, []);
+
+    /// <summary>Trechos com emoção e expressão vocal, quando alguém (marcação ou modelo) os analisou; vazio = a fala
+    /// inteira é um trecho só.</summary>
+    public IReadOnlyList<TrechoAtuacao> Trechos { get; init; } = [];
 }

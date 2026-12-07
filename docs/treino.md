@@ -249,6 +249,10 @@ caminho: o juiz das bancadas reprovava toda pausa de interpretação (agora acei
 `juiz.pausas_relativas`), e com `--ref lib` o volume da voz gerada era medido contra a fala real (+6 a +11 dB sem
 sentido; agora contra a amostra que ela ouviu).
 
+**Para o v15 (anotado em 2026-12-07):** trocar a etiqueta única por fala por etiquetas por trecho (emoções 0–5 e
+expressão vocal), vindas do áudio e das marcas do usuário na página em camadas (`dados/testes/intencao/marcar2`). O v14
+não muda a receita: curva e qualidade da voz por quadro já pegam as mudanças dentro da frase.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

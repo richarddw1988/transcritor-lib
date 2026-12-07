@@ -12,6 +12,10 @@ Fale em português do Brasil. O usuário decide de ouvido; a página tira o vié
 - Comparar versões da dublagem nos mesmos tempos (v36 × v37), adaptadores de emoção (risadas v7 × v8 × v9), vozes.
 - Para **rotular** falas (gênero, idade, emoção) em vez de comparar, use o modelo de
   `scripts/treino/genero/modelo.html` + `montar.py` (saída em `dados/testes/marcar-genero`) (botões por rótulo, atalhos 1–5, grava a cada clique).
+  Genérico: `scripts/marcar.py` (um rótulo por fala, áudio). Para intenção/emoção/voz no método do usuário:
+  `scripts/marcar_camadas.py` (vídeo da cena ±15 s com o áudio original, conversa, intenção principal/secundária e
+  confiança em 4 níveis, emoções 0–5 e expressão vocal por trecho; a análise do modelo só aparece depois de concluir;
+  confiança baixa/insuficiente ou "não sei" fica pendente e fora do treino).
 
 ## Como
 

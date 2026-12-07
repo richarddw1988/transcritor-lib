@@ -60,7 +60,12 @@ public class ExemplosDoManualTests
     {
         var pistas = new PistasIntencaoTexto(ChanceNaoLiteral: 0.8, Sugerida: IntencaoPragmatica.Sarcasmo, ValenciaLiteral: 0.9);
         AtuacaoFala comIntencao = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), emocoes, pistas);
-        Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Confianca:F2}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+        Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Nivel}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+        var comTrechos = comIntencao with
+        {
+            Trechos = [new TrechoAtuacao("eu falei", 0, 1, 0.0, 0.8) { Emocoes = new Dictionary<string, int> { ["raiva"] = 3 }, ExpressaoVocal = ["Voz elevada"], Intensidade = 3 }],
+        };
+        Console.WriteLine(comTrechos.Trechos.Count);
     }
 
     // Só precisa compilar (seção 5.7, app que toca a dublagem).

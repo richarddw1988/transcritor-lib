@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>/*TITULO*/</title>
+<style>
+  :root { --fundo:#f6f5f2; --cartao:#fff; --texto:#1d1d1b; --suave:#6b6a65; --linha:#e2e0da; --marca:#2f5d8a; --aviso:#9a5b00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--fundo); color:var(--texto); }
+  header { position:sticky; top:0; z-index:2; background:var(--fundo); border-bottom:1px solid var(--linha); padding:10px 20px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:14px 0 6px; }
+  .ajuda { color:var(--suave); font-size:13px; }
+  .barra { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  button { font:inherit; padding:5px 11px; border:1px solid var(--linha); background:#fff; border-radius:6px; cursor:pointer; }
+  button.sim { background:var(--marca); color:#fff; border-color:var(--marca); }
+  button:disabled { opacity:.45; cursor:default; }
+  #estado { font-size:13px; color:var(--suave); }
+  main { max-width:1100px; margin:0 auto; padding:14px 20px 80px; display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .caixa { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:12px 14px; }
+  video { width:100%; border-radius:6px; background:#000; }
+  .conversa { max-height:260px; overflow:auto; font-size:14px; }
+  .conversa div { padding:2px 4px; border-radius:4px; cursor:pointer; }
+  .conversa div.esta { background:#e8eef5; font-weight:600; }
+  .conversa .t { color:var(--suave); font-size:12px; margin-right:6px; }
+  .palavras { font-size:17px; line-height:2.1; }
+  .palavras .p { padding:2px 3px; border-radius:3px; }
+  .palavras .corte { display:inline-block; width:14px; text-align:center; color:#bbb; cursor:pointer; }
+  .palavras .corte.sim { color:var(--marca); font-weight:700; }
+  .palavras .seg0 { background:#eef3e8; } .palavras .seg1 { background:#f6ece0; } .palavras .seg2 { background:#e6eef6; }
+  .palavras .seg3 { background:#f3e6ef; } .palavras .seg4 { background:#efefe2; }
+  .chips { display:flex; gap:5px; flex-wrap:wrap; margin:4px 0; }
+  .grupo { font-size:12px; color:var(--suave); margin-top:6px; }
+  .emo { display:inline-flex; align-items:center; gap:3px; }
+  .emo select { font:inherit; font-size:12px; }
+  .segmento { border-top:1px dashed var(--linha); padding-top:8px; margin-top:8px; }
+  .segmento .titulo { font-size:13px; font-weight:600; }
+  .analise { background:#fbf8ef; border:1px solid #eadfbf; border-radius:8px; padding:10px 12px; font-size:14px; white-space:pre-wrap; }
+  .pendente { color:var(--aviso); font-weight:600; }
+  .nav { display:flex; gap:8px; align-items:center; }
+  kbd { font:12px ui-monospace, monospace; border:1px solid var(--linha); border-radius:3px; padding:0 4px; background:#fff; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>/*TITULO*/ <span id="progresso"></span></h1>
+  <div class="ajuda">/*AJUDA*/</div>
+  <div class="barra">
+    <span class="nav"><button id="ant">◀ anterior</button><span id="qual"></span><button id="prox">próxima ▶</button></span>
+    <button id="salvar">Salvar em arquivo…</button>
+    <button id="abrir">Continuar de um arquivo…</button>
+    <button id="baixar">Baixar JSON</button>
+    <span id="estado">As marcações ficam guardadas neste navegador; escolha um arquivo para gravar a cada mudança.</span>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="caixa">
+      <video id="video" controls preload="metadata"></video>
+      <div class="barra"><button id="tocarFala">▶ só a fala <kbd>espaço</kbd></button><button id="tocarCena">▶ a cena toda</button>
+        <span class="ajuda" id="quem"></span></div>
+    </div>
+    <h2>Conversa (clique numa linha para ouvir dali)</h2>
+    <div class="caixa conversa" id="conversa"></div>
+  </section>
+  <section>
+    <div class="caixa">
+      <div class="ajuda">Fala marcada. Clique entre duas palavras para dividir em trechos (opcional): emoção e expressão vocal
+        passam a ser por trecho.</div>
+      <div class="palavras" id="palavras"></div>
+    </div>
+    <h2>A. Intenção</h2>
+    <div class="caixa">
+      <div class="grupo">Principal (<kbd>1</kbd>–<kbd>/*NINT*/</kbd>)</div><div class="chips" id="intencao"></div>
+      <div class="grupo">Secundária (opcional)</div><div class="chips" id="intencao2"></div>
+      <div class="grupo">Confiança</div><div class="chips" id="confianca"></div>
+    </div>
+    <h2>B. Emoções e C. Expressão vocal</h2>
+    <div class="caixa" id="segmentos"></div>
+    <div class="barra" style="margin-top:12px"><button id="concluir" class="sim">Concluir e ver a análise do modelo</button>
+      <span id="situacao" class="ajuda"></span></div>
+    <div id="analise" style="margin-top:10px"></div>
+  </section>
+</main>
+<input type="file" id="arquivo" accept=".json" hidden>
+<script src="analise.js" onerror="window.ANALISE = window.ANALISE || null"></script>
+<script>
+const ITENS = /*ITENS*/[];
+const CONF = /*CONF*/{};
+const CHAVE = CONF.chave;
+const guardado = { ler() { try { return localStorage.getItem(CHAVE); } catch (e) { return null; } },
+                   gravar(v) { try { localStorage.setItem(CHAVE, v); } catch (e) { /* página sem localStorage: só o arquivo */ } } };
+let marcas = JSON.parse(guardado.ler() || "{}");
+let arquivo = null, atual = 0, paraEm = null;
+const $ = id => document.getElementById(id);
+const video = $("video");
+
+function vazio(it) { return { intencao: null, intencao_secundaria: null, confianca: null, cortes: [], segmentos: [{}], concluido: null }; }
+function m() { const it = ITENS[atual]; return marcas[it.id] || (marcas[it.id] = vazio(it)); }
+function pendente(x) { return !x.intencao || x.intencao === "nao_sei" || !x.confianca || ["baixa", "insuficiente"].includes(x.confianca); }
+
+function documento() {
+  const saida = {};
+  for (const it of ITENS) {
+    const x = marcas[it.id]; if (!x || !x.concluido) continue;
+    const limites = [0, ...x.cortes, it.palavras.length];
+    saida[it.id] = { titulo: it.titulo, frase: it.frase, inicio: it.inicio, fim: it.fim, texto: it.texto,
+      intencao: x.intencao, intencao_secundaria: x.intencao_secundaria, confianca: x.confianca, pendente: pendente(x),
+      segmentos: x.segmentos.map((s, k) => ({ palavras: [limites[k], limites[k + 1]],
+        texto: it.palavras.slice(limites[k], limites[k + 1]).map(p => p.texto).join(" "),
+        inicio: +(it.inicio - it.fala_inicio + it.palavras[limites[k]].inicio).toFixed(2), fim: +(it.inicio - it.fala_inicio + it.palavras[limites[k + 1] - 1].fim).toFixed(2),
+        emocoes: s.emocoes || {}, vocal: s.vocal || {} })),
+      concluido: x.concluido };
+  }
+  return { pagina: CHAVE, atualizado: new Date().toISOString(), total: ITENS.length,
+    concluidas: Object.keys(saida).length, pendentes: Object.values(saida).filter(s => s.pendente).length, marcas: saida };
+}
+async function gravar() {
+  guardado.gravar(JSON.stringify(marcas));
+  progresso();
+  if (!arquivo) return;
+  try {
+    const w = await arquivo.createWritable(); await w.write(JSON.stringify(documento(), null, 1)); await w.close();
+    $("estado").textContent = `Gravado em ${arquivo.name} às ${new Date().toLocaleTimeString()}.`;
+  } catch (e) { $("estado").textContent = "Não consegui gravar no arquivo: " + e.message; }
+}
+function progresso() {
+  const feitas = ITENS.filter(it => marcas[it.id] && marcas[it.id].concluido);
+  const pend = feitas.filter(it => pendente(marcas[it.id])).length;
+  $("progresso").textContent = `· ${feitas.length} de ${ITENS.length} concluídas` + (pend ? ` (${pend} pendentes)` : "");
+  $("qual").textContent = `${atual + 1} / ${ITENS.length}`;
+}
+function fmt(s) { const mm = Math.floor(s / 60); return `${mm}:${String(Math.floor(s % 60)).padStart(2, "0")}`; }
+
+function chips(alvo, lista, ativo, aoClicar, multi) {
+  const c = $(alvo) || alvo; c.innerHTML = "";
+  lista.forEach(([id, nome], k) => {
+    const b = document.createElement("button");
+    b.textContent = nome; b.dataset.id = id;
+    b.classList.toggle("sim", multi ? (ativo || []).includes(id) : ativo === id);
+    b.onclick = () => aoClicar(id);
+    c.appendChild(b);
+  });
+}
+function mostrarItem() {
+  const it = ITENS[atual], x = m();
+  paraEm = null; video.src = it.video; video.load();
+  $("quem").textContent = it.quem || "Quem fala e com quem: a lib ainda não identifica neste título.";
+  const conv = $("conversa"); conv.innerHTML = "";
+  it.conversa.forEach(l => {
+    const d = document.createElement("div");
+    if (l.esta) d.className = "esta";
+    d.innerHTML = `<span class="t">${fmt(l.inicio_global)}</span>` + (l.falante ? `<b>${l.falante}:</b> ` : "");
+    d.appendChild(document.createTextNode(l.texto));
+    d.onclick = () => { paraEm = null; video.currentTime = l.inicio; video.play(); };
+    conv.appendChild(d);
+  });
+  pintarPalavras(); pintarIntencao(); pintarSegmentos(); pintarAnalise(); progresso();
+}
+function pintarPalavras() {
+  const it = ITENS[atual], x = m(), c = $("palavras"); c.innerHTML = "";
+  let seg = 0;
+  it.palavras.forEach((p, k) => {
+    if (k > 0) {
+      const corte = document.createElement("span");
+      corte.className = "corte" + (x.cortes.includes(k) ? " sim" : ""); corte.textContent = x.cortes.includes(k) ? "‖" : "·";
+      corte.title = "dividir aqui"; corte.onclick = () => alternarCorte(k);
+      c.appendChild(corte);
+      if (x.cortes.includes(k)) seg++;
+    }
+    const s = document.createElement("span"); s.className = "p seg" + (seg % 5); s.textContent = p.texto;
+    s.onclick = () => { paraEm = p.fim + 0.05; video.currentTime = p.inicio; video.play(); };
+    c.appendChild(s);
+  });
+}
+function alternarCorte(k) {
+  const x = m(), i = x.cortes.indexOf(k);
+  if (i >= 0) { x.cortes.splice(i, 1); const segI = x.cortes.filter(c => c < k).length; x.segmentos.splice(segI + 1, 1); }
+  else { x.cortes.push(k); x.cortes.sort((a, b) => a - b); const segI = x.cortes.indexOf(k);
+    x.segmentos.splice(segI + 1, 0, JSON.parse(JSON.stringify(x.segmentos[segI] || {}))); }
+  x.concluido = null; pintarPalavras(); pintarSegmentos(); pintarAnalise(); gravar();
+}
+function pintarIntencao() {
+  const x = m();
+  chips("intencao", CONF.intencoes.map(([i, n], k) => [i, `${k + 1} ${n}`]), x.intencao, id => { x.intencao = id; mudou(); pintarIntencao(); });
+  chips("intencao2", CONF.intencoes.filter(([i]) => i !== "nao_sei"), x.intencao_secundaria,
+        id => { x.intencao_secundaria = x.intencao_secundaria === id ? null : id; mudou(); pintarIntencao(); });
+  chips("confianca", CONF.confiancas, x.confianca, id => { x.confianca = id; mudou(); pintarIntencao(); });
+}
+function pintarSegmentos() {
+  const it = ITENS[atual], x = m(), c = $("segmentos"); c.innerHTML = "";
+  const limites = [0, ...x.cortes, it.palavras.length];
+  x.segmentos.forEach((s, k) => {
+    const d = document.createElement("div"); d.className = k ? "segmento" : "";
+    const txt = it.palavras.slice(limites[k], limites[k + 1]).map(p => p.texto).join(" ");
+    d.innerHTML = `<div class="titulo">${x.segmentos.length > 1 ? `Trecho ${k + 1}: ` : "Fala inteira: "}<span class="seg${k % 5}"></span></div>`;
+    d.querySelector("span").textContent = txt;
+    const e = document.createElement("div"); e.innerHTML = `<div class="grupo">Emoções (várias; intensidade de 0 a 5)</div>`;
+    const ce = document.createElement("div"); ce.className = "chips";
+    s.emocoes = s.emocoes || {};
+    CONF.emocoes.forEach(([id, nome]) => {
+      const w = document.createElement("span"); w.className = "emo";
+      const b = document.createElement("button"); b.textContent = nome; b.classList.toggle("sim", id in s.emocoes);
+      b.onclick = () => { if (id in s.emocoes) delete s.emocoes[id]; else s.emocoes[id] = 3; mudou(); pintarSegmentos(); };
+      w.appendChild(b);
+      if (id in s.emocoes) {
+        const sel = document.createElement("select");
+        for (let v = 0; v <= 5; v++) { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); }
+        sel.value = s.emocoes[id]; sel.onchange = () => { s.emocoes[id] = +sel.value; mudou(); };
+        w.appendChild(sel);
+      }
+      ce.appendChild(w);
+    });
+    e.appendChild(ce); d.appendChild(e);
+    s.vocal = s.vocal || {};
+    for (const [grupo, nomeGrupo, opcoes] of CONF.vocal) {
+      const g = document.createElement("div"); g.innerHTML = `<div class="grupo">${nomeGrupo}</div>`;
+      const cg = document.createElement("div"); cg.className = "chips";
+      chips(cg, opcoes, s.vocal[grupo] || [], id => {
+        const l = s.vocal[grupo] = s.vocal[grupo] || []; const i = l.indexOf(id);
+        if (i >= 0) l.splice(i, 1); else l.push(id); mudou(); pintarSegmentos();
+      }, true);
+      g.appendChild(cg); d.appendChild(g);
+    }
+    c.appendChild(d);
+  });
+}
+function mudou() { m().concluido = null; pintarAnalise(); gravar(); }
+function pintarAnalise() {
+  const it = ITENS[atual], x = m(), a = $("analise");
+  const pend = pendente(x);
+  $("situacao").innerHTML = !x.intencao || !x.confianca ? "Marque a intenção e a confiança para concluir."
+    : pend ? '<span class="pendente">Fica pendente (confiança baixa/insuficiente ou “não sei”): não entra no treino.</span>' : "";
+  $("concluir").disabled = !x.intencao || !x.confianca;
+  if (!x.concluido) { a.innerHTML = ""; return; }
+  const an = window.ANALISE && window.ANALISE[it.id];
+  a.innerHTML = `<div class="analise"></div>`;
+  a.firstChild.textContent = an ? an : "A análise do modelo para esta fala ainda não foi gerada. Ela aparece aqui quando o arquivo analise.js chegar na pasta (recarregue a página).";
+}
+$("concluir").onclick = () => { m().concluido = new Date().toISOString(); gravar(); pintarAnalise(); };
+function tocarFala() { const it = ITENS[atual]; paraEm = it.fala_fim + 0.15; video.currentTime = Math.max(0, it.fala_inicio - 0.15); video.play(); }
+video.addEventListener("timeupdate", () => { if (paraEm !== null && video.currentTime >= paraEm) { video.pause(); paraEm = null; } });
+$("tocarFala").onclick = tocarFala;
+$("tocarCena").onclick = () => { paraEm = null; video.currentTime = 0; video.play(); };
+$("ant").onclick = () => { if (atual > 0) { atual--; mostrarItem(); } };
+$("prox").onclick = () => { if (atual + 1 < ITENS.length) { atual++; mostrarItem(); } };
+document.addEventListener("keydown", e => {
+  if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
+  if (e.key === " ") { e.preventDefault(); tocarFala(); }
+  else if (e.key >= "1" && e.key <= String(CONF.intencoes.length)) { m().intencao = CONF.intencoes[+e.key - 1][0]; mudou(); pintarIntencao(); }
+  else if (e.key === "ArrowRight") $("prox").click();
+  else if (e.key === "ArrowLeft") $("ant").click();
+});
+$("salvar").onclick = async () => {
+  if (!window.showSaveFilePicker) { $("estado").textContent = "Este navegador não grava direto; use “Baixar JSON”."; return; }
+  arquivo = await showSaveFilePicker({ suggestedName: "marcacoes.json", types: [{ description: "JSON", accept: { "application/json": [".json"] } }] });
+  gravar();
+};
+$("baixar").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(documento(), null, 1)], { type: "application/json" }));
+  a.download = "marcacoes.json"; a.click();
+};
+$("abrir").onclick = () => $("arquivo").click();
+$("arquivo").onchange = async e => {
+  const doc = JSON.parse(await e.target.files[0].text());
+  for (const [id, s] of Object.entries(doc.marcas || {})) {
+    const cortes = s.segmentos.slice(1).map(g => g.palavras[0]);
+    marcas[id] = { intencao: s.intencao, intencao_secundaria: s.intencao_secundaria, confianca: s.confianca, cortes,
+      segmentos: s.segmentos.map(g => ({ emocoes: g.emocoes, vocal: g.vocal })), concluido: s.concluido };
+  }
+  guardado.gravar(JSON.stringify(marcas));
+  mostrarItem(); $("estado").textContent = `Carregadas ${Object.keys(doc.marcas || {}).length} marcações.`;
+};
+mostrarItem();
+</script>
+</body>
+</html>
