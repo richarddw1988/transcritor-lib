@@ -173,3 +173,9 @@ literais) e a página em camadas `marcar2/` (vídeo ±15 s, intenção principal
   O gemma4 pelo áudio rotulou emoção da emoUERJ no acaso (8 de 32): não use a emoção dele pelo áudio sem conferir.
 - `comparar_intencao.py`: acertos e falsos positivos contra as marcas (não literal × sincero) e grava o `analise.js`
   que a página mostra depois que o usuário conclui a fala.
+- **Sem marcação humana (pedido do usuário, 2026-12-07):** `expressao_automatica.py` (expressão vocal pelas medidas,
+  trechos cortados nas pausas, emoção sugerida pelo emotion2vec; só CPU) + `anotador_automatico.py` (junta
+  emotion2vec, gemma3, gemma4 e gemma4 com áudio: rótulo só onde ≥ 2 concordam, o resto fica pendente e fora do treino;
+  compara a intenção com as marcas do usuário). `emocao_bases_llm.py` mede a emoção do gemma4 pelo áudio na emoUERJ e
+  na CREMA-D (o emotion2vec dá 0,79 e 0,87). As marcas do usuário validam; a régua do que a voz deve fazer continua
+  sendo a dublagem profissional DUAL.
