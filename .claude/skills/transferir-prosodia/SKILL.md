@@ -1,6 +1,6 @@
 ---
 name: transferir-prosodia
-description: Fazer a voz dublada da transcritor-lib seguir a interpretação do ator original dentro da frase (curva de tom, volume, ênfase em palavras, pausas), não só uma etiqueta de emoção por fala. Use quando o usuário disser que a raiva/emoção "não cresce", "falta ênfase na palavra", "tons alternados na discussão", "analise o áudio em inglês", pedir ProsodyTrack, transferência de prosódia/estilo, comparar curva do ator com a dublagem, ou propor motor novo (F5-TTS, StyleTTS 2) para expressão.
+description: Fazer a voz dublada da transcritor-lib seguir a interpretação do ator original dentro da frase (curva de tom, volume, ênfase em palavras, pausas), não só uma etiqueta de emoção por fala. Use quando o usuário disser que a raiva/emoção "não cresce", "falta ênfase na palavra", "tons alternados na discussão", "analise o áudio em inglês", pedir ProsodyTrack, transferência de prosódia/estilo, comparar curva do ator com a dublagem, ou propor motor novo (F5-TTS, StyleTTS 2) para expressão. Use também para ritmo e pausas por palavra ("picotou", "atropelou", "a palavra fica lenta"), para o adaptador de curva/ritmo (v12, v13) e SEMPRE que um script gerar vozes de teste pelo dublador: o juiz (scripts/juiz.py) e o gerador com juiz (scripts/gerar_com_juiz.py) vêm daqui, antes de qualquer página de escuta.
 ---
 
 # Transferência de prosódia (inglês → dublagem PT-BR)
@@ -87,14 +87,19 @@ Por fala, original × dublagem, nas palavras mapeadas:
 - duração relativa e posição das pausas;
 - qualidade da voz (HNR, jitter, shimmer pelo Praat) não pode cair; timbre (ECAPA) não pode cair;
 - emotion2vec como vetor (similaridade), nunca como aprovação sozinho (acerto medido 0,79 na emoUERJ).
-**Juiz obrigatório antes de qualquer página** (`scripts/juiz.py`; exemplo completo em
-`dados/testes/entonacao/gerar_v40.py`, validação em `validar_juiz.py`). Pedido do usuário (2026-12-07) depois da v39,
+**Juiz obrigatório antes de qualquer página** (`scripts/juiz.py`). Para gerar e julgar, use
+`scripts/gerar_com_juiz.py roteiro.json` (formato no começo do script: modelo explícito, referência com o texto real,
+braço que só julga a versão atual); ele grava `<saida>/juiz.json` no formato que `montar_pagina.py` pede. Origem e
+validação: `dados/testes/entonacao/gerar_v40.py` e `validar_juiz.py`. Pedido do usuário (2026-12-07) depois da v39,
 que foi para a escuta com frases inventadas, fim cortado e voz de mulher num homem:
 1. Gere N sementes por fala (8) **como a lib**: duração natural (sem `duracao`), encaixe na janela por mudança de
    ritmo do ffmpeg (0,9–1,3×), referência com o texto que ela diz de verdade, `"modelo": "edwixx/omnivoice-brpt-v15"`.
 2. `juiz.barreira` em cada uma (Speaches ligado; dublador ligado para o gênero): reprova palavra a mais (vazamento do
    texto da referência), palavra a menos, fim cortado ou seco, gênero errado, mais de 25 estalos, saturação, voz falhada
-   (HNR/jitter fora da referência), atropelo (> 8 sílabas/s), pausa > 0,7 s no meio, voz > 1,2× a janela.
+   (HNR/jitter fora da referência), atropelo (> 8 sílabas/s), pausa > 0,7 s no meio, **picote** (silêncio ≥ 0,25 s
+   onde o texto não tem pontuação), voz > 1,2× a janela. Pausa e picote são medidos pela energia (`juiz.silencios`):
+   o Whisper estica as palavras sobre o silêncio e a pausa entre os tempos dele dá 0 — foi assim que a v37 do 8:12b,
+   cortada em dois pedaços ("…simplesmente | acontecerem … | comigo"), passou na v40 e o usuário ouviu o picote.
 3. Entre as aprovadas, a de maior `juiz.nota` (tom, volume, pico, ênfase, velocidade e faixa contra o ator, palavra a
    palavra). Grave o relatório `{"versoes": {nome: {trecho: {"problemas": [...], ...}}}}`.
 4. A página (`pagina-escuta-cega`) só monta com o relatório e todas as versões aprovadas; a versão atual da lib pode

@@ -6,7 +6,9 @@
    - o gênero da voz (detector do dublador, /impressao) não for o do personagem;
    - houver estalos (saltos de amostra > 0,3) ou saturação;
    - a voz sair falhada (HNR bem abaixo / jitter bem acima da referência);
-   - a fala sair atropelada (sílabas por segundo) ou com pausa longa no meio.
+   - a fala sair atropelada (sílabas por segundo), com pausa longa no meio (> 0,7 s) ou picotada (silêncio ≥ 0,25 s
+     onde o texto não tem pontuação). Silêncio medido pela energia: o Whisper estica as palavras sobre o silêncio e a
+     pausa entre os tempos dele dá 0 (assim a v37 do 8:12b, cortada em dois pedaços, passou na v40).
 2) Nota de interpretação (`nota`), palavra a palavra contra o ator em inglês (palavras mapeadas pela posição relativa no
    tempo): r do tom por palavra, r do volume por palavra, palavra do pico de tom, contraste da palavra que o ator
    enfatiza, velocidade (perfil de sílabas por segundo ao longo da fala) e faixa de tom. 0 a 1.
@@ -32,7 +34,9 @@ DUBLADOR = "http://localhost:8003"
 MODELO_WHISPER = "Systran/faster-whisper-large-v3"
 SALTO, MAX_SALTOS = 0.3, 25  # grito tem frente de onda íngreme; o PSOLA e o fim picotado passam de 60
 MAX_SILABAS_S = 8.0  # fala corrida em PT fica em 5-7
-PAUSA_MAX = 0.7  # s de silêncio entre palavras no meio da fala
+PAUSA_MAX = 0.7  # s de silêncio no meio da fala (medido pela energia: o Whisper estica as palavras sobre o silêncio)
+PICOTE_MIN = 0.25  # s de silêncio no meio da fala onde o texto não tem pontuação = fala picotada
+SILENCIO_DB = 40  # dB abaixo do pico = silêncio
 PESOS = {"r_tom": 0.3, "r_volume": 0.1, "pico": 0.15, "enfase": 0.15, "velocidade": 0.15, "faixa": 0.15}
 
 
@@ -110,6 +114,54 @@ def conferir_texto(pedido, ouvido, texto_referencia=""):
 
 
 # ---------------------------------------------------------------- barreira
+def silencios(x, sr):
+    """Silêncios no meio da fala, pela energia em quadros de 5 ms: [(início s, duração s)] com ≥ 0,15 s abaixo de
+    SILENCIO_DB do pico entre o primeiro e o último quadro com voz (> pico − 30 dB)."""
+    q = int(0.005 * sr); n = len(x) // q
+    if n < 4:
+        return []
+    db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9); db -= db.max()
+    voz = np.where(db > -30)[0]
+    if len(voz) < 2:
+        return []
+    baixo = db[voz[0]:voz[-1]] < -SILENCIO_DB
+    saida, i = [], 0
+    while i < len(baixo):
+        if baixo[i]:
+            j = i
+            while j < len(baixo) and baixo[j]:
+                j += 1
+            if (j - i) * q / sr >= 0.15:
+                saida.append(((voz[0] + i) * q / sr, (j - i) * q / sr))
+            i = j
+        else:
+            i += 1
+    return saida
+
+
+def _pontuado_antes(t, ouvido, pedido):
+    """O texto tem pontuação (vírgula, ponto, travessão...) no ponto do tempo t? Pela palavra do Whisper que acaba antes
+    de t e pela mesma posição no texto pedido (alinhado pelo difflib)."""
+    k = sum(1 for w in ouvido if (w["inicio"] + w["fim"]) / 2 < t)  # palavras ouvidas antes do silêncio
+    if k == 0 or k >= len(ouvido):
+        return True  # borda: não é meio de fala
+    if re.search(r"[,.;:!?…\-—]$", ouvido[k - 1]["texto"]):
+        return True
+    brutas = pedido.split()
+    norm = [" ".join(normalizar(b)) for b in brutas]
+    ouv = [" ".join(normalizar(w["texto"])) for w in ouvido]
+    sm = difflib.SequenceMatcher(None, norm, ouv, autojunk=False)
+    for a, b, tam in sm.get_matching_blocks():
+        if b <= k - 1 < b + tam:
+            return bool(re.search(r"[,.;:!?…\-—]$", brutas[a + (k - 1 - b)]))
+    return False
+
+
+def _vizinhas(t, ouvido):
+    k = sum(1 for w in ouvido if (w["inicio"] + w["fim"]) / 2 < t)
+    return " ".join(w["texto"] for w in ouvido[max(0, k - 1):k + 1])
+
+
 def impressao(x, sr):
     q = urllib.request.Request(f"{DUBLADOR}/impressao", data=wav_bytes(x, sr), method="POST")
     return json.loads(urllib.request.urlopen(q, timeout=300).read())
@@ -137,12 +189,16 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
     if ouvido:
         dur = ouvido[-1]["fim"] - ouvido[0]["inicio"]
         sps = silabas(alinh["pedido"]) / max(dur, 0.3)
-        pausas = [b["inicio"] - a["fim"] for a, b in zip(ouvido, ouvido[1:])]
-        med.update(silabas_s=round(sps, 1), maior_pausa=round(max(pausas, default=0), 2))
+        sil = silencios(x, sr)
+        med.update(silabas_s=round(sps, 1), maior_pausa=round(max((d for _, d in sil), default=0), 2),
+                   silencios=[[round(t, 2), round(d, 2)] for t, d in sil])
         if sps > MAX_SILABAS_S:
             problemas.append(f"atropelada ({sps:.1f} sílabas/s)")
-        if max(pausas, default=0) > PAUSA_MAX:
-            problemas.append(f"pausa de {max(pausas):.1f} s no meio")
+        for t, d in sil:
+            if d > PAUSA_MAX:
+                problemas.append(f"pausa de {d:.1f} s no meio ({t:.1f} s, '{_vizinhas(t + d / 2, ouvido)}')")
+            elif d >= PICOTE_MIN and not _pontuado_antes(t + d / 2, ouvido, pedido):
+                problemas.append(f"picotada: silêncio de {d:.2f} s sem pontuação ({t:.1f} s, '{_vizinhas(t + d / 2, ouvido)}')")
     if janela and len(x) / sr > 1.2 * janela:
         problemas.append(f"longa demais ({len(x) / sr:.1f} s para {janela:.1f} s)")
     q_ = voz_praat.medidas(x, sr)

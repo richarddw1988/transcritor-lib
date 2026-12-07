@@ -1,0 +1,155 @@
+"""Gera versões de teste de falas dubladas pelo dublador (porta 8003) e passa cada uma pelo juiz (juiz.py) — o caminho
+padrão para qualquer teste de voz que vá para uma página de escuta (skill pagina-escuta-cega, montar_pagina.py exige o
+relatório que este script grava).
+
+Para cada braço e fala: N sementes, encaixe na janela pelo ritmo (ffmpeg atempo 0,9–1,3×, como a lib), barreira do
+juiz (texto, vazamento da referência, fim cortado, picote, gênero, estalos...) e nota contra o ator; fica a aprovada
+de maior nota. Braço com "pasta" só julga WAVs prontos (<fala>.wav, ex.: a versão atual da lib).
+
+Uso (no .venv-medidas, com Speaches e dublador ligados):
+  python gerar_com_juiz.py roteiro.json [braço ...]      (sem braço = todos; junta tudo em <saida>/juiz.json)
+
+roteiro.json:
+{
+  "saida": "F:/.../dados/testes/<assunto>/v41",
+  "sementes": 8,
+  "modelo": "edwixx/omnivoice-brpt-v15",            (obrigatório: sem ele o servidor usa o k2-fsa e o adaptador não carrega)
+  "ator": {"audio": ".../voz/malcolm_e01.wav", "transcricao": ".../transcricoes/malcolm_e01.json"},   (voz EN 16 kHz)
+  "referencias": {"3": {"arquivo": ".../ref.wav", "texto": "o que a referência DIZ de verdade", "genero": "mulher"}},
+  "falas": {"0m33": {"ref": "3", "en": [32.84, 37.6], "janela": [33.29, 37.67], "texto": "...",
+                     "instrucao": "angry, shouting", "normal_en": [[30.1, 31.0], [32.84, 37.6]]}},
+  "bracos": {"E": {"curva": true, "escala": 1.0}, "B": {}, "atual": {"pasta": ".../vozes_v37", "atual": true}}
+}
+"texto" da referência errado faz o OmniVoice continuar falando o resto dela (vazamento): confira com o Whisper.
+"normal_en": janelas do mesmo personagem para o tom normal da voz (padrão: a própria janela "en").
+"escala": multiplica a curva do ator (tom e volume) antes de mandar; 1 = como medida.
+"""
+import base64
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import wave
+
+import numpy as np
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.abspath(os.path.join(AQUI, "..", "..", "..", ".."))
+for c in (AQUI, os.path.join(RAIZ, ".claude/skills/avaliar-dublagem/scripts"), os.path.join(RAIZ, "scripts/treino/emocao")):
+    sys.path.insert(0, c)
+import juiz  # noqa: E402
+import voz_praat  # noqa: E402
+from curvas import medir as medir_curva  # noqa: E402
+from prosodia import medir_palavras  # noqa: E402
+
+r = json.load(open(sys.argv[1], encoding="utf-8"))
+if not r.get("modelo"):
+    sys.exit('Recusado: o roteiro precisa de "modelo" (ex.: "edwixx/omnivoice-brpt-v15").')
+for k, ref in r["referencias"].items():
+    if not ref.get("texto"):
+        sys.exit(f'Recusado: a referência {k} precisa de "texto" (o que ela diz de verdade).')
+SAIDA, SEMENTES = r["saida"], r.get("sementes", 8)
+DUBLADOR = r.get("dublador", juiz.DUBLADOR)
+bracos = {k: v for k, v in r["bracos"].items() if len(sys.argv) < 3 or k in sys.argv[2:]}
+
+en, sr_en = juiz.ler_wav(r["ator"]["audio"])
+tr = json.load(open(r["ator"]["transcricao"], encoding="utf-8"))
+pal_en = [w for f in tr["frases"] for w in f["palavras"]]
+
+
+def palavras_en(janelas):
+    return [w for w in pal_en if any(a - 0.05 <= w["inicio"] < b for a, b in janelas)]
+
+
+def normal_ator(fala):
+    st, _ = medir_palavras(en, sr_en, palavras_en(fala.get("normal_en") or [fala["en"]]))
+    st = [s for s in st if s is not None]
+    return float(np.median(st)) if st else 0.0
+
+
+def falar(fala, semente, curva):
+    ref = r["referencias"][fala["ref"]]
+    pedido = {"texto": fala["texto"], "idioma": "pt", "referencia": base64.b64encode(open(ref["arquivo"], "rb").read()).decode(),
+              "texto_referencia": ref["texto"], "semente": semente, "lora": True, "modelo": r["modelo"],
+              "instrucao": "portuguese accent" + (f", {fala['instrucao']}" if fala.get("instrucao") else "")}
+    if curva:
+        pedido["curva"] = curva
+    q = urllib.request.Request(f"{DUBLADOR}/falar", data=json.dumps(pedido).encode(), method="POST",
+                               headers={"Content-Type": "application/json"})
+    w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))
+    x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768
+    return x, w.getframerate()
+
+
+def aparar(x, sr):
+    q = int(0.01 * sr); n = len(x) // q
+    db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
+    on = np.where(db > db.max() - 40)[0]
+    return x[max(0, on[0] - 2) * q:(on[-1] + 3) * q] if len(on) else x
+
+
+def ritmo(x, sr, fator):
+    """Muda o ritmo sem mudar o tom (ffmpeg atempo), como o encaixe da lib."""
+    if abs(fator - 1) < 0.03:
+        return x
+    with tempfile.TemporaryDirectory() as d:
+        open(f"{d}/a.wav", "wb").write(juiz.wav_bytes(x, sr))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{d}/a.wav", "-filter:a", f"atempo={fator:.3f}", f"{d}/b.wav"], check=True)
+        return juiz.ler_wav(f"{d}/b.wav")[0]
+
+
+def julgar(x, sr, fala, ator, janela):
+    ref = r["referencias"][fala["ref"]]
+    ouvido = juiz.transcrever(x, sr)
+    prob, med = juiz.barreira(x, sr, fala["texto"], ref.get("genero"), ref["texto"], ref_q[fala["ref"]], ouvido, janela)
+    n, partes = juiz.nota(x, sr, ouvido, ator)
+    return {"problemas": prob, "nota": n, "partes": partes, "medidas": med}
+
+
+ref_q = {k: voz_praat.medidas(*juiz.ler_wav(v["arquivo"])) for k, v in r["referencias"].items()}
+for nome_b, b in bracos.items():
+    pasta = os.path.join(SAIDA, nome_b); os.makedirs(pasta, exist_ok=True)
+    relatorio = {}
+    for nome, fala in r["falas"].items():
+        janela = fala["janela"][1] - fala["janela"][0]
+        ator = juiz.perfil_ator(en, sr_en, palavras_en([fala["en"]]))
+        if "pasta" in b:  # só julga
+            x, sr = juiz.ler_wav(os.path.join(b["pasta"], f"{nome}.wav"))
+            relatorio[nome] = julgar(x, sr, fala, ator, janela) | {"texto": fala["texto"]}
+            print(nome_b, nome, relatorio[nome]["nota"], relatorio[nome]["problemas"], flush=True)
+            continue
+        curva = None
+        if b.get("curva"):
+            a, z = fala["en"]
+            curva = medir_curva(en[int(a * sr_en):int(z * sr_en)], sr_en, normal_ator(fala))
+            k = b.get("escala", 1.0)
+            curva = {c: [None if v is None else v * k for v in curva[c]] for c in ("st", "db")}
+        tentativas = []
+        for sem in range(SEMENTES):
+            x, sr = falar(fala, sem, curva)
+            x = aparar(x, sr)
+            fator = float(np.clip(len(x) / sr / janela, 0.9, 1.3))
+            x = ritmo(x, sr, fator)
+            t = julgar(x, sr, fala, ator, janela) | {"semente": sem, "ritmo": round(fator, 2)}
+            tentativas.append((t, x, sr))
+            print(nome_b, nome, sem, t["nota"], t["problemas"], "|", t["medidas"]["ouvido"], flush=True)
+        aprovadas = [t for t in tentativas if not t[0]["problemas"]]
+        melhor, x, sr = max(aprovadas or tentativas, key=lambda t: (not t[0]["problemas"], t[0]["nota"]))
+        open(os.path.join(pasta, f"{nome}.wav"), "wb").write(juiz.wav_bytes(x, sr))
+        relatorio[nome] = melhor | {"texto": fala["texto"], "aprovadas": len(aprovadas), "de": len(tentativas),
+                                    "tentativas": [t for t, _, _ in tentativas]}
+        print(f"== {nome_b} {nome}: {len(aprovadas)}/{len(tentativas)} aprovadas; semente {melhor['semente']} "
+              f"nota {melhor['nota']} {melhor['problemas']}", flush=True)
+    json.dump(relatorio, open(os.path.join(SAIDA, f"juiz.{nome_b}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
+
+# junta os braços já julgados no formato que montar_pagina.py pede
+versoes = {}
+for nome_b, b in r["bracos"].items():
+    arq = os.path.join(SAIDA, f"juiz.{nome_b}.json")
+    if os.path.exists(arq):
+        versoes[nome_b] = json.load(open(arq, encoding="utf-8"))
+json.dump({"versoes": versoes}, open(os.path.join(SAIDA, "juiz.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
+print(os.path.join(SAIDA, "juiz.json"))

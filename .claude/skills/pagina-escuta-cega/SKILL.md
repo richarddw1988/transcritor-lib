@@ -1,6 +1,6 @@
 ---
 name: pagina-escuta-cega
-description: Montar uma página local de escuta cega (A/B/C sorteado, original fixo, chave escondida no fim, escolhas salvas num JSON) para o usuário comparar versões da dublagem, risadas, adaptadores de emoção ou vozes da transcritor-lib. Use sempre que for mandar algo para o usuário ouvir e decidir entre versões ("qual soa melhor", "ouvir a v37 contra a v36", "comparar o adaptador novo"), ou quando ele pedir para marcar/rotular falas de ouvido.
+description: Montar uma página local de escuta cega (A/B/C sorteado, original fixo, chave escondida no fim, escolhas salvas num JSON) para o usuário comparar versões da dublagem, risadas, adaptadores de emoção ou vozes da transcritor-lib. Use sempre que for mandar algo para o usuário ouvir e decidir entre versões ("qual soa melhor", "ouvir a v37 contra a v36", "comparar o adaptador novo"), ou quando ele pedir para marcar/rotular falas de ouvido. Antes de montar: vozes geradas passam pelo juiz da skill transferir-prosodia (gerar_com_juiz.py grava o juiz.json que o montar_pagina.py exige; sem ele a página é recusada).
 ---
 
 # Página de escuta cega
@@ -16,7 +16,8 @@ Fale em português do Brasil. O usuário decide de ouvido; a página tira o vié
 ## Como
 
 0. **Juiz antes** (obrigatório desde 2026-12-07): toda voz gerada para a página passa pela barreira do juiz da skill
-   `transferir-prosodia` (`scripts/juiz.py`) e o roteiro aponta o relatório em `"juiz"`; o script se recusa a montar
+   `transferir-prosodia` (`scripts/juiz.py`; gere e julgue com `scripts/gerar_com_juiz.py`, que grava o `juiz.json`) e o
+   roteiro aponta o relatório em `"juiz"`; o script se recusa a montar
    se faltar o relatório ou se alguma versão tiver problema (a versão atual da lib pode entrar com `"atual": true`).
    A v39 foi para a escuta com frases da amostra de referência faladas, fim cortado e voz de mulher num homem: o
    usuário achou de ouvido o que o juiz pega.

@@ -45,3 +45,21 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
   (queda de energia/Docker/sessão), `voice-performance-lab` (análise acústica de um trecho de voz: Praat, curva de tom,
   roteiro de correção do TTS; dependências em `.venv-medidas`, ver `.claude/skills/avaliar-dublagem/scripts/voz_praat.py`).
   O usuário liberou criar skills novas que ajudem no projeto (2026-12-05): em português, curtas, com os scripts que já usamos.
+
+## Qual skill usar
+
+| Situação | Skill |
+|---|---|
+| Ouviu a dublagem e listou problemas; dublar/redublar; medir furos, sincronia, gênero, volume | `avaliar-dublagem` |
+| Entonação, ênfase na palavra, curva, ritmo/pausas, picote; qualquer script que gere vozes de teste pelo dublador | `transferir-prosodia` (juiz e `gerar_com_juiz.py`) |
+| Mandar qualquer coisa para o usuário ouvir e escolher | `pagina-escuta-cega` (só depois do juiz) |
+| Treinar/medir adaptador de emoção, curva ou ritmo do OmniVoice | `treinar-voz-emocao` |
+| Antes de pôr a GPU para trabalhar (serviço, treino, dublagem, medição) | `gpu-compartilhada` |
+| Queda de energia, Docker caído, sessão morta, log sem linha final | `retomar-apos-queda` |
+| Análise acústica de um trecho de voz (Praat, tom, roteiro de correção) | `voice-performance-lab` |
+
+Regras que valem para todas:
+- **Página de escuta só depois do juiz** (`transferir-prosodia/scripts/juiz.py`): o `montar_pagina.py` recusa sem o
+  relatório ou com versão reprovada (a versão atual da lib entra com `"atual": true`).
+- **Scripts de teste geram como a lib**: pelo dublador com `"modelo": "edwixx/omnivoice-brpt-v15"` explícito, a
+  referência com o texto que ela diz de verdade e o encaixe na janela pelo ritmo do ffmpeg (use `gerar_com_juiz.py`).

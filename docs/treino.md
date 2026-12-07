@@ -221,6 +221,14 @@ anotados; a nota acertou a escolha em 3 de 10 trechos (fraca para escolher entre
 sementes). v40 (`gerar_v40.py`: referência com o texto certo, duração natural e ritmo pelo ffmpeg, 8 sementes, só as
 aprovadas): v12 com 44 de 48 sementes aprovadas, nota média da escolhida 0,76; v10 45 de 48, 0,66. A v37 reprova no
 4:12 (voz de mulher). Página `dados/testes/escuta-dublagem/entonacao-v40/`.
+Escuta da v40: v12 escolhido em 0:33, 4:18a e 4:18b (a nota do juiz pôs o v12 em 1º nos três); 3:46, 8:12a e 8:12b
+seguem neutros. Ele ouviu "picote em 2 pontos" no 8:12b da v37, que o juiz deixou passar: a pausa vinha dos tempos
+das palavras do Whisper, que esticam as palavras sobre o silêncio (maior pausa medida: 0). A v37 corta a frase em duas
+falas ("…simplesmente | acontecerem" e, 1 s depois, "comigo", com etiquetas diferentes) e tem um buraco de 0,33 s
+quase em silêncio digital no meio da primeira. A barreira agora mede o silêncio pela energia (`juiz.silencios`):
+pausa > 0,7 s ou silêncio ≥ 0,25 s onde o texto não tem pontuação reprova. Rejulgado: pega os 2 pontos da v37 e o fim
+picotado do 8:12a da v39 (um dos 2 defeitos que faltavam); as vozes do v12 da v40 continuam aprovadas. Geração de
+teste com juiz virou script da skill (`transferir-prosodia/scripts/gerar_com_juiz.py`).
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,

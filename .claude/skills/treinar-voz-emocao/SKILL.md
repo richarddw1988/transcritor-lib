@@ -1,6 +1,6 @@
 ---
 name: treinar-voz-emocao
-description: Treinar (ou retreinar) o adaptador de emoção da voz da dublagem da transcritor-lib — LoRA do OmniVoice pt-BR com as falas da dublagem brasileira dos títulos DUAL de dados/videos, etiquetadas pelo gemma3:12b — e decidir se adota. Use quando o usuário reclamar que a voz dublada "não tem expressão", "parece só lendo", grito/choro/sussurro sem emoção, pedir para treinar, ajustar ou medir a emoção da voz, acrescentar filmes ao treino, mudar as etiquetas de emoção, ou mexer em scripts/treino/emocao, docker/dublador/lora.py ou OpcoesDublagem.Emocao.
+description: Treinar (ou retreinar) o adaptador de emoção da voz da dublagem da transcritor-lib — LoRA do OmniVoice pt-BR com as falas da dublagem brasileira dos títulos DUAL de dados/videos, etiquetadas pelo gemma3:12b — e decidir se adota. Use quando o usuário reclamar que a voz dublada "não tem expressão", "parece só lendo", grito/choro/sussurro sem emoção, pedir para treinar, ajustar ou medir a emoção da voz, acrescentar filmes ao treino, mudar as etiquetas de emoção, ou mexer em scripts/treino/emocao, docker/dublador/lora.py, docker/dublador/curva.py ou OpcoesDublagem.Emocao — inclusive o adaptador que recebe a curva/ritmo do ator (v12, v13; a parte de prosódia e o juiz ficam na skill transferir-prosodia).
 ---
 
 # Treino de emoção da voz (OmniVoice + LoRA)
