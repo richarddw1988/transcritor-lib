@@ -11,7 +11,7 @@ Réguas (as mesmas para as duas versões):
     tempo do ator (erro médio);
   - fidelidade: a conferência de sentido da lib (AdaptadorDublagemOllama.InstrucaoSentido).
 Precisa do Ollama (11434) com gemma3:12b (o Speaches não: o tempo vem da energia e da transcrição do inglês).
-Uso: .venv-medidas/Scripts/python -X utf8 .claude/skills/avaliar-dublagem/scripts/traducao_medida.py <saida.json> [PASSO]
+Uso: .venv-medidas/Scripts/python -X utf8 .claude/skills/avaliar-dublagem/scripts/traducao_medida.py <saida.json> [PASSO] [--modelo gemma4:12b]
 (uma fala a cada PASSO; 7 pedidos por fala, ~1 min cada no gemma3:12b com temperatura 0). Descarregue o gemma no fim
 (keep_alive 0; nunca pare o contêiner do Ollama). Para outra mídia, troque as três entradas abaixo (voz separada do
 inglês, transcrição com palavras e o .dublagem.json da versão a comparar).
@@ -33,7 +33,8 @@ for c in (".claude/skills/transferir-prosodia/scripts", ".claude/skills/avaliar-
     sys.path.insert(0, f"{R}/{c}")
 import juiz  # noqa: E402
 
-MODELO = "gemma3:12b"
+MODELO = sys.argv[sys.argv.index("--modelo") + 1] if "--modelo" in sys.argv else "gemma3:12b"
+TEMPOS = []
 SENTIDO = ("You check a film dub. Given an original line and the line that was dubbed in another language, decide whether the "
            "dubbed line keeps the meaning and intent of the original: the same speech act (question, order, insult, joke...) "
            "and the same content. It may be shorter, colloquial or drop filler words. It fails if it says something "
@@ -55,8 +56,12 @@ def ollama(sistema, usuario, esquema=None, tokens=200, antes=()):
     corpo = {"model": MODELO, "stream": False, "options": {"temperature": 0, "num_predict": tokens}, "format": esquema or "json",
              "messages": [{"role": "system", "content": sistema}, *antes, {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
     q = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
+    import time
+    t0 = time.time()
     try:
-        return json.loads(json.loads(urllib.request.urlopen(q, timeout=300).read())["message"]["content"])
+        r = json.loads(json.loads(urllib.request.urlopen(q, timeout=300).read())["message"]["content"])
+        TEMPOS.append(time.time() - t0)
+        return r
     except Exception as e:  # resposta ilegível
         return {"erro": str(e)}
 
@@ -90,7 +95,9 @@ def segmentos(f, ws):
 ARGS = [a for a in sys.argv[1:]]
 EXEMPLOS = ARGS.pop(ARGS.index("--exemplos") + 1) if "--exemplos" in ARGS else None
 INTENCAO = ARGS.pop(ARGS.index("--intencao") + 1) if "--intencao" in ARGS else None
-ARGS = [a for a in ARGS if a not in ("--exemplos", "--intencao")]
+if "--modelo" in ARGS:
+    ARGS.pop(ARGS.index("--modelo") + 1)
+ARGS = [a for a in ARGS if a not in ("--exemplos", "--intencao", "--modelo")]
 INTENCOES = [i for i in json.load(open(INTENCAO, encoding="utf-8"))["todas"] if i["titulo"] == "malcolm_e01"] if INTENCAO else []
 
 
@@ -184,5 +191,12 @@ for nome in ("v37", "medida", *(["guia"] if GUIA else [])):
         resumo[nome]["erro_trechos_medio"] = round(float(np.mean(e)), 3) if e else None
         resumo[nome]["falas_com_trechos"] = len(e)
 print(json.dumps(resumo, indent=1, ensure_ascii=False))
+try:
+    ps = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=10).read())["models"]
+    vram = {m["name"]: round(m.get("size_vram", 0) / 2**30, 2) for m in ps}
+except Exception:
+    vram = None
+resumo["_modelo"] = {"nome": MODELO, "s_por_pedido_mediana": round(float(np.median(TEMPOS)), 2) if TEMPOS else None, "vram_gb": vram}
+print(json.dumps(resumo["_modelo"], ensure_ascii=False))
 json.dump({"resumo": resumo, "falas": resultado}, open(SAIDA, "w", encoding="utf-8"),
           ensure_ascii=False, indent=1, default=float)

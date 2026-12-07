@@ -8,7 +8,8 @@
 Escolhe N (40): metade as de maior nota (texto + confirmação), um quarto controles (texto baixo, para medir falso
 positivo) e um quarto as de voz marcada com texto baixo/médio. Grava candidatas.json com tudo que pesou.
 
-  .venv-medidas/Scripts/python -X utf8 intencao_candidatas.py <pasta emo (falas/ e voz/)> <transcricoes/> <saida.json> [N]
+  .venv-medidas/Scripts/python -X utf8 intencao_candidatas.py <pasta emo (falas/ e voz/)> <transcricoes/> <saida.json> [N] [--modelo gemma4:12b]
+(Com outro modelo, só as pistas importam: compare "todas" dos dois contra as marcações do usuário.)
 Precisa do Ollama (11434) com gemma3:12b; descarregue no fim (keep_alive 0; nunca pare o contêiner).
 """
 import json
@@ -22,8 +23,10 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import juiz  # noqa: E402
 
-PASTA, TRANS, SAIDA = sys.argv[1:4]
-N = int(sys.argv[4]) if len(sys.argv) > 4 else 40
+MODELO = sys.argv[sys.argv.index("--modelo") + 1] if "--modelo" in sys.argv else "gemma3:12b"
+ARGS = [a for k, a in enumerate(sys.argv) if a != "--modelo" and (k == 0 or sys.argv[k - 1] != "--modelo")]
+PASTA, TRANS, SAIDA = ARGS[1:4]
+N = int(ARGS[4]) if len(ARGS) > 4 else 40
 TIPOS = ["literal", "irony", "sarcasm", "mockery", "provocation", "double_meaning", "passive_aggressive",
          "ironic_compliment", "disguised_criticism", "exaggeration"]
 SISTEMA = (
@@ -38,7 +41,7 @@ CIRC = {"angry": -0.6, "disgusted": -0.7, "fearful": -0.6, "happy": 0.8, "neutra
 
 
 def gemma(linhas, contexto):
-    corpo = {"model": "gemma3:12b", "stream": False, "format": "json", "options": {"temperature": 0, "num_predict": 60 * len(linhas) + 50},
+    corpo = {"model": MODELO, "stream": False, "format": "json", "options": {"temperature": 0, "num_predict": 60 * len(linhas) + 50},
              "messages": [{"role": "system", "content": SISTEMA},
                           {"role": "user", "content": json.dumps({"context_before": contexto, "lines": linhas}, ensure_ascii=False)}]}
     q = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
