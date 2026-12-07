@@ -956,6 +956,26 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `FaixaTom` (semitons entre os percentis 10 e 90 do tom, usada por `MelodiaDoAtor`); os três últimos são nulos se o
   serviço não mede.
 
+### 5.8 Mapa de atuação
+Dado da fala para quem quer seguir a interpretação do ator (o dublador, a tradução, um app): três camadas separadas,
+calculadas de medidas que você passa (a lib não mede áudio aqui).
+```csharp
+// quadros de 40 ms: tom em semitons absolutos (12·log2 Hz; null sem voz) e nível em dBFS, medidos fora (Praat, librosa)
+var quadros = new QuadrosVoz(tons, niveis);
+PalavraTempo[] palavras = [new("eu", 0.0, 0.3), new("falei", 0.3, 0.8), new("não", 1.2, 2.0)]; // relativos à fala
+AtuacaoFala a = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(TomSemitons: 90, NivelDb: -30));
+Console.WriteLine($"{a.Instrucoes.TextoEnfase} | {a.Interpretacao.Comportamento} ({a.Interpretacao.ConfiancaComportamento:F2})");
+```
+- **Medidas** (`a.Medidas`, `a.Palavras`): tom e volume acima do normal do personagem (fala e palavra), faixas de tom e
+  volume, sílabas por segundo sem as pausas, pausas pela energia (`PausaAtuacao`: começo, duração e a palavra antes;
+  não pelos tempos do Whisper, que esticam as palavras sobre o silêncio) e o destaque de cada palavra (soma dos z de
+  tom, volume e duração por sílaba). `Hnr`/`Jitter` ficam nulos (não medidos) se você não os passar.
+- **Interpretação** (`a.Interpretacao`): emoção (as pontuações de um classificador, se você passar `emocoes`), valência
+  e excitação delas, o jeito de falar (`ComportamentoVocal`: grito, sussurro, tremido, normal; choro, riso falado e
+  ofegante só com um classificador que os diga) com confiança, e a intensidade 0–1. Sem evidência: `Indeterminado`.
+- **Instruções** (`a.Instrucoes`): a palavra de ênfase e a posição dela, a posição das pausas e a `CurvaAtuacao` no
+  formato do campo `curva` do dublador (tom, volume, progresso do texto e pausa por quadro).
+
 ## 6. Configuração
 
 Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcritor__Arquivo__SpeachesUrl` etc.).

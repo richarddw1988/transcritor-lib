@@ -1,0 +1,119 @@
+namespace Transcritor.Core.Contratos;
+
+/// <summary>
+/// Tom e nível de um trecho de voz em quadros de 40 ms (25 por segundo, o passo dos tokens de áudio do dublador). É a
+/// entrada medida do mapa de atuação (<see cref="AtuacaoFala"/>); quem mede é o medidor local (docker/avaliador ou o
+/// Praat dos scripts), a lib só calcula em cima.
+/// </summary>
+/// <param name="TomSemitons">Tom de cada quadro em semitons absolutos (12·log2(Hz)); nulo = quadro sem voz vozeada.</param>
+/// <param name="NivelDb">Nível de cada quadro (dBFS).</param>
+public sealed record QuadrosVoz(IReadOnlyList<double?> TomSemitons, IReadOnlyList<double> NivelDb)
+{
+    /// <summary>Quadros por segundo.</summary>
+    public const int PorSegundo = 25;
+}
+
+/// <summary>Uma palavra da transcrição com o tempo relativo ao começo da fala (s).</summary>
+public sealed record PalavraTempo(string Texto, double Inicio, double Fim);
+
+/// <summary>O normal do personagem (mediana das falas dele): o tom e o volume de cada fala são medidos contra isto.</summary>
+/// <param name="TomSemitons">Tom normal (semitons absolutos).</param>
+/// <param name="NivelDb">Nível normal (dBFS, média dos quadros com som).</param>
+public sealed record NormalPersonagem(double TomSemitons, double NivelDb);
+
+/// <summary>Uma pausa no meio da fala (silêncio pela energia, não pelos tempos do Whisper, que esticam as palavras).</summary>
+/// <param name="Inicio">Começo (s, relativo à fala).</param>
+/// <param name="Duracao">Duração (s).</param>
+/// <param name="DepoisDaPalavra">Índice da palavra que acaba antes da pausa.</param>
+public sealed record PausaAtuacao(double Inicio, double Duracao, int DepoisDaPalavra);
+
+/// <summary>Camada 1, medidas acústicas da fala inteira.</summary>
+/// <param name="Duracao">Do começo da 1ª palavra ao fim da última (s).</param>
+/// <param name="Tom">Tom mediano acima do normal do personagem (st); nulo sem voz vozeada.</param>
+/// <param name="Volume">Nível acima do normal do personagem (dB).</param>
+/// <param name="FaixaTom">Percentil 90 menos 10 do tom (st).</param>
+/// <param name="FaixaVolume">Percentil 90 menos 10 do nível dos quadros com som (dB).</param>
+/// <param name="SilabasPorSegundo">Sílabas (contadas no texto) por segundo de fala, sem as pausas.</param>
+/// <param name="Pausas">Pausas no meio da fala.</param>
+public sealed record MedidasAtuacao(
+    double Duracao, double? Tom, double Volume, double? FaixaTom, double FaixaVolume, double SilabasPorSegundo,
+    IReadOnlyList<PausaAtuacao> Pausas)
+{
+    /// <summary>Relação harmônico-ruído (dB) medida fora da lib (Praat); nula = não medida.</summary>
+    public double? Hnr { get; init; }
+
+    /// <summary>Jitter (%) medido fora da lib (Praat); nulo = não medido.</summary>
+    public double? Jitter { get; init; }
+}
+
+/// <summary>Camada 1 por palavra.</summary>
+/// <param name="Texto">A palavra.</param>
+/// <param name="Inicio">Começo (s, relativo à fala).</param>
+/// <param name="Fim">Fim (s).</param>
+/// <param name="Tom">Tom mediano da palavra acima do normal (st); nulo sem voz vozeada.</param>
+/// <param name="Volume">Nível da palavra acima do normal (dB).</param>
+/// <param name="DuracaoPorSilaba">Segundos por sílaba.</param>
+/// <param name="Destaque">Soma dos desvios-padrão (z) de tom, volume e duração por sílaba dentro da fala: a maior é a
+/// palavra enfatizada.</param>
+public sealed record PalavraAtuacao(string Texto, double Inicio, double Fim, double? Tom, double Volume, double DuracaoPorSilaba, double Destaque);
+
+/// <summary>Jeito de falar, independente da emoção e da intensidade.</summary>
+public enum ComportamentoVocal
+{
+    /// <summary>Faltou evidência para dizer.</summary>
+    Indeterminado,
+
+    /// <summary>Volume e tom perto do normal.</summary>
+    Normal,
+
+    /// <summary>Bem mais alto e mais agudo que o normal.</summary>
+    Grito,
+
+    /// <summary>Bem mais baixo e com pouca voz vozeada.</summary>
+    Sussurro,
+
+    /// <summary>Choro (só com um classificador que o diga; as medidas sozinhas não bastam).</summary>
+    Choro,
+
+    /// <summary>Riso no meio da fala (idem).</summary>
+    RisoFalado,
+
+    /// <summary>Respiração ofegante (idem).</summary>
+    Ofegante,
+
+    /// <summary>Voz tremida: o tom oscila rápido entre quadros vizinhos.</summary>
+    Tremido,
+}
+
+/// <summary>
+/// Camada 2, interpretação com confiança. Emoção, intensidade e jeito de falar são dimensões separadas; o que não tem
+/// evidência fica nulo ou <see cref="ComportamentoVocal.Indeterminado"/>.
+/// </summary>
+/// <param name="Emocoes">Pontuações de um classificador de emoção pelo áudio (ex.: emotion2vec, rótulo → 0..1); nulo
+/// sem classificador.</param>
+/// <param name="Valencia">Desagradável (−1) a agradável (+1), das <paramref name="Emocoes"/>; nula sem elas.</param>
+/// <param name="Excitacao">Calma (0) a agitada (1), das <paramref name="Emocoes"/>; nula sem elas.</param>
+/// <param name="Comportamento">Jeito de falar.</param>
+/// <param name="ConfiancaComportamento">0 a 1.</param>
+/// <param name="Intensidade">0 (contida) a 1 (no limite), pelo quanto tom e volume saem do normal.</param>
+public sealed record InterpretacaoAtuacao(
+    IReadOnlyDictionary<string, double>? Emocoes, double? Valencia, double? Excitacao, ComportamentoVocal Comportamento,
+    double ConfiancaComportamento, double Intensidade);
+
+/// <summary>
+/// Curva por quadro de 40 ms no formato do campo "curva" do dublador (docker/dublador/curva.py): tom acima do normal
+/// (st), volume relativo à média da fala (dB), progresso do texto (fração das letras já faladas) e pausa.
+/// </summary>
+public sealed record CurvaAtuacao(IReadOnlyList<double?> Tom, IReadOnlyList<double?> Volume, IReadOnlyList<double> Progresso, IReadOnlyList<bool> Pausa);
+
+/// <summary>Camada 3, o que a fala no outro idioma deve seguir.</summary>
+/// <param name="PalavraEnfase">Índice da palavra enfatizada (<see cref="PalavraAtuacao.Destaque"/> maior); nulo com
+/// menos de 2 palavras.</param>
+/// <param name="TextoEnfase">A palavra enfatizada.</param>
+/// <param name="PosicaoEnfase">Posição relativa dela no tempo da fala (0 a 1).</param>
+/// <param name="Pausas">Posição relativa (0 a 1) de cada pausa no tempo da fala.</param>
+/// <param name="Curva">A curva para o dublador.</param>
+public sealed record InstrucoesAtuacao(int? PalavraEnfase, string? TextoEnfase, double PosicaoEnfase, IReadOnlyList<double> Pausas, CurvaAtuacao Curva);
+
+/// <summary>Mapa de atuação de uma fala: medidas, interpretação e instruções, em camadas separadas.</summary>
+public sealed record AtuacaoFala(MedidasAtuacao Medidas, IReadOnlyList<PalavraAtuacao> Palavras, InterpretacaoAtuacao Interpretacao, InstrucoesAtuacao Instrucoes);

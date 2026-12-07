@@ -20,6 +20,9 @@ API (porta 8003):
                          curva       só com adaptador treinado com curvas (v12): {"st": [...], "db": [...]}, tom (st acima
                                      do normal da voz; null sem voz) e volume (dB em relação à média; null em silêncio)
                                      do ator por quadro de 40 ms; é esticada para a duração da fala (curva.py)
+                                     v13: também "prog" (fração das letras já faladas, 0 a 1) e "pausa" (1 =
+                                     silêncio no meio) por quadro, do ator em inglês: o ritmo por palavra e as pausas
+                         guia        força do CFG (padrão 2,0); só para medir
                          semente    semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
                        Resposta: WAV PCM 16 bits, 24 kHz, mono.
   POST /impressao   -> corpo: WAV com a fala de uma pessoa (qualquer taxa). Resposta JSON:
@@ -380,6 +383,8 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
         args["speed"] = float(pedido["velocidade"])
     if pedido.get("instrucao"):
         args["instruct"] = pedido["instrucao"]
+    if pedido.get("guia"):  # força do CFG (padrão do OmniVoice 2,0); só para medir, a lib não manda
+        args["guidance_scale"] = float(pedido["guia"])
 
     with _trava, torch.no_grad(), tempfile.TemporaryDirectory() as pasta:
         if pedido.get("referencia"):
@@ -409,7 +414,8 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             import curva
 
             c = pedido.get("curva") if usar_lora else None
-            modelo._curva_geracao = (torch.from_numpy(curva.quadros(c["st"], c["db"], len(c["st"])))
+            modelo._curva_geracao = (torch.from_numpy(curva.quadros(c["st"], c["db"], len(c["st"]),
+                                                                    prog=c.get("prog"), pausa=c.get("pausa")))
                                      if c and len(c.get("st") or []) >= 3 else None)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;

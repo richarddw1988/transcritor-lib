@@ -78,7 +78,7 @@ def carregar(modelo: nn.Module, pasta: str) -> dict:
     if info.get("curvas"):  # adaptador v12: codificador da curva do ator
         import curva
 
-        curva.instalar(modelo)
+        curva.instalar(modelo, int(info.get("entradas_curva", 3)))  # 6 no v13 (com o ritmo)
     pesos = load_file(os.path.join(pasta, "lora.safetensors"))
     faltando = set(parametros(modelo)) - set(pesos)
     if faltando:

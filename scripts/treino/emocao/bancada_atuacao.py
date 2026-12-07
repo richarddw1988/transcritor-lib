@@ -1,0 +1,119 @@
+"""Bancada de atuação: o conjunto de 11 tipos (conjunto_atuacao.py, títulos fora do treino) gerado com a voz da
+dublagem e comparado com a profissional, tipo a tipo. Cada fala: referência neutra da mesma voz (ECAPA ≥ 0,6), o
+texto, a etiqueta da fala e a curva da própria profissional (o "ator" aqui):
+  --curva v12   curva de emocao-v12/curvas (tom relativo ao normal ECAPA, volume relativo à fala), como o v12 treinou;
+  --curva v13   curva de emocao-v13/curvas relativa à referência (tom e nível) e com o ritmo (progresso e pausas).
+Medidas na voz gerada e na profissional (palavras pelo Whisper do Speaches; pausas pela energia):
+  subida de tom e de volume contra a referência; maior pausa; a palavra mais lenta (vezes a mediana); a palavra de
+  maior destaque é a mesma da profissional?
+Dublador (8003) com o adaptador do braço e Speaches (8000) ligados.
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_atuacao.py dados/treino <conjunto.json> <saida.json> <braço> --curva v12|v13
+"""
+import base64
+import io
+import json
+import os
+import sys
+import urllib.request
+import wave
+
+import numpy as np
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
+sys.path.insert(0, os.path.join(AQUI, "..", "..", "..", ".claude", "skills", "transferir-prosodia", "scripts"))
+sys.path.insert(0, os.path.join(AQUI, "..", "..", "..", ".claude", "skills", "avaliar-dublagem", "scripts"))
+import juiz  # noqa: E402
+from prosodia import ler_wav  # noqa: E402
+from treinar_util import relativa_referencia  # noqa: E402
+
+T, CONJ, SAIDA, BRACO = sys.argv[1:5]
+CURVA = sys.argv[sys.argv.index("--curva") + 1] if "--curva" in sys.argv else "v12"
+MODELO = "edwixx/omnivoice-brpt-v15"
+conj = json.load(open(CONJ, encoding="utf-8"))
+cache = {}
+
+
+def titulo(t):
+    if t not in cache:
+        b = f"{T}/emocao-v8/falas/{t}"
+        voz = next(p for p in (f"{T}/{d}/voz/{t}.wav" for d in ("emocao", "emocao-v7", "emocao-v8", "risada")) if os.path.exists(p))
+        x, sr = ler_wav(voz)
+        e = np.load(f"{b}.ecapa.npy")
+        cache[t] = {"falas": json.load(open(f"{b}.json", encoding="utf-8")), "rot": json.load(open(f"{b}.rotulos.json", encoding="utf-8")),
+                    "sem": e @ e.T, "x": x, "sr": sr,
+                    "c12": json.load(open(f"{T}/emocao-v12/curvas/{t}.curva.json", encoding="utf-8")),
+                    "c13": json.load(open(f"{T}/emocao-v13/curvas/{t}.curva.json", encoding="utf-8")),
+                    "pro": json.load(open(f"{T}/emocao-v11/prosodia/{t}.prosodia.json", encoding="utf-8"))}
+    return cache[t]
+
+
+def trecho(d, k):
+    f = d["falas"][k]
+    return d["x"][int(f["inicio"] * d["sr"]):int(f["fim"] * d["sr"])]
+
+
+def nivel_tom(y, sr):
+    import parselmouth
+    q = sr // 25; n = len(y) // q
+    db = 20 * np.log10(np.sqrt((y[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
+    hz = parselmouth.Sound(y, sampling_frequency=sr).to_pitch(pitch_floor=75, pitch_ceiling=650).selected_array["frequency"]
+    return float(db[db > db.max() - 35].mean()), (float(np.median(12 * np.log2(hz[hz > 0]))) if (hz > 0).sum() > 5 else np.nan)
+
+
+def medir(y, sr, ref_nivel, ref_tom):
+    nv, tm = nivel_tom(y, sr)
+    ouvido = juiz.transcrever(y, sr)
+    m = {"subida_db": round(nv - ref_nivel, 2), "subida_st": round(tm - ref_tom, 2) if not np.isnan(tm) else None,
+         "maior_pausa": round(max((d for _, d in juiz.silencios(y, sr)), default=0), 2), "ouvido": " ".join(w["texto"] for w in ouvido)}
+    if len(ouvido) >= 3:
+        ator = juiz.perfil_ator(y, sr, ouvido)
+        dps = ator["dur"] / ator["sil"]
+        m["lenta_vezes"] = round(float(np.nanmax(dps) / np.nanmedian(dps)), 2)
+        ze = np.nan_to_num(juiz._z(ator["st"])) + np.nan_to_num(juiz._z(ator["db"])) + np.nan_to_num(juiz._z(dps))
+        m["destaque"] = juiz.normalizar(ouvido[int(np.argmax(ze))]["texto"])
+        m["destaque_pos"] = round(float(ator["pos"][int(np.argmax(ze))]), 2)
+    return m
+
+
+def falar(d, i, ref, curva):
+    r = d["rot"][i]
+    ins = "portuguese accent" + (f", {r['emocao']}" if r["emocao"] not in (None, "neutral") else "") + \
+          (f", {r['entrega']}" if r["entrega"] in ("shouting", "whisper") else "")
+    pedido = {"texto": d["falas"][i]["texto"], "idioma": "pt", "referencia": base64.b64encode(juiz.wav_bytes(trecho(d, ref), d["sr"])).decode(),
+              "texto_referencia": d["falas"][ref]["texto"], "semente": 0, "lora": True, "modelo": MODELO, "instrucao": ins, "curva": curva}
+    q = urllib.request.Request("http://localhost:8003/falar", data=json.dumps(pedido).encode(), method="POST", headers={"Content-Type": "application/json"})
+    w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))
+    return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768, w.getframerate()
+
+
+saida = {"braco": BRACO, "curva": CURVA, "tipos": {}}
+for tipo, itens in conj["tipos"].items():
+    linhas = []
+    for it in itens:
+        d = titulo(it["titulo"]); i = it["indice"]
+        neutras = [k for k, (f, r) in enumerate(zip(d["falas"], d["rot"])) if k != i and r["emocao"] == "neutral" and r["entrega"] == "normal"
+                   and 2.5 <= f["fim"] - f["inicio"] <= 10 and d["sem"][i, k] >= 0.6]
+        if not neutras:
+            continue
+        ref = max(neutras, key=lambda k: d["sem"][i, k])
+        if CURVA == "v13":
+            curva = relativa_referencia(d["c13"][i], d["falas"][i], d["falas"][ref], d["pro"][i], d["pro"][ref])
+        else:
+            curva = d["c12"][i]
+        rn, rt = nivel_tom(trecho(d, ref), d["sr"])
+        pro = medir(trecho(d, i), d["sr"], rn, rt)
+        y, sr = falar(d, i, ref, curva)
+        ger = medir(y, sr, rn, rt)
+        ger["mesmo_destaque"] = ger.get("destaque") == pro.get("destaque")
+        linhas.append({"titulo": it["titulo"], "indice": i, "texto": d["falas"][i]["texto"], "profissional": pro, "gerada": ger})
+        print(BRACO, tipo, i, {k: pro.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes")}, "->",
+              {k: ger.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes", "mesmo_destaque")}, flush=True)
+    def media(lado, k):
+        v = [ln[lado][k] for ln in linhas if ln[lado].get(k) is not None]
+        return round(float(np.mean(v)), 2) if v else None
+    saida["tipos"][tipo] = {"n": len(linhas), **{f"{k}_{lado}": media(lado, k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes") for lado in ("profissional", "gerada")},
+                            "mesmo_destaque": round(float(np.mean([ln["gerada"]["mesmo_destaque"] for ln in linhas])), 2) if linhas else None,
+                            "falas": linhas}
+json.dump(saida, open(SAIDA, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
+print(json.dumps({k: {a: b for a, b in v.items() if a != "falas"} for k, v in saida["tipos"].items()}, ensure_ascii=False, indent=1))

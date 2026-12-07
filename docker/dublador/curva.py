@@ -6,6 +6,11 @@ A curva chega por quadro de 40 ms (25 por segundo, o passo dos tokens de áudio)
 frase, não o ritmo das sílabas), preenche os buracos e reamostra para o tamanho do alvo; o `Codificador` (conv + linear,
 última camada começando em zero) transforma cada quadro num vetor do tamanho do embedding do LLM, somado à entrada nas
 posições do alvo. Sem curva (ou adaptador desligado), a entrada fica exatamente a de antes.
+
+Ritmo (adaptador v13): a curva pode trazer também, por quadro, "prog" (fração das letras do texto já faladas, 0 a 1) e
+"pausa" (1 = silêncio no meio da fala). No treino vêm da própria fala PT (palavras da transcrição + energia); na
+dublagem, do ator em inglês (fração das letras EN), o que leva a palavra PT na mesma fração do texto ao tempo da
+palavra EN equivalente e copia as pausas. O v12 (3 entradas) continua igual: o codificador lê só as que conhece.
 """
 
 import types
@@ -17,7 +22,7 @@ import torch.nn as nn
 SUAVE_TOM, SUAVE_VOLUME = 7, 9  # quadros da média móvel (280 e 360 ms)
 ESCALA = 6.0  # st e dB divididos por isto (±1 ≈ meia oitava)
 SILENCIO_DB = -20.0
-CARACTERISTICAS = 3  # tom, volume, presença da curva
+CARACTERISTICAS = 6  # tom, volume, presença da curva, progresso do texto, pausa, presença do ritmo (v12 usa as 3 primeiras)
 
 
 def _media_movel(y, k):
@@ -34,9 +39,10 @@ def _preencher(v, vazio):
     return np.interp(np.arange(len(y)), np.flatnonzero(ok), y[ok])
 
 
-def quadros(st, db, n, deformar=0.0, rng=None) -> np.ndarray:
-    """[n, 3] float32 a partir das listas por quadro (qualquer tamanho). `deformar` > 0 (treino) estica e encolhe o tempo
-    aos poucos (até essa fração), para o modelo seguir o contorno sem depender do encaixe exato das sílabas."""
+def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None) -> np.ndarray:
+    """[n, 6] float32 a partir das listas por quadro (qualquer tamanho). `deformar` > 0 (treino) estica e encolhe o tempo
+    aos poucos (até essa fração), para o modelo seguir o contorno sem depender do encaixe exato das sílabas; o ritmo
+    (`prog`, `pausa`) não é deformado: ele é o encaixe."""
     tom = _media_movel(_preencher(st, 0.0), SUAVE_TOM)
     vol = _media_movel(_preencher([SILENCIO_DB if d is None else d for d in db], SILENCIO_DB), SUAVE_VOLUME)
     t = np.linspace(0, 1, n)
@@ -45,33 +51,43 @@ def quadros(st, db, n, deformar=0.0, rng=None) -> np.ndarray:
         t = np.clip(t + a * np.sin(np.pi * t) / np.pi, 0, 1)
     origem = np.linspace(0, 1, len(tom))
     saida = np.stack([np.interp(t, origem, tom) / ESCALA, np.interp(t, origem, vol) / ESCALA, np.ones(n)], 1)
-    return np.clip(saida, -3, 3).astype(np.float32)
+    saida = np.clip(saida, -3, 3)
+    ritmo = np.zeros((n, 3))
+    if prog is not None and pausa is not None and len(prog) >= 2:
+        o = np.linspace(0, 1, len(prog)); t0 = np.linspace(0, 1, n)
+        ritmo[:, 0] = np.clip(np.interp(t0, o, np.asarray(prog, float)), 0, 1)
+        ritmo[:, 1] = np.interp(t0, o, np.asarray(pausa, float)) >= 0.5
+        ritmo[:, 2] = 1.0
+    return np.concatenate([saida, ritmo], 1).astype(np.float32)
 
 
 class Codificador(nn.Module):
-    def __init__(self, oculto: int, largura: int = 64):
+    def __init__(self, oculto: int, largura: int = 64, entradas: int = 3):
         super().__init__()
-        self.conv = nn.Conv1d(CARACTERISTICAS, largura, 5, padding=2, bias=False)
+        self.entradas = entradas
+        self.conv = nn.Conv1d(entradas, largura, 5, padding=2, bias=False)
         self.saida = nn.Linear(largura, oculto, bias=False)
         nn.init.zeros_(self.saida.weight)  # começa sem mudar nada: o v10 de partida fica igual no passo 0
 
-    def forward(self, x):  # [B, T, 3] -> [B, T, oculto]
+    def forward(self, x):  # [B, T, >= entradas] -> [B, T, oculto]
+        x = x[..., : self.entradas]
         return self.saida(torch.nn.functional.silu(self.conv(x.transpose(1, 2)).transpose(1, 2)))
 
 
 NOME = "lora_curva"  # nome do módulo no modelo; lora.parametros salva os pesos dele junto com os do LoRA
 
 
-def instalar(modelo: nn.Module) -> Codificador:
+def instalar(modelo: nn.Module, entradas: int = 3) -> Codificador:
     """Põe o codificador no modelo e troca `_prepare_embed_inputs` desta instância. Curvas por pedido:
     - treino: `modelo._curvas` = lista (uma por linha do lote) de tensores [N, 3] ou None, nas últimas N posições de
       áudio da linha (o alvo; a referência vem antes);
     - geração: `modelo._curva_geracao` = tensor [N, 3] ou None; o lote do CFG tem as linhas com condição na primeira
       metade e as sem condição (só o alvo) na segunda, então o alvo da linha i tem o tamanho da linha B+i. A curva é
-      condição: as linhas sem condição ficam sem ela (o CFG amplia o efeito)."""
+      condição: as linhas sem condição ficam sem ela (o CFG amplia o efeito).
+    entradas: 3 (v12: tom, volume, presença) ou 6 (v13: + progresso, pausa, presença do ritmo)."""
     oculto = modelo.get_input_embeddings().weight.shape[1]
     dispositivo = next(modelo.parameters()).device
-    cod = Codificador(oculto).to(dispositivo)
+    cod = Codificador(oculto, entradas=entradas).to(dispositivo)
     setattr(modelo, NOME, cod)
     modelo._curvas, modelo._curva_geracao, modelo._curva_ativa = None, None, True
     original = modelo._prepare_embed_inputs
@@ -92,6 +108,10 @@ def instalar(modelo: nn.Module) -> Codificador:
         if len(linhas) != emb.shape[0] or all(c is None for c in linhas):
             return emb
         x = torch.zeros(emb.shape[0], emb.shape[1], CARACTERISTICAS, device=emb.device, dtype=torch.float32)
+        for c in linhas:  # curva com menos colunas (v12): o resto fica zero
+            if c is not None and c.shape[1] < CARACTERISTICAS:
+                linhas = [None if d is None else torch.nn.functional.pad(d, (0, CARACTERISTICAS - d.shape[1])) for d in linhas]
+                break
         for i, (c, n) in enumerate(zip(linhas, tamanhos)):
             if c is None or n == 0:
                 continue
@@ -105,3 +125,15 @@ def instalar(modelo: nn.Module) -> Codificador:
 
     modelo._prepare_embed_inputs = types.MethodType(preparar, modelo)
     return cod
+
+
+def ampliar(pesos: dict, entradas: int = CARACTERISTICAS) -> dict:
+    """Pesos de um codificador v12 (3 entradas) para `entradas`: as colunas novas da conv começam em zero, então no passo
+    0 o modelo sai igual ao v12."""
+    chave = f"{NOME}.conv.weight"
+    w = pesos.get(chave)
+    if w is not None and w.shape[1] < entradas:
+        novo = torch.zeros(w.shape[0], entradas, w.shape[2], dtype=w.dtype)
+        novo[:, : w.shape[1]] = w
+        pesos = {**pesos, chave: novo}
+    return pesos

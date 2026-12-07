@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Transcritor.Arquivo;
 using Transcritor.Captura;
 using Transcritor.Core;
+using Transcritor.Core.Atuacao;
 using Transcritor.Core.Contratos;
 using Transcritor.Core.Modelos;
 using Transcritor.Dicionario;
@@ -42,6 +43,16 @@ public class ExemplosDoManualTests
         Assert.NotNull(sp.GetRequiredService<IDublador>());
         Assert.NotNull(sp.GetRequiredService<IAvaliacaoDublagem>());
         Assert.NotNull(sp.GetRequiredService<IMedidorVoz>());
+    }
+
+    // Só precisa compilar (seção 5.8, mapa de atuação).
+    internal static void MapaAtuacao(IReadOnlyList<double?> tons, IReadOnlyList<double> niveis)
+    {
+        // quadros de 40 ms: tom em semitons absolutos (12·log2 Hz; null sem voz) e nível em dBFS, medidos fora (Praat, librosa)
+        var quadros = new QuadrosVoz(tons, niveis);
+        PalavraTempo[] palavras = [new("eu", 0.0, 0.3), new("falei", 0.3, 0.8), new("não", 1.2, 2.0)]; // relativos à fala
+        AtuacaoFala a = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(TomSemitons: 90, NivelDb: -30));
+        Console.WriteLine($"{a.Instrucoes.TextoEnfase} | {a.Interpretacao.Comportamento} ({a.Interpretacao.ConfiancaComportamento:F2})");
     }
 
     // Só precisa compilar (seção 5.7, app que toca a dublagem).

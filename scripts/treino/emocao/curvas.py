@@ -4,7 +4,10 @@ Para cada fala de `falas/<título>.json`, no mesmo recorte que virou os tokens d
 separada, 24 kHz), mede a 25 quadros por segundo (o passo dos tokens do OmniVoice):
   - tom (Praat, mediana dos quadros de 10 ms com voz) em semitons acima do normal da voz (o `normal` de prosodia.py,
     pelas falas de voz parecida); quadro sem voz = null; salto de oitava a mais de 9 st da fala é dobrado;
-  - volume (dB) em relação à média dos quadros com som da fala; quadro abaixo de 35 dB do pico = null.
+  - volume (dB) em relação à média dos quadros com som da fala; quadro abaixo de 35 dB do pico = null;
+  - ritmo (adaptador v13, com a transcrição da lib em midias/): "pausa" = 1 nos silêncios de 120 ms ou mais (18 dB abaixo da mediana) no meio
+    da fala (pela energia: o Whisper estica as palavras sobre o silêncio) e "prog" = fração das letras do texto já faladas,
+    distribuindo as letras de cada palavra pelos quadros com som dentro dela (`ritmo`, a mesma conta para o ator EN).
 Grava `<saída>/<título>.curva.json` (por fala {"st": [...], "db": [...]} ou null). O jeito de virar a entrada do
 modelo (suavizar, preencher, reamostrar) é `docker/dublador/curva.py`, o mesmo do servidor.
 
@@ -22,10 +25,58 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prosodia import achar, ler_wav  # noqa: E402
 
 QPS = 25  # quadros por segundo dos tokens
+PAUSA_MIN, PAUSA_DB = 3, 18  # quadros (120 ms) 18 dB abaixo da mediana da fala = pausa
 
 
-def medir(x, sr, normal):
-    """(st, db) por quadro de 40 ms; st em relação a `normal` (None = sem referência: em relação à mediana da fala)."""
+def ritmo(x, sr, palavras):
+    """{"prog": [...], "pausa": [...]} por quadro de 40 ms. palavras: [(texto, início, fim)] em segundos relativos a x."""
+    import re
+
+    n = int(len(x) / sr * QPS)
+    palavras = [(len(re.findall(r"\w", t)) or 1, a, b) for t, a, b in palavras]
+    if n < 3 or not palavras:
+        return None
+    q = sr // QPS
+    db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
+    # voz separada (Demucs) tem chão de -25 a -35 dB do pico: pausa = 18 dB abaixo da mediana da fala
+    som = (db > db.max() - 35) & (db > np.median(db) - PAUSA_DB)
+    pausa = np.zeros(n)
+    idx = np.flatnonzero(som)
+    if len(idx):
+        k = idx[0]
+        while k < idx[-1]:
+            if not som[k]:
+                j = k
+                while j < idx[-1] and not som[j]:
+                    j += 1
+                if j - k >= PAUSA_MIN:
+                    pausa[k:j] = 1
+                k = j
+            else:
+                k += 1
+    centros = (np.arange(n) + 0.5) / QPS
+    meios = np.array([(a + b) / 2 for _, a, b in palavras])
+    passo = np.zeros(n)
+    dono = np.full(n, -1)
+    for k in range(n):
+        if not som[k] or pausa[k]:
+            continue
+        dentro = [i for i, (_, a, b) in enumerate(palavras) if a <= centros[k] < b]
+        dono[k] = dentro[0] if dentro else int(np.argmin(np.abs(meios - centros[k])))
+    for i, (letras, _, _) in enumerate(palavras):
+        m = dono == i
+        if m.any():
+            passo[m] = letras / m.sum()
+    total = passo.sum()
+    if total <= 0:
+        return None
+    prog = (np.cumsum(passo) - passo / 2) / total
+    return {"prog": [round(float(v), 3) for v in prog], "pausa": [int(v) for v in pausa]}
+
+
+def medir(x, sr, normal, palavras=None):
+    """(st, db) por quadro de 40 ms; st em relação a `normal` (None = sem referência: em relação à mediana da fala).
+    Com `palavras` ([(texto, início, fim)] relativos a x), também o ritmo ("prog", "pausa")."""
     import parselmouth
 
     n = int(len(x) / sr * QPS)
@@ -51,7 +102,12 @@ def medir(x, sr, normal):
     db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
     com_som = db > db.max() - 35
     media = float(db[com_som].mean())
-    return {"st": st, "db": [round(float(d) - media, 1) if s else None for d, s in zip(db, com_som)]}
+    saida = {"st": st, "db": [round(float(d) - media, 1) if s else None for d, s in zip(db, com_som)]}
+    if palavras:
+        r = ritmo(x, sr, palavras)
+        if r:
+            saida.update(r)
+    return saida
 
 
 def titulo(args):
@@ -65,11 +121,18 @@ def titulo(args):
     falas = json.load(open(os.path.join(pasta, "falas", f"{nome}.json"), encoding="utf-8"))
     caminho_pro = os.path.join(prosodia, f"{nome}.prosodia.json")
     pro = json.load(open(caminho_pro, encoding="utf-8")) if os.path.exists(caminho_pro) else [None] * len(falas)
+    frases = None
+    tr = achar(raizes, "midias", f"{nome}.pt.mka.transcricao.json")
+    if tr:
+        frases = json.load(open(tr, encoding="utf-8"))["frases"]
     x, sr = ler_wav(voz)
     res = []
     for f, z in zip(falas, pro):
         trecho = x[int(f["inicio"] * sr):int(f["fim"] * sr)]
-        res.append(medir(trecho, sr, z["normal"] if z else None) if len(trecho) else None)
+        pal = None
+        if frases is not None and f.get("indice") is not None:
+            pal = [(p["texto"], p["inicio"] - f["inicio"], p["fim"] - f["inicio"]) for p in frases[f["indice"]].get("palavras") or []]
+        res.append(medir(trecho, sr, z["normal"] if z else None, pal) if len(trecho) else None)
     json.dump(res, open(saida, "w", encoding="utf-8"), separators=(",", ":"))
     return nome, f"{sum(1 for r in res if r)}/{len(res)}"
 

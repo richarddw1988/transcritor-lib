@@ -23,6 +23,10 @@ roteiro.json:
 "texto" da referência errado faz o OmniVoice continuar falando o resto dela (vazamento): confira com o Whisper.
 "normal_en": janelas do mesmo personagem para o tom normal da voz (padrão: a própria janela "en").
 "escala": multiplica a curva do ator (tom e volume) antes de mandar; 1 = como medida.
+"ritmo": true (adaptador v13): manda também o ritmo do ator (progresso das letras e pausas por quadro, curvas.ritmo).
+"nivel": true (v13, treinado com a curva relativa à referência): o volume vai relativo ao nível normal do personagem
+(mediana das janelas "normal_en"), não à própria fala.
+"guia": força do CFG (padrão 2,0).
 """
 import base64
 import io
@@ -70,13 +74,30 @@ def normal_ator(fala):
     return float(np.median(st)) if st else 0.0
 
 
-def falar(fala, semente, curva):
+def nivel(x):
+    """Nível médio (dB) dos quadros de 40 ms com som (até 35 dB abaixo do pico), como curvas.medir."""
+    q = sr_en // 25; n = len(x) // q
+    if n < 1:
+        return None
+    db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
+    return float(db[db > db.max() - 35].mean())
+
+
+def nivel_normal(fala):
+    v = [nivel(en[int(a * sr_en):int(b * sr_en)]) for a, b in (fala.get("normal_en") or [fala["en"]])]
+    v = [a for a in v if a is not None]
+    return float(np.median(v)) if v else 0.0
+
+
+def falar(fala, semente, curva, guia=None):
     ref = r["referencias"][fala["ref"]]
     pedido = {"texto": fala["texto"], "idioma": "pt", "referencia": base64.b64encode(open(ref["arquivo"], "rb").read()).decode(),
               "texto_referencia": ref["texto"], "semente": semente, "lora": True, "modelo": r["modelo"],
               "instrucao": "portuguese accent" + (f", {fala['instrucao']}" if fala.get("instrucao") else "")}
     if curva:
         pedido["curva"] = curva
+    if guia:
+        pedido["guia"] = guia
     q = urllib.request.Request(f"{DUBLADOR}/falar", data=json.dumps(pedido).encode(), method="POST",
                                headers={"Content-Type": "application/json"})
     w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))
@@ -116,20 +137,25 @@ for nome_b, b in bracos.items():
     for nome, fala in r["falas"].items():
         janela = fala["janela"][1] - fala["janela"][0]
         ator = juiz.perfil_ator(en, sr_en, palavras_en([fala["en"]]))
-        if "pasta" in b:  # só julga
+        if "pasta" in b:  # só julga; "textos": {fala: o que essa versão fala} quando o texto dela é outro
             x, sr = juiz.ler_wav(os.path.join(b["pasta"], f"{nome}.wav"))
-            relatorio[nome] = julgar(x, sr, fala, ator, janela) | {"texto": fala["texto"]}
+            f_b = fala | {"texto": b.get("textos", {}).get(nome, fala["texto"])}
+            relatorio[nome] = julgar(x, sr, f_b, ator, janela) | {"texto": f_b["texto"]}
             print(nome_b, nome, relatorio[nome]["nota"], relatorio[nome]["problemas"], flush=True)
             continue
         curva = None
         if b.get("curva"):
             a, z = fala["en"]
-            curva = medir_curva(en[int(a * sr_en):int(z * sr_en)], sr_en, normal_ator(fala))
+            trecho = en[int(a * sr_en):int(z * sr_en)]
+            pal = [(w["texto"], w["inicio"] - a, w["fim"] - a) for w in palavras_en([fala["en"]])] if b.get("ritmo") else None
+            curva = medir_curva(trecho, sr_en, normal_ator(fala), pal)
             k = b.get("escala", 1.0)
-            curva = {c: [None if v is None else v * k for v in curva[c]] for c in ("st", "db")}
+            d_db = (nivel(trecho) - nivel_normal(fala)) if b.get("nivel") else 0.0
+            curva = {**curva, "st": [None if v is None else v * k for v in curva["st"]],
+                     "db": [None if v is None else (v + d_db) * k for v in curva["db"]]}
         tentativas = []
         for sem in range(SEMENTES):
-            x, sr = falar(fala, sem, curva)
+            x, sr = falar(fala, sem, curva, b.get("guia"))
             x = aparar(x, sr)
             fator = float(np.clip(len(x) / sr / janela, 0.9, 1.3))
             x = ritmo(x, sr, fator)
