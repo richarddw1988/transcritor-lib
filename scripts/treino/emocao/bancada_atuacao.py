@@ -35,7 +35,7 @@ from treinar_util import com_qualidade, relativa_referencia  # noqa: E402
 T, CONJ, SAIDA, BRACO = sys.argv[1:5]
 CURVA = sys.argv[sys.argv.index("--curva") + 1] if "--curva" in sys.argv else "v12"
 REF_LIB = "--ref" in sys.argv and sys.argv[sys.argv.index("--ref") + 1] == "lib"
-amostras = {}
+amostras, niveis = {}, {}
 MODELO = "edwixx/omnivoice-brpt-v15"
 conj = json.load(open(CONJ, encoding="utf-8"))
 cache = {}
@@ -70,11 +70,12 @@ def nivel_tom(y, sr):
     return float(db[db > db.max() - 35].mean()), (float(np.median(12 * np.log2(hz[hz > 0]))) if (hz > 0).sum() > 5 else np.nan)
 
 
-def medir(y, sr, ref_nivel, ref_tom, texto=None, texto_ref=""):
+def medir(y, sr, ref_nivel, ref_tom, texto=None, texto_ref="", pausas_ator=None):
     nv, tm = nivel_tom(y, sr)
     ouvido = juiz.transcrever(y, sr)
     m = {"subida_db": round(nv - ref_nivel, 2), "subida_st": round(tm - ref_tom, 2) if not np.isnan(tm) else None,
-         "maior_pausa": round(max((d for _, d in juiz.silencios(y, sr)), default=0), 2), "ouvido": " ".join(w["texto"] for w in ouvido)}
+         "maior_pausa": round(max((d for _, d in juiz.silencios(y, sr)), default=0), 2), "ouvido": " ".join(w["texto"] for w in ouvido),
+         "pausas": [[round(p, 2), round(d, 2)] for p, d in juiz.pausas_relativas(y, sr, ouvido)]}
     if len(ouvido) >= 3:
         ator = juiz.perfil_ator(y, sr, ouvido)
         dps = ator["dur"] / ator["sil"]
@@ -83,7 +84,7 @@ def medir(y, sr, ref_nivel, ref_tom, texto=None, texto_ref=""):
         m["destaque"] = juiz.normalizar(ouvido[int(np.argmax(ze))]["texto"])
         m["destaque_pos"] = round(float(ator["pos"][int(np.argmax(ze))]), 2)
     if texto is not None:
-        m["juiz"] = juiz.bancada(y, sr, texto, texto_ref, ouvido=ouvido)
+        m["juiz"] = juiz.bancada(y, sr, texto, texto_ref, ouvido=ouvido, pausas_ator=pausas_ator)
     return m
 
 
@@ -97,6 +98,7 @@ def referencia(d, ref, chave):
         g = imp.get("genero") or {}
         y, sr, texto, _ = juiz.amostra_lib("mulher" if g.get("mulher", 0) > g.get("homem", 0) else "homem", imp.get("f0"), modelo=MODELO)
         amostras[chave] = (juiz.wav_bytes(y, sr), texto)
+        niveis[chave] = nivel_tom(y, sr)
     return amostras[chave]
 
 
@@ -131,7 +133,9 @@ for tipo, itens in conj["tipos"].items():
         rn, rt = nivel_tom(trecho(d, ref), d["sr"])
         pro = medir(trecho(d, i), d["sr"], rn, rt)
         y, sr = falar(d, i, ref, curva, (it["titulo"], ref))
-        ger = medir(y, sr, rn, rt, d["falas"][i]["texto"], juiz.AMOSTRA_LIB if REF_LIB else d["falas"][ref]["texto"])
+        gn, gt = niveis.get((it["titulo"], ref), (rn, rt))  # com --ref lib, a voz gerada sobe em relação à amostra que ouviu
+        ger = medir(y, sr, gn, gt, d["falas"][i]["texto"], juiz.AMOSTRA_LIB if REF_LIB else d["falas"][ref]["texto"],
+                    pausas_ator=[tuple(p) for p in pro["pausas"]])
         ger["mesmo_destaque"] = ger.get("destaque") == pro.get("destaque")
         linhas.append({"titulo": it["titulo"], "indice": i, "texto": d["falas"][i]["texto"], "profissional": pro, "gerada": ger})
         print(BRACO, tipo, i, {k: pro.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes")}, "->",

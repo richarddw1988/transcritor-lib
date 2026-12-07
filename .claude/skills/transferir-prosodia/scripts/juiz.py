@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import unicodedata
 import urllib.request
 import wave
@@ -76,11 +77,20 @@ def transcrever(x, sr):
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
         f.write(wav_bytes(x, sr)); nome = f.name
     try:
-        r = subprocess.run(["curl", "-s", f"{SPEACHES}/v1/audio/transcriptions", "-F", f"file=@{nome}",
-                            "-F", f"model={MODELO_WHISPER}", "-F", "language=pt", "-F", "response_format=verbose_json",
-                            "-F", "timestamp_granularities[]=word", "-F", "temperature=0"],
-                           capture_output=True, timeout=600)
-        j = json.loads(r.stdout.decode("utf-8"))
+        for tentativa in range(30):  # Speaches recém-ligado devolve vazio/erro até carregar o Whisper
+            r = subprocess.run(["curl", "-s", f"{SPEACHES}/v1/audio/transcriptions", "-F", f"file=@{nome}",
+                                "-F", f"model={MODELO_WHISPER}", "-F", "language=pt", "-F", "response_format=verbose_json",
+                                "-F", "timestamp_granularities[]=word", "-F", "temperature=0"],
+                               capture_output=True, timeout=600)
+            try:
+                j = json.loads(r.stdout.decode("utf-8"))
+                if "words" in j or "text" in j:
+                    break
+            except ValueError:
+                pass
+            if tentativa == 29:
+                raise RuntimeError(f"Speaches não transcreveu: {r.stdout[:200]!r}")
+            time.sleep(10)
     finally:
         os.unlink(nome)
     return [{"texto": w["word"].strip(), "inicio": w["start"], "fim": w["end"]} for w in j.get("words", [])]
@@ -171,9 +181,11 @@ def impressao(x, sr):
     return json.loads(urllib.request.urlopen(q, timeout=300).read())
 
 
-def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None, ouvido=None, janela=None):
+def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None, ouvido=None, janela=None, pausas_ator=None):
     """Problemas que reprovam a voz (lista vazia = passou) e as medidas. genero: "homem"/"mulher" ou None.
-    ref_qualidade: voz_praat.medidas da referência (hnr_db, jitter). ouvido: transcrição já feita (senão transcreve)."""
+    ref_qualidade: voz_praat.medidas da referência (hnr_db, jitter). ouvido: transcrição já feita (senão transcreve).
+    pausas_ator: pausas_relativas() da fala do ator/profissional: silêncio da voz perto (±0,12 da fala) de uma pausa
+    do ator, até 1,5 x a dele + 0,2 s, é interpretação e não picote."""
     import voz_praat
 
     ouvido = transcrever(x, sr) if ouvido is None else ouvido
@@ -198,7 +210,11 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
                    silencios=[[round(t, 2), round(d, 2)] for t, d in sil])
         if sps > MAX_SILABAS_S:
             problemas.append(f"atropelada ({sps:.1f} sílabas/s)")
+        ini, fim = ouvido[0]["inicio"], max(ouvido[-1]["fim"], ouvido[0]["inicio"] + 0.3)
         for t, d in sil:
+            pos = (t + d / 2 - ini) / (fim - ini)
+            if any(abs(pos - pa) <= 0.12 and d <= 1.5 * da + 0.2 for pa, da in (pausas_ator or [])):
+                continue
             if d > PAUSA_MAX:
                 problemas.append(f"pausa de {d:.1f} s no meio ({t:.1f} s, '{_vizinhas(t + d / 2, ouvido)}')")
             elif d >= PICOTE_MIN and not _pontuado_antes(t + d / 2, ouvido, pedido):
@@ -222,9 +238,18 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
     return problemas, med
 
 
-def bancada(x, sr, texto, texto_referencia="", ouvido=None):
-    """Barreira para bancada de números (sem gênero nem qualidade da referência): {"aprovada", "problemas"}."""
-    problemas, _ = barreira(x, sr, texto, texto_referencia=texto_referencia, ouvido=ouvido)
+def pausas_relativas(x, sr, ouvido):
+    """Pausas de uma fala (ator ou profissional) como [(posição 0-1 entre a 1ª e a última palavra, duração s)]."""
+    if not ouvido:
+        return []
+    ini, fim = ouvido[0]["inicio"], max(ouvido[-1]["fim"], ouvido[0]["inicio"] + 0.3)
+    return [((t + d / 2 - ini) / (fim - ini), d) for t, d in silencios(x, sr) if d >= PICOTE_MIN]
+
+
+def bancada(x, sr, texto, texto_referencia="", ouvido=None, pausas_ator=None):
+    """Barreira para bancada de números (sem gênero nem qualidade da referência): {"aprovada", "problemas"}.
+    pausas_ator: pausas_relativas() da fala profissional/do ator (pausa de interpretação não reprova)."""
+    problemas, _ = barreira(x, sr, texto, texto_referencia=texto_referencia, ouvido=ouvido, pausas_ator=pausas_ator)
     return {"aprovada": not problemas, "problemas": problemas}
 
 
