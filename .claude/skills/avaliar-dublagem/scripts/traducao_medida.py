@@ -17,6 +17,8 @@ Uso: .venv-medidas/Scripts/python -X utf8 .claude/skills/avaliar-dublagem/script
 inglês, transcrição com palavras e o .dublagem.json da versão a comparar).
 --exemplos <json> (de exemplos_adaptacao.py) acrescenta a versão "guia": o mesmo pedido da "medida" com pares reais
 inglês -> dublagem profissional antes (few-shot). Os pares passam antes pela conferência de sentido; ficam até 6.
+--intencao <json> (candidatas.json de transferir-prosodia/scripts/intencao_candidatas.py): as versões novas recebem
+"intent" (o tipo, quando a chance de não literal do texto for ≥ 0,5; senão "literal"), para preservar a intenção.
 """
 import json
 import re
@@ -45,7 +47,7 @@ TRADUZIR = (
     "unknown, prefer a natural construction without gender. Keep an equivalent of emphasized_word, the word the actor "
     "stresses, preferably in the same part of the line. The line is said in segments separated by pauses: write the "
     "translation in the same segments, joined by ' | ', each roughly as long to say as its seconds (do not force the "
-    "same number of syllables); if a pause falls inside a name or a fixed expression, keep it whole in one segment. Reply only JSON: {\"translation\": \"...\", \"emphasis\": \"<the Portuguese word "
+    "same number of syllables); if a pause falls inside a name or a fixed expression, keep it whole in one segment. If intent is given and is not literal (irony, sarcasm, mockery...), keep that intent in Portuguese: the line must work said the same way (e.g. 'Oh, that is just GREAT!' -> 'Nossa, que MARAVILHA!'), even if the construction changes. Reply only JSON: {\"translation\": \"...\", \"emphasis\": \"<the Portuguese word "
     "carrying the emphasis>\"}.")
 
 
@@ -87,7 +89,17 @@ def segmentos(f, ws):
 
 ARGS = [a for a in sys.argv[1:]]
 EXEMPLOS = ARGS.pop(ARGS.index("--exemplos") + 1) if "--exemplos" in ARGS else None
-ARGS = [a for a in ARGS if a != "--exemplos"]
+INTENCAO = ARGS.pop(ARGS.index("--intencao") + 1) if "--intencao" in ARGS else None
+ARGS = [a for a in ARGS if a not in ("--exemplos", "--intencao")]
+INTENCOES = [i for i in json.load(open(INTENCAO, encoding="utf-8"))["todas"] if i["titulo"] == "malcolm_e01"] if INTENCAO else []
+
+
+def intencao_de(f):
+    perto = [i for i in INTENCOES if i["inicio"] < f["fim"] and i["fim"] > f["inicio"]]
+    if not perto:
+        return None
+    i = max(perto, key=lambda i: i["nao_literal"])
+    return i["tipo"] if i["nao_literal"] >= 0.5 and i.get("tipo") not in (None, "literal") else "literal"
 SAIDA = ARGS[0]
 PASSO = int(ARGS[1]) if len(ARGS) > 1 else 1
 GUIA = []
@@ -117,12 +129,13 @@ for k, f in enumerate(f37):
     ctx_antes = [g["original"] for g in f37[max(0, k - 3):k]]; ctx_dep = [g["original"] for g in f37[k + 1:k + 3]]
     nova = ollama(TRADUZIR, {"original": f["original"], "previous_lines": ctx_antes, "next_lines": ctx_dep,
                              "speaker_gender": fala_g, "listener_gender": ouve_g, "emphasized_word": enfase,
-                             "segments": [{"text": t, "seconds": d} for t, d in seg]}, tokens=250)
+                             "segments": [{"text": t, "seconds": d} for t, d in seg], **({"intent": intencao_de(f)} if intencao_de(f) else {})}, tokens=250)
     versoes = {"v37": f["texto"], "medida": (nova.get("translation") or "").strip()}
     if GUIA:
         com_guia = ollama(TRADUZIR, {"original": f["original"], "previous_lines": ctx_antes, "next_lines": ctx_dep,
                                      "speaker_gender": fala_g, "listener_gender": ouve_g, "emphasized_word": enfase,
-                                     "segments": [{"text": t, "seconds": d} for t, d in seg]}, tokens=250, antes=GUIA)
+                                     "segments": [{"text": t, "seconds": d} for t, d in seg], **({"intent": intencao_de(f)} if intencao_de(f) else {})},
+                                    tokens=250, antes=GUIA)
         versoes["guia"] = (com_guia.get("translation") or "").strip()
     linha = {"inicio": f["inicio"], "original": f["original"], "falante": fala_g, "ouvinte": ouve_g, "enfase_en": enfase,
              "pos_en": round(pos_en, 2), "segmentos": seg, "versoes": {}}
