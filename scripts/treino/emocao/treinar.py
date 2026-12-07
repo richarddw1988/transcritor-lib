@@ -30,7 +30,7 @@ from torch.utils.data import IterableDataset, DataLoader
 
 sys.path.insert(0, "/app")
 import curva  # noqa: E402  (docker/dublador/curva.py)
-from treinar_util import relativa_referencia  # noqa: E402
+from treinar_util import com_qualidade, relativa_referencia  # noqa: E402
 import lora  # noqa: E402  (docker/dublador/lora.py)
 
 from omnivoice.data.collator import PaddingDataCollator  # noqa: E402
@@ -87,7 +87,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  repetir_reforco: int = 1, residuo_max: float | None = None,
                  raiva_forte: tuple[float, float] | None = None,
                  prosodia: str | None = None, curvas: str | None = None,
-                 tons: str | None = None) -> tuple[list[dict], list[dict], dict]:
+                 tons: str | None = None, qualidade: str | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
@@ -155,6 +155,11 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         if tons and os.path.exists(os.path.join(tons, f"{nome}.prosodia.json")):
             with open(os.path.join(tons, f"{nome}.prosodia.json"), encoding="utf-8") as arq:
                 tons_titulo = json.load(arq)
+        qual_titulo = [None] * len(falas)
+        if qualidade and os.path.exists(os.path.join(qualidade, f"{nome}.qualidade.json")):
+            with open(os.path.join(qualidade, f"{nome}.qualidade.json"), encoding="utf-8") as arq:
+                qual_titulo = json.load(arq)
+            resumo["com_qualidade"] = resumo.get("com_qualidade", 0) + sum(1 for q in qual_titulo if q)
         curvas_titulo = [None] * len(falas)
         if curvas and os.path.exists(os.path.join(curvas, f"{nome}.curva.json")):
             with open(os.path.join(curvas, f"{nome}.curva.json"), encoding="utf-8") as arq:
@@ -191,8 +196,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                 par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
                        "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
                        "semelhanca": round(float(sem[i, j]), 3), "texto_marcado": marcadas[i],
-                       "curva": relativa_referencia(curvas_titulo[i], falas[i], falas[j], tons_titulo[i], tons_titulo[j])
-                       if tons else curvas_titulo[i]}
+                       "curva": com_qualidade(relativa_referencia(curvas_titulo[i], falas[i], falas[j], tons_titulo[i], tons_titulo[j])
+                                              if tons else curvas_titulo[i], qual_titulo[i], qual_titulo[j])}
                 (com_emocao if emocional else so_neutras).append(par)
                 if (nome, i) in sobem or (nome, i) in sussurros or i in fortes:
                     obrigatorios.append(par)
@@ -300,9 +305,10 @@ class Lotes(IterableDataset):
     """Lotes de amostras de tamanho parecido, até `tokens_lote` tokens (preenchidos) por lote, embaralhados por época."""
 
     def __init__(self, pares, processador, colador, tokens_lote, semente=0, repetir=True, sem_condicao=0.0, sem_marca=0.2,
-                 sem_curva=0.2, deformar=0.15, sem_ritmo=1.0):
+                 sem_curva=0.2, deformar=0.15, sem_ritmo=1.0, sem_qualidade=1.0):
         self.pares, self.processador, self.colador, self.sem_condicao = pares, processador, colador, sem_condicao
         self.sem_marca, self.sem_curva, self.deformar, self.sem_ritmo = sem_marca, sem_curva, deformar, sem_ritmo
+        self.sem_qualidade = sem_qualidade
         self.rng_curva = np.random.default_rng(semente)
         self.tokens_lote, self.semente, self.repetir, self.epoca = tokens_lote, semente, repetir, 0
 
@@ -314,9 +320,11 @@ class Lotes(IterableDataset):
         if bruta and self.rng_curva.random() >= self.sem_curva:
             n = par["tokens_alvo"].shape[1]
             com_ritmo = "prog" in bruta and self.rng_curva.random() >= self.sem_ritmo
+            com_qual = "incl" in bruta and self.rng_curva.random() >= self.sem_qualidade
             s["curva"] = torch.from_numpy(curva.quadros(bruta["st"], bruta["db"], n, self.deformar, self.rng_curva,
                                                         prog=bruta.get("prog") if com_ritmo else None,
-                                                        pausa=bruta.get("pausa") if com_ritmo else None))
+                                                        pausa=bruta.get("pausa") if com_ritmo else None,
+                                                        qual=bruta if com_qual else None))
         return s
 
     def set_epoch(self, epoca):
@@ -389,10 +397,14 @@ def main() -> None:
     p.add_argument("--peso-enfase", type=float, default=0.0,
                    help="v13: peso a mais na perda dos quadros em que a curva sai do normal (0 = perda do OmniVoice)")
     p.add_argument("--tons", help="v13: pasta de prosodia.py; curva relativa à referência do par (tom e nível)")
+    p.add_argument("--qualidade", help="v14: pasta de qualidade.py; a curva leva a qualidade da voz (esforço, hnr, tremor) "
+                                       "relativa à referência do par; codificador de 10 entradas")
+    p.add_argument("--sem-qualidade", type=float, default=0.2, help="fração das amostras com curva que treina sem a qualidade")
     p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
+    entradas_curva = 10 if a.qualidade else (6 if a.ritmo else 3)  # v14 / v13 / v12
 
     if torch.cuda.is_available():  # no Windows passar de 12 GB transborda para a RAM (10x lento)
         torch.cuda.set_per_process_memory_fraction(11 / 12)
@@ -403,7 +415,7 @@ def main() -> None:
                                             reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
                                             residuo_max=a.residuo_max,
                                             raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None,
-                                            prosodia=a.prosodia, curvas=a.curvas, tons=a.tons)
+                                            prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
@@ -436,7 +448,7 @@ def main() -> None:
     modelo.to(torch.bfloat16)  # pesos congelados em bf16; o adaptador fica em fp32
     trocados = lora.aplicar(modelo, a.r, a.alpha, dropout=0.05)
     if a.curvas:
-        curva.instalar(modelo, curva.CARACTERISTICAS if a.ritmo else 3)
+        curva.instalar(modelo, entradas_curva)
         avancar = modelo.forward
 
         def forward_com_curva(*args, curvas=None, **kwargs):
@@ -476,8 +488,8 @@ def main() -> None:
         faltando = {n for n in treinaveis if not n.startswith(curva.NOME + ".")} - set(pesos)
         if faltando:
             raise ValueError(f"adaptador inicial sem {len(faltando)} pesos")
-        if a.ritmo:  # do v12 (3 entradas): colunas novas do codificador em zero, passo 0 = v12
-            pesos = curva.ampliar(pesos)
+        if a.ritmo or a.qualidade:  # de menos entradas (v12: 3, v13: 6): colunas novas do codificador em zero
+            pesos = curva.ampliar(pesos, entradas_curva)
         modelo.load_state_dict({n: p.to(next(modelo.parameters()).device) for n, p in pesos.items()}, strict=False)
         print(f"começando de {a.inicial}", flush=True)
     for parametro in treinaveis.values():
@@ -495,13 +507,15 @@ def main() -> None:
         only_instruct_ratio=config.only_instruct_ratio)
     colador = PaddingDataCollator(processador, config.batch_tokens)
     lotes_treino = Lotes(pares, processador, colador, a.tokens_lote, sem_condicao=a.sem_condicao, sem_marca=a.sem_marca,
-                         sem_curva=a.sem_curva, deformar=a.deformar, sem_ritmo=a.sem_ritmo if a.ritmo else 1.0)
+                         sem_curva=a.sem_curva, deformar=a.deformar, sem_ritmo=a.sem_ritmo if a.ritmo else 1.0,
+                         sem_qualidade=a.sem_qualidade if a.qualidade else 1.0)
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
     print(f"lotes por época: {por_epoca}; passos: {config.steps}", flush=True)
     carregador = DataLoader(lotes_treino, batch_size=None, num_workers=0)
     carregador_aval = DataLoader(Lotes(avaliacao, processador, colador, a.tokens_lote, semente=1, repetir=False, sem_marca=a.sem_marca,
-                                       sem_curva=a.sem_curva, deformar=0.0, sem_ritmo=0.0 if a.ritmo else 1.0),
+                                       sem_curva=a.sem_curva, deformar=0.0, sem_ritmo=0.0 if a.ritmo else 1.0,
+                                       sem_qualidade=0.0 if a.qualidade else 1.0),
                                  batch_size=None, num_workers=0) if avaliacao and not a.teste else None
 
     # O codificador da curva começa do zero (o LoRA vem do v10): aprende com lr maior (--lr-curva).
@@ -526,7 +540,8 @@ def main() -> None:
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
                 "curvas": bool(a.curvas), "sem_curva": a.sem_curva, "deformar": a.deformar, "lr_curva": a.lr_curva,
-                "ritmo": a.ritmo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "entradas_curva": curva.CARACTERISTICAS if a.ritmo else 3,
+                "ritmo": a.ritmo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "entradas_curva": entradas_curva,
+                "qualidade": bool(a.qualidade), "sem_qualidade": a.sem_qualidade,
             })
 
     treinador = TreinadorLora(model=modelo, config=config, train_dataloader=carregador,

@@ -27,6 +27,11 @@ roteiro.json:
 "nivel": true (v13, treinado com a curva relativa à referência): o volume vai relativo ao nível normal do personagem
 (mediana das janelas "normal_en"), não à própria fala.
 "guia": força do CFG (padrão 2,0).
+"qualidade": true (adaptador v14): manda também a qualidade da voz do ator (esforço, hnr, tremor; qualidade.py) relativa
+ao normal dele (medianas das janelas "normal_en").
+"ref_lib": true: em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
+frase fixa, gênero da referência, tom do ator nas janelas "normal_en"); gravada em <saida>/ref_lib/<ref>.wav. A real
+superestima o que a lib entrega (2026-12-07): ponha sempre um braço com ela antes de concluir.
 """
 import base64
 import io
@@ -47,6 +52,7 @@ for c in (AQUI, os.path.join(RAIZ, ".claude/skills/avaliar-dublagem/scripts"), o
 import juiz  # noqa: E402
 import voz_praat  # noqa: E402
 from curvas import medir as medir_curva  # noqa: E402
+import qualidade as medir_qualidade  # noqa: E402
 from prosodia import medir_palavras  # noqa: E402
 
 r = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -89,8 +95,32 @@ def nivel_normal(fala):
     return float(np.median(v)) if v else 0.0
 
 
-def falar(fala, semente, curva, guia=None):
-    ref = r["referencias"][fala["ref"]]
+REFS_LIB = {}
+
+
+def referencia_lib(fala):
+    """(arquivo, texto) da referência do jeito da lib para a referência desta fala (uma por referência, em cache)."""
+    k = fala["ref"]
+    if k not in REFS_LIB:
+        d = os.path.join(SAIDA, "ref_lib"); os.makedirs(d, exist_ok=True)
+        arq = os.path.join(d, f"{k}.wav")
+        if not os.path.exists(arq):
+            trechos = [en[int(a * sr_en):int(z * sr_en)] for a, z in (fala.get("normal_en") or [fala["en"]])]
+            tom = juiz.impressao(np.concatenate(trechos), sr_en).get("f0")
+            x, sr_a, _, ins = juiz.amostra_lib(r["referencias"][k].get("genero"), tom, int(k) if str(k).isdigit() else 0, r["modelo"])
+            open(arq, "wb").write(juiz.wav_bytes(x, sr_a))
+            print(f"ref_lib {k}: {ins}, tom do ator {tom}", flush=True)
+        REFS_LIB[k] = {"arquivo": arq, "texto": juiz.AMOSTRA_LIB, "genero": r["referencias"][k].get("genero")}
+        ref_q[f"lib:{k}"] = voz_praat.medidas(*juiz.ler_wav(arq))
+    return REFS_LIB[k]
+
+
+def ref_da(fala, b):
+    return referencia_lib(fala) if b.get("ref_lib") else r["referencias"][fala["ref"]]
+
+
+def falar(fala, semente, curva, guia=None, b=None):
+    ref = ref_da(fala, b or {})
     pedido = {"texto": fala["texto"], "idioma": "pt", "referencia": base64.b64encode(open(ref["arquivo"], "rb").read()).decode(),
               "texto_referencia": ref["texto"], "semente": semente, "lora": True, "modelo": r["modelo"],
               "instrucao": "portuguese accent" + (f", {fala['instrucao']}" if fala.get("instrucao") else "")}
@@ -122,10 +152,11 @@ def ritmo(x, sr, fator):
         return juiz.ler_wav(f"{d}/b.wav")[0]
 
 
-def julgar(x, sr, fala, ator, janela):
-    ref = r["referencias"][fala["ref"]]
+def julgar(x, sr, fala, ator, janela, b=None):
+    ref = ref_da(fala, b or {})
     ouvido = juiz.transcrever(x, sr)
-    prob, med = juiz.barreira(x, sr, fala["texto"], ref.get("genero"), ref["texto"], ref_q[fala["ref"]], ouvido, janela)
+    chave = f"lib:{fala['ref']}" if (b or {}).get("ref_lib") else fala["ref"]
+    prob, med = juiz.barreira(x, sr, fala["texto"], ref.get("genero"), ref["texto"], ref_q[chave], ouvido, janela)
     n, partes = juiz.nota(x, sr, ouvido, ator)
     return {"problemas": prob, "nota": n, "partes": partes, "medidas": med}
 
@@ -153,13 +184,20 @@ for nome_b, b in bracos.items():
             d_db = (nivel(trecho) - nivel_normal(fala)) if b.get("nivel") else 0.0
             curva = {**curva, "st": [None if v is None else v * k for v in curva["st"]],
                      "db": [None if v is None else (v + d_db) * k for v in curva["db"]]}
+            if b.get("qualidade"):
+                q = medir_qualidade.medir(trecho, sr_en)
+                normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]
+                med = {c: float(np.median([m["med"][c] for m in normais if m and m["med"].get(c) is not None] or [0.0])) for c in ("incl", "hnr", "trem")}
+                rel = medir_qualidade.relativa(q, med)
+                if rel:
+                    curva.update(rel)
         tentativas = []
         for sem in range(SEMENTES):
-            x, sr = falar(fala, sem, curva, b.get("guia"))
+            x, sr = falar(fala, sem, curva, b.get("guia"), b)
             x = aparar(x, sr)
             fator = float(np.clip(len(x) / sr / janela, 0.9, 1.3))
             x = ritmo(x, sr, fator)
-            t = julgar(x, sr, fala, ator, janela) | {"semente": sem, "ritmo": round(fator, 2)}
+            t = julgar(x, sr, fala, ator, janela, b) | {"semente": sem, "ritmo": round(fator, 2)}
             tentativas.append((t, x, sr))
             print(nome_b, nome, sem, t["nota"], t["problemas"], "|", t["medidas"]["ouvido"], flush=True)
         aprovadas = [t for t in tentativas if not t[0]["problemas"]]

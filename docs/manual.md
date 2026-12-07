@@ -975,6 +975,18 @@ Console.WriteLine($"{a.Instrucoes.TextoEnfase} | {a.Interpretacao.Comportamento}
   ofegante só com um classificador que os diga) com confiança, e a intensidade 0–1. Sem evidência: `Indeterminado`.
 - **Instruções** (`a.Instrucoes`): a palavra de ênfase e a posição dela, a posição das pausas e a `CurvaAtuacao` no
   formato do campo `curva` do dublador (tom, volume, progresso do texto e pausa por quadro).
+- **Intenção** (`a.Intencao`, à parte da emoção e do jeito de falar): literal, ironia, sarcasmo, deboche, provocação,
+  duplo sentido, passivo-agressividade, elogio irônico, crítica disfarçada ou exagero (`IntencaoPragmatica`), com
+  confiança, a pista vocal (ênfase forte, palavra alongada, tom fora do normal), o descompasso entre o sentimento literal
+  do texto e o da voz e as pistas em palavras. Passe `pistasTexto` (`PistasIntencaoTexto`: chance de não literal, tipo
+  sugerido e valência literal, de um modelo de linguagem que leu a fala e as vizinhas). Nenhuma pista decide sozinha:
+  sem `pistasTexto`, ou só com o texto apontando, fica `Indeterminado`. Os limites
+  (`MapaDeAtuacao.IntencaoTextoMinimo` e vizinhos) são provisórios até a calibração com falas marcadas de ouvido.
+```csharp
+var pistas = new PistasIntencaoTexto(ChanceNaoLiteral: 0.8, Sugerida: IntencaoPragmatica.Sarcasmo, ValenciaLiteral: 0.9);
+AtuacaoFala comIntencao = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), emocoes, pistas);
+Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Confianca:F2}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+```
 
 ## 6. Configuração
 

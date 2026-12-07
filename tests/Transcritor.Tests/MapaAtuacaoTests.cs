@@ -107,4 +107,39 @@ public sealed class MapaAtuacaoTests
     [InlineData("rhythm", 1)]
     public void Silabas_pelos_grupos_de_vogais(string palavra, int esperado) =>
         Assert.Equal(esperado, MapaDeAtuacao.Silabas(palavra));
+    [Fact]
+    public void Intencao_sem_pistas_do_texto_fica_indeterminada_mesmo_com_voz_marcada()
+    {
+        var (q, p) = Fala(somaTom: 3);
+        var m = MapaDeAtuacao.Construir(q, p, Normal);
+        Assert.Equal(IntencaoPragmatica.Indeterminado, m.Intencao.Tipo);
+        Assert.NotNull(m.Intencao.PistaVocal);
+    }
+
+    [Fact]
+    public void Ironia_precisa_do_texto_e_da_voz_juntos()
+    {
+        var (q, p) = Fala();
+        var emocoes = new Dictionary<string, double> { ["angry"] = 0.8, ["neutral"] = 0.2 };
+        var ironico = MapaDeAtuacao.Construir(q, p, Normal, emocoes, new PistasIntencaoTexto(0.8, IntencaoPragmatica.Sarcasmo, ValenciaLiteral: 0.9));
+        Assert.Equal(IntencaoPragmatica.Sarcasmo, ironico.Intencao.Tipo);
+        Assert.True(ironico.Intencao.Descompasso > 0.5); // texto positivo, voz de raiva
+        Assert.Contains(ironico.Intencao.Pistas, x => x.Contains("não batem", StringComparison.Ordinal));
+
+        // só o texto apontando, sem voz nem descompasso: não decide
+        PalavraTempo[] uma = [new("ótimo", 0, 2.0)];
+        var soTexto = MapaDeAtuacao.Construir(q, uma, Normal, null, new PistasIntencaoTexto(0.9));
+        Assert.Equal(IntencaoPragmatica.Indeterminado, soTexto.Intencao.Tipo);
+    }
+
+    [Fact]
+    public void Texto_e_voz_calmos_dao_literal()
+    {
+        PalavraTempo[] palavras = [new("eu", 0, 0.6), new("falei", 0.6, 1.3), new("isso", 1.3, 2.0)];
+        var q = new QuadrosVoz([.. Enumerable.Repeat<double?>(90, 50)], [.. Enumerable.Repeat(-30.0, 50)]);
+        var m = MapaDeAtuacao.Construir(q, palavras, Normal, new Dictionary<string, double> { ["neutral"] = 1 },
+            new PistasIntencaoTexto(0.1, ValenciaLiteral: 0));
+        Assert.Equal(IntencaoPragmatica.Literal, m.Intencao.Tipo);
+        Assert.True(m.Intencao.Confianca >= 0.7);
+    }
 }

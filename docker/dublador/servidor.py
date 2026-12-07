@@ -22,6 +22,8 @@ API (porta 8003):
                                      do ator por quadro de 40 ms; é esticada para a duração da fala (curva.py)
                                      v13: também "prog" (fração das letras já faladas, 0 a 1) e "pausa" (1 =
                                      silêncio no meio) por quadro, do ator em inglês: o ritmo por palavra e as pausas
+                                     v14: também "incl", "hnr" e "trem" (qualidade da voz do ator relativa ao normal
+                                     dele, scripts/treino/emocao/qualidade.py)
                          guia        força do CFG (padrão 2,0); só para medir
                          semente    semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
                        Resposta: WAV PCM 16 bits, 24 kHz, mono.
@@ -415,7 +417,7 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
 
             c = pedido.get("curva") if usar_lora else None
             modelo._curva_geracao = (torch.from_numpy(curva.quadros(c["st"], c["db"], len(c["st"]),
-                                                                    prog=c.get("prog"), pausa=c.get("pausa")))
+                                                                    prog=c.get("prog"), pausa=c.get("pausa"), qual=c))
                                      if c and len(c.get("st") or []) >= 3 else None)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;

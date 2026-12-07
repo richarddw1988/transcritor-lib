@@ -55,6 +55,14 @@ public class ExemplosDoManualTests
         Console.WriteLine($"{a.Instrucoes.TextoEnfase} | {a.Interpretacao.Comportamento} ({a.Interpretacao.ConfiancaComportamento:F2})");
     }
 
+    // Só precisa compilar (seção 5.8, intenção pragmática).
+    internal static void IntencaoAtuacao(QuadrosVoz quadros, PalavraTempo[] palavras, IReadOnlyDictionary<string, double> emocoes)
+    {
+        var pistas = new PistasIntencaoTexto(ChanceNaoLiteral: 0.8, Sugerida: IntencaoPragmatica.Sarcasmo, ValenciaLiteral: 0.9);
+        AtuacaoFala comIntencao = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), emocoes, pistas);
+        Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Confianca:F2}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+    }
+
     // Só precisa compilar (seção 5.7, app que toca a dublagem).
     internal static async Task<bool> PodeTocarSozinho(string midia, CancellationToken ct)
     {

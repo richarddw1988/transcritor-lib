@@ -150,3 +150,15 @@ salva o JSON. Nada vira padrão sem essa escuta.
 - Federico et al., Interspeech 2020 — alinhamento prosódico na dublagem.
 - "Dubbing in Practice" (TACL 2023) — transferência de emoção e ênfase em dublagens humanas.
 - "The Sound of Emotional Prosody" (2023) — não há mapeamento universal acústica → emoção; combinar evidências.
+
+## Intenção pragmática (ironia, sarcasmo...) — 2026-12-07
+Análise à parte da emoção e do jeito de falar (`MapaDeAtuacao.Intencao`, manual 5.8); a combinação das três só no fim.
+Primeira versão sem baixar nada: o gemma3 lê a fala e as vizinhas e dá a chance de não literal, o tipo sugerido e a
+valência literal (`PistasIntencaoTexto`); a voz dá a pista vocal (ênfase forte, palavra alongada, tom fora do normal) e
+o emotion2vec a valência da voz; o descompasso texto × voz pesa. **Nenhuma pista decide sozinha** (só texto, ou só voz =
+indeterminado). Limites provisórios até calibrar com as falas que o usuário marca de ouvido (página de ironia, também
+sarcasmo/deboche/provocação/sincero); meça os falsos positivos: modelos com áudio marcam sarcasmo demais ("When Models
+Hear What They Expect", 2026, arXiv 2608.30204). Na tradução a intenção entra no pedido ao gemma e a entrega irônica vem
+da curva/qualidade da voz do ator (v13/v14). Alternativas que exigem download (para o usuário decidir): Gemma 4
+E2B/E4B/12B ouvem áudio (Apache 2.0; no Ollama o áudio só consta no motor MLX, Windows/CUDA não confirmado; não cabem
+junto do gemma3:12b em 12 GB); MUStARD++ (1.202 clipes de sitcom, uso de pesquisa) como régua externa.

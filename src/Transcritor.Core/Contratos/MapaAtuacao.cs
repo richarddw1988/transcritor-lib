@@ -115,5 +115,64 @@ public sealed record CurvaAtuacao(IReadOnlyList<double?> Tom, IReadOnlyList<doub
 /// <param name="Curva">A curva para o dublador.</param>
 public sealed record InstrucoesAtuacao(int? PalavraEnfase, string? TextoEnfase, double PosicaoEnfase, IReadOnlyList<double> Pausas, CurvaAtuacao Curva);
 
+/// <summary>Intenção pragmática: o que a fala quer dizer além do sentido literal. Separada da emoção e do jeito de falar.</summary>
+public enum IntencaoPragmatica
+{
+    /// <summary>Faltou evidência para dizer (o padrão: nenhuma pista sozinha decide).</summary>
+    Indeterminado,
+
+    /// <summary>Sincera, quer dizer o que diz.</summary>
+    Literal,
+
+    /// <summary>Diz o contrário do que quer dizer.</summary>
+    Ironia,
+
+    /// <summary>Ironia para ferir ou zombar de alguém.</summary>
+    Sarcasmo,
+
+    /// <summary>Zombaria leve, gozação.</summary>
+    Deboche,
+
+    /// <summary>Quer provocar uma reação.</summary>
+    Provocacao,
+
+    /// <summary>Dois sentidos de propósito.</summary>
+    DuploSentido,
+
+    /// <summary>Hostilidade disfarçada de cordialidade.</summary>
+    PassivoAgressivo,
+
+    /// <summary>Elogio que quer dizer o contrário.</summary>
+    ElogioIronico,
+
+    /// <summary>Crítica sob outra forma.</summary>
+    CriticaDisfarcada,
+
+    /// <summary>Exagero ou subestimação de propósito.</summary>
+    Exagero,
+}
+
+/// <summary>
+/// Pistas do texto para a intenção, de um modelo de linguagem que leu a fala e as vizinhas (ex.: o gemma3). Só o texto:
+/// a voz entra pelas medidas do mapa.
+/// </summary>
+/// <param name="ChanceNaoLiteral">0 a 1: chance de a fala não querer dizer o sentido literal.</param>
+/// <param name="Sugerida">Tipo que o texto sugere, se não literal.</param>
+/// <param name="ValenciaLiteral">Sentimento do sentido literal, de −1 (negativo) a +1 (positivo); nulo se não dado.</param>
+public sealed record PistasIntencaoTexto(double ChanceNaoLiteral, IntencaoPragmatica? Sugerida = null, double? ValenciaLiteral = null);
+
+/// <summary>Camada 2, intenção pragmática com confiança e as pistas que pesaram.</summary>
+/// <param name="Tipo">A intenção; <see cref="IntencaoPragmatica.Indeterminado"/> sem evidência.</param>
+/// <param name="Confianca">0 a 1.</param>
+/// <param name="PistaVocal">0 a 1: ênfase exagerada, palavra alongada, tom fora do normal (nula sem palavras).</param>
+/// <param name="Descompasso">0 a 1: distância entre o sentimento literal do texto e o da voz (nulo sem os dois).</param>
+/// <param name="Pistas">As pistas que pesaram, em palavras.</param>
+public sealed record IntencaoAtuacao(IntencaoPragmatica Tipo, double Confianca, double? PistaVocal, double? Descompasso, IReadOnlyList<string> Pistas);
+
 /// <summary>Mapa de atuação de uma fala: medidas, interpretação e instruções, em camadas separadas.</summary>
-public sealed record AtuacaoFala(MedidasAtuacao Medidas, IReadOnlyList<PalavraAtuacao> Palavras, InterpretacaoAtuacao Interpretacao, InstrucoesAtuacao Instrucoes);
+public sealed record AtuacaoFala(MedidasAtuacao Medidas, IReadOnlyList<PalavraAtuacao> Palavras, InterpretacaoAtuacao Interpretacao, InstrucoesAtuacao Instrucoes)
+{
+    /// <summary>Intenção pragmática (ironia, sarcasmo...), analisada à parte da emoção e do jeito de falar; sem pistas do
+    /// texto fica <see cref="IntencaoPragmatica.Indeterminado"/>.</summary>
+    public IntencaoAtuacao Intencao { get; init; } = new(IntencaoPragmatica.Indeterminado, 0, null, null, []);
+}

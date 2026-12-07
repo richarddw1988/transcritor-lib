@@ -2,14 +2,17 @@
 dublagem e comparado com a profissional, tipo a tipo. Cada fala: referência neutra da mesma voz (ECAPA ≥ 0,6), o
 texto, a etiqueta da fala e a curva da própria profissional (o "ator" aqui):
   --curva v12   curva de emocao-v12/curvas (tom relativo ao normal ECAPA, volume relativo à fala), como o v12 treinou;
-  --curva v13   curva de emocao-v13/curvas relativa à referência (tom e nível) e com o ritmo (progresso e pausas).
+  --curva v13   curva de emocao-v13/curvas relativa à referência (tom e nível) e com o ritmo (progresso e pausas);
+  --curva v14   a do v13 com a qualidade da voz (emocao-v14/qualidade) relativa à referência.
 Medidas na voz gerada e na profissional (palavras pelo Whisper do Speaches; pausas pela energia):
   subida de tom e de volume contra a referência; maior pausa; a palavra mais lenta (vezes a mediana); a palavra de
   maior destaque é a mesma da profissional?
 Cada voz gerada passa pela barreira do juiz (juiz.bancada: vazamento, palavra a menos, picote, estalos...): as médias
 do tipo são só das aprovadas, com "reprovadas" ao lado.
+--ref lib: a referência é a do jeito da lib (juiz.amostra_lib: voz desenhada lendo a frase fixa, gênero e tom da
+referência real), não a fala real; a real superestima o que a lib entrega (2026-12-07).
 Dublador (8003) com o adaptador do braço e Speaches (8000) ligados.
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_atuacao.py dados/treino <conjunto.json> <saida.json> <braço> --curva v12|v13
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_atuacao.py dados/treino <conjunto.json> <saida.json> <braço> --curva v12|v13 [--ref lib]
 """
 import base64
 import io
@@ -27,10 +30,12 @@ sys.path.insert(0, os.path.join(AQUI, "..", "..", "..", ".claude", "skills", "tr
 sys.path.insert(0, os.path.join(AQUI, "..", "..", "..", ".claude", "skills", "avaliar-dublagem", "scripts"))
 import juiz  # noqa: E402
 from prosodia import ler_wav  # noqa: E402
-from treinar_util import relativa_referencia  # noqa: E402
+from treinar_util import com_qualidade, relativa_referencia  # noqa: E402
 
 T, CONJ, SAIDA, BRACO = sys.argv[1:5]
 CURVA = sys.argv[sys.argv.index("--curva") + 1] if "--curva" in sys.argv else "v12"
+REF_LIB = "--ref" in sys.argv and sys.argv[sys.argv.index("--ref") + 1] == "lib"
+amostras = {}
 MODELO = "edwixx/omnivoice-brpt-v15"
 conj = json.load(open(CONJ, encoding="utf-8"))
 cache = {}
@@ -46,6 +51,8 @@ def titulo(t):
                     "sem": e @ e.T, "x": x, "sr": sr,
                     "c12": json.load(open(f"{T}/emocao-v12/curvas/{t}.curva.json", encoding="utf-8")),
                     "c13": json.load(open(f"{T}/emocao-v13/curvas/{t}.curva.json", encoding="utf-8")),
+                    "q14": json.load(open(f"{T}/emocao-v14/qualidade/{t}.qualidade.json", encoding="utf-8"))
+                    if os.path.exists(f"{T}/emocao-v14/qualidade/{t}.qualidade.json") else None,
                     "pro": json.load(open(f"{T}/emocao-v11/prosodia/{t}.prosodia.json", encoding="utf-8"))}
     return cache[t]
 
@@ -80,18 +87,32 @@ def medir(y, sr, ref_nivel, ref_tom, texto=None, texto_ref=""):
     return m
 
 
-def falar(d, i, ref, curva):
+def referencia(d, ref, chave):
+    """(wav bytes, texto) da referência: a fala real ou, com --ref lib, a amostra do jeito da lib (em cache)."""
+    x = trecho(d, ref)
+    if not REF_LIB:
+        return juiz.wav_bytes(x, d["sr"]), d["falas"][ref]["texto"]
+    if chave not in amostras:
+        imp = juiz.impressao(x, d["sr"])
+        g = imp.get("genero") or {}
+        y, sr, texto, _ = juiz.amostra_lib("mulher" if g.get("mulher", 0) > g.get("homem", 0) else "homem", imp.get("f0"), modelo=MODELO)
+        amostras[chave] = (juiz.wav_bytes(y, sr), texto)
+    return amostras[chave]
+
+
+def falar(d, i, ref, curva, chave=None):
     r = d["rot"][i]
     ins = "portuguese accent" + (f", {r['emocao']}" if r["emocao"] not in (None, "neutral") else "") + \
           (f", {r['entrega']}" if r["entrega"] in ("shouting", "whisper") else "")
-    pedido = {"texto": d["falas"][i]["texto"], "idioma": "pt", "referencia": base64.b64encode(juiz.wav_bytes(trecho(d, ref), d["sr"])).decode(),
-              "texto_referencia": d["falas"][ref]["texto"], "semente": 0, "lora": True, "modelo": MODELO, "instrucao": ins, "curva": curva}
+    wav_ref, texto_ref = referencia(d, ref, chave)
+    pedido = {"texto": d["falas"][i]["texto"], "idioma": "pt", "referencia": base64.b64encode(wav_ref).decode(),
+              "texto_referencia": texto_ref, "semente": 0, "lora": True, "modelo": MODELO, "instrucao": ins, "curva": curva}
     q = urllib.request.Request("http://localhost:8003/falar", data=json.dumps(pedido).encode(), method="POST", headers={"Content-Type": "application/json"})
     w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))
     return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768, w.getframerate()
 
 
-saida = {"braco": BRACO, "curva": CURVA, "tipos": {}}
+saida = {"braco": BRACO, "curva": CURVA, "referencia": "lib" if REF_LIB else "real", "tipos": {}}
 for tipo, itens in conj["tipos"].items():
     linhas = []
     for it in itens:
@@ -101,14 +122,16 @@ for tipo, itens in conj["tipos"].items():
         if not neutras:
             continue
         ref = max(neutras, key=lambda k: d["sem"][i, k])
-        if CURVA == "v13":
+        if CURVA in ("v13", "v14"):
             curva = relativa_referencia(d["c13"][i], d["falas"][i], d["falas"][ref], d["pro"][i], d["pro"][ref])
+            if CURVA == "v14" and d["q14"]:
+                curva = com_qualidade(curva, d["q14"][i], d["q14"][ref])
         else:
             curva = d["c12"][i]
         rn, rt = nivel_tom(trecho(d, ref), d["sr"])
         pro = medir(trecho(d, i), d["sr"], rn, rt)
-        y, sr = falar(d, i, ref, curva)
-        ger = medir(y, sr, rn, rt, d["falas"][i]["texto"], d["falas"][ref]["texto"])
+        y, sr = falar(d, i, ref, curva, (it["titulo"], ref))
+        ger = medir(y, sr, rn, rt, d["falas"][i]["texto"], juiz.AMOSTRA_LIB if REF_LIB else d["falas"][ref]["texto"])
         ger["mesmo_destaque"] = ger.get("destaque") == pro.get("destaque")
         linhas.append({"titulo": it["titulo"], "indice": i, "texto": d["falas"][i]["texto"], "profissional": pro, "gerada": ger})
         print(BRACO, tipo, i, {k: pro.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes")}, "->",

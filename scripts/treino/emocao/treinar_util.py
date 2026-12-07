@@ -10,3 +10,12 @@ def relativa_referencia(c, fala, ref, tom_fala, tom_ref):
     if d_st is None or d_db is None:
         return c
     return {**c, "st": [None if v is None else v + d_st for v in c["st"]], "db": [None if v is None else v + d_db for v in c["db"]]}
+
+
+def com_qualidade(c, qual_fala, qual_ref):
+    """v14: a curva `c` com a qualidade da voz da fala (qualidade.py) relativa às medianas da referência do par."""
+    if not c or not qual_fala or not qual_ref or not qual_ref.get("med"):
+        return c
+    med = qual_ref["med"]
+    return {**c, **{k: [None if v is None or med.get(k) is None else round(v - med[k], 2) for v in qual_fala[k]]
+                    for k in ("incl", "hnr", "trem")}}

@@ -11,6 +11,10 @@ Ritmo (adaptador v13): a curva pode trazer também, por quadro, "prog" (fração
 "pausa" (1 = silêncio no meio da fala). No treino vêm da própria fala PT (palavras da transcrição + energia); na
 dublagem, do ator em inglês (fração das letras EN), o que leva a palavra PT na mesma fração do texto ao tempo da
 palavra EN equivalente e copia as pausas. O v12 (3 entradas) continua igual: o codificador lê só as que conhece.
+
+Qualidade da voz (adaptador v14): "incl" (inclinação espectral, dB: esforço), "hnr" (dB: ar, rouquidão) e "trem"
+(instabilidade do tom, st: voz trêmula) por quadro, relativos à referência (treino) ou ao normal do ator (dublagem),
+de scripts/treino/emocao/qualidade.py. É o que muda na raiva, no choro e no medo quando tom e volume quase não mudam.
 """
 
 import types
@@ -22,7 +26,8 @@ import torch.nn as nn
 SUAVE_TOM, SUAVE_VOLUME = 7, 9  # quadros da média móvel (280 e 360 ms)
 ESCALA = 6.0  # st e dB divididos por isto (±1 ≈ meia oitava)
 SILENCIO_DB = -20.0
-CARACTERISTICAS = 6  # tom, volume, presença da curva, progresso do texto, pausa, presença do ritmo (v12 usa as 3 primeiras)
+CARACTERISTICAS = 10  # tom, volume, presença da curva, progresso, pausa, presença do ritmo (v13: 6), esforço, hnr, tremor, presença da qualidade (v14)
+ESCALA_QUALIDADE = {"incl": 6.0, "hnr": 6.0, "trem": 0.3}
 
 
 def _media_movel(y, k):
@@ -39,8 +44,8 @@ def _preencher(v, vazio):
     return np.interp(np.arange(len(y)), np.flatnonzero(ok), y[ok])
 
 
-def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None) -> np.ndarray:
-    """[n, 6] float32 a partir das listas por quadro (qualquer tamanho). `deformar` > 0 (treino) estica e encolhe o tempo
+def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None, qual=None) -> np.ndarray:
+    """[n, 10] float32 a partir das listas por quadro (qualquer tamanho). `deformar` > 0 (treino) estica e encolhe o tempo
     aos poucos (até essa fração), para o modelo seguir o contorno sem depender do encaixe exato das sílabas; o ritmo
     (`prog`, `pausa`) não é deformado: ele é o encaixe."""
     tom = _media_movel(_preencher(st, 0.0), SUAVE_TOM)
@@ -58,7 +63,14 @@ def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None) -> np.ndar
         ritmo[:, 0] = np.clip(np.interp(t0, o, np.asarray(prog, float)), 0, 1)
         ritmo[:, 1] = np.interp(t0, o, np.asarray(pausa, float)) >= 0.5
         ritmo[:, 2] = 1.0
-    return np.concatenate([saida, ritmo], 1).astype(np.float32)
+    q = np.zeros((n, 4))
+    if qual and all(qual.get(k) and len(qual[k]) >= 2 for k in ESCALA_QUALIDADE):
+        o = np.linspace(0, 1, len(qual["incl"]))
+        for c, (k, e) in enumerate(ESCALA_QUALIDADE.items()):
+            v = _media_movel(_preencher(qual[k], 0.0), SUAVE_VOLUME)
+            q[:, c] = np.clip(np.interp(t, o, v) / e, -3, 3)
+        q[:, 3] = 1.0
+    return np.concatenate([saida, ritmo, q], 1).astype(np.float32)
 
 
 class Codificador(nn.Module):
@@ -84,7 +96,8 @@ def instalar(modelo: nn.Module, entradas: int = 3) -> Codificador:
     - geração: `modelo._curva_geracao` = tensor [N, 3] ou None; o lote do CFG tem as linhas com condição na primeira
       metade e as sem condição (só o alvo) na segunda, então o alvo da linha i tem o tamanho da linha B+i. A curva é
       condição: as linhas sem condição ficam sem ela (o CFG amplia o efeito).
-    entradas: 3 (v12: tom, volume, presença) ou 6 (v13: + progresso, pausa, presença do ritmo)."""
+    entradas: 3 (v12: tom, volume, presença), 6 (v13: + progresso, pausa, presença do ritmo) ou 10 (v14: + esforço,
+    hnr, tremor, presença da qualidade)."""
     oculto = modelo.get_input_embeddings().weight.shape[1]
     dispositivo = next(modelo.parameters()).device
     cod = Codificador(oculto, entradas=entradas).to(dispositivo)

@@ -228,6 +228,40 @@ def bancada(x, sr, texto, texto_referencia="", ouvido=None):
     return {"aprovada": not problemas, "problemas": problemas}
 
 
+AMOSTRA_LIB = "Portanto, se você gosta do conteúdo aqui, a melhor forma de nos apoiar é adquirir os materiais opcionais do curso."
+NIVEIS_TOM = ["very low pitch", "low pitch", "moderate pitch", "high pitch", "very high pitch"]
+
+
+def amostra_lib(genero, tom_hz=None, numero=0, modelo="edwixx/omnivoice-brpt-v15"):
+    """Referência do personagem como a lib faz (Dublador.ReferenciasPorFalanteAsync): voz desenhada pela instrução
+    ("male|female, <nível de tom>, portuguese accent") lendo a frase fixa AMOSTRA_LIB, sem clonar ninguém; troca de
+    semente/nível até o gênero bater e o tom ficar a ≤ 1 st de tom_hz (até 5 tentativas). genero: "homem"/"mulher".
+    Devolve (wav float, sr, texto, instrucao). Use como braço "referência da lib" (a real superestima: 2026-12-07)."""
+    nivel, melhor = 2, None
+    for tentativa in range(5):
+        ins = ("female" if genero == "mulher" else "male") + (f", {NIVEIS_TOM[nivel]}" if tom_hz else "") + ", portuguese accent"
+        pedido = {"texto": AMOSTRA_LIB, "idioma": "pt", "instrucao": ins, "semente": numero + tentativa * 1000, "modelo": modelo}
+        q = urllib.request.Request(f"{DUBLADOR}/falar", data=json.dumps(pedido).encode(), method="POST", headers={"Content-Type": "application/json"})
+        w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))
+        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768; sr = w.getframerate()
+        imp = impressao(x, sr)
+        g = imp.get("genero") or {}
+        certa = (g.get("mulher", 0) > g.get("homem", 0)) == (genero == "mulher")
+        d = 12 * np.log2(tom_hz / imp["f0"]) if tom_hz and imp.get("f0") else 0.0
+        nota = (0 if certa else 100) + abs(d)
+        if melhor is None or nota < melhor[0]:
+            melhor = (nota, x, sr, ins)
+        if certa and (not tom_hz or abs(d) <= 1):
+            break
+        if certa and tom_hz:
+            novo = int(np.clip(nivel + np.sign(d), 0, 4))
+            if novo == nivel:
+                break
+            nivel = novo
+    _, x, sr, ins = melhor
+    return x, sr, AMOSTRA_LIB, ins
+
+
 # ---------------------------------------------------------------- nota contra o ator
 def _por_palavra(x, sr, palavras):
     import parselmouth

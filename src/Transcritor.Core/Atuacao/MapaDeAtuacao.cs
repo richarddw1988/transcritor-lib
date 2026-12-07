@@ -29,10 +29,20 @@ public static partial class MapaDeAtuacao
     /// <summary>Tremido: mediana da diferença de tom entre quadros vizinhos acima disto (st), com voz quase contínua.</summary>
     public const double TremidoSalto = 1.2;
 
-    /// <summary>Monta o mapa. <paramref name="emocoes"/>: pontuações de um classificador de emoção pelo áudio, se houver.</summary>
+    /// <summary>
+    /// Intenção: limites provisórios, a calibrar com as falas marcadas de ouvido pelo usuário (página de ironia). Não
+    /// literal só com o texto apontando (chance ≥ <see cref="IntencaoTextoMinimo"/>) E a voz ou o descompasso confirmando;
+    /// literal só com as pistas baixas; o resto fica indeterminado.
+    /// </summary>
+    public const double IntencaoTextoMinimo = 0.4, IntencaoNaoLiteral = 0.6, IntencaoLiteral = 0.25, IntencaoConfirmacao = 0.3;
+
+    /// <summary>
+    /// Monta o mapa. <paramref name="emocoes"/>: pontuações de um classificador de emoção pelo áudio, se houver;
+    /// <paramref name="pistasTexto"/>: pistas do texto para a intenção (ironia, sarcasmo...), se houver.
+    /// </summary>
     public static AtuacaoFala Construir(
         QuadrosVoz quadros, IReadOnlyList<PalavraTempo> palavras, NormalPersonagem normal,
-        IReadOnlyDictionary<string, double>? emocoes = null)
+        IReadOnlyDictionary<string, double>? emocoes = null, PistasIntencaoTexto? pistasTexto = null)
     {
         ArgumentNullException.ThrowIfNull(quadros);
         ArgumentNullException.ThrowIfNull(palavras);
@@ -84,7 +94,64 @@ public static partial class MapaDeAtuacao
             enfase is { } e2 ? Arred(((lista[e2].Inicio + lista[e2].Fim) / 2 - t0) / duracao) ?? 0 : 0,
             [.. pausas.Select(p => Arred((p.Inicio + (p.Duracao / 2) - t0) / duracao) ?? 0)],
             Curva(tom, nivel, som, pausa, lista, normal));
-        return new AtuacaoFala(medidas, palavrasAtuacao, interpretacao, instrucoes);
+        return new AtuacaoFala(medidas, palavrasAtuacao, interpretacao, instrucoes)
+        {
+            Intencao = Intencao(medidas, palavrasAtuacao, interpretacao, pistasTexto),
+        };
+    }
+
+    /// <summary>
+    /// Intenção pragmática pelas três pistas, nenhuma decide sozinha: o texto (<paramref name="texto"/>), a voz
+    /// (destaque exagerado, palavra alongada, tom fora do normal) e o descompasso entre o sentimento literal e o da voz.
+    /// </summary>
+    public static IntencaoAtuacao Intencao(
+        MedidasAtuacao medidas, IReadOnlyList<PalavraAtuacao> palavras, InterpretacaoAtuacao interpretacao, PistasIntencaoTexto? texto)
+    {
+        ArgumentNullException.ThrowIfNull(medidas);
+        ArgumentNullException.ThrowIfNull(palavras);
+        ArgumentNullException.ThrowIfNull(interpretacao);
+        var pistas = new List<string>();
+        double? vocal = null;
+        if (palavras.Count >= 2)
+        {
+            var destaque = palavras.Max(p => p.Destaque);
+            var porSilaba = palavras.Select(p => p.DuracaoPorSilaba).Order().ToArray();
+            var alongada = porSilaba[^1] / Math.Max(porSilaba[porSilaba.Length / 2], 1e-3);
+            var partes = new[]
+            {
+                Math.Clamp((destaque - 2) / 3, 0, 1),
+                Math.Clamp((alongada - 1.5) / 2, 0, 1),
+                Math.Clamp((Math.Abs(medidas.Tom ?? 0) - 1) / 4, 0, 1),
+            };
+            vocal = Arred(partes.Max());
+            if (partes[0] > 0.3) { pistas.Add($"ênfase forte (destaque {destaque:0.0})"); }
+            if (partes[1] > 0.3) { pistas.Add($"palavra alongada ({alongada:0.0}× a mediana)"); }
+            if (partes[2] > 0.3) { pistas.Add($"tom {medidas.Tom:+0.0;-0.0} st do normal"); }
+        }
+
+        double? descompasso = texto?.ValenciaLiteral is { } vt && interpretacao.Valencia is { } vv ? Arred(Math.Abs(vt - vv) / 2) : null;
+        if (descompasso > IntencaoConfirmacao) { pistas.Add("o sentimento do texto e o da voz não batem"); }
+        if (texto is null)
+        {
+            return new IntencaoAtuacao(IntencaoPragmatica.Indeterminado, 0, vocal, descompasso, pistas);
+        }
+
+        pistas.Add($"texto: chance de não literal {texto.ChanceNaoLiteral:0.00}");
+        var confirmacoes = new[] { vocal, descompasso }.OfType<double>().ToArray();
+        var confirmacao = confirmacoes.Length > 0 ? confirmacoes.Max() : 0;
+        var nota = confirmacoes.Length > 0 ? (0.5 * texto.ChanceNaoLiteral) + (0.5 * confirmacao) : 0.5 * texto.ChanceNaoLiteral;
+        if (texto.ChanceNaoLiteral >= IntencaoTextoMinimo && confirmacao >= IntencaoConfirmacao && nota >= IntencaoNaoLiteral)
+        {
+            var tipo = texto.Sugerida is { } t && t is not (IntencaoPragmatica.Indeterminado or IntencaoPragmatica.Literal) ? t : IntencaoPragmatica.Ironia;
+            return new IntencaoAtuacao(tipo, Arred(nota) ?? 0, vocal, descompasso, pistas);
+        }
+
+        if (texto.ChanceNaoLiteral <= IntencaoLiteral && confirmacao < IntencaoConfirmacao)
+        {
+            return new IntencaoAtuacao(IntencaoPragmatica.Literal, Arred(1 - Math.Max(texto.ChanceNaoLiteral, confirmacao)) ?? 0, vocal, descompasso, pistas);
+        }
+
+        return new IntencaoAtuacao(IntencaoPragmatica.Indeterminado, Arred(Math.Abs(nota - 0.5)) ?? 0, vocal, descompasso, pistas);
     }
 
     /// <summary>Curva para o dublador: tom acima do normal, volume relativo à média da fala, progresso do texto e pausa.</summary>
