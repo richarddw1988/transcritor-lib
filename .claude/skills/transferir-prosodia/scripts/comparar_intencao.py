@@ -5,7 +5,8 @@ de marcação em camadas mostra depois que ele conclui cada fala.
 - marcacoes.json: da página v1 ({"marcas": {id: {"rotulo"}}}) ou da v2 ({"marcas": {id: {"intencao", "pendente"}}});
   pendentes e "não sei" ficam fora da conta.
 - candidatas.json: pistas só de CPU (selecionar_cpu.py: palavra positiva, pista vocal, valência da voz).
-- analise_modelo.json: saídas de intencao_camadas.py (um por modelo/modo).
+- analise_modelo.json: saídas de intencao_camadas.py (um por modelo/modo) ou de intencao_candidatas.py (com "todas":
+  a chance de não literal pelo texto).
 Para cada pista: AUC (só as de nota contínua), acertos nos não literais e falsos positivos nos sinceros. Com --pagina,
 grava <pasta>/analise.js com o texto das análises (uma por modelo) para a página.
 """
@@ -52,6 +53,10 @@ resultado["pistas"] += [
 analises = {}
 for arq in MODELOS:
     a = json.load(open(arq, encoding="utf-8"))
+    if "todas" in a:  # pistas do texto de intencao_candidatas.py (chance de não literal por fala)
+        nl = {f"{i['titulo']}_{i['frase']:04d}": i["nao_literal"] for i in a["todas"]}
+        resultado["pistas"].append(conta(f"texto: chance de não literal ({os.path.basename(arq)})", lambda k: nl.get(k)))
+        continue
     meta = a.get("_modelo", {})
     nome = f"{meta.get('nome', os.path.basename(arq))} ({'texto + áudio' if meta.get('audio') else 'só texto'})"
     princ = lambda k: (a.get(k) or {}).get("intencao", {}).get("principal")  # noqa: E731
