@@ -63,3 +63,13 @@ Arquivos de resultado pela metade (JSON truncado, mkv sem fim) se refazem; não 
 ## 6. Avisar
 
 Diga ao usuário em poucas linhas: o que parou, a hora e o motivo (do log), o que foi retomado e de onde, e a nova previsão.
+
+## 7. Vigiar sozinho (pedido do usuário, 2026-12-07)
+
+O usuário não quer ter que perguntar "como está". Enquanto algo longo roda (cadeia, treino, download, bancada):
+- deixe uma espera em segundo plano (Monitor no log da cadeia ou `until` com teto) que acorde **a cada 20–30 min** e
+  rearme ao expirar; a cada acordada, leia o fim do log, a VRAM e os processos;
+- falha com conserto conhecido (serviço reiniciando, JSON truncado, erro de script): conserte e retome sozinho, sem
+  repetir trabalho que já terminou, e anote no fim;
+- avise o usuário **só** no fim, numa falha que você não consegue consertar ou quando precisar de uma decisão dele;
+  no meio, só o checklist de progresso (que não acorda ninguém).

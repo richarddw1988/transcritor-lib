@@ -220,3 +220,18 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   Citar as muletas proibidas no pedido fez o gemma usá-las mais; pedir 4 versões e ficar com a que passa subiu de 13
   para 23 das 29, mas ~10 soavam erradas ("Você andou a roubar", "É eu, de fato", "ele afirmou que disse") e o gemma
   como juiz de naturalidade cortou demais (8 de 29). Ficou 1 versão: 14 de 29.
+- **Página com a voz crua engana no volume e na sala** (2026-12-07, página cega v42): as vozes saídas do dublador estão
+  todas perto de −25 dB e secas; a do ator varia de −25 a −31 dB na cena e tem a sala. Onde o ator falava mais baixo
+  (4:18a/b, 8:12b) a v12/v14 ficaram 3–6 dB acima e o usuário ouviu "som aberto, não parece voz do ambiente, da mesma
+  altura do vídeo". Na lib isso é feito pelo `GanhoIntensidade` e pela `SalaNaVoz`: página que compara voz para decidir
+  tem de tocar a voz com o ganho e a sala da lib (ou a faixa dublada), não o WAV cru.
+- **Pausa do ator é parte da naturalidade** (mesma página): na 8:12b o ator para 0,92 s a 79% da fala; v12 e v14 não
+  param e soaram "neutras"; a v37, que para, foi a escolhida mesmo cortada. Na 0:33 o ator fecha com três micro-pausas
+  (0,12–0,14 s) e a v14 não. Na 3:46 o ator começa no nível do resto (+0,5 dB) e as geradas começam 5,8 dB acima
+  ("começa baixo, a C está elevada demais").
+- **Com a mixagem da lib, o "aberto" sumiu e sobrou o tempo** (2026-12-07, página cega_mix: mesmas vozes da v42 com
+  ganho pela intensidade do ator e sala, `pagina-escuta-cega/scripts/mixar_como_lib.py`): na 4:18a/b o usuário passou de
+  "muito aberto" para "excelente"; o "aberto" ficou só na 3:46 (começo ~6 dB acima do ator). As queixas que restaram são
+  todas de tempo: pausa breve que o ator faz e a voz não ("Dexter com ela, | e dava", "simplesmente | acontecendo
+  comigo", fim da 0:33), duração de sílabas/palavras e ênfase em palavras ("pelos pretos bem escuros"). Use sempre
+  `mixar_como_lib.py` (ou a faixa dublada) para montar página; o próximo gargalo é pausa e ênfase por palavra, não timbre.

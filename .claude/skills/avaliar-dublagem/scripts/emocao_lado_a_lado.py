@@ -54,7 +54,7 @@ for k in range(0, len(falas), 8):
     usuario = {"antes": [g["original"] for g in falas[max(0, k - 3):k]],
                "falas": [{"n": i + 1, "texto": f["original"], "volume_db": None, "tom_st": f["_st"], "ritmo": None} for i, f in enumerate(lote)],
                "depois": [g["original"] for g in falas[k + 8:k + 10]]}
-    corpo = {"model": MODELO, "stream": False, "format": "json", "options": {"temperature": 0, "num_predict": 100 + 40 * len(lote)},
+    corpo = {"model": MODELO, "stream": False, "think": False, "format": "json", "options": {"temperature": 0, "num_predict": 100 + 40 * len(lote)},
              "messages": [{"role": "system", "content": INSTRUCAO}, {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
     t0 = time.time()
     try:
@@ -70,17 +70,18 @@ for k in range(0, len(falas), 8):
     print(MODELO, k + len(lote), "/", len(falas), flush=True)
 
 com_tom = [s for s in saida if s["tom_st"] is not None]
-grito = [s["tom_st"] >= 4 for s in com_tom]; disse = [s["entrega"] == "shouting" for s in com_tom]
+grito = [bool(s["tom_st"] >= 4) for s in com_tom]; disse = [s["entrega"] == "shouting" for s in com_tom]
 vp = sum(a and b for a, b in zip(grito, disse)); fp = sum(b and not a for a, b in zip(grito, disse)); fn = sum(a and not b for a, b in zip(grito, disse))
 com_emo = [s for s in saida if s["emo2vec"]]
-try:
-    ps = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=10).read())["models"]
-    vram = {m["name"]: round(m.get("size_vram", 0) / 2**30, 2) for m in ps}
+try:  # a /api/ps do Ollama 0.40 informa a VRAM do gemma4 errada (1,35 GB para ~9 GB): pelo nvidia-smi
+    import subprocess
+    vram = round(int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                    capture_output=True, text=True, timeout=20).stdout.split()[0]) / 1024, 2)
 except Exception:
     vram = None
 resumo = {"modelo": MODELO, "falas": len(saida), "gritos_medidos": sum(grito), "shouting_certos": vp, "shouting_falsos": fp, "gritos_perdidos": fn,
           "emocao_igual_emo2vec": round(float(np.mean([s["emocao"] == s["emo2vec"] for s in com_emo])), 3) if com_emo else None,
           "falas_com_emo2vec": len(com_emo), "nao_neutras": sum(1 for s in saida if s["emocao"] not in (None, "neutral")),
-          "s_por_lote_mediana": round(float(np.median(tempos)), 2), "vram_gb": vram}
+          "s_por_lote_mediana": round(float(np.median(tempos)), 2), "vram_gb_em_uso": vram}
 print(json.dumps(resumo, ensure_ascii=False))
 json.dump({"resumo": resumo, "falas": saida}, open(SAIDA, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

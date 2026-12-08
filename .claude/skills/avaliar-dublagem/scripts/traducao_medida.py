@@ -53,7 +53,7 @@ TRADUZIR = (
 
 
 def ollama(sistema, usuario, esquema=None, tokens=200, antes=()):
-    corpo = {"model": MODELO, "stream": False, "options": {"temperature": 0, "num_predict": tokens}, "format": esquema or "json",
+    corpo = {"model": MODELO, "stream": False, "think": False, "options": {"temperature": 0, "num_predict": tokens}, "format": esquema or "json",
              "messages": [{"role": "system", "content": sistema}, *antes, {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
     q = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
     import time

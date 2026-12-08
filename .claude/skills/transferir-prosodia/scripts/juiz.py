@@ -72,14 +72,14 @@ def silabas(palavras):
     return sum(max(1, len(re.findall(r"[aeiouy]+", p))) for p in palavras)
 
 
-def transcrever(x, sr):
+def transcrever(x, sr, idioma="pt"):
     """Palavras ouvidas pelo Whisper da lib: [{"texto", "inicio", "fim"}]."""
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
         f.write(wav_bytes(x, sr)); nome = f.name
     try:
         for tentativa in range(30):  # Speaches recém-ligado devolve vazio/erro até carregar o Whisper
             r = subprocess.run(["curl", "-s", f"{SPEACHES}/v1/audio/transcriptions", "-F", f"file=@{nome}",
-                                "-F", f"model={MODELO_WHISPER}", "-F", "language=pt", "-F", "response_format=verbose_json",
+                                "-F", f"model={MODELO_WHISPER}", "-F", f"language={idioma}", "-F", "response_format=verbose_json",
                                 "-F", "timestamp_granularities[]=word", "-F", "temperature=0"],
                                capture_output=True, timeout=600)
             try:

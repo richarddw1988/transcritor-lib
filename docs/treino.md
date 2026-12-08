@@ -253,6 +253,17 @@ sentido; agora contra a amostra que ela ouviu).
 expressão vocal), vindas do áudio e das marcas do usuário na página em camadas (`dados/testes/intencao/marcar2`). O v14
 não muda a receita: curva e qualidade da voz por quadro já pegam as mudanças dentro da frase.
 
+**Desenho do v15 (2026-12-07, depois da página cega_mix com a mixagem da lib):** com o ganho e a sala da lib, o "som
+aberto" sumiu na 4:18a/b; as queixas que restaram são de tempo e ênfase. Medido (energia, pausas ≥ 60 ms): na 8:12b o
+ator para 0,94 s em "just | happen" ("simplesmente | acontecendo") e 0,35 s depois de "celebrate"; v12/v14 no máximo
+0,13 s (a v37, escolhida na v42, tem 0,98 e 0,47 s). Na 0:33 o ator separa "take | out | this | baby" com micro-pausas de
+0,10–0,21 s; v12/v14 nenhuma. Na 4:18a a v14 pausa no lugar (0,27 s) mas fecha "ela." descendo, e o ator deixa o tom
+suspenso. Receita: parte do v14 (mesmos 4505 pares) e liga só a coluna `pausa` do codificador (silêncio de 80 ms+ na
+própria fala profissional), com o `prog` em zero (o que picotou o v13); `--peso-enfase` 2 nas palavras destacadas
+(+3 dB ou +2 st). Na geração, a pausa do ator vai para o limite de palavra PT mais perto da posição relativa.
+Estimativa: 1000–1500 passos a 4,75 s/passo (80–120 min), pico ~4,6 GB reservado. Medidas em
+`dados/testes/entonacao/v14/medidas_pausas_v42.json`.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

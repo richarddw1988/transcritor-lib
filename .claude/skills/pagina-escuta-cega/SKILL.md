@@ -25,6 +25,9 @@ Fale em português do Brasil. O usuário decide de ouvido; a página tira o vié
    se faltar o relatório ou se alguma versão tiver problema (a versão atual da lib pode entrar com `"atual": true`).
    A v39 foi para a escuta com frases da amostra de referência faladas, fim cortado e voz de mulher num homem: o
    usuário achou de ouvido o que o juiz pega.
+   **Voz crua do dublador não vai para a página:** passe as pastas por `scripts/mixar_como_lib.py <roteiro> <saída>`
+   (ganho pela intensidade do ator + sala, como a lib mixa) e aponte o roteiro para a saída. Crua, a voz sai seca e
+   3–6 dB acima do ator, e o usuário ouve "som aberto, voz de microfone" (página v42 × cega_mix, 2026-12-07).
 
 1. Escreva um `roteiro.json` (formato no começo de `scripts/montar_pagina.py`): título, pasta de saída **dentro de
    `dados\testes\<assunto>\`**, semente, a pergunta que o usuário deve responder, as fixas (o original em inglês, faixa 2

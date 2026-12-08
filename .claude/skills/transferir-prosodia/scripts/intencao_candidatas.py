@@ -41,7 +41,7 @@ CIRC = {"angry": -0.6, "disgusted": -0.7, "fearful": -0.6, "happy": 0.8, "neutra
 
 
 def gemma(linhas, contexto):
-    corpo = {"model": MODELO, "stream": False, "format": "json", "options": {"temperature": 0, "num_predict": 60 * len(linhas) + 50},
+    corpo = {"model": MODELO, "stream": False, "think": False, "format": "json", "options": {"temperature": 0, "num_predict": 60 * len(linhas) + 50},
              "messages": [{"role": "system", "content": SISTEMA},
                           {"role": "user", "content": json.dumps({"context_before": contexto, "lines": linhas}, ensure_ascii=False)}]}
     q = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
