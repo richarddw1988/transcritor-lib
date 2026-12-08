@@ -1872,6 +1872,17 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
 
 ## Modelos testados e por que foram ou não escolhidos
 
+### A avaliar (pedido do usuário, 2026-12-08)
+
+- **llama.cpp** como forma de rodar modelos grandes que não cabem na GPU (GGUF quantizado, parte das camadas na GPU e o
+  resto na CPU/RAM), comparado ao AirLLM camada a camada (Mistral 128B: 6,3 s por fala em lote, 3,2 GB de VRAM): tempo
+  por fala, VRAM, qualidade na mesma régua de intenção (MUStARD++ e as 40 marcas de `dados/testes/intencao/marcar`).
+- **Modelos densos recentes** para a mesma classificação de intenção, ~4× mais rápidos que o Mistral 128B se igualarem:
+  `Qwen3.8-27B` (Apache 2.0, ~28 GB em FP8) e `Gemma 4 31B` (Apache 2.0). Os MoE do topo dos rankings de dez/2026
+  (Kimi K3/K3.1, DeepSeek V4.1, GLM-5, Mistral Large 4: 600 GB–1 TB) não cabem no D: (87 GB livres) e leriam até 1 TB
+  por passada. Baixar só com o OK do usuário; se perder do Mistral, apagar e anotar aqui.
+
+
 ### Transcrição
 
 | Modelo | Uso testado | Resultado | Decisão | Detalhes |
