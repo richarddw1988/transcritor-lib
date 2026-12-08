@@ -29,6 +29,10 @@ roteiro.json:
 "guia": força do CFG (padrão 2,0).
 "pausa": true (adaptador v15): manda só as pausas do ator (sem o progresso quadro a quadro), cada uma levada ao limite de
 palavra do texto PT mais perto da mesma fração das letras já faladas (pontuação ganha empate); `pausas_no_pt`.
+"alinhar_pausa": true (com "pausa"): gera antes uma voz sem pausa (semente 0), acha pelo Whisper onde cada palavra PT
+termina nela e põe a pausa nessa fração do tempo, não na das letras (na 8:12b a voz fala o fim mais devagar e a pausa
+pela conta das letras caía antes de "comigo", não depois de "simplesmente").
+"desloca_pausa": fração da fala para mover as pausas pedidas (negativo = mais cedo), para medir quanto a voz atrasa.
 "qualidade": true (adaptador v14): manda também a qualidade da voz do ator (esforço, hnr, tremor; qualidade.py) relativa
 ao normal dele (medianas das janelas "normal_en").
 "ref_lib": true: em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
@@ -57,7 +61,7 @@ from curvas import medir as medir_curva  # noqa: E402
 import qualidade as medir_qualidade  # noqa: E402
 from prosodia import medir_palavras  # noqa: E402
 
-def pausas_no_pt(curva, texto_pt):
+def pausas_no_pt(curva, texto_pt, fim_palavras=None):
     """Pausas do ator (curvas.ritmo, quadros na linha do tempo EN) para o texto PT: cada pausa vai para o limite de palavra
     PT cuja fração de letras já faladas fica mais perto da do ator naquele ponto (pontuação no fim da palavra conta 0,05 a
     favor); a fala PT é tomada como letras por igual nos quadros sem pausa. Devolve a curva sem "prog" e com a "pausa" nova."""
@@ -79,6 +83,8 @@ def pausas_no_pt(curva, texto_pt):
     pal = texto_pt.split()
     letras = [len(re.findall(r"\w", w)) or 1 for w in pal]
     acum = np.cumsum(letras) / sum(letras)
+    if fim_palavras is not None and len(fim_palavras) == len(pal):
+        acum = np.asarray(fim_palavras, float)
     limites = [(float(acum[m]), pal[m].rstrip()[-1:] in ",.;:?!") for m in range(len(pal) - 1)]
     fala = n - sum(d for _, d in corridas)
     novas = []
@@ -192,11 +198,39 @@ def ritmo(x, sr, fator):
         return juiz.ler_wav(f"{d}/b.wav")[0]
 
 
+def pausas_do_ator(x, sr, palavras, minimo=0.15):
+    """Pausas da voz separada do ator como [(posição 0-1 entre a 1ª e a última palavra, duração)]: quadros de 5 ms 18 dB
+    abaixo do percentil 90. O silêncio do juiz (relativo ao pico) não acha a pausa do ator na voz separada, onde sobra
+    som da cena: na 8:12b os 0,94 s entre "just" e "happen" não contavam."""
+    if not palavras:
+        return []
+    q = int(0.005 * sr); n = len(x) // q
+    db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
+    baixo = db < np.percentile(db, 90) - 18
+    ini, fim = palavras[0]["inicio"], max(palavras[-1]["fim"], palavras[0]["inicio"] + 0.3)
+    saida, i = [], int(ini / 0.005)
+    while i < min(n, int(fim / 0.005)):
+        if baixo[i]:
+            j = i
+            while j < n and baixo[j]:
+                j += 1
+            if (j - i) * 0.005 >= minimo:
+                saida.append((((i + j) / 2 * 0.005 - ini) / (fim - ini), (j - i) * 0.005))
+            i = j
+        else:
+            i += 1
+    return saida
+
+
 def julgar(x, sr, fala, ator, janela, b=None):
     ref = ref_da(fala, b or {})
     ouvido = juiz.transcrever(x, sr)
     chave = f"lib:{fala['ref']}" if (b or {}).get("ref_lib") else fala["ref"]
-    prob, med = juiz.barreira(x, sr, fala["texto"], ref.get("genero"), ref["texto"], ref_q[chave], ouvido, janela)
+    # pausa de interpretação no mesmo ponto da fala do ator não reprova (como em juiz.bancada)
+    a, z = fala["en"]
+    pal_a = [{"texto": w["texto"], "inicio": w["inicio"] - a, "fim": w["fim"] - a} for w in palavras_en([fala["en"]])]
+    pausas_ator = pausas_do_ator(en[int(a * sr_en):int(z * sr_en)], sr_en, pal_a)
+    prob, med = juiz.barreira(x, sr, fala["texto"], ref.get("genero"), ref["texto"], ref_q[chave], ouvido, janela, pausas_ator)
     n, partes = juiz.nota(x, sr, ouvido, ator)
     return {"problemas": prob, "nota": n, "partes": partes, "medidas": med}
 
@@ -225,7 +259,19 @@ for nome_b, b in bracos.items():
             curva = {**curva, "st": [None if v is None else v * k for v in curva["st"]],
                      "db": [None if v is None else (v + d_db) * k for v in curva["db"]]}
             if b.get("pausa"):
-                curva = pausas_no_pt(curva, fala["texto"])
+                fins = None
+                if b.get("alinhar_pausa"):
+                    x0, sr0 = falar(fala, 0, {k: v for k, v in curva.items() if k not in ("prog", "pausa")}, b.get("guia"), b)
+                    ouv = juiz.transcrever(aparar(x0, sr0), sr0)
+                    if len(ouv) == len(fala["texto"].split()):
+                        t0, t1 = ouv[0]["inicio"], ouv[-1]["fim"]
+                        fins = [(w["fim"] - t0) / max(t1 - t0, 1e-3) for w in ouv]
+                    print(nome_b, nome, "alinhar pausa:", "pelo Whisper" if fins else "palavras não batem, pelas letras", flush=True)
+                curva = pausas_no_pt(curva, fala["texto"], fins)
+                if b.get("desloca_pausa"):  # fração da fala (negativo = antes): a voz põe a pausa depois do quadro pedido
+                    d = int(round(b["desloca_pausa"] * len(curva["pausa"])))
+                    pz = np.roll(np.asarray(curva["pausa"]), d); pz[:max(0, d)] = 0; pz[len(pz) + min(0, d):] = 0
+                    curva["pausa"] = [int(v) for v in pz]
             if b.get("qualidade"):
                 q = medir_qualidade.medir(trecho, sr_en)
                 normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]
@@ -233,6 +279,9 @@ for nome_b, b in bracos.items():
                 rel = medir_qualidade.relativa(q, med)
                 if rel:
                     curva.update(rel)
+        if curva:  # a curva enviada, para conferir depois (ex.: onde a pausa foi pedida)
+            os.makedirs(os.path.join(SAIDA, "curvas"), exist_ok=True)
+            json.dump(curva, open(os.path.join(SAIDA, "curvas", f"{nome_b}_{nome}.json"), "w", encoding="utf-8"))
         tentativas = []
         for sem in range(SEMENTES):
             x, sr = falar(fala, sem, curva, b.get("guia"), b)

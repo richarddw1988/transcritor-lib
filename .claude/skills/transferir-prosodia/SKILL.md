@@ -132,6 +132,14 @@ salva o JSON. Nada vira padrão sem essa escuta.
   falava o pedaço que "faltava" no começo da fala ("Os materiais do curso, você vai…"). Transcreva a referência e mande
   o texto dela; o juiz pega o vazamento e a lib também (`CriterioAvaliacao.VazamentoReferencia`).
 - Duração pedida maior que a natural abre espaço para o modelo continuar o texto da referência: encaixe pelo ffmpeg.
+- **A pausa pedida pela curva cai ±1 palavra (v15, 8:12b, 2026-12-08).** O braço `pausa` põe a pausa do ator no limite
+  de palavra PT pela fração das letras, mas a voz a solta mais tarde (caiu antes de "comigo", não depois de
+  "simplesmente"). Nem `alinhar_pausa` (fim das palavras pelo Whisper numa geração sem pausa: saiu idêntico), nem
+  `desloca_pausa` −0,10/−0,15, nem reticências no texto puseram o silêncio entre "simplesmente" e "acontecendo": caiu
+  dentro de "acontecendo" ou antes de "comigo". O juiz aprovou várias porque aceita qualquer pausa perto de uma pausa do
+  ator: **confira a palavra antes e depois do silêncio** (Whisper + `juiz.silencios`) antes de dizer que a pausa entrou.
+  As pausas do ator na voz separada saem com `pausas_do_ator` (18 dB abaixo do p90); `juiz.silencios` (40 dB abaixo do
+  pico) não as acha.
 
 ## Resultados até aqui (2026-12-06)
 
@@ -179,3 +187,11 @@ literais) e a página em camadas `marcar2/` (vídeo ±15 s, intenção principal
   compara a intenção com as marcas do usuário). `emocao_bases_llm.py` mede a emoção do gemma4 pelo áudio na emoUERJ e
   na CREMA-D (o emotion2vec dá 0,79 e 0,87). As marcas do usuário validam; a régua do que a voz deve fazer continua
   sendo a dublagem profissional DUAL.
+
+**Rótulos do Mistral e o gemma3 com exemplos (caminho b, 2026-12-08).** O Mistral 128B rotulou 1.463 falas de Malcolm
+E01–E04 (fora as 50 da `marcar2` e ±15 s em volta) em `dados/testes/intencao/rotulos_mistral/`. `intencao_exemplos.py`
+pergunta ao gemma3 no mesmo formato do Mistral (resposta de um dígito, chance pelos `logprobs` do Ollama) com 0, 7 ou 13
+exemplos de rótulo "alta" do Mistral. AUC MUStARD++ / 40 marcas: Mistral 0,88 / 0,84; gemma3 sem exemplo 0,67 / **0,86**
+(corte 0,2: 14/16 com 11 falsas); com 7 exemplos 0,79 / 0,77 (7/16 sem falsas no padrão); com 13, 0,76 / 0,72. O formato
+dígito + logprob sozinho já ordena as marcas como o Mistral; os exemplos ajudam no MUStARD e deixam o gemma3 mais
+conservador nas marcas. Próximo passo é o LoRA do gemma3 com os rótulos (precisa baixar os pesos completos: OK do usuário).
