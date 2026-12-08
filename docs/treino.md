@@ -264,6 +264,14 @@ própria fala profissional), com o `prog` em zero (o que picotou o v13); `--peso
 Estimativa: 1000–1500 passos a 4,75 s/passo (80–120 min), pico ~4,6 GB reservado. Medidas em
 `dados/testes/entonacao/v14/medidas_pausas_v42.json`.
 
+**v15 treinado (2026-12-07):** receita acima, 1500 passos (4,6–4,9 s/passo, ~2 h; pico 2,82 GB alocado / 4,07 GB
+reservado), perda de avaliação 5,13 (passo 500) → 4,86 (não comparável à do v14: a avaliação passou a ter a pausa e o
+peso da ênfase). Bancada de atuação (29 falas, referência da lib, juiz; só as aprovadas), v14 → v15: reprovadas 8 → 8;
+r da subida de tom 0,35 → 0,44 (erro 1,40 → 1,53 st); r da subida de volume −0,25 → −0,01 (erro 2,67 → 3,00 dB: não
+vai mais ao contrário do ator, mas ainda não o segue); r da palavra mais lenta 0,68 → 0,81 (erro 1,39 → 1,01); r da
+maior pausa 0,67 → 0,79 (erro 0,21 → 0,20 s); mesma palavra de destaque 0,43 → 0,48. Escuta: pendente (falta o braço de
+geração que leva a pausa do ator para o limite de palavra PT).
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

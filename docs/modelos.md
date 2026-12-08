@@ -1881,6 +1881,10 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
   `Qwen3.8-27B` (Apache 2.0, ~28 GB em FP8) e `Gemma 4 31B` (Apache 2.0). Os MoE do topo dos rankings de dez/2026
   (Kimi K3/K3.1, DeepSeek V4.1, GLM-5, Mistral Large 4: 600 GB–1 TB) não cabem no D: (87 GB livres) e leriam até 1 TB
   por passada. Baixar só com o OK do usuário; se perder do Mistral, apagar e anotar aqui.
+- **Candidato para o llama.cpp:** `Qwen/Qwen3.8-Flash-Next` (indicado em 2026-12-08, dados a conferir na página do
+  modelo: MoE de 512 especialistas, ~125B + 51B n-gram, ~6B ativos, arquitetura nova Gated DeltaNet, licença
+  qwen-community-1.0). Com poucos especialistas ativos, só eles seriam lidos a cada fala. Antes de baixar, confirmar o
+  suporte no llama.cpp/Ollama, o tamanho real em Q4 (precisa caber no D:) e o português.
 
 
 ### Transcrição
