@@ -35,6 +35,8 @@ pela conta das letras caía antes de "comigo", não depois de "simplesmente").
 "desloca_pausa": fração da fala para mover as pausas pedidas (negativo = mais cedo), para medir quanto a voz atrasa.
 "qualidade": true (adaptador v14): manda também a qualidade da voz do ator (esforço, hnr, tremor; qualidade.py) relativa
 ao normal dele (medianas das janelas "normal_en").
+"moss": true: não chama o dublador; julga as vozes que o moss_gerar.py (MOSS-TTS v1.5, pausas escritas em "texto_moss",
+"[pause 0.4s]") gravou em <saida>/<braço>/bruto/<fala>_s<semente>.wav. Rode o moss_gerar.py antes, com o mesmo roteiro.
 "ref_lib": true: em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
 frase fixa, gênero da referência, tom do ator nas janelas "normal_en"); gravada em <saida>/ref_lib/<ref>.wav. A real
 superestima o que a lib entrega (2026-12-07): ponha sempre um braço com ela antes de concluir.
@@ -284,7 +286,13 @@ for nome_b, b in bracos.items():
             json.dump(curva, open(os.path.join(SAIDA, "curvas", f"{nome_b}_{nome}.json"), "w", encoding="utf-8"))
         tentativas = []
         for sem in range(SEMENTES):
-            x, sr = falar(fala, sem, curva, b.get("guia"), b)
+            if b.get("moss"):  # gerado antes pelo moss_gerar.py (ambiente do MOSS); aqui só encaixa e julga
+                arq = os.path.join(pasta, "bruto", f"{nome}_s{sem}.wav")
+                if not os.path.exists(arq):
+                    continue
+                x, sr = juiz.ler_wav(arq)
+            else:
+                x, sr = falar(fala, sem, curva, b.get("guia"), b)
             x = aparar(x, sr)
             fator = float(np.clip(len(x) / sr / janela, 0.9, 1.3))
             x = ritmo(x, sr, fator)

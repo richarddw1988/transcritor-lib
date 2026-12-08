@@ -146,6 +146,13 @@ salva o JSON. Nada vira padrão sem essa escuta.
   micropausas do ator (0:33 "take <0,12 s> out <0,12 s> this <0,11 s> baby"; 8:12b "just <0,46 s> happen <0,49 s> to
   me") não têm por onde entrar. Próximo passo escolhido pelo usuário: levantar um motor que aceite duração por
   sílaba/fonema (tamanho, licença e VRAM antes de baixar). Escolhas em `dados/testes/entonacao/v14/cega_v43/escolhas.json`.
+- **MOSS-TTS v1.5: pausa escrita no texto cai na palavra (2026-12-08).** `scripts/moss_gerar.py` gera o braço
+  `{"moss": true}` (texto com `[pause 0.4s]` em `"texto_moss"`; `"tokens": true` = duração total da janela) no ambiente
+  `dados/moss-tts/.venv`; o `gerar_com_juiz.py` só lê e julga. Rode os dois em sequência (o MOSS usa 8 GB: desligue o
+  Speaches antes e ligue para o juiz). Pausas na palavra certa: 5 de 9 (a 8:12b acertou), contra ±1 palavra do v15. O
+  Whisper estica a palavra por cima do silêncio: para saber depois de que palavra caiu, transcreva só o pedaço até o
+  meio do silêncio (`dados/testes/entonacao/moss/conferir_pausas.py`). Pausa curta pedida (≤ 0,15 s) às vezes some ou
+  cai uma palavra depois; e o MOSS troca palavras em fala longa (4:18b).
 
 ## Resultados até aqui (2026-12-06)
 
