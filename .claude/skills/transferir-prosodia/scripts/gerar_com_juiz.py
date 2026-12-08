@@ -27,6 +27,8 @@ roteiro.json:
 "nivel": true (v13, treinado com a curva relativa à referência): o volume vai relativo ao nível normal do personagem
 (mediana das janelas "normal_en"), não à própria fala.
 "guia": força do CFG (padrão 2,0).
+"pausa": true (adaptador v15): manda só as pausas do ator (sem o progresso quadro a quadro), cada uma levada ao limite de
+palavra do texto PT mais perto da mesma fração das letras já faladas (pontuação ganha empate); `pausas_no_pt`.
 "qualidade": true (adaptador v14): manda também a qualidade da voz do ator (esforço, hnr, tremor; qualidade.py) relativa
 ao normal dele (medianas das janelas "normal_en").
 "ref_lib": true: em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
@@ -54,6 +56,44 @@ import voz_praat  # noqa: E402
 from curvas import medir as medir_curva  # noqa: E402
 import qualidade as medir_qualidade  # noqa: E402
 from prosodia import medir_palavras  # noqa: E402
+
+def pausas_no_pt(curva, texto_pt):
+    """Pausas do ator (curvas.ritmo, quadros na linha do tempo EN) para o texto PT: cada pausa vai para o limite de palavra
+    PT cuja fração de letras já faladas fica mais perto da do ator naquele ponto (pontuação no fim da palavra conta 0,05 a
+    favor); a fala PT é tomada como letras por igual nos quadros sem pausa. Devolve a curva sem "prog" e com a "pausa" nova."""
+    import re
+    prog, pausa = curva.get("prog"), curva.get("pausa")
+    if not prog or not pausa or not any(pausa):
+        return {k: v for k, v in curva.items() if k != "prog"}
+    n = len(pausa)
+    corridas, k = [], 0
+    while k < n:
+        if pausa[k]:
+            j = k
+            while j < n and pausa[j]:
+                j += 1
+            f = prog[k - 1] if k > 0 else 0.0
+            corridas.append((f, j - k)); k = j
+        else:
+            k += 1
+    pal = texto_pt.split()
+    letras = [len(re.findall(r"\w", w)) or 1 for w in pal]
+    acum = np.cumsum(letras) / sum(letras)
+    limites = [(float(acum[m]), pal[m].rstrip()[-1:] in ",.;:?!") for m in range(len(pal) - 1)]
+    fala = n - sum(d for _, d in corridas)
+    novas = []
+    for f, d in corridas:
+        if not limites or not 0.03 < f < 0.97:
+            continue
+        b = min(limites, key=lambda l: abs(l[0] - f) - (0.05 if l[1] else 0))
+        novas.append((b[0], d))
+    saida, feito = [], 0
+    for fb, d in sorted(novas):
+        alvo = int(round(fb * fala))
+        saida += [0] * max(0, alvo - feito) + [1] * d; feito = max(feito, alvo)
+    saida += [0] * max(0, n - len(saida))
+    return {**{k: v for k, v in curva.items() if k != "prog"}, "pausa": saida[:n]}
+
 
 r = json.load(open(sys.argv[1], encoding="utf-8"))
 if not r.get("modelo"):
@@ -178,12 +218,14 @@ for nome_b, b in bracos.items():
         if b.get("curva"):
             a, z = fala["en"]
             trecho = en[int(a * sr_en):int(z * sr_en)]
-            pal = [(w["texto"], w["inicio"] - a, w["fim"] - a) for w in palavras_en([fala["en"]])] if b.get("ritmo") else None
+            pal = [(w["texto"], w["inicio"] - a, w["fim"] - a) for w in palavras_en([fala["en"]])] if b.get("ritmo") or b.get("pausa") else None
             curva = medir_curva(trecho, sr_en, normal_ator(fala), pal)
             k = b.get("escala", 1.0)
             d_db = (nivel(trecho) - nivel_normal(fala)) if b.get("nivel") else 0.0
             curva = {**curva, "st": [None if v is None else v * k for v in curva["st"]],
                      "db": [None if v is None else (v + d_db) * k for v in curva["db"]]}
+            if b.get("pausa"):
+                curva = pausas_no_pt(curva, fala["texto"])
             if b.get("qualidade"):
                 q = medir_qualidade.medir(trecho, sr_en)
                 normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]
