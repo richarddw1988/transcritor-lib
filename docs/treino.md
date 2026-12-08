@@ -417,6 +417,13 @@ inteira: descarregue o resto). Checkpointing do MOSS desligado (dá gradiente Na
 um pouco menos. O LoRA sozinho só aprova mais vozes. Sem página de escuta: os números não dão motivo para ouvir.
 Pontos em `dados/treinos/moss/v1-curva-ator/pontos` (passos 1000, 2000 e 3000, 143 MB cada com o estado do otimizador).
 
+**Teste do sinal (v2-so-curva, 2026-12-08):** LoRA do passo 3000 congelado, codificador novo, só ele aprende
+(400 passos × 4, lr 3e-3, sempre com curva; 11 min, pico 9,9 GiB). Avaliação (80 pares) com a curva certa × sem curva
+× curva de outra fala esticada: antes 4,8151 nas três; passo 200 4,997 / 4,815 / 5,063 (o codificador ainda atrapalha);
+passo 400 4,824 / 4,815 / 4,830. A curva certa fica só 0,006 abaixo da errada e nunca abaixo de sem curva.
+**Conclusão:** somar a curva à entrada de cada quadro não dá ao MOSS informação que ele aproveite; paramos de
+insistir no MOSS para a ênfase por esse caminho. `treinar.py --so-curva --partir --dados` refaz o teste.
+
 ## 5. Estimador de acústica
 
 **Problema:** a voz dublada sai "seca e igual" mesmo quando o personagem fala por telefone ou numa sala com eco. A

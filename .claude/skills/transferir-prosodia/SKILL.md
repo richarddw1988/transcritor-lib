@@ -168,6 +168,8 @@ salva o JSON. Nada vira padrão sem essa escuta.
   seguiu o ator um pouco menos (r tom 0,49 contra 0,60 sem treino). Antes de outro treino assim, rode só o codificador
   (LoRA congelado) umas centenas de passos e veja se a perda com curva cai; se não cair, o sinal não chega ao modelo.
   Medida direta para esses testes: `partes.r_tom`/`r_volume` do juiz.<braço>.json nas aprovadas (curva x ator).
+  Teste feito (v2-so-curva): só o codificador, 400 passos: com a curva certa 4,824, sem 4,815, curva de outra fala
+  4,830. O sinal não chega: não insista no MOSS para a ênfase por curva somada à entrada.
 
 ## Resultados até aqui (2026-12-06)
 

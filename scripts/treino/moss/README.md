@@ -11,7 +11,7 @@ em `D:/Projetos/transcritor-dados/modelos/moss-tts`. Os dados e os pontos vão p
 |---|---|
 | `preparar.py [saida]` | Pega as falas da dublagem brasileira já recortadas para o OmniVoice (`dados/treinos/omnivoice/v8/falas`, vozes de `base-v1-v4`, `v7`, `v8`, curvas de `v13/curvas`), filtra (fim limpo, resíduo ≤ −10 dB, 1–8 s, ≥ 5 falas da mesma voz), escolhe a referência (outra fala da mesma voz, ECAPA ≥ 0,6, 2–8 s) e codifica tudo com o codec. Grava `dados/codigos/<título>.pt`, `pares.json`, `resumo.json`. |
 | `lora_curva.py` | LoRA escrito à mão (sem peft) em q/k/v/o do transformer global e o codificador da curva (3 → 256 → 2560, começa em zero). `salvar`/`carregar` para o treino e para a geração. |
-| `treinar.py <pasta> [--teste 20]` | Treino: modelo congelado em bf16, LoRA r16 + codificador; 20% das amostras sem curva. Grava `pontos/passo-N` e a perda de avaliação com e sem a curva. `--retomar pontos/passo-N` continua de onde parou. |
+| `treinar.py <pasta> [--teste 20]` | Treino: modelo congelado em bf16, LoRA r16 + codificador; 20% das amostras sem curva. Grava `pontos/passo-N` e a perda de avaliação com a curva, sem ela e com a curva de outra fala. `--retomar pontos/passo-N` continua de onde parou; `--so-curva --partir <ponto> --dados <pasta>` treina só o codificador (teste do sinal). |
 
 Gerar com o ponto treinado: `.claude/skills/transferir-prosodia/scripts/moss_gerar.py` com o braço
 `{"moss": true, "ref_lib": true, "tokens": true, "lora": "<pasta>/pontos/passo-N", "curva": true}` e a curva do ator
