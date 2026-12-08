@@ -224,4 +224,7 @@ pergunta ao gemma3 no mesmo formato do Mistral (resposta de um dígito, chance p
 exemplos de rótulo "alta" do Mistral. AUC MUStARD++ / 40 marcas: Mistral 0,88 / 0,84; gemma3 sem exemplo 0,67 / **0,86**
 (corte 0,2: 14/16 com 11 falsas); com 7 exemplos 0,79 / 0,77 (7/16 sem falsas no padrão); com 13, 0,76 / 0,72. O formato
 dígito + logprob sozinho já ordena as marcas como o Mistral; os exemplos ajudam no MUStARD e deixam o gemma3 mais
-conservador nas marcas. Próximo passo é o LoRA do gemma3 com os rótulos (precisa baixar os pesos completos: OK do usuário).
+conservador nas marcas. **LoRA do gemma3 (v1-ironia-mistral, 2026-12-08):** pesos completos (cópia
+unsloth, nf4), perda KL contra as chances do Mistral, 2,8 h. AUC MUStARD++ / marcas: 0,78 / **0,91** (Mistral 0,86 /
+0,84; sem LoRA 0,68 / 0,82), 1,6 s por fala. `intencao_lora.py` mede, `auc_intencao.py` é a régua. Cuidado: quantizar
+na hora passa de 20 GiB e vaza para a memória do sistema; use a cópia `-nf4` (`scripts/treino/gemma3/quantizar.py`).
