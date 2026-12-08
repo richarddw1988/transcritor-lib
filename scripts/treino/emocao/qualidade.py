@@ -10,7 +10,7 @@ Valores absolutos; o treino usa a diferença para a mediana da referência do pa
 diferença para o normal do ator (janelas calmas do mesmo personagem). Grava `<saída>/<título>.qualidade.json`:
 por fala {"incl": [...], "hnr": [...], "trem": [...], "med": {"incl", "hnr", "trem"}} ou null.
 
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/qualidade.py dados/treino/emocao-v8 dados/treino/emocao-v14/qualidade [pastas onde procurar voz/ ...]
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/qualidade.py dados/treinos/omnivoice/v8 dados/treinos/omnivoice/v14/qualidade [pastas onde procurar voz/ ...]
 """
 import glob
 import json

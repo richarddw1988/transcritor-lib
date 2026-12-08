@@ -9,7 +9,7 @@ Marca no texto (`marcar`; a mesma função gera as marcas a partir do inglês na
   - nível de tom da palavra em degraus de 3 semitons, de −2 a +3, colado na palavra: "preço^+2"; nível 0 fica sem marca;
   - ênfase (tom + volume bem acima do resto da fala; no máximo 2 por fala de 4 palavras ou mais): "*preço*^+2".
 
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/prosodia.py dados/treino/emocao-v8 dados/treino/emocao-v11/prosodia [pastas onde procurar voz/ e midias/ ...]
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/prosodia.py dados/treinos/omnivoice/v8 dados/treinos/omnivoice/v11/prosodia [pastas onde procurar voz/ e midias/ ...]
 """
 import glob
 import json

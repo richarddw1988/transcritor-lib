@@ -3,7 +3,7 @@
 Roda na imagem do dublador (OmniVoice, Demucs e speechbrain já instalados), com a GPU livre:
 
   docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface \
-    -v transcritor_separador-cache:/root/.cache/torch -v F:\\...\\dados\\treino\\emocao:/dados \
+    -v transcritor_separador-cache:/root/.cache/torch -v F:\\...\\dados\\treinos\\omnivoice\\base-v1-v4:/dados \
     -v ${PWD}\\scripts\\treino\\emocao:/s --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/preparar.py /dados
 
 Entrada em /dados (ver README.md): central/<nome>.wav (canal central da faixa PT-BR, 44,1 kHz mono) e

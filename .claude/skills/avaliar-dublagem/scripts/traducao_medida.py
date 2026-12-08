@@ -66,8 +66,8 @@ def ollama(sistema, usuario, esquema=None, tokens=200, antes=()):
         return {"erro": str(e)}
 
 
-en, sr = juiz.ler_wav(f"{R}/dados/treino/risada/voz/malcolm_e01.wav")
-tr = json.load(open(f"{R}/dados/treino/risada/transcricoes/malcolm_e01.json", encoding="utf-8"))
+en, sr = juiz.ler_wav(f"{R}/dados/treinos/deteccao/risada/voz/malcolm_e01.wav")
+tr = json.load(open(f"{R}/dados/treinos/deteccao/risada/transcricoes/malcolm_e01.json", encoding="utf-8"))
 pal = [w for f in tr["frases"] for w in f["palavras"]]
 f37 = json.load(open(f"{R}/dados/dublagens/versoes/v37/e01leg_10min.v37.pt.revisar.mkv.dublagem.json", encoding="utf-8"))
 GEN = {"male": "male", "female": "female"}

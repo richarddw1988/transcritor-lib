@@ -9,7 +9,7 @@ Janela: os 0,96 s que terminam 0,1 s depois do fim da voz na linha da legenda (�
 forte da linha). Só frases sem cara de pergunta pelo texto (preparar.py, "interrogativa"): é nelas que o Whisper deixa o
 ponto. Teste: 8ª e 9ª temporadas de HIMYM e os títulos que não são HIMYM, fora do treino.
 
-uso (na imagem do medidor, torch e torchaudio; /risada = dados/treino/risada, /dados = dados/treino/pergunta):
+uso (na imagem do medidor, torch e torchaudio; /risada = dados/treinos/deteccao/risada, /dados = dados/treinos/deteccao/pergunta):
   python detector.py preparar /risada /dados/frases2.json /dados/janelas.npz
   python detector.py treinar /dados/janelas.npz /dados/detector
 """

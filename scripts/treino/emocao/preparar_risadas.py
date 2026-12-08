@@ -17,8 +17,8 @@ Sem legenda (decisão do usuário, 2026-12-01: nada de marcar risada pela SDH). 
    profissional também canta: assim o adaptador aprende a risada soprada, como a do ator.
 
 Imagem do dublador (tokenizador de áudio do OmniVoice), com a GPU livre:
-  docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v <dados/treino/risada>:/det:ro \
-    -v <dados/treino/emocao-v8>:/v8:ro -v <dados/treino/emocao-v7>:/v7:ro -v <dados/treino/emocao>:/v0:ro -v <saida>:/saida \
+  docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v <dados/treinos/deteccao/risada>:/det:ro \
+    -v <dados/treinos/omnivoice/v8>:/v8:ro -v <dados/treinos/omnivoice/v7>:/v7:ro -v <dados/treinos/omnivoice/base-v1-v4>:/v0:ro -v <saida>:/saida \
     -v <scripts/treino>:/s:ro --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/emocao/preparar_risadas.py
 Os títulos: os que têm voz em inglês em /det/voz e voz PT em /v8/voz, /v7/voz ou /v0/voz (as falas vêm de /v8/falas ou
 /v7/falas; /v8 é opcional).

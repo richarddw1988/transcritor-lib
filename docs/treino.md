@@ -66,8 +66,8 @@ Perda só no alvo. O serviço carrega o adaptador sem `peft` (`docker/dublador/l
 etiqueta (`DUBLADOR_LORA_MODO=emocao`).
 
 **Dados:** faixa PT-BR dos títulos da seção 3, transcrita pela lib, canal central separado pelo Demucs `htdemucs_ft` a
-24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55). Ficam em `dados/treino/emocao/` do clone principal
-(`F:\Projeto\transcritor-lib\dados\treino\emocao`), fora do Git.
+24 kHz, recortada por frase (1–15 s, confiança ≥ 0,55). Ficam em `dados/treinos/omnivoice/base-v1-v4/` do clone principal
+(`F:\Projeto\transcritor-lib\dados\treinos\omnivoice\base-v1-v4`), fora do Git.
 
 | Rodada | Data | Etiquetas | Pares / passos | Tempo / pico de VRAM | Resultado | Destino |
 |---|---|---|---|---|---|---|
@@ -360,9 +360,9 @@ guardar as janelas em float16 (em float32 passava de 14 GB e o contêiner morria
 
 Leitura: na voz separada acha as risadas, mas dispara em outros sons de voz sem palavra (grito, "Whee!", respiração),
 que a SDH nem sempre marca como risada; 3 falsos por minuto inviabilizam pôr `[laughter]` na dublagem. Sem título novo
-com SDH, os dados de risada são poucos (343 janelas). Pesos em `F:\Projeto\transcritor-lib\dados\treino\risada\v1` e `v2` (fora do Git).
+com SDH, os dados de risada são poucos (343 janelas). Pesos em `F:\Projeto\transcritor-lib\dados\treinos\deteccao\risada\v1` e `v2` (fora do Git).
 
-**Risada "cantada" na lib (investigação de 2026-12-03, `F:/Projeto/transcritor-lib/dados/treino/emocao-v5/risada_ref.py`, `risada_sel.py`,
+**Risada "cantada" na lib (investigação de 2026-12-03, `F:/Projeto/transcritor-lib/dados/treinos/omnivoice/v5-v6/risada_ref.py`, `risada_sel.py`,
 `risada_conv.py`, `risada_multi.py` e a dublagem v33e):** na lib (v33b/v33c) a risada gerada sai com 58 a 90% de quadros
 com tom, contra 36 a 44% nos .v7b aprovados e 19 a 21% no ator. Mudando uma coisa por vez a partir do .v7b, nas risadas
 de 1:22 e 1:39 do Malcolm E01, 8 sementes cada (soprada = menos de 45% com tom):
@@ -396,7 +396,7 @@ vozes secas passam por canais sorteados (`canal.py`: equalização, telefone, al
 aprende a devolver os parâmetros sorteados. Não precisa de rótulo nem de baixar nada (imagem do avaliador).
 
 **Dados:** 4.821 vozes secas do cache do OmniVoice + 3.011 falas da dublagem profissional (4,55 h), preparadas por
-`dados.py` em `F:\Projeto\transcritor-lib\dados\treino\acustica` (fora do Git). Pares inglês × profissional e fundos reais da v2/v3: `preparar_v2.py` e `fundos_v3.py`.
+`dados.py` em `F:\Projeto\transcritor-lib\dados\treinos\acustica` (fora do Git). Pares inglês × profissional e fundos reais da v2/v3: `preparar_v2.py` e `fundos_v3.py`.
 
 | Versão | Mudança | Treino | Resultado | Destino |
 |---|---|---|---|---|
@@ -435,8 +435,9 @@ original); o modelo convertido para o Speaches foi apagado e o adaptador não fo
 | Scripts de treino e medida | `scripts/treino/`, `scripts/medir/` | sim | — |
 | Pesos em uso (acústica v1, emoção v4) | `docker/dublador/acustica/`, `modelos/emocao-v4/` | sim |  — |
 | Pesos não adotados (acústica v2, v3 sala, v3 bandas) e métricas de todas | `modelos/acustica-*/` | sim | — |
-| Recortes e etiquetas da emoção | `F:\Projeto\transcritor-lib\dados\treino\emocao` | não (mídia) | refazer do `dados/videos` (~1 h de preparo, pico 5,02 GB) |
-| Recortes da acústica | `F:\Projeto\transcritor-lib\dados\treino\acustica` | não (mídia) | `dados.py` |
+| Recortes e etiquetas da emoção | `F:\Projeto\transcritor-lib\dados\treinos\omnivoice\base-v1-v4` | não (mídia) | refazer do `dados/videos` (~1 h de preparo, pico 5,02 GB) |
+| Recortes da acústica | `F:\Projeto\transcritor-lib\dados\treinos\acustica` | não (mídia) | `dados.py` |
+| Cada treino (dados preparados, pontos salvos, bancadas, logs) | `dados\treinos\<motor>\<versão>` (`omnivoice\v7` … `v15`, `moss\v1-curva-ator`, `deteccao\risada`, `deteccao\pergunta`); índice com o resultado de cada versão em `dados\treinos\LEIAME.md` | não | refazer pelos scripts de `scripts/treino/<motor>` |
 | Medidas de validação e teste | `F:\Projeto\transcritor-lib\dados\conjuntos\referencias` | não | `scripts/medir`, `validar*.py` |
 | Bases baixadas (OmniVoice, Whisper) | volumes Docker `transcritor-dublador-hf`, `transcritor-treino-hf` | não | baixam de novo |
 | Títulos DUAL | `dados/videos` | não | **não se recriam: guardar fora** |

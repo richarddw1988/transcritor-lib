@@ -20,7 +20,7 @@ Em cada título com voz EN separada (detecção, 16 kHz) e falas preparadas (pre
    referência (outra pessoa rindo, ex.: a fala mais perto é de quem perguntou).
 
   docker run --rm --gpus all --add-host host.docker.internal:host-gateway -v transcritor-dublador-hf:/root/.cache/huggingface \
-    -v transcritor_separador-cache:/root/.cache/torch -v <dados/treino/risada>:/det:ro -v <dados/treino/emocao-v8>:/v8:ro \
+    -v transcritor_separador-cache:/root/.cache/torch -v <dados/treinos/deteccao/risada>:/det:ro -v <dados/treinos/omnivoice/v8>:/v8:ro \
     -v <emocao-v7>:/v7:ro -v <emocao>:/v0:ro -v <pasta dos .flac>:/en44:ro -v <saída>:/saida -v <scripts/treino>:/s:ro \
     --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/emocao/preparar_risadas_en.py
 Um título por arquivo em /en44. O Speaches precisa

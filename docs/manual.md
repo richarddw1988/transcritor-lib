@@ -165,7 +165,7 @@ constrói de novo; à mão, `docker compose build dublador` e `docker compose up
 | `dicionario` | `dicionario.db` (seção 4.6), os dumps do Wiktionary e as listas de frequência que o geram |
 | `modelos` | `bert` (homófonos, gerado pelo script), `acustica` e `backup` (cópias dos pesos treinados aqui) |
 | `conjuntos` | conjuntos de medida (`coraa`, `fleurs`, `ami`) e `referencias` (os trechos de teste de 10 min e suas medidas) |
-| `treino` | um assunto por pasta: `emocao` (9 títulos), `emocao-v5`, `emocao-v7` (41 títulos), `risada` (detector), `acustica` |
+| `treinos` | um treino por pasta, `<motor>/<versão>`: `omnivoice/` (adaptador da voz: `base-v1-v4` com os recortes de 9 títulos, `v5-v6`, `v7` (41 títulos), `v8` … `v15`), `moss/` (MOSS-TTS, `v1-curva-ator`), `deteccao/` (`risada`, `pergunta`), `acustica`; índice em `dados/treinos/LEIAME.md` |
 | `dublagens` | `versoes` (uma pasta por versão dublada nas rodadas de escuta) e `cache` (vozes já geradas) |
 | `testes` | testes à parte (`asd`, `calibracao-avaliador`, páginas de `escuta-emocao`) |
 | `gravacoes` | gravações da voz do usuário (`scripts/gravar-frases.ps1`); nunca viram referência de voz |

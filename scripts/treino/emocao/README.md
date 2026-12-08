@@ -3,7 +3,7 @@
 Ensina o fine-tune pt-BR do OmniVoice (`edwixx/omnivoice-brpt-v15`, a voz da dublagem) a seguir uma etiqueta de emoção
 na instrução: `portuguese accent, angry, shouting`, `portuguese accent, sad`, `portuguese accent, whisper`... Os dados
 são as falas da **dublagem brasileira** dos títulos DUAL de `dados/videos`. Dos dados, só o adaptador adotado vai para o
-Git (`modelos/emocao-v7`; as falas ficam em `dados/treino/emocao/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
+Git (`modelos/emocao-v7`; as falas ficam em `dados/treinos/omnivoice/base-v1-v4/`). Nunca use `dados/gravacoes` (voz do usuário). Números e decisão:
 [docs/modelos.md](../../../docs/modelos.md) e [docs/dublagem.md](../../../docs/dublagem.md).
 
 | Arquivo | O que faz |
@@ -14,7 +14,7 @@ Git (`modelos/emocao-v7`; as falas ficam em `dados/treino/emocao/`). Nunca use `
 | `treinar.py` | `--prosodia PASTA` (v11) troca o texto do alvo pelo texto marcado de `prosodia.py` (`--sem-marca 0.2`: fração sem as marcas). Pares (referência neutra da mesma voz → fala com emoção) e treino LoRA com o código do pacote (`omnivoice.training`: construtor, processador, colador, `OmniTrainer`); `--teste N` só mede memória e tempo; `--raiva-forte DB ST` (v10) põe nos reforços (repetidos `--repetir-reforco` vezes) as raivas e gritos com volume ≥ DB e tom ≥ ST acima do normal da voz, e passa a neutra a raiva sem grito com volume e tom ≤ 0 |
 | `bancada.py` | As mesmas falas sem adaptador e com cada adaptador, em vozes criadas pela instrução: timbre (ECAPA com a amostra), tom, dinâmica; para escolher o passo antes de dublar |
 | `preparar_sons.py` | Risadas e suspiros da dublagem (adaptador v5): onde a legenda SDH em inglês marca [laughs]/[sighs], o maior trecho de voz fora das palavras na voz separada PT (0,25–2,5 s) vira alvo com o texto `[laughter]`/`[sigh]`; a fala mais perto diz de quem é a voz. Legenda com `_TESTE` no nome é pulada. `treinar.py --sons PASTA --repetir-sons 3 --excluir sorveteiro --neutras 2` |
-| `preparar_risadas.py` | Risadas do v8 achadas pelo **áudio original em inglês**, não pela legenda: na voz separada EN, trechos fora das frases (0,25–2 s) com probabilidade ≥ 0,7 nos detectores v4 e v5 (`dados/treino/risada`, o menor dos dois); o maior trecho de voz fora das palavras PT ao redor vira alvo `[laughter]` com referência neutra da mesma voz. Fica fora a risada PT com parte com tom > 0,6 (cantada) ou com o mesmo som da voz EN (correlação > 0,5: claque ou ator sem dublagem); a soprada (tom ≤ 0,45) é repetida 3×. A SDH só confere. `treinar.py --sons dados/treino/emocao-v8/risadas` (o campo `repetir` de cada som multiplica `--repetir-sons`) |
+| `preparar_risadas.py` | Risadas do v8 achadas pelo **áudio original em inglês**, não pela legenda: na voz separada EN, trechos fora das frases (0,25–2 s) com probabilidade ≥ 0,7 nos detectores v4 e v5 (`dados/treinos/deteccao/risada`, o menor dos dois); o maior trecho de voz fora das palavras PT ao redor vira alvo `[laughter]` com referência neutra da mesma voz. Fica fora a risada PT com parte com tom > 0,6 (cantada) ou com o mesmo som da voz EN (correlação > 0,5: claque ou ator sem dublagem); a soprada (tom ≤ 0,45) é repetida 3×. A SDH só confere. `treinar.py --sons dados/treinos/omnivoice/v8/risadas` (o campo `repetir` de cada som multiplica `--repetir-sons`) |
 | `filtrar_risadas.py` | Risadas de `preparar_risadas.py` filtradas pela forma dos pulsos (v9): ficam as de 3 ou mais pulsos a até 250 ms um do outro com queda de 5 dB ou mais (risada ligada, com respiro), as com ar (planura ≥ 0,01) repetidas 3×; rajada única, cantada e suspiro saem. No v8: 80 de 274, 23 com ar. `python filtrar_risadas.py <risadas> <bases com voz/...> <saída>` |
 | `preparar_risadas_en.py` | Risadas dos **próprios atores, em inglês** (v9): candidatos e probabilidade como `preparar_risadas.py`; o alvo é a risada separada de novo em banda cheia do canal central EN (`/en44/<título>.flac`, extraído antes com ffmpeg no Windows: a imagem não tem ffmpeg) e a referência é uma fala neutra do mesmo personagem (ECAPA ≥ 0,5), o mesmo trecho em inglês transcrito pelo Speaches e recortado da 1ª à última palavra. Fica fora referência com menos de 3 palavras ou 1,2 s e risada com tom fora de −4 a +10 semitons da referência (outra pessoa rindo). Grava `<título>.ref.pt` além dos tokens; `treinar.py` usa o par como está (`ref_propria`) |
 | `pulsos_risada.py` | Forma da risada: pulsos (picos a até 14 dB do topo, vale de 5 dB), duração a −10 dB, ataque, queda em 50 ms, intervalo, parte com tom, planura espectral (ar) e variação do tom. Usado por `filtrar_risadas.py` e nas medidas das risadas geradas |
@@ -30,7 +30,7 @@ Git (`modelos/emocao-v7`; as falas ficam em `dados/treino/emocao/`). Nunca use `
 
 ## Passo a passo
 
-Rode com a GPU livre (nenhum outro serviço nem outra sessão usando). `DADOS` = `F:\Projeto\transcritor-lib\dados\treino\emocao`.
+Rode com a GPU livre (nenhum outro serviço nem outra sessão usando). `DADOS` = `F:\Projeto\transcritor-lib\dados\treinos\omnivoice\base-v1-v4`.
 
 ```powershell
 # 1. Faixa PT-BR de cada título (S01E01 fica de fora: é a mídia de teste da dublagem)

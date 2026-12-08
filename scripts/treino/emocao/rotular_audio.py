@@ -7,7 +7,7 @@ other, sad, surprised, unknown), no trecho de fala (`inicio_fala`..`fim_fala`) d
 
 Roda na imagem do separador com o funasr (o volume `emocao-cache` guarda o modelo e o pip):
 
-  docker run --rm -v emocao-cache:/root/.cache -v F:\\...\\dados\\treino\\emocao:/dados -v ${PWD}\\scripts\\treino\\emocao:/s \
+  docker run --rm -v emocao-cache:/root/.cache -v F:\\...\\dados\\treinos\\omnivoice\\base-v1-v4:/dados -v ${PWD}\\scripts\\treino\\emocao:/s \
     --entrypoint bash transcritor/separador:demucs-4.0.1 -c "pip install -q funasr && python /s/rotular_audio.py /dados"
 
 Sem `--gpus` roda na CPU (não disputa a GPU com a dublagem). Título já rotulado é pulado.

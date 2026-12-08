@@ -11,7 +11,7 @@ separada, 24 kHz), mede a 25 quadros por segundo (o passo dos tokens do OmniVoic
 Grava `<saída>/<título>.curva.json` (por fala {"st": [...], "db": [...]} ou null). O jeito de virar a entrada do
 modelo (suavizar, preencher, reamostrar) é `docker/dublador/curva.py`, o mesmo do servidor.
 
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/curvas.py dados/treino/emocao-v8 dados/treino/emocao-v11/prosodia dados/treino/emocao-v12/curvas [pastas onde procurar voz/ ...]
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/curvas.py dados/treinos/omnivoice/v8 dados/treinos/omnivoice/v11/prosodia dados/treinos/omnivoice/v12/curvas [pastas onde procurar voz/ ...]
 """
 import glob
 import json

@@ -4,8 +4,8 @@ segundos e a palavra enfatizada), no mesmo formato que traducao_medida.py manda 
 
 Use um episódio que NÃO seja a mídia de teste (Malcolm S01E01): o padrão é o Malcolm E02 (mesma série, fora do teste).
   .venv-medidas/Scripts/python -X utf8 .claude/skills/avaliar-dublagem/scripts/exemplos_adaptacao.py <saida.json> [N] [titulo]
-Entradas (dados/treino): risada/voz/<titulo>.wav (voz separada do inglês), risada/transcricoes/<titulo>.json (inglês
-com palavras), emocao/midias/<titulo>.pt.mka.transcricao.json (faixa PT-BR profissional).
+Entradas (dados/treinos): deteccao/risada/voz/<titulo>.wav (voz separada do inglês), deteccao/risada/transcricoes/<titulo>.json (inglês
+com palavras), omnivoice/base-v1-v4/midias/<titulo>.pt.mka.transcricao.json (faixa PT-BR profissional).
 Par aceito: inglês com 5+ palavras e 1,5-6 s; fala PT começando e terminando a até 0,4 s da inglesa. Escolhe N (8)
 espalhados pelo episódio, metade com pausa no meio.
 """
@@ -24,10 +24,10 @@ import juiz  # noqa: E402
 SAIDA = sys.argv[1]
 N = int(sys.argv[2]) if len(sys.argv) > 2 else 8
 T = sys.argv[3] if len(sys.argv) > 3 else "malcolm_e02"
-D = f"{R}/dados/treino"
-en, sr = juiz.ler_wav(f"{D}/risada/voz/{T}.wav")
-fe = json.load(open(f"{D}/risada/transcricoes/{T}.json", encoding="utf-8"))["frases"]
-fp = json.load(open(f"{D}/emocao/midias/{T}.pt.mka.transcricao.json", encoding="utf-8"))["frases"]
+D = f"{R}/dados/treinos"
+en, sr = juiz.ler_wav(f"{D}/deteccao/risada/voz/{T}.wav")
+fe = json.load(open(f"{D}/deteccao/risada/transcricoes/{T}.json", encoding="utf-8"))["frases"]
+fp = json.load(open(f"{D}/omnivoice/base-v1-v4/midias/{T}.pt.mka.transcricao.json", encoding="utf-8"))["frases"]
 
 
 def segmentos(ws):

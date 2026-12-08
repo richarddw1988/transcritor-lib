@@ -7,6 +7,8 @@ Roda no ambiente do MOSS (dados/moss-tts/.venv: PyTorch 2.9.1, Transformers 5; n
 
 Do roteiro: "saida", "sementes", "falas" ("texto_moss" = texto com as pausas, senão "texto"; "janela"; "ref") e o braço:
   {"moss": true, "tokens": true (duração total = janela), "ref_lib": true (usa <saida>/ref_lib/<ref>.wav), "idioma": "Portuguese",
+   "lora": pasta pontos/passo-N do LoRA com curva (scripts/treino/moss), "curva": true (a curva do ator, de
+   <saida>/curvas_ator.json gravado pelo curvas_do_ator.py; precisa de "tokens": true para alinhar),
    "textos": {fala: texto deste braço (ex.: palavras de ênfase em MAIÚSCULAS)}, "instrucao"/"instrucoes": {fala: instrução}}
 Grava <saida>/<braço>/bruto/<fala>_s<semente>.wav (mono, 24 kHz) e bruto/info.json (tempo e pico de VRAM).
 Modelo (9,1 GB) e codec (4,2 GB em bf16) não cabem juntos nos 12 GB: codifica as referências, troca para o modelo, gera
@@ -23,6 +25,7 @@ import torchaudio
 from transformers import AutoModel, AutoProcessor
 
 MODELOS = os.environ.get("MOSS_MODELOS", "D:/Projetos/transcritor-dados/modelos/moss-tts")
+RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 TAXA = 24000
 
 r = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -56,7 +59,22 @@ torch.cuda.empty_cache()
 torch.cuda.reset_peak_memory_stats()
 
 modelo = AutoModel.from_pretrained(f"{MODELOS}/MOSS-TTS-Local-Transformer-v1.5", trust_remote_code=True,
-                                   attn_implementation="sdpa", torch_dtype=torch.bfloat16).to("cuda").eval()
+                                   attn_implementation="sdpa", dtype=torch.bfloat16).to("cuda").eval()
+cond = {"k": 0, "c": None}
+if b.get("lora"):  # LoRA com a curva (scripts/treino/moss): a curva do ator entra somada à entrada de cada quadro gerado
+    sys.path.insert(0, os.path.join(RAIZ, "scripts", "treino", "moss"))
+    import lora_curva
+    codificador = lora_curva.carregar(b["lora"], modelo)
+    curvas_ator = json.load(open(os.path.join(r["saida"], "curvas_ator.json"), encoding="utf-8")) if b.get("curva") else {}
+    original = modelo._build_inputs_embeds
+
+    def com_curva(ids):
+        e = original(ids)
+        if cond["c"] is not None and cond["k"] < cond["c"].shape[0]:
+            e[:, -1] = e[:, -1] + cond["c"][cond["k"]].to(e.dtype)
+        cond["k"] += 1
+        return e
+    modelo._build_inputs_embeds = com_curva
 pico_modelo = torch.cuda.max_memory_allocated() / 2**20
 saidas = []
 with torch.no_grad():
@@ -68,8 +86,13 @@ with torch.no_grad():
         msg = proc.build_user_message(text=texto, reference=[codigos[fala["ref"]]], tokens=tokens, instruction=instrucao,
                                       language=b.get("idioma", "Portuguese"))
         lote = proc([[msg]], mode="generation")
+        cond["c"] = None  # sem curva para esta fala, nada da anterior
+        if b.get("lora") and nome in curvas_ator and tokens:
+            with torch.no_grad():
+                cond["c"] = codificador(lora_curva.curva_quadros(curvas_ator[nome]["st"], curvas_ator[nome]["db"], tokens).cuda())
         for sem in range(sementes):
             torch.manual_seed(sem)
+            cond["k"] = 0
             t0 = time.time()
             out = modelo.generate(input_ids=lote["input_ids"].to("cuda"), attention_mask=lote["attention_mask"].to("cuda"),
                                   max_new_tokens=int(janela * 12.5 * 2) + 60, do_sample=True, audio_temperature=1.7,

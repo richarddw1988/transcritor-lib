@@ -8,7 +8,7 @@ verbal do OmniVoice ("[laughter]" ou "[sigh]"); a fala mais perto no tempo diz d
 referência neutra pela impressão dela).
 
 Roda na imagem do dublador (tokenizador de áudio do OmniVoice), com a GPU livre:
-  docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v <dados/treino/emocao>:/dados:ro \
+  docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v <dados/treinos/omnivoice/base-v1-v4>:/dados:ro \
     -v <sdh>:/sdh:ro -v <saida>:/saida -v <scripts/treino/emocao>:/s --entrypoint python \
     transcritor/dublador:omnivoice-0.2.4 /s/preparar_sons.py /dados /sdh /saida
 Entrada: /sdh/<nome>.srt (legenda SDH em inglês do título; o arquivo com "_TESTE" no nome é pulado: título de teste).

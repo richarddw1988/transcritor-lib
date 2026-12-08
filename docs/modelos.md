@@ -36,7 +36,7 @@ UTMOS22 strong copiado na imagem, sem `torch.hub`; ver [docker/avaliador](../doc
 (411 MB, conferidos pelo SHA-256 e lidos como tensores) no volume `transcritor-avaliador-cache`.
 A imagem anterior, `transcritor/avaliador:qwen2.5-omni-7b`, e o volume `transcritor-avaliador-hf` (~30 GB, o Qwen2.5-Omni
 7B) não são mais usados e foram apagados em 2026-12-03 (limpeza de espaço). Para refazer: `docker build` da imagem a partir do `docker/avaliador` no commit anterior a 2026-11-29 e baixar `Qwen/Qwen2.5-Omni-7B` do huggingface.co (~21 GB) para o volume na primeira chamada. Também apagadas nessa limpeza as imagens de teste `transcritor/dublador:risada-teste`, `transcritor/dublador:teste-cache`, `transcritor/dublador:omnivoice-0.2.3` (a anterior à 0.2.4; refaz com `docker compose build dublador` no commit dela), `teste-asd:1` (refaz pelo `Dockerfile` de `dados/testes/asd`) e `ghcr.io/speaches-ai/speaches:latest-cuda-12.6.3` (sem uso; a lib usa a 0.8.3).
-Limpeza de 2026-12-04 (OK do usuário): apagado o volume `transcritor_ollama` (22,9 GB, a cópia antiga dos modelos do Ollama; o serviço usa `D:\Projetos\ollama\models`, com os 11 modelos), o áudio em inglês extraído para o adaptador v9 (`dados/treino/emocao-v9/en44`, 7 GB; refaz com `extrair_en.py` da pasta, ~20 min), as janelas da 1ª tentativa do detector de pergunta (`janelas.npz`, janela errada), a dublagem v34 e o cache dela (`cache-v8`).
+Limpeza de 2026-12-04 (OK do usuário): apagado o volume `transcritor_ollama` (22,9 GB, a cópia antiga dos modelos do Ollama; o serviço usa `D:\Projetos\ollama\models`, com os 11 modelos), o áudio em inglês extraído para o adaptador v9 (`dados/treinos/omnivoice/v9/en44`, 7 GB; refaz com `extrair_en.py` da pasta, ~20 min), as janelas da 1ª tentativa do detector de pergunta (`janelas.npz`, janela errada), a dublagem v34 e o cache dela (`cache-v8`).
 
 ### Dublagem
 
@@ -952,7 +952,7 @@ aceleração da v21): a voz gerada com o adaptador termina mais seca, caindo 12 
 105,43 s), contra 60 a 80 ms na v21. Causa provável, não confirmada:
 os recortes do treino terminam a ~0,15 s do fim da fala, e o adaptador aprendeu fins abruptos.
 **Não adotados:** os adaptadores v2 e v3 foram apagados (treinados aqui, nada a baixar: os comandos estão em
-[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treino/emocao`). A emoção
+[scripts/treino/emocao](../scripts/treino/emocao/README.md), com os rótulos do áudio em `dados/treinos/omnivoice/base-v1-v4`). A emoção
 continua experimental e desligada, com o adaptador v1 no serviço.
 
 **Emoção na voz, 3ª rodada: recortes terminando em silêncio e mais dois títulos** (2026-11-28; experimental,
@@ -1008,8 +1008,8 @@ das mesmas rodadas também mudam o que se diz ("Was lovely." → "Que ótimo!", 
 "Not on my watch." → "Não, por aqui."): é do encurtamento da dublagem, com ou sem emoção, e não foi corrigido aqui.
 **Decisão:** a emoção continua experimental e desligada. O v4 passa a ser o adaptador do serviço (`DUBLADOR_LORA` →
 `emocao/v4` no `docker-compose.yml`) no lugar do v1, que termina as falas secas (−18 dB) e foi apagado do volume e de
-`dados/treino/emocao/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
-`dados/treino/emocao/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
+`dados/treinos/omnivoice/base-v1-v4/lora` (treinado aqui, nada a baixar; os recortes antigos ficaram em
+`dados/treinos/omnivoice/base-v1-v4/falas-recorte1`). Desde 2026-11-30 o v4 está no repositório (`modelos/emocao-v4`, 40.411.944 bytes,
 SHA-256 `46c73215e2559db5f1420214a8867223a60be6de38b5026b9b8ea7e83e054034`) e o `preparar-ambiente.ps1` o copia para o
 volume; os estimadores de acústica de todas as versões (só a v1 em uso) estão em `modelos/acustica-*`.
 
@@ -1234,7 +1234,7 @@ v28e (commit c81d553) foi medida em três conjuntos com as réguas de [scripts/m
 medem voz e fundo **separados** (a razão voz/fundo engana com a sala ligada). Conjuntos: **Malcolm S01E01** (10 min,
 validação) e os testes nunca vistos **Welcome to Derry S00E01** (5:00–15:00) e **Superman 2025** (20:00–30:00), dublados
 com a configuração da v28e e sem dicas manuais. **Derry e Superman ficam fora de qualquer treino do pós-processamento
-acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treino/emocao` e entraram no
+acústico** (estimador de acústica e o que vier dele); observação: os dois já estão em `dados/treinos/omnivoice/base-v1-v4` e entraram no
 treino do adaptador de emoção v4 (desligado por padrão). Cópias da v27, da v28e e dos três conjuntos (mídia, relatórios,
 medidas) em `F:\Projeto\transcritor-lib\dados\conjuntos\referencias` (fora do repositório).
 

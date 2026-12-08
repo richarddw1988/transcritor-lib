@@ -1,6 +1,6 @@
 """Dados da v2 do estimador: (a) voz sintética passada pelo separador e (b) pares inglês × dublagem profissional.
 
-uso: python preparar_v2.py --dados PASTA_DADOS --videos dados/videos --treino-emocao dados/treino/emocao [--minutos 20]
+uso: python preparar_v2.py --dados PASTA_DADOS --videos dados/videos --treino-emocao dados/treinos/omnivoice/base-v1-v4 [--minutos 20]
 Precisa do contêiner `separador` ligado (POST /fundo) e da GPU livre (skill gpu-compartilhada).
 
 (a) separados: recortes de treino.npy e retido.npy (dados.py) passam pelo canal sorteado (canal.py), são misturados

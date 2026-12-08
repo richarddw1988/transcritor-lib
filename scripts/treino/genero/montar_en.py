@@ -1,11 +1,11 @@
-"""2ª página de marcação (2026-12-04): falas da voz ORIGINAL em inglês separada (dados/treino/risada/voz, 16 kHz),
+"""2ª página de marcação (2026-12-04): falas da voz ORIGINAL em inglês separada (dados/treinos/deteccao/risada/voz, 16 kHz),
 150-350 Hz, para menino/menina/homem/mulher/não sei. Malcolm E01-E04 pelas frases da transcrição EN (E01 é a mídia de
 teste da dublagem: marcado "teste"), Derry pela legenda SDH, HIMYM T1 só a abertura (os filhos do Ted no sofá).
 Sorteio estratificado pelo tom, com o dobro de peso acima de 220 Hz (onde estão os meninos)."""
 import json, os, re, random, subprocess, wave
 import numpy as np
 
-R = "F:/Projeto/transcritor-lib/dados/treino/risada"
+R = "F:/Projeto/transcritor-lib/dados/treinos/deteccao/risada"
 S = "F:/Projeto/transcritor-lib/dados/testes/marcar-genero/en"
 os.makedirs(S + "/audio", exist_ok=True)
 random.seed(4)

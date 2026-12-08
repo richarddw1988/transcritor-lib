@@ -13,7 +13,7 @@ profissional chega em cada braço.
 
 Cada voz gerada passa pela barreira do juiz (juiz.bancada); o resumo é só das aprovadas, com "reprovadas" ao lado.
 Dublador ligado (porta 8003) com o adaptador v12 (curvas) e Speaches (8000, para o juiz).
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/auditoria_emocao.py dados/treino <saida.json> [N]
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/auditoria_emocao.py dados/treinos/omnivoice <saida.json> [N]
 """
 import base64
 import io
@@ -35,11 +35,11 @@ from prosodia import ler_wav  # noqa: E402
 T, SAIDA = sys.argv[1], sys.argv[2]
 N = int(sys.argv[3]) if len(sys.argv) > 3 else 16
 TITULO, MODELO = "sorveteiro", "edwixx/omnivoice-brpt-v15"
-falas = json.load(open(f"{T}/emocao-v8/falas/{TITULO}.json", encoding="utf-8"))
-rot = json.load(open(f"{T}/emocao-v8/falas/{TITULO}.rotulos.json", encoding="utf-8"))
-curvas = json.load(open(f"{T}/emocao-v12/curvas/{TITULO}.curva.json", encoding="utf-8"))
-ecapa = np.load(f"{T}/emocao-v8/falas/{TITULO}.ecapa.npy")
-x, sr = ler_wav(f"{T}/emocao/voz/{TITULO}.wav")
+falas = json.load(open(f"{T}/v8/falas/{TITULO}.json", encoding="utf-8"))
+rot = json.load(open(f"{T}/v8/falas/{TITULO}.rotulos.json", encoding="utf-8"))
+curvas = json.load(open(f"{T}/v12/curvas/{TITULO}.curva.json", encoding="utf-8"))
+ecapa = np.load(f"{T}/v8/falas/{TITULO}.ecapa.npy")
+x, sr = ler_wav(f"{T}/base-v1-v4/voz/{TITULO}.wav")
 sem = ecapa @ ecapa.T
 dur = lambda f: f["fim"] - f["inicio"]  # noqa: E731
 neutras = [k for k, (f, r) in enumerate(zip(falas, rot)) if r["emocao"] == "neutral" and r["entrega"] == "normal" and 2.5 <= dur(f) <= 10]

@@ -4,7 +4,7 @@ Por título, do tom mais alto ao mais baixo, sem repetir demais a mesma voz (ECA
 import json, os, subprocess, wave
 import numpy as np
 
-T = "F:/Projeto/transcritor-lib/dados/treino"
+T = "F:/Projeto/transcritor-lib/dados/treinos/omnivoice"
 S = "F:/Projeto/transcritor-lib/dados/testes/marcar-genero"
 COTA = {"malcolm_e02": 25, "malcolm_e03": 25, "malcolm_e04": 25, "derry_e00": 25, "lugar_silencioso": 5,
         "lugar_silencioso_dia_um": 10, "quase_irmaos": 10, "himym_s08e01": 10, "silent_hill_regresso": 5, "superman": 5}
@@ -12,7 +12,7 @@ LO, HI = 12 * np.log2(180), 12 * np.log2(300)
 
 
 def voz(t):
-    for d in ("emocao", "emocao-v7", "emocao-v8"):
+    for d in ("base-v1-v4", "v7", "v8"):
         p = f"{T}/{d}/voz/{t}.wav"
         if os.path.exists(p):
             return p
@@ -20,8 +20,8 @@ def voz(t):
 
 itens = []
 for t, cota in COTA.items():
-    falas = json.load(open(f"{T}/emocao-v8/falas/{t}.json", encoding="utf-8"))
-    e = np.load(f"{T}/emocao-v8/falas/{t}.ecapa.npy")
+    falas = json.load(open(f"{T}/v8/falas/{t}.json", encoding="utf-8"))
+    e = np.load(f"{T}/v8/falas/{t}.ecapa.npy")
     e = e / (np.linalg.norm(e, axis=1, keepdims=True) + 1e-9)
     cand = [i for i, x in enumerate(falas) if x.get("tom") and LO <= x["tom"] <= HI
             and 0.8 <= x["fim_fala"] - x["inicio_fala"] <= 6 and x["confianca"] >= 0.6]

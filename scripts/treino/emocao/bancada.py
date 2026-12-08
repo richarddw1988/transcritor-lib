@@ -3,7 +3,7 @@
 Para escolher o passo do treino e ver se a voz muda de timbre antes de dublar um episódio inteiro. Roda na imagem do
 dublador (usa o `falar` do servidor, o mesmo caminho da lib):
 
-  docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v F:\\...\\dados\\treino\\emocao:/dados \
+  docker run --rm --gpus all -v transcritor-dublador-hf:/root/.cache/huggingface -v F:\\...\\dados\\treinos\\omnivoice\\base-v1-v4:/dados \
     -v ${PWD}\\scripts\\treino\\emocao:/s -v ${PWD}\\docker\\dublador:/app -v <saida>:/saida --entrypoint python \
     transcritor/dublador:omnivoice-0.2.4 /s/bancada.py /saida/falas.json /saida base v4=/dados/lora-v4/passo-350 novo=/dados/lora-v5/passo-500
 

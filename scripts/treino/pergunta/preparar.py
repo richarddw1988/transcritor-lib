@@ -5,7 +5,7 @@ Whisper põe ponto, a legenda tem "?" e o ator sobe +6 semitons no fim. A legend
 item com uma frase só (sem diálogo "-", sem [som], sem ♪) que termina em "?" é pergunta; em "." ou "!", afirmação.
 
   python preparar.py <pasta com sdh/<título>.srt e voz/<título>.wav (16 kHz)> <saída.json> [títulos a deixar de fora...]
-Usa dados/treino/risada (vozes separadas e legendas da detecção de risada). Só numpy.
+Usa dados/treinos/deteccao/risada (vozes separadas e legendas da detecção de risada). Só numpy.
 """
 import glob
 import json

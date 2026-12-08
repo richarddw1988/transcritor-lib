@@ -8,7 +8,7 @@ Mudanças, uma por suspeita da 1ª:
   3. Só as frases sem cara de pergunta pelo texto (preparar.py, "interrogativa"): nas outras o texto em inglês já basta
      (81% delas têm "?" na legenda). O áudio é para as que o Whisper deixa com ponto.
 
-Etapas (na imagem do separador com o funasr; /pergunta = dados/treino/pergunta, /risada = dados/treino/risada):
+Etapas (na imagem do separador com o funasr; /pergunta = dados/treinos/deteccao/pergunta, /risada = dados/treinos/deteccao/risada):
   python v2.py amostrar  /pergunta/frases2.json /pergunta/v2/amostra.json
   python v2.py alinhar   /risada /pergunta/v2/amostra.json /pergunta/v2/alinhada.json      (Speaches no ar)
   python v2.py atributos /risada /pergunta/v2/alinhada.json /pergunta/v2/atributos.npz      (emotion2vec)
