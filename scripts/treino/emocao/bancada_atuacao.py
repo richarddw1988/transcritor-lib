@@ -4,6 +4,7 @@ texto, a etiqueta da fala e a curva da própria profissional (o "ator" aqui):
   --curva v12   curva de emocao-v12/curvas (tom relativo ao normal ECAPA, volume relativo à fala), como o v12 treinou;
   --curva v13   curva de emocao-v13/curvas relativa à referência (tom e nível) e com o ritmo (progresso e pausas);
   --curva v14   a do v13 com a qualidade da voz (emocao-v14/qualidade) relativa à referência, sem o ritmo (v14 parte do v12).
+  --curva v15   a do v14 com só a pausa do ritmo (sem o progresso quadro a quadro, que picotou o v13).
 Medidas na voz gerada e na profissional (palavras pelo Whisper do Speaches; pausas pela energia):
   subida de tom e de volume contra a referência; maior pausa; a palavra mais lenta (vezes a mediana); a palavra de
   maior destaque é a mesma da profissional?
@@ -124,12 +125,14 @@ for tipo, itens in conj["tipos"].items():
         if not neutras:
             continue
         ref = max(neutras, key=lambda k: d["sem"][i, k])
-        if CURVA in ("v13", "v14"):
+        if CURVA in ("v13", "v14", "v15"):
             curva = relativa_referencia(d["c13"][i], d["falas"][i], d["falas"][ref], d["pro"][i], d["pro"][ref])
-            if CURVA == "v14" and d["q14"]:
+            if CURVA in ("v14", "v15") and d["q14"]:
                 curva = com_qualidade(curva, d["q14"][i], d["q14"][ref])
             if CURVA == "v14" and curva:  # v14 parte do v12: sem as colunas de ritmo do v13
                 curva = {k: v for k, v in curva.items() if k not in ("prog", "pausa")}
+            if CURVA == "v15" and curva:  # v15: só a pausa
+                curva = {k: v for k, v in curva.items() if k != "prog"}
         else:
             curva = d["c12"][i]
         rn, rt = nivel_tom(trecho(d, ref), d["sr"])

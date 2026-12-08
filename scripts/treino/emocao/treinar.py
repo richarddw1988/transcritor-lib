@@ -309,6 +309,7 @@ class Lotes(IterableDataset):
         self.pares, self.processador, self.colador, self.sem_condicao = pares, processador, colador, sem_condicao
         self.sem_marca, self.sem_curva, self.deformar, self.sem_ritmo = sem_marca, sem_curva, deformar, sem_ritmo
         self.sem_qualidade = sem_qualidade
+        self.so_pausa = False  # v15 (--so-pausa): o ritmo leva só a pausa, o progresso fica em zero
         self.rng_curva = np.random.default_rng(semente)
         self.tokens_lote, self.semente, self.repetir, self.epoca = tokens_lote, semente, repetir, 0
 
@@ -322,7 +323,7 @@ class Lotes(IterableDataset):
             com_ritmo = "prog" in bruta and self.rng_curva.random() >= self.sem_ritmo
             com_qual = "incl" in bruta and self.rng_curva.random() >= self.sem_qualidade
             s["curva"] = torch.from_numpy(curva.quadros(bruta["st"], bruta["db"], n, self.deformar, self.rng_curva,
-                                                        prog=bruta.get("prog") if com_ritmo else None,
+                                                        prog=bruta.get("prog") if com_ritmo and not self.so_pausa else None,
                                                         pausa=bruta.get("pausa") if com_ritmo else None,
                                                         qual=bruta if com_qual else None))
         return s
@@ -393,6 +394,8 @@ def main() -> None:
     p.add_argument("--deformar", type=float, default=0.15, help="deformação de tempo aleatória da curva no treino")
     p.add_argument("--ritmo", action="store_true",
                    help="v13: a curva leva também o ritmo (prog, pausa de curvas.py com a transcrição); codificador de 6 entradas")
+    p.add_argument("--so-pausa", action="store_true",
+                   help="v15: com --ritmo, a curva leva só a pausa (o progresso fica em zero; ele picotou o v13)")
     p.add_argument("--sem-ritmo", type=float, default=0.2, help="fração das amostras com curva que treina sem o ritmo")
     p.add_argument("--peso-enfase", type=float, default=0.0,
                    help="v13: peso a mais na perda dos quadros em que a curva sai do normal (0 = perda do OmniVoice)")
@@ -404,7 +407,7 @@ def main() -> None:
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
-    entradas_curva = 10 if a.qualidade else (6 if a.ritmo else 3)  # v14 / v13 / v12
+    entradas_curva = 10 if a.qualidade else (6 if a.ritmo else 3)  # v14 e v15 / v13 / v12
 
     if torch.cuda.is_available():  # no Windows passar de 12 GB transborda para a RAM (10x lento)
         torch.cuda.set_per_process_memory_fraction(11 / 12)
@@ -509,6 +512,7 @@ def main() -> None:
     lotes_treino = Lotes(pares, processador, colador, a.tokens_lote, sem_condicao=a.sem_condicao, sem_marca=a.sem_marca,
                          sem_curva=a.sem_curva, deformar=a.deformar, sem_ritmo=a.sem_ritmo if a.ritmo else 1.0,
                          sem_qualidade=a.sem_qualidade if a.qualidade else 1.0)
+    lotes_treino.so_pausa = a.so_pausa
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
     print(f"lotes por época: {por_epoca}; passos: {config.steps}", flush=True)
@@ -517,6 +521,8 @@ def main() -> None:
                                        sem_curva=a.sem_curva, deformar=0.0, sem_ritmo=0.0 if a.ritmo else 1.0,
                                        sem_qualidade=0.0 if a.qualidade else 1.0),
                                  batch_size=None, num_workers=0) if avaliacao and not a.teste else None
+    if carregador_aval is not None:
+        carregador_aval.dataset.so_pausa = a.so_pausa
 
     # O codificador da curva começa do zero (o LoRA vem do v10): aprende com lr maior (--lr-curva).
     grupos = [{"params": [p for n, p in treinaveis.items() if not n.startswith(curva.NOME + ".")], "lr": a.lr}]
@@ -540,7 +546,7 @@ def main() -> None:
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
                 "curvas": bool(a.curvas), "sem_curva": a.sem_curva, "deformar": a.deformar, "lr_curva": a.lr_curva,
-                "ritmo": a.ritmo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "entradas_curva": entradas_curva,
+                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "entradas_curva": entradas_curva,
                 "qualidade": bool(a.qualidade), "sem_qualidade": a.sem_qualidade,
             })
 

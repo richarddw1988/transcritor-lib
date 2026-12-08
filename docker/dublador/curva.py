@@ -63,6 +63,10 @@ def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None, qual=None)
         ritmo[:, 0] = np.clip(np.interp(t0, o, np.asarray(prog, float)), 0, 1)
         ritmo[:, 1] = np.interp(t0, o, np.asarray(pausa, float)) >= 0.5
         ritmo[:, 2] = 1.0
+    elif pausa is not None and len(pausa) >= 2:  # v15: só as pausas, sem o progresso quadro a quadro (que picotou o v13)
+        o = np.linspace(0, 1, len(pausa)); t0 = np.linspace(0, 1, n)
+        ritmo[:, 1] = np.interp(t0, o, np.asarray(pausa, float)) >= 0.5
+        ritmo[:, 2] = 1.0
     q = np.zeros((n, 4))
     if qual and all(qual.get(k) and len(qual[k]) >= 2 for k in ESCALA_QUALIDADE):
         o = np.linspace(0, 1, len(qual["incl"]))
