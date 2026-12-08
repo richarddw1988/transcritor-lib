@@ -6,7 +6,8 @@ Roda no ambiente do MOSS (dados/moss-tts/.venv: PyTorch 2.9.1, Transformers 5; n
   dados/moss-tts/.venv/Scripts/python moss_gerar.py roteiro.json braço
 
 Do roteiro: "saida", "sementes", "falas" ("texto_moss" = texto com as pausas, senão "texto"; "janela"; "ref") e o braço:
-  {"moss": true, "tokens": true (duração total = janela), "ref_lib": true (usa <saida>/ref_lib/<ref>.wav), "idioma": "Portuguese"}
+  {"moss": true, "tokens": true (duração total = janela), "ref_lib": true (usa <saida>/ref_lib/<ref>.wav), "idioma": "Portuguese",
+   "textos": {fala: texto deste braço (ex.: palavras de ênfase em MAIÚSCULAS)}, "instrucao"/"instrucoes": {fala: instrução}}
 Grava <saida>/<braço>/bruto/<fala>_s<semente>.wav (mono, 24 kHz) e bruto/info.json (tempo e pico de VRAM).
 Modelo (9,1 GB) e codec (4,2 GB em bf16) não cabem juntos nos 12 GB: codifica as referências, troca para o modelo, gera
 tudo, troca de volta para o codec e decodifica. Pesos em MOSS_MODELOS (padrão D:/Projetos/transcritor-dados/modelos/moss-tts).
@@ -62,8 +63,10 @@ with torch.no_grad():
     for nome, fala in falas.items():
         janela = fala["janela"][1] - fala["janela"][0]
         tokens = int(round(janela * 12.5)) if b.get("tokens") else None
-        msg = proc.build_user_message(text=fala.get("texto_moss") or fala["texto"], reference=[codigos[fala["ref"]]],
-                                      tokens=tokens, language=b.get("idioma", "Portuguese"))
+        texto = b.get("textos", {}).get(nome) or fala.get("texto_moss") or fala["texto"]
+        instrucao = b.get("instrucoes", {}).get(nome) or b.get("instrucao")
+        msg = proc.build_user_message(text=texto, reference=[codigos[fala["ref"]]], tokens=tokens, instruction=instrucao,
+                                      language=b.get("idioma", "Portuguese"))
         lote = proc([[msg]], mode="generation")
         for sem in range(sementes):
             torch.manual_seed(sem)

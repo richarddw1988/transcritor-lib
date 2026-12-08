@@ -153,6 +153,15 @@ salva o JSON. Nada vira padrão sem essa escuta.
   Whisper estica a palavra por cima do silêncio: para saber depois de que palavra caiu, transcreva só o pedaço até o
   meio do silêncio (`dados/testes/entonacao/moss/conferir_pausas.py`). Pausa curta pedida (≤ 0,15 s) às vezes some ou
   cai uma palavra depois; e o MOSS troca palavras em fala longa (4:18b).
+- **Escuta da cega_v48 (2026-12-08): pausas boas, intensidade fora do lugar.** "As variações não batem nos momentos
+  corretos": o pico de volume não cai na palavra/sílaba que o ator acentua. Régua: `intensidade_mapa.py` (dB e tom por
+  palavra nas correspondentes EN→PT do `"mapa"` da fala; r por semente e as 2 palavras mais fortes). r(dB) médio das
+  aprovadas, base MOSS / MAIÚSCULAS / instrução "Stress these words" / v14: 0:33 −0,06 / — / −0,13 / 0,28; 3:46 0,26 /
+  0,40 / 0,61 / 0,24; 4:18a 0,20 / 0,35 / 0,14 / 0,24; 8:12b 0,57 / 0,36 / 0,74 / 0,80. Marca no texto não põe a ênfase
+  no lugar de forma confiável (e as MAIÚSCULAS cortaram o fim de todas as 0:33). O MOSS devolve silêncio digital
+  (−160 dB) na pausa: com a palavra antes esticada, a pausa da 8:12b (0,36 s) não foi ouvida como pausa.
+- Juiz: `fim abrupto` (última sílaba no volume normal da voz até sumir, fala sem "!") pega o corte que o "termina seco"
+  deixava passar (MOSS v48 3:46 "fluentemente.").
 
 ## Resultados até aqui (2026-12-06)
 

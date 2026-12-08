@@ -202,6 +202,17 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
     med["fim_db"] = round(float(fim_db), 1)
     if fim_db > -18:
         problemas.append(f"termina seco ({fim_db:.0f} dB do pico nos últimos 30 ms)")
+    # fim abrupto: a última sílaba (fala sem "!") fica no volume normal da voz até sumir, em vez de cair (corte no meio
+    # da vogal que o "termina seco" não pega quando os últimos 10-20 ms já caíram; MOSS v48 3:46 "fluentemente.")
+    q10 = int(0.01 * sr); nq = len(x) // q10
+    if nq > 20:
+        d10 = 20 * np.log10(np.sqrt((x[: nq * q10].reshape(nq, q10) ** 2).mean(1)) + 1e-9)
+        ult = int(np.where(d10 > d10.max() - 40)[0][-1])
+        if ult >= 10:
+            fim_rel = float(d10[ult - 8:ult - 2].mean() - np.median(d10[d10 > d10.max() - 30]))
+            med["fim_rel"] = round(fim_rel, 1)
+            if fim_rel > -4 and not pedido.rstrip().endswith("!"):
+                problemas.append(f"fim abrupto (última sílaba a {fim_rel:.0f} dB do normal da voz até sumir)")
     if ouvido:
         dur = ouvido[-1]["fim"] - ouvido[0]["inicio"]
         sps = silabas(alinh["pedido"]) / max(dur, 0.3)
