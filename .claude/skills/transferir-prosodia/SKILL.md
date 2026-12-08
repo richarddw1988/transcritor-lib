@@ -140,6 +140,12 @@ salva o JSON. Nada vira padrão sem essa escuta.
   ator: **confira a palavra antes e depois do silêncio** (Whisper + `juiz.silencios`) antes de dizer que a pausa entrou.
   As pausas do ator na voz separada saem com `pausas_do_ator` (18 dB abaixo do p90); `juiz.silencios` (40 dB abaixo do
   pico) não as acha.
+- **Pausa pelo condicionamento do LoRA melhora a medida, não o ouvido (cega_v43, 2026-12-08).** A v15 subiu a bancada
+  (pausa r 0,67→0,79), mas na escuta: 0:33 escolheu a v15 e 4:18a a v14, as duas com "ainda não está do jeito que
+  pedi"; 3:46 nenhuma; 4:18b a v14. O OmniVoice só recebe a duração total da fala: o tempo de cada palavra e as
+  micropausas do ator (0:33 "take <0,12 s> out <0,12 s> this <0,11 s> baby"; 8:12b "just <0,46 s> happen <0,49 s> to
+  me") não têm por onde entrar. Próximo passo escolhido pelo usuário: levantar um motor que aceite duração por
+  sílaba/fonema (tamanho, licença e VRAM antes de baixar). Escolhas em `dados/testes/entonacao/v14/cega_v43/escolhas.json`.
 
 ## Resultados até aqui (2026-12-06)
 
