@@ -47,6 +47,8 @@ def topo(v, nomes, k=2):
 
 saida = {}
 for nome, fala in r["falas"].items():
+    if not fala.get("mapa"):  # sem pares EN→PT não há o que comparar
+        continue
     a, z = fala["en"]
     ws = [{"texto": w["texto"], "inicio": w["inicio"] - a, "fim": w["fim"] - a} for w in pal_en if a - 0.05 <= w["inicio"] < z]
     en_c, pt_c = [m[0] for m in fala["mapa"]], [m[1] for m in fala["mapa"]]

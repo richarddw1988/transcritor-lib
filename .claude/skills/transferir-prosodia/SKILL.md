@@ -163,6 +163,12 @@ salva o JSON. Nada vira padrão sem essa escuta.
 - Juiz: `fim abrupto` (última sílaba no volume normal da voz até sumir, fala sem "!") pega o corte que o "termina seco"
   deixava passar (MOSS v48 3:46 "fluentemente.").
 
+- **Curva do ator no MOSS por LoRA (v1-curva-ator, 2026-12-08): ignorada.** Somar a curva de tom/volume à entrada
+  de cada quadro do transformer global e treinar 3000 passos não mudou a perda (com 4,815 × sem 4,815) e a voz gerada
+  seguiu o ator um pouco menos (r tom 0,49 contra 0,60 sem treino). Antes de outro treino assim, rode só o codificador
+  (LoRA congelado) umas centenas de passos e veja se a perda com curva cai; se não cair, o sinal não chega ao modelo.
+  Medida direta para esses testes: `partes.r_tom`/`r_volume` do juiz.<braço>.json nas aprovadas (curva x ator).
+
 ## Resultados até aqui (2026-12-06)
 
 - v11, marcas por palavra no texto: bancada r 0,46 (v10 0,42); nos 6 trechos da escuta, com marcas do inglês, r −0,03

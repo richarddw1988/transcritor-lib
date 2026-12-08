@@ -16,9 +16,10 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção v1, v2, v3 | idem | idem | **apagados** (trocados pelo seguinte) | não | 40 MB cada | idem |
 | Adaptador de emoção **v5** (LoRA, 2026-12-01) | idem | expressão fala a fala: entonação, emoção, risada e suspiro (`[laughter]`, `[sigh]`) | **em escuta**, não adotado | não (cópia de segurança) | 40 MB | idem, `preparar_sons.py` |
 | Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
+| MOSS-TTS v1.5 + LoRA com a curva do ator (2026-12-08) | `OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5` | intensidade e tom na palavra do ator | **não adotado** (ver 4c: a curva é ignorada) | não | 143 MB por ponto (com o otimizador) | [scripts/treino/moss](../scripts/treino/moss/README.md) |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
 
-Nenhum treino baixou modelo novo além da base indicada. Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
+Nenhum treino baixou modelo novo além da base indicada (o MOSS-TTS foi baixado com o OK do usuário, para teste). Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
 `gpu-compartilhada`), e nenhum usou `dados/gravacoes` (voz do usuário).
 
 ## 2. Regras de todo treino
@@ -383,6 +384,38 @@ dela pesa não foi isolado. Duas diferenças menores: em 1:22 a lib acha a risad
 pede 0,59 s, e mais curta sai mais cantada; o "ha" do .v7b usava média com zeros nas bordas (conta um "ha" a mais:
 1:39 tem 2 lá e 1 na lib), e com 1 a `Distancia` prefere a semente de som único, a mais cantada. Decisão do usuário
 (2026-12-03): fica como está (v33c, risada no lugar certo, ainda cantada) por ora.
+
+## 4c. MOSS-TTS v1.5 com a curva do ator (2026-12-08, não adotado)
+
+**Problema:** na escuta cega_v48 o MOSS-TTS acertou as pausas, mas a intensidade não cai na palavra/sílaba do ator.
+**Ideia:** ensinar o MOSS a seguir uma curva de tom e volume por quadro de 80 ms, como o v12 do OmniVoice; na geração
+entra a curva do ator, alinhada pela duração pedida (`tokens`). Scripts e cuidados: [scripts/treino/moss](../scripts/treino/moss/README.md).
+
+**Treino:** modelo congelado em bf16; LoRA r16 escrito à mão em q/k/v/o do transformer global (12,5 M pesos) +
+codificador da curva (3 → 256 → 2560, saída começa em zero) somado à entrada de cada quadro; 20% das amostras sem
+curva. 4193 pares (138 de avaliação) das falas da dublagem brasileira já recortadas para o OmniVoice (1–8 s, fim limpo,
+resíduo ≤ −10 dB, referência de outra fala da mesma voz). 3000 passos × 4, 1,22 h, 1,26 s/passo, pico 10,5 GiB (a GPU
+inteira: descarregue o resto). Checkpointing do MOSS desligado (dá gradiente NaN).
+
+| Passo | Avaliação com curva | sem curva |
+|---|---|---|
+| 0 | 4,968 | 4,968 |
+| 1000 | 4,852 | 4,838 |
+| 2000 | 4,820 | 4,817 |
+| 3000 | 4,815 | 4,815 |
+
+**Geração v50** (mesmas 5 falas e 8 sementes da cega_v48, referência da lib, juiz; médias só das aprovadas):
+
+| Braço | Aprovadas | r tom / volume contra o ator | r(dB) por palavra (4 falas) |
+|---|---|---|---|
+| LoRA + curva do ator | 23/40 | 0,49 / 0,48 | 0,15 |
+| só o LoRA | 28/40 | 0,55 / 0,59 | 0,23 |
+| MOSS sem treino | 19/40 | 0,60 / 0,52 | 0,20 |
+| OmniVoice v14 (escolhida de cada fala) | — | 0,80 / 0,73 | — |
+
+**Resultado:** o modelo aprendeu a ignorar a curva (a perda com e sem ela é a mesma) e a voz com a curva segue o ator
+um pouco menos. O LoRA sozinho só aprova mais vozes. Sem página de escuta: os números não dão motivo para ouvir.
+Pontos em `dados/treinos/moss/v1-curva-ator/pontos` (passos 1000, 2000 e 3000, 143 MB cada com o estado do otimizador).
 
 ## 5. Estimador de acústica
 
