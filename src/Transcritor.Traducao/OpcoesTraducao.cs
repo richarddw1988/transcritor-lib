@@ -40,8 +40,9 @@ public sealed class OpcoesTraducao
 
     /// <summary>
     /// Liga a intenção pelo texto (<see cref="Core.Contratos.IAnalisadorIntencao"/>): quem usa a lib pergunta, fala a
-    /// fala, se é sincera ou ironia, sarcasmo, deboche, provocação. Desligada por padrão (2026-12-09): nenhuma etapa da
-    /// lib usa ainda; o comando <c>intencao</c> do Cli chama mesmo desligada. Precisa do <see cref="ModeloIntencao"/>.
+    /// fala, se é sincera ou ironia, sarcasmo, deboche, provocação. Ligada, a dublagem de inglês para português manda a
+    /// intenção não literal ao pedido do jeito falado e grava a intenção no relatório. Desligada por padrão (2026-12-09);
+    /// o comando <c>intencao</c> do Cli chama mesmo desligada. Precisa do <see cref="ModeloIntencao"/>.
     /// </summary>
     public bool AnalisarIntencao { get; set; }
 

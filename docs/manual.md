@@ -480,7 +480,14 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      sem as vizinhas. Depois, para português, o `gemma3:12b` passa cada cena (falas seguidas, até 12, cortadas em pausa
      de 4 s) para o jeito falado da dublagem, mexendo o mínimo ("Olá, Dewey." → "Oi, Dewey.", "Como está a escola?" →
      "E a escola?", "nós vamos" → "a gente vai"); a fala que ficar fora de 0,65× a 1,35× do tamanho, ganhar muleta,
-     número novo ou perder termo técnico fica como estava (`Coloquial`).
+     número novo, nota entre parênteses ou perder termo técnico fica como estava (`Coloquial`). Com a intenção ligada
+     (`AnalisarIntencao`, desligada por padrão; precisa do `gemma3-intencao`, seção 4.13), antes disso o
+     `gemma3-intencao` lê a intenção de cada fala em inglês com 15 s de conversa em volta e sai da GPU; nas cenas com
+     fala não literal (ironia, sarcasmo, deboche, provocação acima do `CorteIntencao`), vai um 2º pedido do jeito falado
+     com a intenção dessas falas, que pode mexer mais nelas para o tom chegar ao português; dele só valem as falas não
+     literais, e só se o juiz do sentido aceitar (as literais ficam como no pedido de sempre). Medido em 48 cenas do
+     Malcolm: 34 de 55 falas irônicas mudaram, nenhuma literal, sem perder sentido (`docs/modelos.md`). O relatório traz
+     `intencao` e `chanceNaoLiteral` de cada fala.
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
      criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
@@ -932,7 +939,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
   ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca; `Emocao`, a
   etiqueta de emoção que foi na instrução da voz ("angry, shouting", "sad"; nula se neutra ou sem `Emocao` ligada).
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`; `MesmoSentidoAsync` confere se a versão curta diz o mesmo que o original, e a curta com `false` é recusada como as outras — a implementação padrão devolve nulo, sem conferir),
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `PedidoFalado.Intencoes` traz a intenção não literal das falas quando ela está ligada; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`; `MesmoSentidoAsync` confere se a versão curta diz o mesmo que o original, e a curta com `false` é recusada como as outras — a implementação padrão devolve nulo, sem conferir),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 - O `IDublador` registrado passa pela avaliação automática (4.10, item 8): `ResultadoDublagem.Avaliacao` traz a
@@ -1101,7 +1108,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ConfirmarCorrecaoComModelo` | `false` | 2ª chamada ao modelo por troca, comparando a frase com e sem ela. No arquivo a conferência no áudio mediu melhor; ligue ao usar `CorrigirAsync` em frase avulsa |
 | `AnalisarSentido` | `false` | Liga blocos e "o que quis dizer" no arquivo |
 | `ModeloAnalise` | `gemma3:12b` | Modelo da análise |
-| `AnalisarIntencao` | `false` | Liga a intenção pelo texto (`IAnalisadorIntencao`, 5.8): `servicos` passa a conferir o `ModeloIntencao`. Nenhuma etapa da lib a usa sozinha ainda; o comando `intencao` (4.13) e quem chama `AnalisarAsync` usam mesmo desligada |
+| `AnalisarIntencao` | `false` | Liga a intenção pelo texto (`IAnalisadorIntencao`, 5.8): na dublagem de inglês para português, a intenção de cada fala vai ao pedido do jeito falado (4.10) e ao relatório; `servicos` passa a conferir o `ModeloIntencao`. O comando `intencao` (4.13) e quem chama `AnalisarAsync` usam mesmo desligada |
 | `ModeloIntencao` | `gemma3-intencao` | gemma3 12B com o LoRA da intenção, criado no Ollama por `scripts/treino/gemma3/Modelfile.intencao` (7,3 GB na GPU). Outro modelo precisa entender a mesma pergunta (resposta de um dígito) |
 | `CorteIntencao` | `0.4` | Chance de não literal (1 − chance de sincero) a partir da qual a fala é não literal. Nas 40 falas marcadas pelo usuário: 0,2 acha 13 de 16 com 3 sinceras marcadas por engano; 0,4 acha 12 com 1; 0,6, 9 com 1. Nos 4 episódios do Malcolm, 0,4 marca 35% das frases (0,2: 44%; o Mistral 128B: 24%) |
 | `ContextoIntencaoSegundos` | `15` | Segundos de conversa antes e depois da fala no pedido (o do treino) |

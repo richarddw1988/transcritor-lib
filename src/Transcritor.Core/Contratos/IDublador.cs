@@ -120,6 +120,16 @@ public sealed record FalaDublada(
     /// da fala original (<c>OpcoesDublagem.Emocao</c>); nula = neutra ou sem etiqueta.
     /// </summary>
     public string? Emocao { get; init; }
+
+    /// <summary>
+    /// Intenção lida no texto da fala original com a conversa em volta (<see cref="IAnalisadorIntencao"/>), quando a
+    /// intenção está ligada (<c>OpcoesTraducao.AnalisarIntencao</c>); nula sem ela. Só a não literal (ironia, sarcasmo,
+    /// deboche, provocação) vai ao pedido do jeito falado.
+    /// </summary>
+    public IntencaoPragmatica? Intencao { get; init; }
+
+    /// <summary>Chance de a fala original não ser literal (1 − chance de sincero), com a intenção ligada; nula sem ela.</summary>
+    public double? ChanceNaoLiteral { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>
@@ -246,7 +256,13 @@ public sealed record PedidoDividir(IReadOnlyList<string> PartesOriginal, string 
 /// <param name="Traducoes">Tradução de cada fala, na mesma ordem.</param>
 /// <param name="Origem">Idioma do original.</param>
 /// <param name="Destino">Idioma da tradução.</param>
-public sealed record PedidoFalado(IReadOnlyList<string> Originais, IReadOnlyList<string> Traducoes, string Origem, string Destino);
+/// <param name="Intencoes">
+/// Intenção não literal de cada fala (ironia, sarcasmo, deboche, provocação), na mesma ordem; nulo no item literal ou
+/// indeterminado, e a lista nula quando a intenção está desligada. A fala com intenção pode mudar mais para manter o tom.
+/// </param>
+public sealed record PedidoFalado(
+    IReadOnlyList<string> Originais, IReadOnlyList<string> Traducoes, string Origem, string Destino,
+    IReadOnlyList<IntencaoTexto?>? Intencoes = null);
 
 /// <summary>Uma fala para etiquetar a emoção: o texto e como o ator a disse, em relação ao normal dele.</summary>
 /// <param name="Texto">Texto da fala (a tradução que vai ser falada).</param>

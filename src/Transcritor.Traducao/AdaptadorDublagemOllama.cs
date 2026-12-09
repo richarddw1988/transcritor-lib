@@ -199,15 +199,27 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             "needed: no \"né\", \"viu\", \"sabe\", \"tá?\", \"cara\", \"não\" at the end, no \"realmente\" or " +
             "\"mesmo\". If a line already sounds spoken, return it unchanged. When a word depends on the gender of the " +
             "person spoken to and the scene does not tell it, keep the form with \"(a)\". Answer only the JSON.";
-        var linhas = pedido.Originais.Select((o, i) => new { n = i + 1, original = o.Trim(), traducao = pedido.Traducoes[i].Trim() }).ToList();
+        var intencoes = pedido.Intencoes is { } li && li.Count == pedido.Originais.Count && li.Any(x => x is not null) ? li : null;
+        // Só a fala com intenção leva o campo "intent": a cena sem intenção vai exatamente como antes.
+        var linhas = pedido.Originais.Select((o, i) =>
+        {
+            var linha = new Dictionary<string, object> { ["n"] = i + 1, ["original"] = o.Trim(), ["traducao"] = pedido.Traducoes[i].Trim() };
+            if (intencoes?[i] is { } it)
+            {
+                linha["intent"] = DescreverIntencao(it);
+            }
+
+            return linha;
+        }).ToList();
         var usuario = JsonSerializer.Serialize(
             new { lines = linhas, answer_with = $"{linhas.Count} lines in 'dublagem', one per line, in order" }, Json);
+        var instrucao = intencoes is null ? sistema : sistema + InstrucaoIntencao;
         var esquema = JsonDocument.Parse($$$"""
             {"type":"object","properties":{"dublagem":{"type":"array","items":{"type":"string"},"minItems":{{{linhas.Count}}},"maxItems":{{{linhas.Count}}}}},"required":["dublagem"]}
             """).RootElement.Clone();
         var resposta = await ollama.ConversarAsync(
             _opcoes.ModeloDublagem,
-            [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
+            [new MensagemChat("system", instrucao), new MensagemChat("user", usuario)],
             esquema,
             maxTokens: 200 + (120 * linhas.Count),
             cancellationToken).ConfigureAwait(false);
@@ -221,6 +233,29 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             return null;
         }
     }
+
+    /// <summary>
+    /// Acrescentado ao pedido do jeito falado só quando alguma fala da cena tem intenção não literal (cena sem ela vai com
+    /// o pedido de antes, igual): a fala irônica pode mudar mais para o tom chegar ao português.
+    /// </summary>
+    internal const string InstrucaoIntencao =
+        " Some lines have an \"intent\" read from the scene (irony, sarcasm, mockery or provocation, with how sure it is): " +
+        "the speaker does not mean those words literally. For those lines only, keep that intent clear in Portuguese, the " +
+        "way a Brazilian dubbing studio writes a sarcastic or ironic line: keep or choose the words that carry the irony, " +
+        "never turn it into a sincere statement, never explain the irony, never write the intent or any note in the line " +
+        "(no \"(ironia)\", no brackets), never add words that are not needed. You may change those lines more than the " +
+        "others, keeping the meaning and about the same length.";
+
+    /// <summary>"sarcasm (sure: 0.82)": o tipo em inglês e a chance de não literal, para o pedido do jeito falado.</summary>
+    internal static string DescreverIntencao(IntencaoTexto intencao) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{intencao.Tipo switch
+        {
+            IntencaoPragmatica.Ironia => "irony",
+            IntencaoPragmatica.Sarcasmo => "sarcasm",
+            IntencaoPragmatica.Deboche => "mockery",
+            IntencaoPragmatica.Provocacao => "provocation",
+            var t => t.ToString().ToLowerInvariant(),
+        }} (sure: {intencao.ChanceNaoLiteral:0.00})");
 
     public async Task<IReadOnlyList<string>?> DividirAsync(PedidoDividir pedido, CancellationToken cancellationToken)
     {

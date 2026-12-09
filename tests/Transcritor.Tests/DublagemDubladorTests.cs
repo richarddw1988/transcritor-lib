@@ -69,9 +69,17 @@ public sealed class DublagemDubladorTests : IDisposable
     private sealed class FakeAdaptador(
         Func<PedidoEncurtar, string> encurtar, Func<PedidoDividir, IReadOnlyList<string>?>? dividir = null,
         Func<PedidoAlongar, string>? alongar = null, Func<PedidoFalado, IReadOnlyList<string>?>? falar = null,
-        Func<PedidoConferirCurta, bool?>? sentido = null)
+        Func<PedidoConferirCurta, bool?>? sentido = null, Func<PedidoSentido, bool?>? sentidoDublado = null)
         : IAdaptadorDublagem
     {
+        public List<PedidoSentido> Sentidos { get; } = [];
+
+        public Task<bool?> ConferirSentidoAsync(PedidoSentido pedido, CancellationToken cancellationToken)
+        {
+            Sentidos.Add(pedido);
+            return Task.FromResult(sentidoDublado?.Invoke(pedido));
+        }
+
         public List<PedidoConferirCurta> Conferidas { get; } = [];
 
         public Task<bool?> MesmoSentidoAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
@@ -250,7 +258,7 @@ public sealed class DublagemDubladorTests : IDisposable
 
     private (Dublador Dublador, FakeVoz Voz, FakeExecutorProcesso Ffmpeg) Criar(
         IAdaptadorDublagem? adaptador = null, ISeparadorFundo? fundo = null, Action<OpcoesDublagem>? ajustar = null,
-        IVozDublagem? outraVoz = null, ITradutor? tradutor = null)
+        IVozDublagem? outraVoz = null, ITradutor? tradutor = null, IAnalisadorIntencao? intencao = null)
     {
         var voz = new FakeVoz();
         var executor = new FakeExecutorProcesso((_, args, _) =>
@@ -274,7 +282,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var conversor = new FakeConversor(new InfoMidia(30, "matroska", 2, ["por", "eng"]));
         var dublador = new Dublador(
             outraVoz ?? voz, conversor, new FfmpegDublagem(executor, Opcoes.Arquivo()), Options.Create(opcoes), Opcoes.Arquivo(),
-            tradutor ?? new FakeTradutor(), adaptador, fundo);
+            tradutor ?? new FakeTradutor(), adaptador, fundo, intencao: intencao);
         return (dublador, voz, executor);
     }
 
@@ -742,6 +750,91 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(["Hey, Dewey.", "Hi, Kelly.", "How's school?"], adaptador.Falados[0].Originais);
     }
 
+    /// <summary>Intenção falsa: sarcasmo para as falas em <paramref name="sarcasticas"/>, literal para as outras.</summary>
+    private sealed class FakeIntencao(bool ativo, params string[] sarcasticas) : IAnalisadorIntencao, IDescarregavel
+    {
+        public List<PedidoIntencao> Pedidos { get; } = [];
+
+        public int Descargas { get; private set; }
+
+        public string Identificador => "fake-intencao";
+
+        public bool Ativo => ativo;
+
+        public Task<IntencaoTexto> AnalisarAsync(PedidoIntencao pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            var sarcastica = sarcasticas.Contains(pedido.Conversa[pedido.Indice].Texto);
+            var chance = sarcastica ? 0.8 : 0.1;
+            return Task.FromResult(new IntencaoTexto(
+                sarcastica ? IntencaoPragmatica.Sarcasmo : IntencaoPragmatica.Literal, chance,
+                new Dictionary<IntencaoPragmatica, double> { [IntencaoPragmatica.Literal] = 1 - chance, [IntencaoPragmatica.Sarcasmo] = chance },
+                NivelConfianca.Alta));
+        }
+
+        public Task DescarregarAsync(CancellationToken cancellationToken)
+        {
+            Descargas++;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Intencao_ligada_vai_ao_jeito_falado_so_na_fala_nao_literal_e_fica_no_relatorio()
+    {
+        // 1º pedido (o de sempre) e 2º com a intenção: da 2ª resposta só vale a fala sarcástica.
+        var adaptador = new FakeAdaptador(p => p.Traducao, falar: p => p.Intencoes is null
+            ? [.. p.Traducoes.Select(t => t.Replace("está", "tá", StringComparison.Ordinal))]
+            : ["Ah, tá ótimo.", "O jantar tá prontinho."]);
+        var intencao = new FakeIntencao(true, "Oh, great.");
+        var (dublador, _, _) = Criar(adaptador, intencao: intencao);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 2, "Oh, great.", "Oh, ótimo."), F(2.2, 3, "Dinner is ready.", "O jantar está pronto."), F(20, 21, "Done.", "Está pronto.")),
+            null,
+            CancellationToken.None);
+
+        Assert.Equal(3, intencao.Pedidos.Count);
+        Assert.Equal(["Oh, great.", "Dinner is ready."], intencao.Pedidos[0].Conversa.Select(f => f.Texto)); // a fala de 20 s fica fora dos 15 s
+        Assert.Equal(1, intencao.Descargas);
+        Assert.Equal(3, adaptador.Falados.Count);
+        Assert.Null(adaptador.Falados[0].Intencoes);
+        Assert.Equal(IntencaoPragmatica.Sarcasmo, adaptador.Falados[1].Intencoes![0]!.Tipo);
+        Assert.Null(adaptador.Falados[1].Intencoes![1]);
+        Assert.Null(adaptador.Falados[2].Intencoes); // cena sem fala não literal: só o pedido de sempre
+        Assert.Equal(["Ah, tá ótimo.", "O jantar tá pronto."], r.Falas.Take(2).Select(f => f.Texto)); // a literal fica como no 1º pedido
+        Assert.Equal([new PedidoConferirSentido("Oh, great.", "Ah, tá ótimo.")], adaptador.Sentidos.Select(s => new PedidoConferirSentido(s.Original, s.Texto)));
+        Assert.Equal([IntencaoPragmatica.Sarcasmo, IntencaoPragmatica.Literal, IntencaoPragmatica.Literal], r.Falas.Select(f => f.Intencao));
+        Assert.Equal(0.8, r.Falas[0].ChanceNaoLiteral);
+    }
+
+    private sealed record PedidoConferirSentido(string Original, string Texto);
+
+    [Fact]
+    public async Task Fala_com_intencao_que_o_juiz_recusa_fica_com_a_versao_de_sempre()
+    {
+        var adaptador = new FakeAdaptador(p => p.Traducao, falar: p => p.Intencoes is null ? ["Ah, ótimo."] : ["Que beleza de desgraça."], sentidoDublado: _ => false);
+        var (dublador, _, _) = Criar(adaptador, intencao: new FakeIntencao(true, "Oh, great."));
+
+        var r = await dublador.DublarAsync(Pedido(F(1, 2, "Oh, great.", "Oh, ótimo.")), null, CancellationToken.None);
+
+        Assert.Equal("Ah, ótimo.", r.Falas.Single().Texto);
+    }
+
+    [Fact]
+    public async Task Intencao_desligada_nao_e_pedida()
+    {
+        var adaptador = new FakeAdaptador(p => p.Traducao, falar: p => p.Traducoes);
+        var intencao = new FakeIntencao(false, "Oh, great.");
+        var (dublador, _, _) = Criar(adaptador, intencao: intencao);
+
+        var r = await dublador.DublarAsync(Pedido(F(1, 2, "Oh, great.", "Oh, ótimo.")), null, CancellationToken.None);
+
+        Assert.Empty(intencao.Pedidos);
+        Assert.Null(adaptador.Falados.Single().Intencoes);
+        Assert.Null(r.Falas.Single().Intencao);
+    }
+
     [Theory]
     [InlineData("Olá, Dewey.", "Oi, Dewey.", true)]
     [InlineData("Eu jamais faria isso.", "Eu jamais.", false)] // curta demais para a boca
@@ -749,6 +842,8 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Ah, sim.", "Ah, é mesmo, né.", false)] // muleta nova
     [InlineData("Ah, sim.", "Ah, sim.", false)] // não mudou
     [InlineData("São 200 velas.", "São 300 velas.", false)] // número novo
+    [InlineData("Pai, você é uma ferramenta.", "Pai, você é mó ferramenta. (ironia)", false)] // nota do modelo
+    [InlineData("Obrigado(a) pela ajuda.", "Valeu(a) pela ajuda.", true)] // o "(a)" do gênero pode
     public void Fala_no_jeito_falado_so_entra_com_o_mesmo_tamanho_e_sem_muleta(string traducao, string falada, bool aceita) =>
         Assert.Equal(aceita, Dublador.AceitarFalada("Original line.", traducao, falada));
 

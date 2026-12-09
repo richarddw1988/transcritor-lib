@@ -33,7 +33,8 @@ internal sealed partial class Dublador(
     IImpressaoVoz? impressao = null,
     IConversorTimbre? conversorTimbre = null,
     IEstimadorAcustica? estimadorAcustica = null,
-    IDetectorRisada? detectorRisada = null) : IDublador
+    IDetectorRisada? detectorRisada = null,
+    IAnalisadorIntencao? intencao = null) : IDublador
 {
     /// <summary>
     /// O detector de risada: o dado ou, sem ele, o embutido na lib quando já passou na meta (limiar abaixo de 1 em
@@ -89,6 +90,7 @@ internal sealed partial class Dublador(
                 ? await CantadasAsync(pedido.Midia, info, falado, frases, pasta, cancellationToken).ConfigureAwait(false)
                 : [];
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
+            await IntencoesAsync(unidades, falado, cancellationToken).ConfigureAwait(false);
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
             var pcm = Path.Combine(pasta, "original.pcm");
             await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
@@ -296,6 +298,8 @@ internal sealed partial class Dublador(
                         Tom = tom,
                         Voz = falantes is { } fl ? fl.Lista[fl.Rotulos[i]].Atributos : null,
                         Emocao = u.Emocao,
+                        Intencao = u.Intencao?.Tipo,
+                        ChanceNaoLiteral = u.Intencao?.ChanceNaoLiteral,
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }
@@ -635,6 +639,61 @@ internal sealed partial class Dublador(
         return cenas;
     }
 
+    /// <summary>Intenção que muda o pedido do jeito falado: ironia, sarcasmo, deboche ou provocação (acima do corte).</summary>
+    internal static bool NaoLiteral(IntencaoTexto? intencao) =>
+        intencao?.Tipo is { } t && t is not (IntencaoPragmatica.Literal or IntencaoPragmatica.Indeterminado);
+
+    /// <summary>
+    /// Lê a intenção de cada fala pelo texto original e a conversa em volta (<see cref="IAnalisadorIntencao"/>, ligada por
+    /// <c>OpcoesTraducao.AnalisarIntencao</c>; o modelo foi treinado com falas em inglês) e tira o modelo da GPU antes do
+    /// modelo do jeito falado entrar.
+    /// </summary>
+    private async Task IntencoesAsync(List<Unidade> unidades, string origem, CancellationToken cancellationToken)
+    {
+        if (intencao is not { Ativo: true } || origem != Idiomas.Ingles || unidades.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            for (var i = 0; i < unidades.Count; i++)
+            {
+                var r = await intencao.AnalisarAsync(PedidoDasUnidades(unidades, i, PedidoIntencao.ContextoPadraoSegundos), cancellationToken).ConfigureAwait(false);
+                unidades[i] = unidades[i] with { Intencao = r };
+            }
+        }
+        finally
+        {
+            await DescarregarAsync(intencao, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Pedido da intenção da fala <paramref name="i"/>: as falas que tocam a janela de contexto antes e depois dela.</summary>
+    internal static PedidoIntencao PedidoDasUnidades(IReadOnlyList<Unidade> unidades, int i, double contexto)
+    {
+        var alvo = unidades[i];
+        var conversa = new List<FalaConversa>();
+        var posicao = 0;
+        for (var k = 0; k < unidades.Count; k++)
+        {
+            var u = unidades[k];
+            if (k != i && (u.Fim < alvo.Inicio - contexto || u.Inicio > alvo.Fim + contexto))
+            {
+                continue;
+            }
+
+            if (k == i)
+            {
+                posicao = conversa.Count;
+            }
+
+            conversa.Add(new FalaConversa(u.Inicio, u.Original));
+        }
+
+        return new PedidoIntencao(conversa, posicao);
+    }
+
     /// <summary>
     /// Passa a tradução de cada cena para o jeito falado (<see cref="OpcoesDublagem.Coloquial"/>); cada fala só muda se
     /// passar em <see cref="AceitarFalada"/>.
@@ -651,17 +710,40 @@ internal sealed partial class Dublador(
         for (var c = 0; c < cenas.Count; c++)
         {
             var cena = cenas[c];
-            var falas = await adaptador.FalarAsync(
-                new PedidoFalado([.. cena.Select(i => unidades[i].Original)], [.. cena.Select(i => unidades[i].Texto)], origem, destino),
-                cancellationToken).ConfigureAwait(false);
-            for (var k = 0; falas is not null && k < cena.Count; k++)
+            var originais = cena.Select(i => unidades[i].Original).ToList();
+            var traducoes = cena.Select(i => unidades[i].Texto).ToList();
+            var falas = await adaptador.FalarAsync(new PedidoFalado(originais, traducoes, origem, destino), cancellationToken).ConfigureAwait(false);
+            string Final(int k, IReadOnlyList<string>? lista)
             {
                 var u = unidades[cena[k]];
-                var falada = AjustarFalada(u.Texto, RevisaoTraducao.ParaFala(falas[k]));
-                if (AceitarFalada(u.Original, u.Texto, falada))
+                var falada = lista is null ? u.Texto : AjustarFalada(u.Texto, RevisaoTraducao.ParaFala(lista[k]));
+                return AceitarFalada(u.Original, u.Texto, falada) ? falada : u.Texto;
+            }
+
+            var finais = Enumerable.Range(0, cena.Count).Select(k => Final(k, falas)).ToList();
+
+            // Cena com fala não literal: 2º pedido com a intenção, que só vale para essas falas (as literais ficam como no
+            // 1º, que é o pedido de sempre) e só quando o juiz do sentido não recusar (medido: sem ele, 24 de 243 falas
+            // perdiam o sentido).
+            if (cena.Any(i => NaoLiteral(unidades[i].Intencao)))
+            {
+                var intencoes = cena.Select(i => NaoLiteral(unidades[i].Intencao) ? unidades[i].Intencao : null).ToList();
+                var comIntencao = await adaptador.FalarAsync(
+                    new PedidoFalado(originais, traducoes, origem, destino, intencoes), cancellationToken).ConfigureAwait(false);
+                for (var k = 0; comIntencao is not null && k < cena.Count; k++)
                 {
-                    unidades[cena[k]] = u with { Texto = falada };
+                    var nova = Final(k, comIntencao);
+                    if (intencoes[k] is not null && nova != finais[k]
+                        && await adaptador.ConferirSentidoAsync(new PedidoSentido(originais[k], nova, origem, destino), cancellationToken).ConfigureAwait(false) is not false)
+                    {
+                        finais[k] = nova;
+                    }
                 }
+            }
+
+            for (var k = 0; k < cena.Count; k++)
+            {
+                unidades[cena[k]] = unidades[cena[k]] with { Texto = finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
@@ -712,8 +794,20 @@ internal sealed partial class Dublador(
             && !RevisaoTraducao.TemNumeroNovo(traducao, falada)
             && !RevisaoTraducao.TemRepeticao(falada)
             && RevisaoTraducao.TermosFaltando(original, traducao, falada).Count == 0
+            && !NotaNova(traducao, falada)
             && RevisaoTraducao.Problema(original, falada, null) is not RevisaoTraducao.RespostaModelo;
     }
+
+    /// <summary>
+    /// Nota entre parênteses ou colchetes que a tradução não tinha (o modelo escreveu "Pai, você é mó ferramenta.
+    /// (ironia)" quando recebeu a intenção); o "(a)" do gênero não conta.
+    /// </summary>
+    internal static bool NotaNova(string traducao, string falada) =>
+        NotaEntreParenteses().Matches(falada).Any(m => !traducao.Contains(m.Value, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>"(ironia)", "[risos]": parênteses ou colchetes com mais de uma letra dentro.</summary>
+    [GeneratedRegex(@"[(\[][^)\]]{2,}[)\]]", RegexOptions.CultureInvariant)]
+    private static partial Regex NotaEntreParenteses();
 
     /// <summary>Até quantos segundos da fala a fala vizinha de outro personagem conta como de quem ouve.</summary>
     internal const double JanelaOuvinte = 8;
@@ -2756,6 +2850,9 @@ internal sealed partial class Dublador(
 
         /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
         public string? Emocao { get; init; }
+
+        /// <summary>Intenção lida no texto original (<see cref="IntencoesAsync"/>); nula com a intenção desligada.</summary>
+        public IntencaoTexto? Intencao { get; init; }
 
         /// <summary>Semente da voz pedida por uma correção do avaliador (<see cref="CorrecaoFala.Semente"/>); nula = a de sempre.</summary>
         public int? Semente { get; init; }

@@ -117,3 +117,43 @@ public class AnalisadorIntencaoTests
         Assert.Equal(1, pedido.Indice);
     }
 }
+
+public class JeitoFaladoComIntencaoTests
+{
+    private static (AdaptadorDublagemOllama Adaptador, FakeHttpHandler Handler) Criar()
+    {
+        var handler = new FakeHttpHandler((_, corpo) =>
+        {
+            var n = JsonDocument.Parse(JsonDocument.Parse(corpo).RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!)
+                .RootElement.GetProperty("lines").GetArrayLength();
+            var conteudo = JsonSerializer.Serialize(new { dublagem = Enumerable.Repeat("Ah, que ótimo.", n) });
+            return FakeHttpHandler.Json(JsonSerializer.Serialize(new { message = new { role = "assistant", content = conteudo }, done = true }));
+        });
+        var opcoes = Options.Create(new OpcoesTraducao());
+        var http = new HttpClient(handler) { BaseAddress = new Uri("http://ollama.test:11434/") };
+        return (new AdaptadorDublagemOllama(new ClienteOllama(http, opcoes), opcoes), handler);
+    }
+
+    private static readonly IntencaoTexto Sarcasmo = new(
+        IntencaoPragmatica.Sarcasmo, 0.82, new Dictionary<IntencaoPragmatica, double> { [IntencaoPragmatica.Sarcasmo] = 0.6 }, NivelConfianca.Media);
+
+    [Fact]
+    public async Task So_a_fala_com_intencao_leva_o_campo_e_a_instrucao_entra_so_entao()
+    {
+        var (adaptador, handler) = Criar();
+
+        await adaptador.FalarAsync(new PedidoFalado(["Oh, great.", "Dinner."], ["Oh, ótimo.", "Jantar."], "en", "pt"), CancellationToken.None);
+        await adaptador.FalarAsync(
+            new PedidoFalado(["Oh, great.", "Dinner."], ["Oh, ótimo.", "Jantar."], "en", "pt", [Sarcasmo, null]), CancellationToken.None);
+
+        string Sistema(int k) => JsonDocument.Parse(handler.Recebidas[k].Corpo).RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        JsonElement Linhas(int k) => JsonDocument.Parse(JsonDocument.Parse(handler.Recebidas[k].Corpo).RootElement.GetProperty("messages")[1]
+            .GetProperty("content").GetString()!).RootElement.GetProperty("lines");
+
+        Assert.DoesNotContain("intent", Sistema(0), StringComparison.Ordinal);
+        Assert.False(Linhas(0)[0].TryGetProperty("intent", out _));
+        Assert.EndsWith(AdaptadorDublagemOllama.InstrucaoIntencao, Sistema(1), StringComparison.Ordinal);
+        Assert.Equal("sarcasm (sure: 0.82)", Linhas(1)[0].GetProperty("intent").GetString());
+        Assert.False(Linhas(1)[1].TryGetProperty("intent", out _));
+    }
+}
