@@ -9,7 +9,9 @@ namespace Transcritor.Arquivo;
 /// <list type="bullet">
 /// <item>Termina em pontuação final (. ? ! …), exceto depois de abreviações (Mr., Mrs., St., Sr., Dra. ...),
 /// iniciais (J.) e quando a próxima palavra começa com minúscula.</item>
-/// <item>Termina também numa pausa longa (<see cref="PausaQueFechaFrase"/>), para fala sem pontuação.</item>
+/// <item>Termina também numa pausa longa (<see cref="PausaQueFechaFrase"/>), para fala sem pontuação; mas não quando a
+/// frase ainda não acabou: a próxima palavra em minúscula, ou a anterior uma palavra de ligação sem pontuação final ("I" [1,6 s] "never had much faith…", "Just" [3,2 s] "so you know…"), a pausa de até
+/// <see cref="PausaQueNaoFechaFraseAberta"/> não fecha (só em transcrição pontuada).</item>
 /// <item>Termina onde muda a origem das palavras: as do reconhecimento têm confiança, as que vieram do texto de uma
 /// legenda (<c>OpcoesArquivo.UsarLegenda</c>) não; a legenda é outra fala ("I think so he put in for a leave" + "Towel!"
 /// saía como uma frase só).</item>
@@ -25,10 +27,31 @@ namespace Transcritor.Arquivo;
 internal static class MontadorFrases
 {
     /// <summary>Muda quando a regra de montagem muda; entra na chave do cache.</summary>
-    public const int Versao = 8;
+    public const int Versao = 9;
 
     public static readonly TimeSpan PausaQueFechaFrase = TimeSpan.FromSeconds(1.5);
     public static readonly TimeSpan DuracaoMaxima = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Pausa mais longa que ainda não fecha uma frase aberta (ver o resumo da classe). Malcolm E01–E04: das 46 frases
+    /// cortadas no meio pela pausa de 1,5 s, 29 voltam a ficar inteiras com 4 s (36 com 6 s; acima disso são cenas).
+    /// </summary>
+    public static readonly TimeSpan PausaQueNaoFechaFraseAberta = TimeSpan.FromSeconds(4);
+
+    /// <summary>Fração mínima de palavras com pontuação final para a transcrição contar como pontuada.</summary>
+    private const double PontuadaAcima = 0.01;
+
+    /// <summary>Palavras (minúsculas, sem pontuação) depois das quais a frase continua.</summary>
+    private static readonly HashSet<string> PalavrasDeLigacao = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // inglês
+        "i", "i'm", "i've", "i'll", "i'd", "and", "but", "so", "just", "the", "a", "an", "to", "of", "or", "because", "that",
+        "if", "with", "my", "your", "we", "he", "she", "they", "in", "on", "for", "is", "was", "what", "like",
+        "into", "um", "uh",
+        // português
+        "eu", "e", "mas", "então", "só", "o", "os", "as", "um", "uma", "de", "do", "da", "dos", "das", "em", "no", "na",
+        "que", "se", "com", "por", "para", "pra", "meu", "minha", "porque", "é",
+    };
 
     private static readonly char[] PontuacaoFinal = ['.', '?', '!', '…'];
     private static readonly char[] PontuacaoPausa = [',', ';', ':'];
@@ -104,6 +127,7 @@ internal static class MontadorFrases
             return FrasesDosSegmentos(bruta.Segmentos);
         }
 
+        var pontuada = palavras.Count(p => TerminaEmPontuacaoFinal(p.Texto)) >= palavras.Count * PontuadaAcima;
         var frases = new List<Frase>();
         var atual = new List<Palavra>();
         for (var i = 0; i < palavras.Count; i++)
@@ -114,7 +138,8 @@ internal static class MontadorFrases
 
             var fecha = proxima is null
                 || TerminaSentenca(palavra.Texto, proxima.Texto)
-                || proxima.Inicio - palavra.Fim >= PausaQueFechaFrase.TotalSeconds
+                || (proxima.Inicio - palavra.Fim >= PausaQueFechaFrase.TotalSeconds
+                    && !(pontuada && FraseAberta(palavra.Texto, proxima.Texto, proxima.Inicio - palavra.Fim)))
                 || (palavra.Confianca is null) != (proxima.Confianca is null);
 
             // "Chapter" [pausa] "Three It was...": o número fica com o título, e o título fecha a frase.
@@ -135,6 +160,34 @@ internal static class MontadorFrases
         }
 
         return frases;
+    }
+
+    private static bool TerminaEmPontuacaoFinal(string texto)
+    {
+        var t = texto.TrimEnd(FechamentoIgnorado);
+        return t.Length > 0 && Array.IndexOf(PontuacaoFinal, t[^1]) >= 0;
+    }
+
+    /// <summary>
+    /// A frase não acabou na pausa: <paramref name="proxima"/> em minúscula, ou <paramref name="anterior"/> sem pontuação
+    /// final e uma palavra de ligação, com a pausa até
+    /// <see cref="PausaQueNaoFechaFraseAberta"/>.
+    /// </summary>
+    internal static bool FraseAberta(string anterior, string proxima, double pausa)
+    {
+        if (pausa > PausaQueNaoFechaFraseAberta.TotalSeconds)
+        {
+            return false;
+        }
+
+        // "less than a..." [1,6 s] "a decade.": com pontuação, só a minúscula diz que continua (como em TerminaSentenca).
+        if (TerminaEmPontuacaoFinal(anterior))
+        {
+            return ComecaMinuscula(proxima);
+        }
+
+        var palavra = anterior.Trim().TrimEnd(FechamentoIgnorado).TrimEnd(PontuacaoPausa).TrimStart('"', '\'', '(', '“', '‘', '«');
+        return ComecaMinuscula(proxima) || PalavrasDeLigacao.Contains(palavra);
     }
 
     /// <summary>Pontuação final que não é abreviação nem inicial, seguida de palavra que não começa com minúscula.</summary>

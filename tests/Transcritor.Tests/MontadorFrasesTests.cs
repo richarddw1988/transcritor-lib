@@ -78,9 +78,42 @@ public class MontadorFrasesTests
     [Fact]
     public void Pausa_longa_fecha_a_frase_mesmo_sem_pontuacao()
     {
-        var p = Palavras(0, "sem", "pontuacao").Concat(Palavras(3, "outra", "fala")).ToList();
+        var p = Palavras(0, "sem", "pontuacao").Concat(Palavras(3, "Outra", "fala")).ToList();
 
-        Assert.Equal(["sem pontuacao", "outra fala"], Textos(Bruta(p)));
+        Assert.Equal(["sem pontuacao", "Outra fala"], Textos(Bruta(p)));
+    }
+
+    // Malcolm E01: "I" [1,57 s] "never had much faith…" e "Just" [3,24 s] "so you know…" saíam cortadas pela pausa.
+    [Theory]
+    [InlineData("I", 1.57, "never had much faith.", "I never had much faith.")]
+    [InlineData("Just", 3.24, "So you know, I don't cry.", "Just So you know, I don't cry.")]
+    [InlineData("That's less than a...", 1.61, "a decade.", "That's less than a... a decade.")]
+    public void Pausa_nao_fecha_frase_que_ainda_nao_acabou(string antes, double pausa, string depois, string frase)
+    {
+        var a = Palavras(0, ("Ok. " + antes).Split(' '));
+        var p = a.Concat(Palavras(a[^1].Fim + pausa, depois.Split(' '))).ToList();
+
+        Assert.Equal(["Ok.", frase], Textos(Bruta(p)));
+    }
+
+    [Theory]
+    [InlineData("Thank you", 1.91, "Hey Dewey.")] // sem ligação e a próxima em maiúscula: outra fala
+    [InlineData("I", 5.19, "need you to call me.")] // pausa acima de 4 s
+    [InlineData("That's it", 2.94, "Okay, let's take it.")] // "it" não é ligação; a próxima em maiúscula
+    public void Pausa_longa_continua_separando(string antes, double pausa, string depois)
+    {
+        var a = Palavras(0, ("Ok. " + antes).Split(' '));
+        var p = a.Concat(Palavras(a[^1].Fim + pausa, depois.Split(' '))).ToList();
+
+        Assert.Equal(3, Textos(Bruta(p)).Count);
+    }
+
+    [Fact]
+    public void Transcricao_sem_pontuacao_mantem_a_pausa_como_fim()
+    {
+        var p = Palavras(0, "e", "aí").Concat(Palavras(3, "então", "fala")).ToList();
+
+        Assert.Equal(["e aí", "então fala"], Textos(Bruta(p)));
     }
 
     [Fact]

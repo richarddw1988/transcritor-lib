@@ -780,6 +780,12 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   `InfoArquivo.Faixa`). Num filme com faixa original e dublada, diz a qual faixa as frases pertencem. Não aparece em
   JSON gravado antes deste campo (nem em resultado tirado do cache gravado antes dele).
 - Frase = sentença completa (não corta em "Mrs." nem no meio da sentença); `traducao` só quando a saída pede.
+  Uma pausa de 1,5 s fecha a frase, a não ser que ela ainda não tenha acabado: com a próxima palavra em minúscula, ou
+  a anterior uma palavra de ligação ("I", "and", "just", "the"…; "eu", "e", "mas"…) sem pontuação final, pausas de até
+  4 s não fecham ("I" [1,6 s] "never had much faith…" sai numa frase só). Só em transcrição pontuada. Nos Malcolm
+  E01–E04, 27 das 46 frases cortadas no meio pela pausa ficaram inteiras, sem nenhuma junção errada; a maior frase
+  juntada tem 21,7 s (a dublagem divide de novo nas pausas da boca acima de `DividirFrasesAcima`). A regra muda a
+  versão da montagem (`m9`): o cache de antes não vale e o arquivo é transcrito de novo.
 - Tempos em segundos com 3 casas (milissegundos). O começo da frase não é o que o Whisper dá à 1ª palavra: ele a estica
   para trás sobre o silêncio antes dela. Se a 1ª palavra dura mais que 0,05 s + 0,05 s por letra, o começo é o fim
   dela menos isso. Contra a legenda profissional em inglês do Malcolm (4 episódios), o começo ficou a menos de 0,1 s
