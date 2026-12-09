@@ -194,9 +194,10 @@ public sealed class OpcoesDublagem
     /// Gênero da voz pela calibração do dublador (<c>homem_calibrado</c> do <c>/impressao</c>: regressão logística no
     /// embedding do modelo de idade e gênero, treinada nas 250 marcas do usuário sem o Malcolm E01) no lugar das chances
     /// cruas do modelo. Medido: 92,1% → 93,4% de acerto nos títulos de fora; Malcolm E01, 90,9% → 95,5%; o homem de 4:12
-    /// passa de P(homem) 0,29 para 0,73. Desligado por padrão (2026-12-09); serviço sem a calibração segue o modelo cru.
+    /// passa de P(homem) 0,29 para 0,73. Ligado por padrão desde 2026-12-09 (pedido do usuário); serviço sem a calibração
+    /// segue o modelo cru.
     /// </summary>
-    public bool GeneroCalibrado { get; set; }
+    public bool GeneroCalibrado { get; set; } = true;
 
     /// <summary>Quando manter o fundo, tirando a voz original pelo separador (Demucs).</summary>
     public ModoFundo Fundo { get; set; } = ModoFundo.Filmes;
