@@ -95,13 +95,16 @@ que foi para a escuta com frases inventadas, fim cortado e voz de mulher num hom
 1. Gere N sementes por fala (8) **como a lib**: duração natural (sem `duracao`), encaixe na janela por mudança de
    ritmo do ffmpeg (0,9–1,3×), referência com o texto que ela diz de verdade, `"modelo": "edwixx/omnivoice-brpt-v15"`.
 2. `juiz.barreira` em cada uma (Speaches ligado; dublador ligado para o gênero): reprova palavra a mais (vazamento do
-   texto da referência), palavra a menos, fim cortado ou seco, gênero errado, mais de 25 estalos, saturação, voz falhada
+   texto da referência), palavra a menos, fim cortado ou seco, gênero errado, mais de 25 estalos, saturação (pico a
+   −0,5 dBFS ou mais, ou 3+ amostras cortadas: o v16 saturava e passava), voz falhada
    (HNR/jitter fora da referência), atropelo (> 8 sílabas/s), pausa > 0,7 s no meio, **picote** (silêncio ≥ 0,25 s
    onde o texto não tem pontuação), voz > 1,2× a janela. Pausa e picote são medidos pela energia (`juiz.silencios`):
    o Whisper estica as palavras sobre o silêncio e a pausa entre os tempos dele dá 0 — foi assim que a v37 do 8:12b,
    cortada em dois pedaços ("…simplesmente | acontecerem … | comigo"), passou na v40 e o usuário ouviu o picote.
-3. Entre as aprovadas, a de maior `juiz.nota` (tom, volume, pico, ênfase, velocidade e faixa contra o ator, palavra a
-   palavra). Grave o relatório `{"versoes": {nome: {trecho: {"problemas": [...], ...}}}}`.
+   Aviso sem reprovar: `medidas.pausas_faltando` (pausa do ator ≥ 0,2 s sem silêncio na voz a até 1 palavra do mesmo
+   lugar). Reprovar tiraria 4 das 15 vozes escolhidas: a ordem das palavras EN e PT difere e a posição erra.
+3. Entre as aprovadas, a de maior `juiz.nota` — desde 2026-12-09 é só o r do tom por palavra contra o ator (`r_tom`);
+   as outras partes vêm em `partes`, sem peso. Grave o relatório `{"versoes": {nome: {trecho: {"problemas": [...], ...}}}}`.
 4. A página (`pagina-escuta-cega`) só monta com o relatório e todas as versões aprovadas; a versão atual da lib pode
    entrar reprovada com `"atual": true` (diga o problema dela na mensagem).
 Validação nas escutas do usuário (v38 e v39, 10 trechos com escolha): a barreira pegou 10 dos 12 defeitos que ele
@@ -176,6 +179,13 @@ salva o JSON. Nada vira padrão sem essa escuta.
   (`juiz.nota`, parte `r_tom`) acerta 10; r(st) no mapa EN→PT 8,2; a nota total do juiz 6, r do volume 6, r(dB) no
   mapa 5,2; pico, ênfase, pausas e faixa no acaso; velocidade abaixo (2,5). Para escolher entre versões, use o r do tom
   por palavra, não a nota total. Amostra pequena (as páginas repetem as mesmas vozes).
+  Por isso a nota virou só o `r_tom` (escolher pesos ou regra deixando uma página de fora ficou instável: 8 e 6,25 de
+  15). Nas escolhas independentes da v38/v39 (10, entre aprovadas; acaso 4,9): r_tom 6, nota antiga 5.
+  Semelhança de emoção com o ator (emotion2vec+ large, cosseno do embedding da fala inteira e em terços;
+  `dados/testes/regua/emocao_semelhanca.py`, na imagem do separador): 1 e 3 de 15 sozinha, 5,7 e 6,8 somada ao r_tom
+  (contra 10 do r_tom sozinho). Não use: a voz gerada parece "mais neutra" para ele sem relação com a escolha.
+  Próximo passo pedido pelo usuário: juiz pareado treinado com ~60 pares A/B marcados por ele
+  (`pagina-escuta-cega/scripts/montar_pares.py`, `dados/testes/regua/pares`).
 
 ## Resultados até aqui (2026-12-06)
 

@@ -18,7 +18,7 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
 | Adaptador de emoção v8–v16 (LoRA, 2026-12-03 a 2026-12-09) | idem (v12–v16 com o codificador da curva do ator, `curva.py`) | resíduo e risadas (v8), risada do ator (v9), grito (v10), curva do ator em marcas (v11) e contínua (v12), ritmo (v13), qualidade de voz (v14), pausa (v15), volume na palavra (v16) | **não adotados** (escuta escolheu o v14 em 4:18a/b; v16 satura nas falas do ator); seção 4 | não | 40 MB + codificador | idem; índice em `dados/treinos/LEIAME.md` |
 | Detector de risada v1–v5 (do zero, 2026-12-01 a 12-03) | nenhuma (CNN de ~60 mil parâmetros) | achar a risada do ator para manter no fundo | **em uso**: v4 e v5 juntos, limiar 0,7 (seção 4b) | `src/Transcritor.Dublagem/Recursos/risada.bin` (roda na lib, sem serviço) | < 1 MB | [scripts/treino/risada](../scripts/treino/risada) |
-| Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **na lib como opção** (`GeneroCalibrado`, desligada); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
+| Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **em uso** (`GeneroCalibrado`, ligado por padrão desde 2026-12-09); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
 | MOSS-TTS v1.5 + LoRA com a curva do ator (2026-12-08) | `OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5` | intensidade e tom na palavra do ator | **não adotado** (ver 4c: a curva é ignorada) | não | 143 MB por ponto (com o otimizador) | [scripts/treino/moss](../scripts/treino/moss/README.md) |
 | gemma3 12B + LoRA da intenção (2026-12-08) | `google/gemma-3-12b-it` (cópia unsloth) | classificar ironia/sarcasmo como o Mistral 128B, 4× mais rápido | **na lib como opção** (`gemma3-intencao`, desligado por padrão; ver 4d: passa o Mistral nas marcas, fica abaixo no MUStARD++) | não | 250 MB por ponto | [scripts/treino/gemma3](../scripts/treino/gemma3/README.md) |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
@@ -63,7 +63,10 @@ Decisão do usuário (2026-12-01): a lib não usa a legenda SDH para marcar risa
 treino de voz (`--excluir` em todas as cadeias do v7 ao v16 e no MOSS), do detector de risada, da calibração de gênero, do
 Whisper e do gemma3; o Malcolm E01 também. Lista fixa de 20 falas em `dados/testes/regua/conjunto_fixo.json`: 15 dos
 dois títulos (neutra, raiva ×2, grito ×2, sussurro, tristeza ×2, medo, normal→grito ×2, pausas, palavra lenta, ênfase ×2;
-escolhidas pelas medidas de `conjunto_atuacao.py`) e as 5 do Malcolm (0:33, 3:46, 4:18a, 4:18b, 8:12b). A entrada é a
+escolhidas pelas medidas de `conjunto_atuacao.py`) e as 5 do Malcolm (0:33, 3:46, 4:18a, 4:18b, 8:12b). As 5 do
+Sorveteiro saíram no mesmo dia: a faixa em inglês dele não bate no tempo com as falas PT (o Whisper ouviu outra frase
+ou nada no lugar); foram trocadas por 5 do Thunderbolts (raiva ×2, normal→grito ×2, pausas), que fica com 15
+(`dados/testes/regua/preparar_conjunto.py` separa a voz EN e grava o roteiro). A entrada é a
 voz do **ator em inglês** no mesmo tempo (faixa original dos DUAL), como na lib, e não a curva da profissional. Ironia
 não tem medida automática: o 3:46 cobre por ora. Nenhum título novo fica de fora sem ser declarado aqui antes do treino.
 
@@ -248,6 +251,17 @@ quase em silêncio digital no meio da primeira. A barreira agora mede o silênci
 pausa > 0,7 s ou silêncio ≥ 0,25 s onde o texto não tem pontuação reprova. Rejulgado: pega os 2 pontos da v37 e o fim
 picotado do 8:12a da v39 (um dos 2 defeitos que faltavam); as vozes do v12 da v40 continuam aprovadas. Geração de
 teste com juiz virou script da skill (`transferir-prosodia/scripts/gerar_com_juiz.py`).
+
+**Juiz revisto (2026-12-09, `dados/testes/regua/`):** a nota passou a ser só o r do tom por palavra contra o ator
+(acertou 10 das 15 escolhas das páginas cegas do Malcolm; a nota antiga 6; nas escolhas da v38/v39, fora do ajuste,
+6 × 5 de 10). Pesos ou regra escolhidos deixando uma página de fora ficaram instáveis (8 e 6,25 de 15). A semelhança
+de emoção com o ator pelo emotion2vec (cosseno do embedding, fala inteira ou terços) acertou 1 e 3 de 15 e piorou o r
+do tom quando somada: descartada. A barreira ganhou saturação (pico ≥ −0,5 dBFS ou 3+ amostras cortadas; pega o v16
+do 4:18a) e o aviso `pausas_faltando` (pausa do ator ≥ 0,2 s sem silêncio na voz perto do mesmo lugar): bate com as
+anotações do usuário no 8:12b (v12, "simplesmente | acontecendo"), mas também marcaria 4 das 15 vozes que ele
+escolheu, por isso só avisa. Nas vozes das páginas, nenhuma escolhida é reprovada, fora a v37 do 8:12b, que ele mesmo
+anotou como cortada. Próximo passo: juiz pareado treinado com ~60 pares A/B marcados por ele
+(`pagina-escuta-cega/scripts/montar_pares.py`; conjunto fixo: 15 falas do Thunderbolts e 5 do Malcolm).
 
 **v13 (2026-12-07, não adotado):** v12 + ritmo (progresso da palavra e pausa por quadro, `--ritmo`, codificador com 6
 entradas) + curva relativa à referência do par (`--tons`) + peso na palavra enfatizada (`--peso-enfase 1.0`), começando

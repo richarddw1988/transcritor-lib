@@ -4,14 +4,16 @@
    - o Whisper da lib (Speaches, porta 8000) ouvir palavra a mais (vazamento do texto da referência: o OmniVoice
      continua falando o texto da amostra quando sobra duração), palavra a menos ou o fim cortado;
    - o gênero da voz (detector do dublador, /impressao) não for o do personagem;
-   - houver estalos (saltos de amostra > 0,3) ou saturação;
+   - houver estalos (saltos de amostra > 0,3) ou saturação (pico a −0,5 dBFS ou mais, ou 3+ amostras cortadas);
    - a voz sair falhada (HNR bem abaixo / jitter bem acima da referência);
    - a fala sair atropelada (sílabas por segundo), com pausa longa no meio (> 0,7 s) ou picotada (silêncio ≥ 0,25 s
      onde o texto não tem pontuação). Silêncio medido pela energia: o Whisper estica as palavras sobre o silêncio e a
      pausa entre os tempos dele dá 0 (assim a v37 do 8:12b, cortada em dois pedaços, passou na v40).
+   Aviso, sem reprovar: `pausas_faltando` (pausa do ator de 0,2 s ou mais sem silêncio na voz a até 1 palavra do
+   mesmo lugar; o ator pela energia relativa, `pausas_do_ator`).
 2) Nota de interpretação (`nota`), palavra a palavra contra o ator em inglês (palavras mapeadas pela posição relativa no
-   tempo): r do tom por palavra, r do volume por palavra, palavra do pico de tom, contraste da palavra que o ator
-   enfatiza, velocidade (perfil de sílabas por segundo ao longo da fala) e faixa de tom. 0 a 1.
+   tempo): a nota é o r do tom por palavra (0 a 1), a única parte que seguiu as escolhas do usuário (2026-12-09);
+   as outras partes (volume, pico, ênfase, velocidade, faixa) vêm junto, sem peso.
 
 Precisa do Speaches (docker start speaches) e, para o gênero, do dublador (porta 8003). Dependências: .venv-medidas
 (parselmouth, numpy). Uso como módulo (ver dados/testes/entonacao/validar_juiz.py e gerar_v40.py).
@@ -42,7 +44,15 @@ MAX_SILABAS_S = 8.0  # fala corrida em PT fica em 5-7
 PAUSA_MAX = 0.7  # s de silêncio no meio da fala (medido pela energia: o Whisper estica as palavras sobre o silêncio)
 PICOTE_MIN = 0.25  # s de silêncio no meio da fala onde o texto não tem pontuação = fala picotada
 SILENCIO_DB = 40  # dB abaixo do pico = silêncio
-PESOS = {"r_tom": 0.3, "r_volume": 0.1, "pico": 0.15, "enfase": 0.15, "velocidade": 0.15, "faixa": 0.15}
+# Nota = r do tom por palavra contra o ator (2026-12-09): nas escolhas do usuário foi a única parte acima do acaso
+# (v40-v48: 10 de 15, acaso 4,8; v38/v39, fora da escolha da regra: 6 de 10 entre as aprovadas, a nota antiga 5).
+# As outras partes continuam medidas e devolvidas, sem peso. Pesos antigos: tom 0,3, volume 0,1, pico/ênfase/
+# velocidade/faixa 0,15 (6 de 15).
+PESOS = {"r_tom": 1.0}
+PICO_MAX_DB = -0.5  # pico a partir disto (dBFS) é saturação: o v16 chegou a 0 dBFS na 4:18a com estalos
+CORTADAS_MAX = 3  # amostras a 0,98 ou mais (cortadas no limite)
+PAUSA_ATOR_MIN = 0.2  # s: pausa do ator que a voz precisa ter (4:18a "Dexter with her, | and": 0,23 s)
+PAUSA_VOZ_MIN = 0.12  # s de silêncio (energia) que contam como pausa na voz
 
 
 # ---------------------------------------------------------------- áudio
@@ -195,8 +205,9 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
     med.update(saltos=saltos, pico=round(pico, 3))
     if saltos > MAX_SALTOS:
         problemas.append(f"{saltos} estalos")
-    if pico >= 0.99:
-        problemas.append("saturada")
+    cortadas = int(np.sum(np.abs(x) >= 0.98)); med["cortadas"] = cortadas
+    if 20 * np.log10(pico + 1e-9) >= PICO_MAX_DB or cortadas >= CORTADAS_MAX:
+        problemas.append(f"saturada (pico {20 * np.log10(pico + 1e-9):.1f} dBFS, {cortadas} amostras cortadas)")
     # fim seco: a voz ainda alta nos últimos 30 ms (cortada no meio da palavra)
     q = int(0.03 * sr); fim_db = 20 * np.log10(np.sqrt(np.mean(x[-q:] ** 2)) + 1e-9) - 20 * np.log10(pico + 1e-9)
     med["fim_db"] = round(float(fim_db), 1)
@@ -230,6 +241,10 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
                 problemas.append(f"pausa de {d:.1f} s no meio ({t:.1f} s, '{_vizinhas(t + d / 2, ouvido)}')")
             elif d >= PICOTE_MIN and not _pontuado_antes(t + d / 2, ouvido, pedido):
                 problemas.append(f"picotada: silêncio de {d:.2f} s sem pontuação ({t:.1f} s, '{_vizinhas(t + d / 2, ouvido)}')")
+        # pausa do ator que a voz não fez: só aviso (reprovar tiraria 4 das 15 vozes escolhidas nas páginas v40-v48;
+        # a ordem das palavras EN e PT difere e a posição relativa erra, como no 3:46 "loud, | I")
+        if pausas_ator:
+            med["pausas_faltando"] = pausas_faltando(x, sr, ouvido, pausas_ator)
     if janela and len(x) / sr > 1.2 * janela:
         problemas.append(f"longa demais ({len(x) / sr:.1f} s para {janela:.1f} s)")
     q_ = voz_praat.medidas(x, sr)
@@ -247,6 +262,62 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
         except Exception as e:  # dublador desligado: sem a checagem
             med["genero"] = f"sem medida ({e.__class__.__name__})"
     return problemas, med
+
+
+def pausas_faltando(x, sr, ouvido, pausas_ator, minimo=PAUSA_ATOR_MIN):
+    """Pausas do ator (pausas_relativas, ≥ `minimo` s) sem silêncio na voz (≥ PAUSA_VOZ_MIN, pela energia) numa fronteira
+    de palavra do Whisper a até 1 palavra do mesmo lugar relativo. Devolve [(posição 0-1, duração do ator, palavras)]."""
+    if not ouvido or len(ouvido) < 2:
+        return []
+    ini, fim = ouvido[0]["inicio"], max(ouvido[-1]["fim"], ouvido[0]["inicio"] + 0.3)
+    fronteiras = [((a["fim"] + b["inicio"]) / 2 - ini) / (fim - ini) for a, b in zip(ouvido, ouvido[1:])]
+    sil = silencios_relativos(x, sr)
+    faltam = []
+    for pa, da in pausas_ator:
+        if da < minimo or not 0.05 < pa < 0.97:
+            continue
+        k = int(np.argmin([abs(f - pa) for f in fronteiras]))
+        perto = [fronteiras[j] for j in range(max(0, k - 1), min(len(fronteiras), k + 2))]
+        lim = (min(perto) - 0.04, max(perto) + 0.04)
+        if not any(lim[0] <= (t + d / 2 - ini) / (fim - ini) <= lim[1] for t, d in sil):
+            faltam.append((round(pa, 2), round(da, 2), f"{ouvido[k]['texto']} | {ouvido[k + 1]['texto']}"))
+    return faltam
+
+
+def silencios_relativos(x, sr, minimo=PAUSA_VOZ_MIN, abaixo=18):
+    """Silêncios [(início s, duração s)] de `minimo` s ou mais entre a 1ª e a última voz, com o volume `abaixo` dB sob a
+    mediana da fala (quadros de 10 ms). Serve para a voz separada do ator, cujo chão fica a −25/−35 dB do pico e nunca
+    chega ao silêncio de silencios() (lição de 2026-12-07), e para a voz mixada da página."""
+    q = int(0.01 * sr); n = len(x) // q
+    if n < 4:
+        return []
+    db = 20 * np.log10(np.sqrt((x[: n * q].reshape(n, q) ** 2).mean(1)) + 1e-9)
+    fala = db > db.max() - 35
+    if fala.sum() < 3:
+        return []
+    voz = np.where(fala)[0]
+    baixo = db[voz[0]:voz[-1]] < np.median(db[fala]) - abaixo
+    saida, i = [], 0
+    while i < len(baixo):
+        if baixo[i]:
+            j = i
+            while j < len(baixo) and baixo[j]:
+                j += 1
+            if (j - i) * q / sr >= minimo:
+                saida.append(((voz[0] + i) * q / sr, (j - i) * q / sr))
+            i = j
+        else:
+            i += 1
+    return saida
+
+
+def pausas_do_ator(x, sr, ouvido, minimo=PAUSA_ATOR_MIN):
+    """Pausas do ator (voz separada) como [(posição 0-1 entre a 1ª e a última palavra, duração s)], pela energia
+    relativa (silencios_relativos)."""
+    if not ouvido:
+        return []
+    ini, fim = ouvido[0]["inicio"], max(ouvido[-1]["fim"], ouvido[0]["inicio"] + 0.3)
+    return [((t + d / 2 - ini) / (fim - ini), d) for t, d in silencios_relativos(x, sr, minimo) if ini < t + d / 2 < fim]
 
 
 def pausas_relativas(x, sr, ouvido):

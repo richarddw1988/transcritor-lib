@@ -43,6 +43,13 @@ Fale em português do Brasil. O usuário decide de ouvido; a página tira o vié
    vem decodificado) e registre o resultado onde a régua pede (`docs/modelos.md`, `docs/treino.md` ou as lições da
    skill `avaliar-dublagem`).
 
+**Modo pares** (muitas comparações rápidas, ex.: treinar um juiz pareado): `scripts/montar_pares.py pares.json`
+(formato no começo do script). Uma tela por par: ator original fixo, A e B da mesma fala (cada voz com o relatório do
+juiz aprovando aquela semente), botões A / B / Igual, motivo opcional (tom, ênfase, ritmo/pausa, naturalidade,
+defeito), atalhos (1/2/3 tocam, A/B/I escolhem e passam, Q–T motivo, setas). As duas vozes saem no nível do ator, com
+a sala da lib (`mixar_como_lib.mixar`). Ponha ~10% de pares repetidos com A/B trocados (`"repete"`) para medir a
+consistência dele: o juiz treinado não tem como passar dela.
+
 ## Cuidados
 
 - Trechos de 6–12 s, começando um pouco antes da fala (o ouvido precisa do contexto); o mesmo recorte para todas as versões.

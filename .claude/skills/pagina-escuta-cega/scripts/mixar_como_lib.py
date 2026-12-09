@@ -9,9 +9,6 @@ juiz (as palavras não mudam). Nível medido como VozGerada.Nivel; o original é
 import json, os, sys, wave
 import numpy as np
 
-pag = json.load(open(sys.argv[1], encoding="utf-8"))
-SAIDA = sys.argv[2]
-
 def ler(c):
     with wave.open(c) as w:
         return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64), w.getframerate()
@@ -42,23 +39,32 @@ def sala(sr, rev=0.35, niv=-16, corte=4000):
     c[0] = 1.0
     return np.round(c * 32767) / 32767  # como o WAV de 16 bits que vai para o afir
 
-orig, sro = ler(pag["fixas"][0]["arquivo"])
-trechos = pag["trechos"]
-nori = {t["id"]: nivel(orig[int(t["inicio"] * sro):int(t["fim"] * sro)], sro) for t in trechos}
-med_o = float(np.median(list(nori.values())))
-rel = {"original": nori}
-for v in pag["versoes"]:
-    vozes = {t["id"]: ler(os.path.join(v["pasta"], t["id"] + ".wav")) for t in trechos}
-    ndub = {k: nivel(x, sr) for k, (x, sr) in vozes.items()}
-    med_d = float(np.median(list(ndub.values())))
-    geral = med_o - med_d  # GanhoVolumeVoz: a trilha dublada no nível da voz original
-    rel[v["nome"]] = {}
-    for k, (x, sr) in vozes.items():
-        g = min(15, med_d + np.clip(0.4 * (nori[k] - med_o), -9, 9) - ndub[k]) + geral
-        y = ganho(x, g)
-        s_ = sala(sr); n_ = len(y) + len(s_) - 1; y = np.fft.irfft(np.fft.rfft(y, n_) * np.fft.rfft(s_, n_), n_)[:len(y) + int(0.6 * sr)]
-        escrever(os.path.join(SAIDA, v["nome"], k + ".wav"), y, sr)
-        rel[v["nome"]][k] = {"nivel_bruto": round(ndub[k], 1), "ganho_db": round(float(g), 1),
-                             "nivel_final": round(nivel(y, sr), 1), "pico": int(np.abs(y).max())}
-json.dump(rel, open(os.path.join(SAIDA, "niveis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print(json.dumps(rel, ensure_ascii=False, indent=1))
+def mixar(x, sr, ganho_db):
+    """A voz como a lib a põe na trilha: ganho (pico até -1 dBFS) e a sala. x em escala int16."""
+    y = ganho(x, ganho_db)
+    s_ = sala(sr); n_ = len(y) + len(s_) - 1
+    return np.fft.irfft(np.fft.rfft(y, n_) * np.fft.rfft(s_, n_), n_)[:len(y) + int(0.6 * sr)]
+
+
+if __name__ == "__main__":
+    pag = json.load(open(sys.argv[1], encoding="utf-8"))
+    SAIDA = sys.argv[2]
+    orig, sro = ler(pag["fixas"][0]["arquivo"])
+    trechos = pag["trechos"]
+    nori = {t["id"]: nivel(orig[int(t["inicio"] * sro):int(t["fim"] * sro)], sro) for t in trechos}
+    med_o = float(np.median(list(nori.values())))
+    rel = {"original": nori}
+    for v in pag["versoes"]:
+        vozes = {t["id"]: ler(os.path.join(v["pasta"], t["id"] + ".wav")) for t in trechos}
+        ndub = {k: nivel(x, sr) for k, (x, sr) in vozes.items()}
+        med_d = float(np.median(list(ndub.values())))
+        geral = med_o - med_d  # GanhoVolumeVoz: a trilha dublada no nível da voz original
+        rel[v["nome"]] = {}
+        for k, (x, sr) in vozes.items():
+            g = min(15, med_d + np.clip(0.4 * (nori[k] - med_o), -9, 9) - ndub[k]) + geral
+            y = mixar(x, sr, g)
+            escrever(os.path.join(SAIDA, v["nome"], k + ".wav"), y, sr)
+            rel[v["nome"]][k] = {"nivel_bruto": round(ndub[k], 1), "ganho_db": round(float(g), 1),
+                                 "nivel_final": round(nivel(y, sr), 1), "pico": int(np.abs(y).max())}
+    json.dump(rel, open(os.path.join(SAIDA, "niveis.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(json.dumps(rel, ensure_ascii=False, indent=1))

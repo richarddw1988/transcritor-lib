@@ -37,6 +37,7 @@ pela conta das letras caía antes de "comigo", não depois de "simplesmente").
 ao normal dele (medianas das janelas "normal_en").
 "moss": true: não chama o dublador; julga as vozes que o moss_gerar.py (MOSS-TTS v1.5, pausas escritas em "texto_moss",
 "[pause 0.4s]") gravou em <saida>/<braço>/bruto/<fala>_s<semente>.wav. Rode o moss_gerar.py antes, com o mesmo roteiro.
+"guardar_aprovadas": true (no roteiro): grava também todas as sementes aprovadas em <saida>/<braço>/aprovadas/.
 "ref_lib": true: em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
 frase fixa, gênero da referência, tom do ator nas janelas "normal_en"); gravada em <saida>/ref_lib/<ref>.wav. A real
 superestima o que a lib entrega (2026-12-07): ponha sempre um braço com ela antes de concluir.
@@ -245,6 +246,8 @@ for nome_b, b in bracos.items():
         janela = fala["janela"][1] - fala["janela"][0]
         ator = juiz.perfil_ator(en, sr_en, palavras_en([fala["en"]]))
         if "pasta" in b:  # só julga; "textos": {fala: o que essa versão fala} quando o texto dela é outro
+            if not os.path.exists(os.path.join(b["pasta"], f"{nome}.wav")):
+                continue
             x, sr = juiz.ler_wav(os.path.join(b["pasta"], f"{nome}.wav"))
             f_b = fala | {"texto": b.get("textos", {}).get(nome, fala["texto"])}
             relatorio[nome] = julgar(x, sr, f_b, ator, janela) | {"texto": f_b["texto"]}
@@ -300,6 +303,11 @@ for nome_b, b in bracos.items():
             tentativas.append((t, x, sr))
             print(nome_b, nome, sem, t["nota"], t["problemas"], "|", t["medidas"]["ouvido"], flush=True)
         aprovadas = [t for t in tentativas if not t[0]["problemas"]]
+        if r.get("guardar_aprovadas"):  # todas as aprovadas (pares para a escuta, juiz treinado): <braço>/aprovadas/
+            os.makedirs(os.path.join(pasta, "aprovadas"), exist_ok=True)
+            for t_, x_, sr_ in tentativas:
+                if not t_["problemas"]:
+                    open(os.path.join(pasta, "aprovadas", f"{nome}_s{t_['semente']}.wav"), "wb").write(juiz.wav_bytes(x_, sr_))
         melhor, x, sr = max(aprovadas or tentativas, key=lambda t: (not t[0]["problemas"], t[0]["nota"]))
         open(os.path.join(pasta, f"{nome}.wav"), "wb").write(juiz.wav_bytes(x, sr))
         relatorio[nome] = melhor | {"texto": fala["texto"], "aprovadas": len(aprovadas), "de": len(tentativas),
