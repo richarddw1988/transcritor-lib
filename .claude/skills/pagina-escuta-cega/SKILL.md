@@ -54,6 +54,10 @@ no meio da marcação): clicar de novo na escolha desmarca, botão "Desmarcar es
 "faltam N" e "Abrir escolhas.json…" para recuperar as marcas se o navegador perder o armazenamento. Ao corrigir uma
 página já em uso, edite o `index.html` gerado no lugar (as marcas ficam no localStorage, pela mesma chave do título);
 não regere a página, que sorteia de novo.
+**Como o usuário marca (2026-12-09, página de pares):** deixou sem letra os pares em que **nenhuma** das duas atendia
+(30 de 54) e marcou ali o que falta; nos com letra, marcou nos motivos o que a escolhida **acertou**. A próxima página
+precisa de um botão explícito "Nenhuma atende" e de dois campos separados, "o que acertou" e "o que falta", para não
+depender dessa leitura. `dados/testes/regua/analisar_pares.py` lê o formato antigo desse jeito.
 
 ## Cuidados
 

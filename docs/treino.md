@@ -274,6 +274,18 @@ escolheu, por isso só avisa. Nas vozes das páginas, nenhuma escolhida é repro
 anotou como cortada. Próximo passo: juiz pareado treinado com ~60 pares A/B marcados por ele
 (`pagina-escuta-cega/scripts/montar_pares.py`; conjunto fixo: 15 falas do Thunderbolts e 5 do Malcolm).
 
+**Marcas da página de pares (2026-12-09, `dados/testes/regua/analisar_pares.py`, `analise_pares.json`).** 60 pares
+(19 falas; Thunderbolts com v7, v14 e v15 pelo juiz; Malcolm com as versões já ouvidas). O usuário escolheu em 24 dos
+54 pares únicos e deixou 30 sem letra = **nenhuma das duas atende**; repetidos coerentes 5 de 6. O que falta nos 30:
+naturalidade 28, ritmo/pausa 28, tom 24, ênfase 24. Versões (vitórias / pares / em "nenhuma"): v14 8 / 31 / 13, v15
+7 / 27 / 16, v7 6 / 27 / 15. Nenhuma medida do juiz segue essas escolhas: no pareado o r do tom acerta 10 de 24 (abaixo
+do acaso; nas páginas antigas 10 de 15), a melhor medida sozinha é a velocidade (17 de 24), e o juiz pareado treinado
+(logística nas diferenças, fala de fora) 13–14 de 24. "Atende × não atende" por voz (23 × 50): AUC 0,53 com fala de
+fora; sozinhas, jitter 0,69, faixa 0,67, velocidade 0,65 (sem correção para muitas comparações). Na naturalidade,
+jitter 0,78 e HNR 0,25: as vozes que ele aprovou são as menos "limpas". Com estes dados o juiz não decide entre versões
+nem substitui a escuta; a nota segue o r do tom só para ordenar sementes. Próximo passo: UTMOS e impressões (emoção,
+wav2vec2) como medidas, e mais marcas com "nenhuma atende" explícito.
+
 **v13 (2026-12-07, não adotado):** v12 + ritmo (progresso da palavra e pausa por quadro, `--ritmo`, codificador com 6
 entradas) + curva relativa à referência do par (`--tons`) + peso na palavra enfatizada (`--peso-enfase 1.0`), começando
 do v12 1500. 4.505 pares, 1.500 passos, 2 h 13 min, pico 3,9 GB reservado; perda de avaliação 4,86–5,04 (final 4,67).
