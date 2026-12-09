@@ -166,3 +166,8 @@
   palavras para baixo (−dB), e rode as 5 falas do ator pelo juiz já no passo 500, não só a bancada.
 - A bancada usa a curva da própria profissional; as falas do ator usam a curva EN levada ao PT. Ganho numa não garante
   na outra: meça sempre as duas antes de treinar mais.
+- Saturação da 4:18a no v16 (2026-12-09, medida nos WAV finais): a fala já é a mais alta do conjunto (RMS −19 dBFS contra
+  −23,5 das outras; pico −2,7 dBFS no v14/v15). O v16 sobe o pico para 0 dBFS (0,3‰ das amostras cortadas; passo 1000:
+  0,03‰) e também levanta os picos de 8m12b (−4,8 → −2,8) e 4m18b. A curva do ator na 4:18a não é mais extrema que a
+  das outras (volume p95 10,9 dB, máx. 13,3; 8m12b: 11,5 e 13,4): quem satura é o modelo, somando o reforço de +5–8 dB
+  do treino a uma fala já alta. Próximo reforço: limitar o ganho para o pico do alvo ficar abaixo de −3 dBFS.

@@ -121,7 +121,10 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             ?? throw new TranscritorException($"O {Nome} em {Base} devolveu uma impressão vazia.");
         return new ImpressaoVoz(r.Vetor ?? [], r.F0)
         {
-            Genero = r.Genero is { } g ? new GeneroVoz(g.Mulher, g.Homem, g.Crianca) : null,
+            Genero = r.Genero is not { } g ? null
+                : _opcoes.GeneroCalibrado && r.HomemCalibrado is { } h
+                    ? new GeneroVoz((1 - h) * (1 - g.Crianca), h * (1 - g.Crianca), g.Crianca) // a calibração só separa homem de mulher
+                    : new GeneroVoz(g.Mulher, g.Homem, g.Crianca),
             Idade = r.Idade,
             FaixaTom = r.FaixaTom,
         };
@@ -186,7 +189,8 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         [property: JsonPropertyName("f0")] double? F0,
         [property: JsonPropertyName("genero")] RespostaGenero? Genero = null,
         [property: JsonPropertyName("idade")] double? Idade = null,
-        [property: JsonPropertyName("faixa_tom")] double? FaixaTom = null);
+        [property: JsonPropertyName("faixa_tom")] double? FaixaTom = null,
+        [property: JsonPropertyName("homem_calibrado")] double? HomemCalibrado = null);
 
     private sealed record RespostaGenero(
         [property: JsonPropertyName("mulher")] double Mulher,

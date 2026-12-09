@@ -2065,6 +2065,26 @@ public sealed class DublagemDubladorTests : IDisposable
 
 public sealed class ClienteDubladorTests
 {
+    [Theory]
+    [InlineData(false, 0.7, 0.2)] // desligado: as chances cruas do modelo
+    [InlineData(true, 0.27, 0.63)] // ligado: P(homem) calibrada 0,7, a criança (0,1) fica como estava
+    public async Task Genero_calibrado_so_com_a_opcao(bool calibrado, double mulher, double homem)
+    {
+        var handler = new FakeHttpHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"vetor": [1], "f0": 200, "genero": {"mulher": 0.7, "homem": 0.2, "crianca": 0.1}, "homem_calibrado": 0.7}"""),
+        });
+        var cliente = new ClienteDublador(
+            new HttpClient(handler) { BaseAddress = new Uri("http://dublador.test:8003/") },
+            Microsoft.Extensions.Options.Options.Create(new OpcoesDublagem { GeneroCalibrado = calibrado }));
+
+        var g = (await cliente.ImpressaoAsync([1], CancellationToken.None)).Genero!;
+
+        Assert.Equal(mulher, g.Mulher, 3);
+        Assert.Equal(homem, g.Homem, 3);
+        Assert.Equal(0.1, g.Crianca, 3);
+    }
+
     [Fact]
     public async Task Manda_o_pedido_com_tamanho_conhecido_e_devolve_o_wav()
     {

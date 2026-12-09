@@ -31,6 +31,7 @@ API (porta 8003):
                          vetor  impressão da voz (ECAPA, 192 números, normalizada): falas da mesma pessoa ficam perto
                          f0     tom mediano em Hz (pYIN, 60-500 Hz) ou null sem trecho vozeado
                          genero probabilidades {"mulher", "homem", "crianca"} (audeering wav2vec2 age-gender, 24 camadas)
+                         homem_calibrado  P(homem) calibrada nas marcas do usuário (genero/calibracao.json); some sem o arquivo
                          idade  idade estimada em anos
                          faixa_tom  semitons entre os percentis 10 e 90 do tom (a melodia) ou null com menos de 5 quadros
   POST /timbre      -> corpo JSON: voz (WAV em base64), referencia (WAV em base64, 3-10 s da voz cujo timbre se quer),
@@ -216,12 +217,32 @@ def _carregar_idade():
 
             def forward(self, entrada):
                 h = self.wav2vec2(entrada)[0].mean(dim=1)
-                return self.age(h), torch.softmax(self.gender(h), dim=1)
+                return self.age(h), torch.softmax(self.gender(h), dim=1), h
 
         pasta = snapshot_download(IDADE_GENERO, allow_patterns=["*.json", "*.safetensors", "*.txt"])
         dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
         _idade = (Wav2Vec2Processor.from_pretrained(pasta), IdadeGenero.from_pretrained(pasta).to(dispositivo).eval(), dispositivo)
     return _idade
+
+
+GENERO_CALIBRADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "genero", "calibracao.json")
+_calibracao = None
+
+
+def _homem_calibrado(h) -> float | None:
+    """P(homem) da calibração (scripts/treino/genero/exportar.py: regressão logística no embedding médio de 1024 do
+    modelo da audeering, treinada nas marcas do usuário; 92 → 93,4% nos títulos de fora, Malcolm E01 91 → 95,5%).
+    Nulo sem o arquivo (imagem antiga)."""
+    global _calibracao
+    if _calibracao is None:
+        if not os.path.exists(GENERO_CALIBRADO):
+            return None
+        with open(GENERO_CALIBRADO, encoding="utf-8") as arq:
+            c = json.load(arq)
+        _calibracao = tuple(np.asarray(c[k], dtype=np.float64) for k in ("media", "escala", "coef")) + (float(c["intercepto"]),)
+    media, escala, coef, b = _calibracao
+    z = float(((np.asarray(h, dtype=np.float64) - media) / escala) @ coef + b)
+    return 1.0 / (1.0 + np.exp(-z))
 
 
 def impressao(wav_bytes: bytes) -> dict:
@@ -236,8 +257,9 @@ def impressao(wav_bytes: bytes) -> dict:
         vetor = modelo.encode_batch(torch.from_numpy(mono)[None]).squeeze().cpu().numpy()
         processador, idade_genero, dispositivo = _carregar_idade()
         entrada = processador(mono, sampling_rate=16000)["input_values"][0]
-        idade, genero = idade_genero(torch.from_numpy(np.asarray(entrada, dtype=np.float32)).to(dispositivo)[None])
+        idade, genero, oculto = idade_genero(torch.from_numpy(np.asarray(entrada, dtype=np.float32)).to(dispositivo)[None])
         genero = genero[0].cpu().numpy()
+        homem_calibrado = _homem_calibrado(oculto[0].float().cpu().numpy())
     vetor = vetor / (np.linalg.norm(vetor) + 1e-9)
     f0, vozeado, _ = librosa.pyin(mono, fmin=60, fmax=500, sr=16000, frame_length=1024)
     f0 = f0[vozeado & ~np.isnan(f0)] if f0 is not None else np.array([])
@@ -246,6 +268,9 @@ def impressao(wav_bytes: bytes) -> dict:
         "f0": round(float(np.median(f0)), 1) if len(f0) else None,
         "genero": {"mulher": round(float(genero[0]), 4), "homem": round(float(genero[1]), 4), "crianca": round(float(genero[2]), 4)},
         "idade": round(float(idade[0, 0]) * 100, 1),
+        # P(homem) calibrada nas marcas do usuário (sem o arquivo da calibração, fica de fora); a lib usa com
+        # OpcoesDublagem.GeneroCalibrado.
+        **({"homem_calibrado": round(homem_calibrado, 4)} if homem_calibrado is not None else {}),
         # Melodia da fala: semitons entre os percentis 10 e 90 do tom (com 5 quadros vozeados ou mais).
         "faixa_tom": round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 2) if len(f0) >= 5 else None,
     }
