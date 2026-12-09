@@ -5,6 +5,9 @@ texto, a etiqueta da fala e a curva da própria profissional (o "ator" aqui):
   --curva v13   curva de emocao-v13/curvas relativa à referência (tom e nível) e com o ritmo (progresso e pausas);
   --curva v14   a do v13 com a qualidade da voz (emocao-v14/qualidade) relativa à referência, sem o ritmo (v14 parte do v12).
   --curva v15   a do v14 com só a pausa do ritmo (sem o progresso quadro a quadro, que picotou o v13).
+  --curva v16   a mesma do v15 (o v16 muda o treino: palavra reforçada no volume, reforco_volume.py).
+Intensidade por palavra (v16): volume de cada palavra (Whisper) menos a mediana da fala, na gerada e na profissional,
+casadas pela palavra normalizada; "r_volume_palavra" é a correlação delas na fala (as médias do tipo, só aprovadas).
 Medidas na voz gerada e na profissional (palavras pelo Whisper do Speaches; pausas pela energia):
   subida de tom e de volume contra a referência; maior pausa; a palavra mais lenta (vezes a mediana); a palavra de
   maior destaque é a mesma da profissional?
@@ -13,7 +16,7 @@ do tipo são só das aprovadas, com "reprovadas" ao lado.
 --ref lib: a referência é a do jeito da lib (juiz.amostra_lib: voz desenhada lendo a frase fixa, gênero e tom da
 referência real), não a fala real; a real superestima o que a lib entrega (2026-12-07).
 Dublador (8003) com o adaptador do braço e Speaches (8000) ligados.
-  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_atuacao.py dados/treino <conjunto.json> <saida.json> <braço> --curva v12|v13 [--ref lib]
+  .venv-medidas\\Scripts\\python scripts/treino/emocao/bancada_atuacao.py dados/treinos/omnivoice <conjunto.json> <saida.json> <braço> --curva v12|v13|v14|v15|v16 [--ref lib]
 """
 import base64
 import io
@@ -44,17 +47,17 @@ cache = {}
 
 def titulo(t):
     if t not in cache:
-        b = f"{T}/emocao-v8/falas/{t}"
-        voz = next(p for p in (f"{T}/{d}/voz/{t}.wav" for d in ("emocao", "emocao-v7", "emocao-v8", "risada")) if os.path.exists(p))
+        b = f"{T}/v8/falas/{t}"
+        voz = next(p for p in (f"{T}/{d}/voz/{t}.wav" for d in ("base-v1-v4", "v7", "v8", "../deteccao/risada")) if os.path.exists(p))
         x, sr = ler_wav(voz)
         e = np.load(f"{b}.ecapa.npy")
         cache[t] = {"falas": json.load(open(f"{b}.json", encoding="utf-8")), "rot": json.load(open(f"{b}.rotulos.json", encoding="utf-8")),
                     "sem": e @ e.T, "x": x, "sr": sr,
-                    "c12": json.load(open(f"{T}/emocao-v12/curvas/{t}.curva.json", encoding="utf-8")),
-                    "c13": json.load(open(f"{T}/emocao-v13/curvas/{t}.curva.json", encoding="utf-8")),
-                    "q14": json.load(open(f"{T}/emocao-v14/qualidade/{t}.qualidade.json", encoding="utf-8"))
-                    if os.path.exists(f"{T}/emocao-v14/qualidade/{t}.qualidade.json") else None,
-                    "pro": json.load(open(f"{T}/emocao-v11/prosodia/{t}.prosodia.json", encoding="utf-8"))}
+                    "c12": json.load(open(f"{T}/v12/curvas/{t}.curva.json", encoding="utf-8")),
+                    "c13": json.load(open(f"{T}/v13/curvas/{t}.curva.json", encoding="utf-8")),
+                    "q14": json.load(open(f"{T}/v14/qualidade/{t}.qualidade.json", encoding="utf-8"))
+                    if os.path.exists(f"{T}/v14/qualidade/{t}.qualidade.json") else None,
+                    "pro": json.load(open(f"{T}/v11/prosodia/{t}.prosodia.json", encoding="utf-8"))}
     return cache[t]
 
 
@@ -84,6 +87,8 @@ def medir(y, sr, ref_nivel, ref_tom, texto=None, texto_ref="", pausas_ator=None)
         ze = np.nan_to_num(juiz._z(ator["st"])) + np.nan_to_num(juiz._z(ator["db"])) + np.nan_to_num(juiz._z(dps))
         m["destaque"] = juiz.normalizar(ouvido[int(np.argmax(ze))]["texto"])
         m["destaque_pos"] = round(float(ator["pos"][int(np.argmax(ze))]), 2)
+        db = np.asarray(ator["db"], float)
+        m["db_palavras"] = [[" ".join(juiz.normalizar(w["texto"])), None if np.isnan(v) else round(float(v - np.nanmedian(db)), 2)] for w, v in zip(ouvido, db)]
     if texto is not None:
         m["juiz"] = juiz.bancada(y, sr, texto, texto_ref, ouvido=ouvido, pausas_ator=pausas_ator)
     return m
@@ -115,6 +120,21 @@ def falar(d, i, ref, curva, chave=None):
     return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768, w.getframerate()
 
 
+def r_palavras(a, b):
+    """Correlação do volume por palavra (menos a mediana da fala) entre profissional e gerada, casando as palavras
+    normalizadas em ordem (difflib); None com menos de 4 pares."""
+    import difflib
+    if not a or not b:
+        return None
+    sm = difflib.SequenceMatcher(a=[w for w, _ in a], b=[w for w, _ in b], autojunk=False)
+    pares = [(a[i + k][1], b[j + k][1]) for i, j, n in sm.get_matching_blocks() for k in range(n)]
+    pares = [(x, y) for x, y in pares if x is not None and y is not None]
+    if len(pares) < 4:
+        return None
+    x, y = np.array(pares).T
+    return round(float(np.corrcoef(x, y)[0, 1]), 3) if x.std() > 0 and y.std() > 0 else None
+
+
 saida = {"braco": BRACO, "curva": CURVA, "referencia": "lib" if REF_LIB else "real", "tipos": {}}
 for tipo, itens in conj["tipos"].items():
     linhas = []
@@ -125,13 +145,13 @@ for tipo, itens in conj["tipos"].items():
         if not neutras:
             continue
         ref = max(neutras, key=lambda k: d["sem"][i, k])
-        if CURVA in ("v13", "v14", "v15"):
+        if CURVA in ("v13", "v14", "v15", "v16"):
             curva = relativa_referencia(d["c13"][i], d["falas"][i], d["falas"][ref], d["pro"][i], d["pro"][ref])
-            if CURVA in ("v14", "v15") and d["q14"]:
+            if CURVA in ("v14", "v15", "v16") and d["q14"]:
                 curva = com_qualidade(curva, d["q14"][i], d["q14"][ref])
             if CURVA == "v14" and curva:  # v14 parte do v12: sem as colunas de ritmo do v13
                 curva = {k: v for k, v in curva.items() if k not in ("prog", "pausa")}
-            if CURVA == "v15" and curva:  # v15: só a pausa
+            if CURVA in ("v15", "v16") and curva:  # v15: só a pausa
                 curva = {k: v for k, v in curva.items() if k != "prog"}
         else:
             curva = d["c12"][i]
@@ -142,6 +162,7 @@ for tipo, itens in conj["tipos"].items():
         ger = medir(y, sr, gn, gt, d["falas"][i]["texto"], juiz.AMOSTRA_LIB if REF_LIB else d["falas"][ref]["texto"],
                     pausas_ator=[tuple(p) for p in pro["pausas"]])
         ger["mesmo_destaque"] = ger.get("destaque") == pro.get("destaque")
+        ger["r_volume_palavra"] = r_palavras(pro.get("db_palavras"), ger.get("db_palavras"))
         linhas.append({"titulo": it["titulo"], "indice": i, "texto": d["falas"][i]["texto"], "profissional": pro, "gerada": ger})
         print(BRACO, tipo, i, {k: pro.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes")}, "->",
               {k: ger.get(k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes", "mesmo_destaque")}, ger["juiz"]["problemas"], flush=True)
@@ -151,6 +172,7 @@ for tipo, itens in conj["tipos"].items():
         return round(float(np.mean(v)), 2) if v else None
     saida["tipos"][tipo] = {"n": len(linhas), "reprovadas": len(linhas) - len(ok), **{f"{k}_{lado}": media(lado, k) for k in ("subida_db", "subida_st", "maior_pausa", "lenta_vezes") for lado in ("profissional", "gerada")},
                             "mesmo_destaque": round(float(np.mean([ln["gerada"]["mesmo_destaque"] for ln in ok])), 2) if ok else None,
+                            "r_volume_palavra": round(float(np.mean(rv)), 3) if (rv := [ln["gerada"]["r_volume_palavra"] for ln in ok if ln["gerada"].get("r_volume_palavra") is not None]) else None,
                             "falas": linhas}
 json.dump(saida, open(SAIDA, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=float)
 print(json.dumps({k: {a: b for a, b in v.items() if a != "falas"} for k, v in saida["tipos"].items()}, ensure_ascii=False, indent=1))

@@ -158,3 +158,11 @@
   grito muda (+6,6 st). Essas emoções estão na qualidade da voz (tensão, ar, rouquidão) e no ritmo: a curva sem
   qualidade de voz não dá ao adaptador como aprendê-las.
 - Rótulo do treino vem do áudio (emotion2vec); o da lib, do gemma lendo o texto. Concordância não medida.
+
+- **Reforço de volume sintético (v16, 2026-12-09):** subir 5–8 dB numa palavra do alvo (áudio retokenizado + curva) faz o
+  modelo seguir o volume da curva na bancada (destaque certo 0,48 → 0,60), mas com a curva do ator em fala alta a voz
+  satura e estala (juiz 16 de 40 contra 29 do v15; 4:18a 0 de 8 mesmo com a curva a 0,7 ou no passo 1000). Antes de
+  repetir: limite o ganho total da fala (normalizar o pico, não só o RMS, no `reforco_volume.py`), reforce também
+  palavras para baixo (−dB), e rode as 5 falas do ator pelo juiz já no passo 500, não só a bancada.
+- A bancada usa a curva da própria profissional; as falas do ator usam a curva EN levada ao PT. Ganho numa não garante
+  na outra: meça sempre as duas antes de treinar mais.

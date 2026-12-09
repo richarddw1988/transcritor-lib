@@ -274,6 +274,25 @@ vai mais ao contrário do ator, mas ainda não o segue); r da palavra mais lenta
 maior pausa 0,67 → 0,79 (erro 0,21 → 0,20 s); mesma palavra de destaque 0,43 → 0,48. Escuta: pendente (falta o braço de
 geração que leva a pausa do ator para o limite de palavra PT).
 
+**v16 (2026-12-09): força na palavra do ator, não adotado.** O v15 deixou de ir ao contrário do ator no volume, mas não o
+seguia: nos dados reais o volume da palavra anda junto com o texto e o tom, e o modelo acerta o alvo sem olhar a coluna de
+volume. Receita: parte do v14 com a pausa do v15 (`--ritmo --so-pausa --peso-enfase 2`) e o volume como causa: em 3027 dos
+alvos, uma palavra (200–440 ms, longe das pontas) sobe 5–8 dB no áudio, que vira tokens de novo, e na curva
+(`reforco_volume.py`); metade das vezes o alvo entra reforçado, com peso 3 a mais na perda dessa palavra
+(`treinar.py --volume --fracao-volume 0.5 --peso-volume 3`). 1500 passos, 118 min, 4,73 s/passo, pico 3,21 GB alocado /
+4,56 GB reservado; perda de avaliação 4,90 → 4,74.
+Bancada de atuação (29 falas, referência da lib, juiz; só as aprovadas), v14 / v15 / v16: reprovadas 9 / 8 / 9; mesma
+palavra de destaque que a profissional 0,45 / 0,48 / **0,60**; r da subida de volume −0,19 / −0,01 / **0,19**; r da subida de
+tom 0,34 / 0,44 / 0,44; r da maior pausa 0,74 / 0,79 / **0,86**; r da palavra mais lenta 0,68 / **0,81** / 0,64; correlação
+do volume por palavra com a profissional (régua nova, média por fala) 0,71 / 0,75 / 0,73.
+Nas falas do Malcolm (0:33, 3:46, 4:18a, 4:18b, 8:12b; curva do ator EN, gerar_com_juiz.py) o juiz reprovou muito mais:
+sementes aprovadas v14 ~32/40, v15 29/40, v16 16/40; a 4:18a ficou 0/8 em todas as variantes do v16 (estalos e
+saturação), também com a curva a 0,7 (22/40) e no passo 1000 (24/40). Intensidade por palavra contra o ator (mapa EN→PT,
+r(dB) em 0:33 / 3:46 / 8:12b): v14 0,28 / 0,24 / 0,80; v15 0,38 / 0,62 / 0,77; v16 0,12 / −0,41 / 0,85; v16 passo 1000
+0,00 / 0,54 / 0,84; v37 −0,14 / 0,74 / 0,79. Ganhou na régua da profissional (a curva é a da própria fala) e não chegou às
+falas do ator, onde o volume alto leva à saturação. Página cega com as 4 falas aprovadas (v14, v15, v16 passo 1000, v37):
+`dados/testes/entonacao/v16/cega_v52`; escuta pendente.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

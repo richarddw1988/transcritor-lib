@@ -310,14 +310,26 @@ class Lotes(IterableDataset):
         self.sem_marca, self.sem_curva, self.deformar, self.sem_ritmo = sem_marca, sem_curva, deformar, sem_ritmo
         self.sem_qualidade = sem_qualidade
         self.so_pausa = False  # v15 (--so-pausa): o ritmo leva só a pausa, o progresso fica em zero
+        self.fracao_volume = 0.0  # v16 (--volume): fração das vezes em que o alvo reforçado entra
         self.rng_curva = np.random.default_rng(semente)
         self.tokens_lote, self.semente, self.repetir, self.epoca = tokens_lote, semente, repetir, 0
 
     def _processar(self, par):
+        span = None
+        v = par.get("volume")
+        if v and self.rng_curva.random() < self.fracao_volume:
+            # v16: a palavra mais forte no áudio e na curva (só ali; o resto desce o que a média subiu)
+            db = list(par["curva"]["db"])
+            vivos = [d for d in db if d is not None]
+            sobe = 10 * np.log10(1 + (len(range(v["ini_curva"], v["fim_curva"])) / max(1, len(db))) * (10 ** (v["ganho"] / 10) - 1))
+            db = [None if d is None else d + (v["ganho"] if v["ini_curva"] <= k < v["fim_curva"] else 0.0) - sobe for k, d in enumerate(db)]
+            par = {**par, "tokens_alvo": v["tokens"], "curva": {**par["curva"], "db": db}} if vivos else par
+            span = (v["ini"], v["fim"])
         a = amostra(par, self.sem_condicao, self.sem_marca)
         bruta = a.pop("curva", None)
         s = self.processador(a)
         s["curva"] = None
+        s["span"] = span
         if bruta and self.rng_curva.random() >= self.sem_curva:
             n = par["tokens_alvo"].shape[1]
             com_ritmo = "prog" in bruta and self.rng_curva.random() >= self.sem_ritmo
@@ -354,6 +366,8 @@ class Lotes(IterableDataset):
                 saida = self.colador(lote)
                 if any(s["curva"] is not None for s in lote):
                     saida["curvas"] = [s["curva"] for s in lote]
+                    if any(s.get("span") for s in lote):
+                        saida["spans"] = [s.get("span") if s["curva"] is not None else None for s in lote]
                 yield saida
             epoca += 1
             if not self.repetir:
@@ -399,6 +413,10 @@ def main() -> None:
     p.add_argument("--sem-ritmo", type=float, default=0.2, help="fração das amostras com curva que treina sem o ritmo")
     p.add_argument("--peso-enfase", type=float, default=0.0,
                    help="v13: peso a mais na perda dos quadros em que a curva sai do normal (0 = perda do OmniVoice)")
+    p.add_argument("--volume", help="v16: pasta de reforco_volume.py (o alvo com uma palavra mais forte e o trecho)")
+    p.add_argument("--fracao-volume", type=float, default=0.5, help="v16: fração das vezes em que o alvo com reforço usa a versão forte")
+    p.add_argument("--peso-volume", type=float, default=3.0, help="v16: peso a mais na perda dos quadros da palavra reforçada")
+    p.add_argument("--salvar-pares", help="com --so-pares: grava [[título, alvo], ...] dos pares (entrada do reforco_volume.py)")
     p.add_argument("--tons", help="v13: pasta de prosodia.py; curva relativa à referência do par (tom e nível)")
     p.add_argument("--qualidade", help="v14: pasta de qualidade.py; a curva leva a qualidade da voz (esforço, hnr, tremor) "
                                        "relativa à referência do par; codificador de 10 entradas")
@@ -422,7 +440,23 @@ def main() -> None:
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
+        if a.salvar_pares:
+            with open(a.salvar_pares, "w", encoding="utf-8") as arq:
+                json.dump(sorted({(p["titulo"], p["alvo"]) for p in pares + avaliacao}, key=str), arq)
         return
+    if a.volume:  # v16: o alvo com a palavra reforçada (reforco_volume.py) vai junto do par
+        cache_volume, n_volume = {}, 0
+        for par in pares + avaliacao:
+            t = par["titulo"]
+            if t not in cache_volume:
+                m = os.path.join(a.volume, f"{t}.volume.json")
+                cache_volume[t] = (json.load(open(m, encoding="utf-8")), torch.load(os.path.join(a.volume, f"{t}.volume.pt")))                     if os.path.exists(m) else ({}, {})
+            meta, toks = cache_volume[t]
+            k = str(par["alvo"])
+            if k in meta and par.get("curva") and par["alvo"] in toks:
+                par["volume"] = {**meta[k], "tokens": toks[par["alvo"]]}
+                n_volume += 1
+        print(f"pares com reforço de volume: {n_volume}", flush=True)
 
     config = TrainingConfig(
         output_dir=a.saida,
@@ -454,19 +488,19 @@ def main() -> None:
         curva.instalar(modelo, entradas_curva)
         avancar = modelo.forward
 
-        def forward_com_curva(*args, curvas=None, **kwargs):
+        def forward_com_curva(*args, curvas=None, spans=None, **kwargs):
             modelo._curvas = curvas
             try:
-                if not (a.peso_enfase and curvas is not None and kwargs.get("labels") is not None):
+                if not ((a.peso_enfase or (a.volume and a.peso_volume)) and curvas is not None and kwargs.get("labels") is not None):
                     return avancar(*args, **kwargs)
                 rotulos = kwargs.pop("labels")
                 saida = avancar(*args, **kwargs)
-                saida.loss = perda_com_enfase(saida.logits, rotulos, kwargs.get("audio_mask", args[1] if len(args) > 1 else None), curvas)
+                saida.loss = perda_com_enfase(saida.logits, rotulos, kwargs.get("audio_mask", args[1] if len(args) > 1 else None), curvas, spans)
                 return saida
             finally:
                 modelo._curvas = None
 
-        def perda_com_enfase(logits, rotulos, mascara, curvas):
+        def perda_com_enfase(logits, rotulos, mascara, curvas, spans=None):
             """A perda do OmniVoice (média por camada de código, pesos da config), com peso 1 + peso_enfase nos quadros do
             alvo em que a curva sai do normal (tom > 3 st acima/abaixo ou volume > 4 dB acima da referência)."""
             pesos = torch.ones(rotulos.shape[0], rotulos.shape[-1], device=logits.device)
@@ -476,6 +510,8 @@ def main() -> None:
                 pos = torch.nonzero(mascara[i]).flatten()[-c.shape[0]:]
                 forte = ((c[:, 0].abs() * curva.ESCALA > 3) | (c[:, 1] * curva.ESCALA > 4)).to(logits.device)
                 pesos[i, pos] += a.peso_enfase * forte.float()
+                if spans and spans[i]:  # v16: a palavra reforçada pesa mais
+                    pesos[i, pos[spans[i][0]:spans[i][1]]] += a.peso_volume
             por_token = torch.nn.functional.cross_entropy(logits.permute(0, 3, 1, 2).float(), rotulos, reduction="none", ignore_index=-100)
             valido = (rotulos != -100).float() * pesos[:, None, :]
             por_camada = (por_token * valido).sum(dim=(0, 2)) / valido.sum(dim=(0, 2)).clamp(min=1.0)
@@ -513,6 +549,7 @@ def main() -> None:
                          sem_curva=a.sem_curva, deformar=a.deformar, sem_ritmo=a.sem_ritmo if a.ritmo else 1.0,
                          sem_qualidade=a.sem_qualidade if a.qualidade else 1.0)
     lotes_treino.so_pausa = a.so_pausa
+    lotes_treino.fracao_volume = a.fracao_volume if a.volume else 0.0
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
     print(f"lotes por época: {por_epoca}; passos: {config.steps}", flush=True)
@@ -546,7 +583,7 @@ def main() -> None:
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
                 "curvas": bool(a.curvas), "sem_curva": a.sem_curva, "deformar": a.deformar, "lr_curva": a.lr_curva,
-                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "entradas_curva": entradas_curva,
+                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
                 "qualidade": bool(a.qualidade), "sem_qualidade": a.sem_qualidade,
             })
 
