@@ -347,6 +347,17 @@ r(dB) em 0:33 / 3:46 / 8:12b): v14 0,28 / 0,24 / 0,80; v15 0,38 / 0,62 / 0,77; v
 falas do ator, onde o volume alto leva à saturação. Página cega com as 4 falas aprovadas (v14, v15, v16 passo 1000, v37):
 `dados/testes/entonacao/v16/cega_v52`; escuta pendente.
 
+**v17 (2026-12-09): a curva do ator EM INGLÊS como entrada; pausado no passo ~1100 (o usuário reiniciou a máquina).**
+Até o v16 a curva do treino vinha da própria fala PT, mas na dublagem a lib manda a curva do ator EN (`MapaDeAtuacao`).
+Receita (`dados/treinos/omnivoice/v17/preparar_en.py`): faixa EN de cada título DUAL, recorte no tempo de cada fala PT +
+atraso EN×PT, voz pelo separador, curva por `curvas.medir` relativa ao normal do personagem EN, só a pausa do ritmo;
+rótulo do gemma pelo texto; `treinar.py --pico-max -3 --so-com-curva` (novos) e `--qualidade` com pasta vazia
+(codificador de 10 entradas do v15); parte do v15 passo 1500. 16 títulos, 9796 falas recortadas, 9440 com curva, 9 fora
+pelo pico, 2572 pares de treino. ~5–7 s/passo, 3,9 GB reservado; perda de avaliação 4,96 e 5,05 (passos ~1000 e 1100).
+Salvos `lora/passo-500` e `passo-1000`. Retomar: `cadeia_v17c.sh` com `--inicial /v17/lora/passo-1000 --passos 500`,
+copiar os passos para `emocao/v17_*` e rodar `dados/testes/regua/conjunto/cadeia_v17.sh` (juiz nas 15 falas do
+Thunderbolts).
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças

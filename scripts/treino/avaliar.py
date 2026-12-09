@@ -64,7 +64,10 @@ for k in range(0, len(pares), 4):
         e = ed(r, h); erros += e; n += len(r)
         saida.append({'audio': p['audio'], 'texto': p['texto'], 'saiu': t.strip(), 'erros': e, 'palavras': len(r),
                       'erro_lib': p['erro_whisper']})
+sil = [s for s in saida if s['palavras'] == 0]
+inventados = sum(1 for s in sil if toks(s['saiu']))
+print(f'sem fala: {inventados} de {len(sil)} trechos com texto inventado', flush=True)
 json.dump(saida, open(f'{pasta}/{arquivo}', 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 lib = sum(round(s['erro_lib'] * s['palavras']) for s in saida)
-print(f'{len(pares)} trechos, {n} palavras, erro {100 * erros / n:.2f}% (lib {100 * lib / n:.2f}%), {refeitos} refeitos, '
+print(f'{len(pares)} trechos, {n} palavras, erro {100 * erros / max(1, n):.2f}% (lib {100 * lib / n:.2f}%), {refeitos} refeitos, '
       f'{time.time() - ini:.0f} s, pico VRAM {torch.cuda.max_memory_allocated() / 2**30:.2f} GB', flush=True)

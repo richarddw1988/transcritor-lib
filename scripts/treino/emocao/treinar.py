@@ -87,12 +87,17 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  repetir_reforco: int = 1, residuo_max: float | None = None,
                  raiva_forte: tuple[float, float] | None = None,
                  prosodia: str | None = None, curvas: str | None = None,
-                 tons: str | None = None, qualidade: str | None = None) -> tuple[list[dict], list[dict], dict]:
+                 tons: str | None = None, qualidade: str | None = None,
+                 pico_max: float | None = None, so_com_curva: bool = False) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
     por_classe: no máximo tantos pares por instrução (0 = sem limite), para a classe grande não abafar as outras.
     residuo_max: falas com resíduo (residuo.py, dB) acima disso não entram nem como alvo nem como referência.
+    pico_max: (v17) com `<curvas>/<título>.pico.json` (pico da voz PT de cada fala, dBFS), fala acima disso não vira alvo
+        (só referência): alvo perto do teto ensina a saturar.
+    so_com_curva: (v17) título sem `<curvas>/<título>.curva.json` fica fora (a curva do ator EN só existe nos títulos com
+        a faixa EN disponível).
     raiva_forte: (dB, semitons) acima do normal da voz (volume_db, tom_st de etiquetar.py). Raiva ou grito com volume e
         tom pelo menos esses vira reforço (entra repetir_reforco vezes); raiva "normal" com volume e tom abaixo do normal
         da voz passa a neutra (adaptador v10: a escuta da v34 achou raiva sem força em 0:33, 3:46 e 4:18, com o tom
@@ -124,7 +129,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
     obrigatorios: list[dict] = []
     for caminho in sorted(glob.glob(os.path.join(pasta, "falas", "*.rotulos.json"))):
         nome = os.path.basename(caminho)[: -len(".rotulos.json")]
-        if nome in excluir:
+        if nome in excluir or (so_com_curva and not (curvas and os.path.exists(os.path.join(curvas, f"{nome}.curva.json")))):
             resumo.setdefault("excluidos", []).append(nome)  # título de teste: nem alvo nem referência
             continue
         with open(os.path.join(pasta, "falas", f"{nome}.json"), encoding="utf-8") as arq:
@@ -174,13 +179,18 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             with open(residuo, encoding="utf-8") as arq:
                 sujas = {k for k, d in enumerate(json.load(arq)) if d is not None and d > residuo_max}
             resumo.setdefault("residuo_fora", {})[nome] = len(sujas)
+        altos = set()
+        if pico_max is not None and curvas and os.path.exists(os.path.join(curvas, f"{nome}.pico.json")):
+            with open(os.path.join(curvas, f"{nome}.pico.json"), encoding="utf-8") as arq:
+                altos = {k for k, d in enumerate(json.load(arq)) if d is not None and d > pico_max}
+            resumo["pico_fora"] = resumo.get("pico_fora", 0) + len(altos)
         neutras = np.array([k not in sujas and r["emocao"] == "neutral" and r["entrega"] == "normal"
                             and REFERENCIA_MIN <= f["fim"] - f["inicio"] <= REFERENCIA_MAX and abs(r["volume_db"] or 0) < 6
                             for k, (f, r) in enumerate(zip(falas, rotulos))])
         com_emocao, so_neutras, sem_fim = [], [], 0
         for i, (f, r) in enumerate(zip(falas, rotulos)):
             if (r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO
-                    or i in sujas):
+                    or i in sujas or i in altos):
                 continue
             if f.get("fim_limpo") is False:
                 # Alvo que não termina em silêncio ensina a terminar seco (ver preparar.py); ainda serve de referência.
@@ -397,6 +407,8 @@ def main() -> None:
     p.add_argument("--repetir-sons", type=int, default=1, help="quantas vezes cada som entra (são poucos)")
     p.add_argument("--reforcos", help="saída de reforcos.py (perguntas que sobem, sussurros de verdade)")
     p.add_argument("--repetir-reforco", type=int, default=1, help="quantas vezes a mais cada reforço entra")
+    p.add_argument("--pico-max", type=float, help="v17: fala com pico (curvas/<título>.pico.json) acima deste dBFS não vira alvo")
+    p.add_argument("--so-com-curva", action="store_true", help="v17: só os títulos com curvas/<título>.curva.json")
     p.add_argument("--residuo-max", type=float, help="deixa de fora as falas com resíduo (residuo.py) acima deste dB")
     p.add_argument("--raiva-forte", nargs=2, type=float, metavar=("DB", "ST"),
                    help="raiva/grito com volume e tom pelo menos isso acima do normal da voz vira reforço (v10: 3 2)")
@@ -436,7 +448,8 @@ def main() -> None:
                                             reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
                                             residuo_max=a.residuo_max,
                                             raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None,
-                                            prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade)
+                                            prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade,
+                                            pico_max=a.pico_max, so_com_curva=a.so_com_curva)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
