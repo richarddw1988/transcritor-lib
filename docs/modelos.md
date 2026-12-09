@@ -97,6 +97,13 @@ dos quadros de 100 ms; a 1ª frase (10,3 s) terminou 1,4 s antes do original, e 
 divisão das frases com mais de 6 s nas vírgulas e pausas (19 das 26 frases longas dos 10 min iniciais), ainda não
 medida porque o corte da tradução usa o `gemma3:12b` na GPU.
 
+**Separar a voz pela diferença das faixas EN e PT dos DUAL (2026-12-09, viabilidade, `dados/testes/separacao_dual/medir.py`).**
+Malcolm E01, 0–10 min, canal central: alinhada na amostra (atraso pelo fundo, por bloco de 10 s) e com ganho ajustado
+(0,78), a diferença PT − g·EN só derruba o fundo comum em 10,5 dB nas janelas sem fala nas duas línguas (−51,0 →
+−59,1 dB): o fundo não é o mesmo sinal nas duas mixagens. Onde só a PT fala, a diferença segue a voz do `htdemucs_ft`
+(correlação 0,981; a mistura crua 0,962), mas o fundo nas pausas fica a −21,6 dB da fala contra −27,1 dB na voz do
+Demucs. A diferença separa pior que o Demucs: não serve de alvo para ajuste fino dele. Não seguido.
+
 **Voz original que sobra no fundo.** No 1º minuto do curso (separação na CPU, `htdemucs_ft`), o fundo sem a voz ficou
 em −64 a −66 dBFS de 0 a 45 s (silêncio: a voz saiu toda) e em −25 a −45 dBFS de 45 a 60 s, onde entra música; ali o
 usuário ainda ouviu o narrador "bem no fundo". `shifts=4` não mudou a voz que o próprio Demucs acha no fundo (−66,2 →

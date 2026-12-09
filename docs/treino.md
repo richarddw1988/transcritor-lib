@@ -76,6 +76,17 @@ não tem medida automática: o 3:46 cobre por ora. Nenhum título novo fica de f
 29%; das 11.902 neutras pelo texto, o áudio chama 26% de alegria e 22% de raiva. 4.359 falas ficaram sem rótulo de
 áudio (nenhuma classe com 0,6). O adaptador aprende uma emoção que a lib quase nunca pede do mesmo jeito.
 
+**Fonte da emoção: ator em inglês × texto (2026-12-09, `dados/testes/fonte_emocao/`).** 789 falas de 8 títulos DUAL
+(Malcolm E02–E04, Superman, Mortal Kombat 2, Truque de Mestre 3, Quando o Céu se Engana, Derry; até 60 com emoção por
+algum rótulo + 40 neutras por título), a voz do ator separada da faixa EN no mesmo tempo (atraso EN×PT conferido pelo
+fundo, −0,13 a +0,19 s) e o emotion2vec+ nela. Concordância (acerto, kappa): gemma no texto × emotion2vec na PT
+47,7%, 0,14; emotion2vec no ator EN × na PT 42,2%, 0,14; gemma × EN 49,8%, 0,13. Onde a PT tem emoção (401), o EN
+confirma a mesma em 21% (kappa 0,08) e o gemma em 13% (0,03). O áudio do ator não concorda muito mais com o alvo do
+treino que o texto: o emotion2vec muda de opinião entre a voz original e a dublada da mesma fala (a dublagem brasileira
+sai mais "alegre" e "com raiva": 114 e 188 de 789 contra 149 e 85 no EN). Não vale trocar a fonte da etiqueta da lib
+para o áudio do ator por isso; a interpretação do ator entra melhor pela curva (tom e volume por palavra), que é o que
+o juiz mede.
+
 ## 4. Adaptador de emoção (LoRA do OmniVoice pt-BR)
 
 **Problema:** o OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vinha só da amostra
