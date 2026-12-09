@@ -486,8 +486,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      fala não literal (ironia, sarcasmo, deboche, provocação acima do `CorteIntencao`), vai um 2º pedido do jeito falado
      com a intenção dessas falas, que pode mexer mais nelas para o tom chegar ao português; dele só valem as falas não
      literais, e só se o juiz do sentido aceitar (as literais ficam como no pedido de sempre). Medido em 48 cenas do
-     Malcolm: 34 de 55 falas irônicas mudaram, nenhuma literal, sem perder sentido (`docs/modelos.md`). O relatório traz
-     `intencao` e `chanceNaoLiteral` de cada fala.
+     Malcolm: 34 de 55 falas irônicas mudaram, nenhuma literal; mas na leitura cega o usuário achou a ironia mais clara
+     **sem** a intenção em 9 de 10 falas (a reescrita mudava o sentido), por isso fica desligada (`docs/modelos.md`). O
+     relatório traz `intencao` e `chanceNaoLiteral` de cada fala.
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
      criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
