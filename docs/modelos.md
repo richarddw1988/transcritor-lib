@@ -352,7 +352,7 @@ que termina antes ou começa depois).
 Limites: a régua 1 é medida na faixa mixada, e a voz gerada tem mais diferença entre sílabas fortes e fracas que a
 profissional, o que conta como "sem voz" em parte dos 29% (65 a 70 s dos ~100 s ficam dentro do tempo de uma fala
 dublada); um trecho cantado (6:03–6:47) não tem como acompanhar. 15,2 min para os 10 min com a maior parte das vozes
-no cache. Escuta: pendente.
+no cache. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 Não resolvido: falas que o Whisper não transcreve; texto traduzido curto para o tempo da boca (falta adaptar o tamanho
 do texto nos dois sentidos, não só encurtar); "E." de uma letra sem voz; repetições ("come in" três vezes).
@@ -452,10 +452,16 @@ mede (sem vazamento):
 | Malcolm E01 (22 falas, nunca no treino) | 90,9% | 95,5% |
 | Homem de 4:12 (253 Hz), P(homem) | 0,29 | 0,73 (no serviço, a fala de 4:13: 0,35 → 0,57) |
 
-Por personagem no E01 (v37, média das falas), nenhum troca de lado: o personagem 9, que mistura o homem de 4:12 com uma
-mulher, vai de 0,18 para 0,29 e segue com voz de mulher. Voto por fala no lugar da média do grupo: 6 de 8 falas
-marcadas que caem nos 10 min da v37, contra 7 de 8 pela média — não feito. Para o 4:12 o que falta é separar o grupo
-(impressão de voz), não o gênero.
+Por personagem no E01 (v37, média das falas), nenhum troca de lado: o personagem 9 vai de 0,18 para 0,29 e segue com
+voz de mulher. Voto por fala no lugar da média do grupo: 6 de 8 falas marcadas que caem nos 10 min da v37, contra 7 de
+8 pela média — não feito.
+
+**O personagem 9 não mistura duas pessoas** (conferido em 2026-12-09): são 4 falas (4:12, 4:13, 4:30, 4:34); as de 4:12
+e 4:13 são a mesma voz (semelhança 0,62) e a de 4:30 o usuário marcou como homem. A separação por gênero
+(`SepararGeneros`) já usa as chances do modelo, e as calibradas quando `GeneroCalibrado` está ligado; simulada nos
+grupos do E01, não separa nenhum grupo, nem com o cru nem com o calibrado (no 9 nenhuma fala chega a 0,8 de homem:
+calibrado 0,09 / 0,57 / 0,09 / 0,39). O erro do 4:12 é o gênero de um homem de voz aguda, não o agrupamento:
+o caminho é calibrar com mais vozes assim (as marcas do E01 ficaram fora para medir).
 
 O que sobra: das 19 falas na régua, 12 são do personagem principal (65 falas) na cena da quesadilla e da TV, de 199 a
 445 Hz, com impressão de voz parecida com a das falas graves dele (provavelmente a mesma pessoa exaltada, com o medidor
@@ -626,7 +632,7 @@ O que sobra, pela comparação com a profissional: a tradução erra o sentido d
 entender", a profissional diz "ficar ralos"; "Under growth", "Desenvolvimento" contra "Virilhão") e soa formal ("Olá,
 Dewey.", "Como está a escola?", "Abaixo de mim." contra "Oi, e aí?", "E a escola?", "Fácil demais."); o Whisper corta
 "It was lovely." em "It." e "Was lovely.", e a dublagem diz "Ele."; a Kelly ainda tem 3 vozes ("Okay, let's tidy up.",
-1,2 s, sozinha na legenda, vai para outro grupo); o encurtamento fez "Crise evitada." virar "Evitada.". Escuta: pendente.
+1,2 s, sozinha na legenda, vai para outro grupo); o encurtamento fez "Crise evitada." virar "Evitada.". Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **Tradução no jeito falado da dublagem** (2026-11-27, mesmos 10 min, `gemma3:12b`, já em uso). Régua: a dublagem
 profissional da mídia transcrita pela lib; chrF (n-gramas de caracteres 1–6, β 2) entre o texto dublado e a
@@ -866,7 +872,7 @@ Escuta (3 min): 2:51 resolvido; "só falta" a voz da Kelly a partir de 2:32.
   `Dublador.TentativasAlongar`): em 3 rodadas, 1 ou 2 tentativas deram "…tirar esse bebê daqui." (a profissional diz
   "…tirar esse bebê daqui!"). Citar a resposta recusada no pedido fazia o modelo repeti-la (3 de 3). Na v21 a voz vai
   até 37,4 s (boca até 37,7 s); 19 falas alongadas (eram 15: também "Será que eles querem vir?" e "A sua intimidade…");
-  furos 7; demais réguas iguais. Escuta da v21: pendente.
+  furos 7; demais réguas iguais. Escuta da v21: não feita (superada pela escuta da v37, 2026-12-09).
 - **Emoção (pesquisa do usuário, 2026-11-28):** régua com o emotion2vec+ (0,78 GB de VRAM, rodado à parte): falas
   neutras nos 10 min, original 44, profissional 28, v19 67 (de 194); a emoção principal da profissional bate com a da
   original em só 31%, então a régua é a contagem de neutras, não o acerto fala a fala. Banco de referências com emoção
@@ -1135,7 +1141,7 @@ ambiente: `VolumeVozAcimaDaOriginal` 1, `ReverberacaoSala` 0,40, `NivelSala` −
 (49 falas), Kelly e o sussurro juntos (22 falas); "Towel!" e mais 3 falas seguem num grupo de criança. O canto não
 juntou: 7:22 caiu no fim de uma fala do próprio Hal (corrigido depois: vale a fala mais perto de outro personagem).
 24 encurtadas (v23: 19), 16 alongadas, 1 cortada; curtas recusadas pela regra nova: não medido (o relatório não mostra).
-Avaliador: 25 graves (v23: 20), geral 8,9. Escuta: pendente. Pico de VRAM por etapa (total da GPU a cada 2 s, ~1 GB da
+Avaliador: 25 graves (v23: 20), geral 8,9. Escuta: não feita (superada pela escuta da v37, 2026-12-09). Pico de VRAM por etapa (total da GPU a cada 2 s, ~1 GB da
 área de trabalho): adaptação 1ª passada 10.169 MiB; separação 5.290; falantes 5.159; geração da voz 5.160 (27,2 min);
 encurtar/alongar (`gemma3:12b`) 11.535; refeitas 5.490; mistura 3.232; avaliação 11.418. Os dois picos acima de 11 GB
 são o `gemma3:12b` (sozinho na adaptação e junto do avaliador e do Whisper na avaliação): menos de 1 GB de folga.
@@ -1173,17 +1179,17 @@ toda fundo; isolado, o passa-baixas tira 5,2 dB). Faixa de tom (dublada / ator):
 achou sem expressão na v25: a faixa de tom não está abaixo da do ator (v26: 10,5 / 5,3 e 8,0 / 8,0 st), mas são falas
 de 0,3–0,8 s de boca ("Hi Kelly" 0,45 s, "It's Elizabeth" 0,30), aceleradas no teto e passando do fim da boca (+0,10
 a +0,69 s); o Hal e a Lois têm falas longas. 26,1 min (vozes quase todas do cache); avaliador 27 graves, geral 8,9.
-Escuta: pendente.
+Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **v27: `FalaCurta` 1,0 s** (2026-11-30, 5ed9f25, a v26 mais a fala curta encurtada na boca). Encurtadas 21 → 54 de
 195; no teto de 1,15× 99 → 84; avaliador 35 graves (v26: 27), geral 8,8; 24,4 min. Onde o `gemma3:12b` achou forma curta
 boa ("Será que o Jamie vai dar?" → "Jamie vai dar?", "É o seu tom de voz." → "É seu tom.") a fala passa 0,1–0,4 s menos
 da boca; errou em "Não tenho medo seu.", "Debaixo." (de "Beneath me") e "Apatia depressiva, eu sinto."; falas de
-0,3–0,5 s quase não mudam ("Como está a escola?" segue +0,54 s). Escuta: pendente; padrão segue desligado.
+0,3–0,5 s quase não mudam ("Como está a escola?" segue +0,54 s). Escuta: não feita (superada pela escuta da v37, 2026-12-09); padrão segue desligado.
 
 **v28: ambiente** (2026-11-30, 1069f3a, a v27 mais sala com reflexões a −14 dB, 0,40 s e cauda até 3 kHz, voz 1 dB
 mais baixa, `VolumePorCena` e o homem da chamada com `--alto-falante`, curva medida no original). 18,5 min; avaliador
-36 graves (v27: 35), geral 8,8. Escuta: pendente.
+36 graves (v27: 35), geral 8,8. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **Timbre por personagem** (2026-11-30, voz separada da v27 dos dois lados, cada lado normalizado em 300–3000 Hz;
 diferença original − dublada em dB nas bandas 60–150 | 150–300 | 300–1k | 1–3k | 3–6k | 6–8k Hz). Filme todo: −1,3 |
@@ -1194,7 +1200,7 @@ diferença original − dublada em dB nas bandas 60–150 | 150–300 | 300–1k
 personagens 0,2–0,8 dB); grave e agudo variam 3,9–5,8 dB. Na lib atrás de `TimbrePorPersonagem` (desligado), até ±9 dB,
 só com 5 s de fala. Voz da chamada no original: −14 a −24 dB abaixo de 200 Hz (o Hal −6 a −13), agudo caindo desde
 2 kHz (−15 dB em 4 kHz contra −8 do Hal), sem marca de codec nem compressão, sala seca (cauda −27 dB em 50 ms; a dublada
-−18,5). Escuta: pendente.
+−18,5). Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **v28b: timbre por personagem** (2026-11-30, 5ee3d21, a v28 mais `TimbrePorPersonagem`). 16,4 min; avaliador 34 graves
 (v28: 36), geral 8,8. Diferença por personagem além do filme (mesmas bandas, v28 → v28b): Kelly +12,5 | +9,9 | … | −6,1 |
@@ -1205,7 +1211,7 @@ quase igual; estagiária +10,8 | +4,5 | … | +6,0 | +10,8 → +4,5 | +5,3 | …
 0,4 | 1,4 | 3,4 | 5,0; resíduo médio 2,8 → 2,5 dB. Voz acima do fundo por cena (original | v27 | v28 | v28b, dB): chamada
 29,9 | 37,0 | 37,0 | 36,5; família 32,7 | 36,2 | 22,9 | 24,4; Kelly 33,6 | 40,3 | 38,0 | 34,4; loja 24,0 | 30,2 | 28,0 |
 28,4; festa 32,4 | 36,3 | 33,2 | 34,6. A família passou do ponto porque 2:01–3:26 virou uma cena só no volume por cena;
-agora cena de mais de 30 s é cortada na maior pausa. Escuta: pendente.
+agora cena de mais de 30 s é cortada na maior pausa. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **v28c** (2026-11-30, eb2c023, a v28b com o corte de cena longa e o timbre do personagem no lugar da curva do
 alto-falante). 15,9 min; avaliador 36 graves, geral 8,8 (v28c0, igual sem `TimbrePorPersonagem`: 39 graves). Chamada
@@ -1216,7 +1222,7 @@ então o corte não as separa (daí `VolumePorPersonagem`). Achados na voz guard
 tudo acima de 8 kHz (8–10 kHz de −31 a −34 dB em relação a 300–3000 Hz no OmniVoice para −68 a −72 dB depois da
 conversão), o que nenhuma equalização devolve; no Hal a equalização do personagem tirou 2 dB de 3–6 kHz onde faltavam
 4,5 (causa em investigação, ver `<saída>.ajustes.json`); em 1–3 kHz todos ficam 3 a 5 dB abaixo do original antes
-da equalização do filme. Escuta: pendente.
+da equalização do filme. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **v28d** (2026-11-30, 90ca5c2, a v28c mais `VolumePorPersonagem`). 16,0 min; avaliador 35 graves, geral 8,8. Volume
 dado: Kelly +3, Lois +0,8, estagiária −2,1, chamada −4,2, Craig +3,6 dB (Hal e Malcolm abaixo de 0,5). Voz acima do fundo
@@ -1224,7 +1230,7 @@ dado: Kelly +3, Lois +0,8, estagiária −2,1, chamada −4,2, Craig +3,6 dB (Ha
 24,0 | 26,5 | 28,2; festa 32,4 | 34,0 | 35,1. Timbre calculado: quase todos com +2 a +3 dB em 1–3 kHz e −1,2 a −1,7 em
 3–6 kHz (o Hal −1,2 em 3–6 kHz, onde faltavam 4,4): viés de comparar cada personagem com a original sem tirar o filme e
 de normalizar com a banda acima de 6 kHz, vazia na voz convertida. Corrigido: o personagem passa a corrigir só o que
-difere do filme, normalizado em 300–3000 Hz e até 6 kHz. Escuta: pendente.
+difere do filme, normalizado em 300–3000 Hz e até 6 kHz. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **v28e** (2026-11-30, e7bd046, a v28d com o timbre por personagem relativo ao filme). 16,1 min; avaliador 36 graves,
 geral 8,8. Kelly além do filme: 6–8 kHz −5,4 → −0,3 (corrigido), grave +10,5 (a lib dá +9, no limite); Hal igual (+4,8 em
@@ -1232,7 +1238,7 @@ geral 8,8. Kelly além do filme: 6–8 kHz −5,4 → −0,3 (corrigido), grave 
 cenas em 2:01–3:26 entre −3,6 e +0,5 dB. A "família 10 dB abaixo" das v28–v28d era da régua "voz acima do fundo": com as
 reflexões da sala, o Demucs leva a parte molhada da voz para o fundo (fundo da cena quieta −56 a −61 dB contra −64 a −72
 no original), enquanto a voz da Lois fica em −35 a −37 dB (original −35 a −40) e a do filme em −31,0 (original −31,1).
-Essa régua só compara bem até a v27. Escuta: pendente.
+Essa régua só compara bem até a v27. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 **Bancada de timbre** (2026-11-29, 6 personagens, 5–8 falas pt cada, clonando a amostra; base = escolha da v23,
 opção 1 = `AmostrasPorTimbre` 6 pela idade). Idade nas falas clonadas (ator → base → opção 1): Hal 63 → 29 → 29 (mesma
@@ -1244,7 +1250,7 @@ OpenVoice V2 (MIT, 131 MB) convertendo cada fala pt
 para o timbre do ator (referência: voz original separada; tau 0,3): ECAPA com o ator −0,01 → 0,12 (média), idade Hal
 29 → 39 e Lois 28 → 44 anos, tudo ainda detectado como português (erro 0–6%); UTMOS 3,96 → 3,42, mesma voz 0,72 → 0,64,
 Lois −4,7 st (abaixo da atriz), Malcolm 42 → 32 anos (ator 46). VRAM: pico de 475 MiB (cabe com o dublador);
-0,07–0,14 s por fala. Escuta: pendente. A medir: tau menor, converter só a amostra do personagem, corrigir o tom. Na lib atrás de `ConverterTimbre`
+0,07–0,14 s por fala. Escuta: não feita (superada pela escuta da v37, 2026-12-09). A medir: tau menor, converter só a amostra do personagem, corrigir o tom. Na lib atrás de `ConverterTimbre`
 (`Amostra` ou `Falas`, desligada por padrão; serviço `dublador`, `POST /timbre`, `DUBLADOR_OPENVOICE`). Escuta (2026-11-29): "melhorou muito o timbre, mas tem alguns que podem ser melhorados ainda".
 
 ### Linha de base da arquitetura de áudio (Fase 0, 2026-11-30)
@@ -1464,7 +1470,7 @@ v31 do Malcolm (2026-12-01; v30 sem as reflexões de parede, commit e5c12b1, 3 t
 cauda (níveis 20 a 150 ms depois do fim de cada fala, em quadros de 10 ms, na voz separada) quase não muda sem as
 reflexões (7 a 34 ms, de −9 a −15 dB): o excesso de 3 a 4 dB em 20–50 ms vem da cauda da sala (`NivelSala` −14 e
 `ReverberacaoSala` 0,40 nas rodadas), não delas; o que o usuário ouviu de diferente nas reflexões não aparece nesta
-régua. Escuta: pendente.
+régua. Escuta: não feita (superada pela escuta da v37, 2026-12-09).
 
 Risada e grito do original com o timbre da voz dublada (2026-12-01): na comparação da v30 o usuário achou a risada do
 Malcolm convertida melhor ("tem que melhorar um pouco"). Na lib, o som de voz curto (0,25 a 2 s) fora das falas e do
@@ -1475,7 +1481,7 @@ o separado. Simulado nos 10 min (voz original separada da v30): 32 sons, entre e
 convertida do teste: nível casado com a original pela diferença das medianas, o agudo acima de 8 kHz cai como na voz
 gerada (8–10 kHz a −36 e −43 dB do 1–3 kHz, contra −21 e −18 na risada original), o médio-grave fica 5 dB acima e o
 começo da primeira entrava de golpe (−40 dB nos primeiros 20 ms): a lib põe rampa de 30 ms nas duas pontas. Escuta:
-pendente (v32).
+não feita na v32 (superada pela escuta da v37, 2026-12-09).
 
 v32 do Malcolm (2026-12-01; v31 + risada e grito com o timbre da voz dublada, commit 52d3a6d, 3 tentativas; 58,2 min):
 41 sons de voz convertidos (ajustes.json, `sonsDeVoz`; as duas risadas do Malcolm em 1:22,5–1:23,2 e 1:39,7–1:40,1). Na

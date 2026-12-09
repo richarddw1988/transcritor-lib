@@ -59,6 +59,20 @@ trechos não valem como teste; para isso, use o Malcolm S01E01 ou separe um tít
 O v5 deixou o Sorveteiro inteiro fora (declarado antes do treino, 2026-12-01) e partiu do modelo base, não do v4.
 Decisão do usuário (2026-12-01): a lib não usa a legenda SDH para marcar risada; o v5 vale só para expressão e entonação, e as risadas continuam as do ator, no fundo original ("Não, só expressão e entonação").
 
+**Conjunto fixo de teste da voz (2026-12-09).** Sorveteiro e Thunderbolts (`thunderbolts_TESTE`) ficaram fora de todo
+treino de voz (`--excluir` em todas as cadeias do v7 ao v16 e no MOSS), do detector de risada, da calibração de gênero, do
+Whisper e do gemma3; o Malcolm E01 também. Lista fixa de 20 falas em `dados/testes/regua/conjunto_fixo.json`: 15 dos
+dois títulos (neutra, raiva ×2, grito ×2, sussurro, tristeza ×2, medo, normal→grito ×2, pausas, palavra lenta, ênfase ×2;
+escolhidas pelas medidas de `conjunto_atuacao.py`) e as 5 do Malcolm (0:33, 3:46, 4:18a, 4:18b, 8:12b). A entrada é a
+voz do **ator em inglês** no mesmo tempo (faixa original dos DUAL), como na lib, e não a curva da profissional. Ironia
+não tem medida automática: o 3:46 cobre por ora. Nenhum título novo fica de fora sem ser declarado aqui antes do treino.
+
+**Rótulo de emoção: treino × lib (2026-12-09).** Nas 18.409 falas dos 53 títulos com os dois rótulos, o do texto
+(`etiquetar.py`, gemma3, o que a lib pede) e o do áudio (emotion2vec ≥ 0,6, o que o treino desde o v2 usa) concordam em
+37% (kappa 0,10, quase acaso). Das 6.507 que o texto diz com emoção, o áudio confirma a mesma em 26% e acha neutra em
+29%; das 11.902 neutras pelo texto, o áudio chama 26% de alegria e 22% de raiva. 4.359 falas ficaram sem rótulo de
+áudio (nenhuma classe com 0,6). O adaptador aprende uma emoção que a lib quase nunca pede do mesmo jeito.
+
 ## 4. Adaptador de emoção (LoRA do OmniVoice pt-BR)
 
 **Problema:** o OmniVoice só aceita na instrução gênero, idade, tom, sussurro e sotaque; a emoção vinha só da amostra

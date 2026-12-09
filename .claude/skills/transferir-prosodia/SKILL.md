@@ -171,6 +171,12 @@ salva o JSON. Nada vira padrão sem essa escuta.
   Teste feito (v2-so-curva): só o codificador, 400 passos: com a curva certa 4,824, sem 4,815, curva de outra fala
   4,830. O sinal não chega: não insista no MOSS para a ênfase por curva somada à entrada.
 
+- **Qual régua segue a escolha do usuário (2026-12-09, `dados/testes/regua/medir_escolhas.py`):** nas 15 escolhas das
+  páginas cegas da voz do Malcolm (v12/v14/v37, mix, v15, MOSS; acaso 4,8), o r do tom por palavra contra o ator
+  (`juiz.nota`, parte `r_tom`) acerta 10; r(st) no mapa EN→PT 8,2; a nota total do juiz 6, r do volume 6, r(dB) no
+  mapa 5,2; pico, ênfase, pausas e faixa no acaso; velocidade abaixo (2,5). Para escolher entre versões, use o r do tom
+  por palavra, não a nota total. Amostra pequena (as páginas repetem as mesmas vozes).
+
 ## Resultados até aqui (2026-12-06)
 
 - v11, marcas por palavra no texto: bancada r 0,46 (v10 0,42); nos 6 trechos da escuta, com marcas do inglês, r −0,03
