@@ -461,6 +461,11 @@ bem o Malcolm, menos as outras séries. Pontos em `dados/treinos/gemma3/v1-ironi
 `gemma3-intencao` ao lado do `gemma3:12b`: MUStARD++ 0,79, marcas 0,92 (13/16, 3 sinceras), 0,51 s por fala, os
 mesmos números da versão transformers. Na lib (2026-12-09): `IAnalisadorIntencao` e o comando `intencao`, desligado por padrão; pelos 4 episódios do
 Malcolm, AUC 0,93 nas marcas, 0,97 s por frase, corte padrão 0,4 (ver `docs/modelos.md`).
+**Na tradução da dublagem (2026-12-09): não adotado.** Passar a intenção ao jeito falado mudou 34 de 55 falas irônicas
+sem tocar nas literais, mas na leitura cega o usuário preferiu a tradução sem a intenção em 9 de 10: a ironia em inglês
+vem de dizer o literal com o tom, e a tradução direta já a mantém; a reescrita "explica" ou muda o sentido. A única
+escolhida com a intenção ("Yeah, you can't take it that seriously." → "Ah, não precisa levar tão a sério, não.") só
+trocou o registro, sem mudar o que se diz. A intenção serve para medir e orientar a voz, não para reescrever o texto.
 
 ## 5. Estimador de acústica
 

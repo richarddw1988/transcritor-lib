@@ -235,3 +235,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   todas de tempo: pausa breve que o ator faz e a voz não ("Dexter com ela, | e dava", "simplesmente | acontecendo
   comigo", fim da 0:33), duração de sílabas/palavras e ênfase em palavras ("pelos pretos bem escuros"). Use sempre
   `mixar_como_lib.py` (ou a faixa dublada) para montar página; o próximo gargalo é pausa e ênfase por palavra, não timbre.
+
+- **Ironia na tradução (2026-12-09): não reescreva a fala irônica.** Com a intenção do `gemma3-intencao` no pedido do
+  jeito falado, 34 de 55 falas irônicas mudaram e o juiz do sentido aceitou quase todas, mas na leitura cega o usuário
+  preferiu a tradução sem a intenção em 9 de 10 ("Thanks for dragging me here." → "Valeu a pena me arrastar pra cá."
+  inverteu; "this floor was fine" → "não tá nada mal" enfraqueceu; "that little weirdo" → "bicho esquisito"). A ironia
+  vem do literal dito com o tom: a tradução direta já a carrega. A única preferida com a intenção só trocou o registro
+  ("Ah, não precisa levar tão a sério, não."). O juiz do sentido não pega ironia enfraquecida: para isso, só escuta.
+  Se for mexer em ironia de novo, é na voz (tom, ênfase), não no texto.
