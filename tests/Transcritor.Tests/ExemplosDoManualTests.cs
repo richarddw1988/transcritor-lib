@@ -68,6 +68,21 @@ public class ExemplosDoManualTests
         Console.WriteLine(comTrechos.Trechos.Count);
     }
 
+    // Só precisa compilar (seção 5.8, intenção pelo texto com o gemma3-intencao).
+    internal static async Task<AtuacaoFala> IntencaoPeloTexto(
+        IServiceProvider sp, ResultadoTranscricao transcricao, int i, QuadrosVoz quadros, PalavraTempo[] palavras, CancellationToken ct)
+    {
+        var analisador = sp.GetRequiredService<IAnalisadorIntencao>();
+        IntencaoTexto texto = await analisador.AnalisarAsync(PedidoIntencao.DasFrases(transcricao.Frases, i), ct);
+        Console.WriteLine($"{texto.Tipo} {texto.ChanceNaoLiteral:F2} ({texto.Confianca})");
+        if (analisador is IDescarregavel d)
+        {
+            await d.DescarregarAsync(ct); // tira o modelo da GPU antes do dublador
+        }
+
+        return MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), pistasTexto: texto.Pistas);
+    }
+
     // Só precisa compilar (seção 5.7, app que toca a dublagem).
     internal static async Task<bool> PodeTocarSozinho(string midia, CancellationToken ct)
     {

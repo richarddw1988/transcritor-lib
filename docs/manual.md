@@ -652,6 +652,19 @@ dotnet run --project src/Transcritor.Cli -- avaliar-dublagem C:\videos\filme.mkv
 - `--voz <wav>`: WAV só com a voz dublada, no tempo da mídia. Sem ele, a voz é separada da faixa dublada pelo separador.
 - Sai com 0 se liberada (aprovada, ou liberada pelos defeitos medidos) e 3 se não.
 
+### 4.13 Intenção de cada frase (ironia, sarcasmo...)
+```powershell
+dotnet run --project src/Transcritor.Cli -- intencao C:\videos\serie.S01E01.mkv.transcricao.json
+```
+- Pergunta ao `ModeloIntencao` do Ollama (`gemma3-intencao`, seção 5.8) a intenção de cada frase com 15 s de conversa
+  antes e depois, mostra as não literais e grava `serie.S01E01.mkv.intencao.json` (`--saida` escolhe outro caminho):
+  por frase, `tipo` (Literal, Ironia, Sarcasmo, Deboche, Provocacao ou Indeterminado), `chanceNaoLiteral`, `confianca`
+  e as seis `chances`. Roda mesmo com `AnalisarIntencao` desligada e tira o modelo da GPU no fim.
+- Precisa do `gemma3-intencao` no Ollama (`scripts/treino/gemma3/README.md`, "Levar ao Ollama") e de uma transcrição em
+  inglês (o modelo foi treinado em falas de série em inglês).
+- Medido nos 4 primeiros episódios do Malcolm (2.174 frases, 2026-12-09): ~0,97 s por frase, ~8 min por episódio de
+  20 min, 7,3 GB na GPU; nas 40 falas marcadas pelo usuário, AUC 0,93 (o mesmo do script de medida).
+
 ## 5. Usar a lib no seu projeto
 
 Ainda não há pacote NuGet: referencie os projetos.
@@ -1000,6 +1013,29 @@ var comTrechos = comIntencao with
 };
 ```
 
+**Pistas do texto pelo `gemma3-intencao`** (`IAnalisadorIntencao`, registrado por `AddTranscritorTraducao`): o gemma3
+12B treinado para ler a intenção como o Mistral 128B. Manda a fala com a conversa em volta (15 s antes e depois) e lê as
+chances da resposta sem gerar texto:
+```csharp
+var analisador = sp.GetRequiredService<IAnalisadorIntencao>();
+IntencaoTexto texto = await analisador.AnalisarAsync(PedidoIntencao.DasFrases(transcricao.Frases, i), ct);
+Console.WriteLine($"{texto.Tipo} {texto.ChanceNaoLiteral:F2} ({texto.Confianca})");
+if (analisador is IDescarregavel d)
+{
+    await d.DescarregarAsync(ct); // tira o modelo da GPU antes do dublador
+}
+
+return MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), pistasTexto: texto.Pistas);
+```
+- `texto.Tipo`: `Literal` abaixo do `CorteIntencao` (6), a intenção não literal mais provável acima dele e
+  `Indeterminado` quando "não sei" é a resposta mais provável. `texto.Chances` traz as seis chances; `texto.Confianca`
+  vem da maior (alta ≥ 0,8, média ≥ 0,55).
+- `PedidoIntencao` também aceita a conversa montada à mão (`FalaConversa`: início, texto e quem fala).
+- Medido (régua de `docs/modelos.md`): AUC 0,79 no MUStARD++ e 0,92 nas 40 falas do Malcolm marcadas pelo usuário
+  (Mistral 128B: 0,86 / 0,84), 0,5 s por fala, 7,3 GB na GPU. Só o texto: o mapa junta com a voz, e os limites dele
+  ainda não foram calibrados para estas chances (o `CorteIntencao` e o `IntencaoTextoMinimo` do mapa coincidem em 0,4, mas o mapa ainda
+  pede a voz ou o descompasso para confirmar).
+
 ## 6. Configuração
 
 Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcritor__Arquivo__SpeachesUrl` etc.).
@@ -1065,6 +1101,10 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ConfirmarCorrecaoComModelo` | `false` | 2ª chamada ao modelo por troca, comparando a frase com e sem ela. No arquivo a conferência no áudio mediu melhor; ligue ao usar `CorrigirAsync` em frase avulsa |
 | `AnalisarSentido` | `false` | Liga blocos e "o que quis dizer" no arquivo |
 | `ModeloAnalise` | `gemma3:12b` | Modelo da análise |
+| `AnalisarIntencao` | `false` | Liga a intenção pelo texto (`IAnalisadorIntencao`, 5.8): `servicos` passa a conferir o `ModeloIntencao`. Nenhuma etapa da lib a usa sozinha ainda; o comando `intencao` (4.13) e quem chama `AnalisarAsync` usam mesmo desligada |
+| `ModeloIntencao` | `gemma3-intencao` | gemma3 12B com o LoRA da intenção, criado no Ollama por `scripts/treino/gemma3/Modelfile.intencao` (7,3 GB na GPU). Outro modelo precisa entender a mesma pergunta (resposta de um dígito) |
+| `CorteIntencao` | `0.4` | Chance de não literal (1 − chance de sincero) a partir da qual a fala é não literal. Nas 40 falas marcadas pelo usuário: 0,2 acha 13 de 16 com 3 sinceras marcadas por engano; 0,4 acha 12 com 1; 0,6, 9 com 1. Nos 4 episódios do Malcolm, 0,4 marca 35% das frases (0,2: 44%; o Mistral 128B: 24%) |
+| `ContextoIntencaoSegundos` | `15` | Segundos de conversa antes e depois da fala no pedido (o do treino) |
 | `ModeloDublagem` | `gemma3:12b` | Modelo que reescreve mais curta a tradução que não cabe no tempo da dublagem (4.10) |
 | `FrasesAntes` / `FrasesDepois` | `2` / `2` | Janela de contexto da tradução do arquivo |
 | `KeepAlive` | `10m` | Quanto o Ollama mantém o modelo na memória |

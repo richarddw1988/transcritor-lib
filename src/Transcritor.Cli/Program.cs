@@ -480,6 +480,66 @@ cmdLegenda.SetAction(async (resultado, ct) => await Executar(async () =>
     return 0;
 }));
 
+// ---- intencao --------------------------------------------------------------
+var argJsonIntencao = new Argument<string>("json") { Description = "JSON da transcrição (.transcricao.json), em inglês." };
+var optSaidaIntencao = new Option<string?>("--saida") { Description = "Arquivo de saída (padrão: ao lado do JSON, .intencao.json)." };
+var cmdIntencao = new Command(
+    "intencao",
+    "Lê a intenção de cada frase pelo texto e pela conversa em volta (sincero, ironia, sarcasmo, deboche, provocação) com o "
+    + "ModeloIntencao do Ollama (gemma3-intencao) e grava o .intencao.json. Roda mesmo com AnalisarIntencao desligada.")
+{
+    argJsonIntencao, optSaidaIntencao,
+};
+cmdIntencao.SetAction(async (resultado, ct) =>
+{
+    using var sp = CriarServicos(null);
+    return await Executar(async () =>
+    {
+        var json = resultado.GetValue(argJsonIntencao)!;
+        var transcricao = await JsonTranscricao.LerAsync(json, ct);
+        var saida = resultado.GetValue(optSaidaIntencao)
+            ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(json))!, Path.GetFileName(json).Replace(".transcricao.json", string.Empty, StringComparison.OrdinalIgnoreCase) + ".intencao.json");
+        var analisador = sp.GetRequiredService<IAnalisadorIntencao>();
+        var contexto = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OpcoesTraducao>>().Value.ContextoIntencaoSegundos;
+        var falas = new List<object>();
+        var naoLiterais = 0;
+        var relogio = Stopwatch.StartNew();
+        try
+        {
+            for (var i = 0; i < transcricao.Frases.Count; i++)
+            {
+                var f = transcricao.Frases[i];
+                var r = await analisador.AnalisarAsync(PedidoIntencao.DasFrases(transcricao.Frases, i, contexto), ct);
+                falas.Add(new
+                {
+                    frase = i, inicio = f.Inicio, fim = f.Fim, texto = f.Texto, tipo = r.Tipo.ToString(), chanceNaoLiteral = r.ChanceNaoLiteral,
+                    confianca = r.Confianca.ToString(), chances = r.Chances.ToDictionary(c => c.Key.ToString(), c => c.Value),
+                });
+                if (r.Tipo is not (IntencaoPragmatica.Literal or IntencaoPragmatica.Indeterminado))
+                {
+                    naoLiterais++;
+                    Console.WriteLine($"{f.Inicio,8:F1}s {r.Tipo,-11} {r.ChanceNaoLiteral:F2}  {f.Texto}");
+                }
+            }
+        }
+        finally
+        {
+            if (analisador is IDescarregavel d)
+            {
+                await d.DescarregarAsync(CancellationToken.None);
+            }
+        }
+
+        var conteudo = new { modelo = analisador.Identificador, segundos = Math.Round(relogio.Elapsed.TotalSeconds, 1), falas };
+        await File.WriteAllTextAsync(saida, System.Text.Json.JsonSerializer.Serialize(conteudo, new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }), new UTF8Encoding(false), ct);
+        Console.WriteLine($"{transcricao.Frases.Count} frases, {naoLiterais} não literais, {relogio.Elapsed.TotalSeconds:F0} s: {saida}");
+        return 0;
+    });
+});
+
 // ---- servicos --------------------------------------------------------------
 var cmdServicos = new Command("servicos", "Verifica ffmpeg, Speaches, Ollama (com os modelos), WhisperLiveKit, separador e dublador.");
 cmdServicos.SetAction(async (_, ct) =>
@@ -1137,7 +1197,7 @@ cmdAvaliarHomofonos.SetAction(async (resultado, ct) => await Executar(async () =
 
 var raiz = new RootCommand("Cli de teste da Transcritor lib.")
 {
-    cmdArquivo, cmdDublar, cmdAvaliarDublagem, cmdLegenda, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
+    cmdArquivo, cmdDublar, cmdAvaliarDublagem, cmdLegenda, cmdIntencao, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
     cmdAvaliarHomofonos,
 };
 return await raiz.Parse(args).InvokeAsync();

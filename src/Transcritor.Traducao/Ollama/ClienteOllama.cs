@@ -56,6 +56,39 @@ internal sealed class ClienteOllama(HttpClient http, IOptions<OpcoesTraducao> op
     }
 
     /// <summary>
+    /// Gera um token só e devolve as chances (logprob) dos <paramref name="topo"/> tokens mais prováveis nessa posição
+    /// (POST /api/chat com logprobs; Ollama 0.40 ou mais novo). Usado para ler uma resposta de rótulo como distribuição.
+    /// </summary>
+    internal async Task<IReadOnlyDictionary<string, double>> ChancesPrimeiroTokenAsync(
+        string modelo, IReadOnlyList<MensagemChat> mensagens, int topo, CancellationToken cancellationToken)
+    {
+        var pedido = new PedidoChatChances(
+            modelo, mensagens, Stream: false, KeepAlive: _opcoes.KeepAlive, Logprobs: true, TopLogprobs: topo,
+            Options: new OpcoesModelo(Temperature: 0, NumPredict: 1));
+
+        using var resposta = await EnviarAsync(
+            () => http.PostAsJsonAsync(new Uri("api/chat", UriKind.Relative), pedido, Json, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        await GarantirSucessoAsync(resposta, modelo, cancellationToken).ConfigureAwait(false);
+
+        var corpo = await resposta.Content.ReadFromJsonAsync<RespostaChances>(Json, cancellationToken).ConfigureAwait(false);
+        var topos = corpo?.Logprobs is [var primeiro, ..] ? primeiro.TopLogprobs : null;
+        if (topos is null)
+        {
+            throw new TranscritorException($"O {Nome} não devolveu logprobs para {modelo} (precisa do Ollama 0.40 ou mais novo).");
+        }
+
+        var chances = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var t in topos)
+        {
+            var token = t.Token.Trim();
+            chances[token] = chances.TryGetValue(token, out var lp) ? Math.Max(lp, t.Logprob) : t.Logprob;
+        }
+
+        return chances;
+    }
+
+    /// <summary>
     /// Tira o modelo da GPU já (POST /api/generate com keep_alive 0), sem esperar o tempo ocioso. Falha de rede ou
     /// resposta de erro é ignorada: o modelo sai sozinho depois de <see cref="OpcoesTraducao.KeepAlive"/>.
     /// </summary>
@@ -169,6 +202,22 @@ internal sealed class ClienteOllama(HttpClient http, IOptions<OpcoesTraducao> op
         [property: JsonPropertyName("format")] JsonElement? Format,
         [property: JsonPropertyName("keep_alive")] string KeepAlive,
         [property: JsonPropertyName("options")] OpcoesModelo Options);
+
+    private sealed record PedidoChatChances(
+        [property: JsonPropertyName("model")] string Model,
+        [property: JsonPropertyName("messages")] IReadOnlyList<MensagemChat> Messages,
+        [property: JsonPropertyName("stream")] bool Stream,
+        [property: JsonPropertyName("keep_alive")] string KeepAlive,
+        [property: JsonPropertyName("logprobs")] bool Logprobs,
+        [property: JsonPropertyName("top_logprobs")] int TopLogprobs,
+        [property: JsonPropertyName("options")] OpcoesModelo Options);
+
+    private sealed record RespostaChances([property: JsonPropertyName("logprobs")] IReadOnlyList<LogprobToken>? Logprobs);
+
+    private sealed record LogprobToken(
+        [property: JsonPropertyName("token")] string Token,
+        [property: JsonPropertyName("logprob")] double Logprob,
+        [property: JsonPropertyName("top_logprobs")] IReadOnlyList<LogprobToken>? TopLogprobs);
 
     private sealed record PedidoDescarregar(
         [property: JsonPropertyName("model")] string Model,

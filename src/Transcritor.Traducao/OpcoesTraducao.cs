@@ -39,6 +39,30 @@ public sealed class OpcoesTraducao
     public string ModeloAnalise { get; set; } = "gemma3:12b";
 
     /// <summary>
+    /// Liga a intenção pelo texto (<see cref="Core.Contratos.IAnalisadorIntencao"/>): quem usa a lib pergunta, fala a
+    /// fala, se é sincera ou ironia, sarcasmo, deboche, provocação. Desligada por padrão (2026-12-09): nenhuma etapa da
+    /// lib usa ainda; o comando <c>intencao</c> do Cli chama mesmo desligada. Precisa do <see cref="ModeloIntencao"/>.
+    /// </summary>
+    public bool AnalisarIntencao { get; set; }
+
+    /// <summary>
+    /// Modelo da intenção: o gemma3 12B com o LoRA treinado nas chances do Mistral 128B (scripts/treino/gemma3; criado no
+    /// Ollama por <c>Modelfile.intencao</c>). Medido: AUC 0,79 no MUStARD++ e 0,92 nas 40 falas marcadas, 0,5 s por fala.
+    /// O pedido é o do treino; outro modelo precisa entender a mesma pergunta (resposta de um dígito).
+    /// </summary>
+    public string ModeloIntencao { get; set; } = "gemma3-intencao";
+
+    /// <summary>
+    /// Chance de não literal (1 − chance de sincero) a partir da qual a fala é não literal. Nas 40 falas marcadas pelo
+    /// usuário: 0,4 acha 12 de 16 não literais com 1 sincera marcada por engano (0,2: 13 com 3; 0,6: 9 com 1). Nos 4
+    /// episódios inteiros do Malcolm, 0,4 marca 35% das frases (0,2: 44%; o Mistral 128B deu 24% não sinceras).
+    /// </summary>
+    public double CorteIntencao { get; set; } = 0.4;
+
+    /// <summary>Segundos de conversa antes e depois da fala que vão no pedido da intenção (o treino usou 15).</summary>
+    public double ContextoIntencaoSegundos { get; set; } = 15;
+
+    /// <summary>
     /// Modelo que reescreve mais curta a tradução que não cabe no tempo da dublagem (<see cref="Core.Contratos.IAdaptadorDublagem"/>).
     /// </summary>
     public string ModeloDublagem { get; set; } = "gemma3:12b";
