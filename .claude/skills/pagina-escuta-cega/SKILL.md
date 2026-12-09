@@ -58,6 +58,10 @@ não regere a página, que sorteia de novo.
 (30 de 54) e marcou ali o que falta; nos com letra, marcou nos motivos o que a escolhida **acertou**. A próxima página
 precisa de um botão explícito "Nenhuma atende" e de dois campos separados, "o que acertou" e "o que falta", para não
 depender dessa leitura. `dados/testes/regua/analisar_pares.py` lê o formato antigo desse jeito.
+Feito no mesmo dia: `montar_pagina.py` tem "Nenhuma atende" e clique de novo desmarca; `montar_pares.py` passou ao
+formato 2 (escolha A / B / Igual / Nenhuma atende, nota por eixo de cada voz — atende / quase / não atende —, defeito,
+momentos do problema com a tecla M, comentário). Pedido do usuário: "precisa ter umas opções melhores". Também ponha
+mais candidatas por fala (a melhor semente de cada versão pela barreira) para aumentar a chance de haver uma que atende.
 
 ## Cuidados
 

@@ -83,11 +83,11 @@ for t in r["trechos"]:
         recortar(r["versoes"][v], t, os.path.join(saida, arq))
         chave[t["id"]][letra] = r["versoes"][v]["nome"]
         sorteadas.append(f'<div class="linha"><span class="rot">{letra}</span><audio controls preload="none" src="{arq}"></audio></div>')
-    botoes = "".join(f'<button data-t="{t["id"]}" data-v="{l}">{l}</button>' for l in letras + ["Iguais"])
+    botoes = "".join(f'<button data-t="{t["id"]}" data-v="{l}">{l}</button>' for l in letras + ["Iguais", "Nenhuma atende"])
     tempo = f"{int(t.get('inicio', 0) // 60)}:{int(t.get('inicio', 0) % 60):02d}" if "inicio" in t else ""
     blocos.append(f'<section id="s_{t["id"]}"><h2>{html.escape(t["id"])} <small>{tempo} {html.escape(t.get("nota", ""))}</small></h2>'
                   + "".join(fixas) + "".join(sorteadas)
-                  + f'<div class="escolha">Melhor: {botoes}</div><textarea data-t="{t["id"]}" placeholder="O que ouviu (opcional)"></textarea></section>')
+                  + f'<div class="escolha">Melhor: {botoes}</div><textarea data-t="{t["id"]}" placeholder="O que acertou / o que falta (opcional)"></textarea></section>')
     itens_js.append(t["id"])
 
 chave_txt = "\n".join(f"{i}: " + ", ".join(f"{l} = {n}" for l, n in m.items()) for i, m in chave.items())
@@ -106,14 +106,14 @@ audio{{height:32px;flex:1}}.escolha button{{font:inherit;padding:4px 12px;margin
 const CHAVE_LS = {json.dumps('escuta-' + r['titulo'])}, CHAVE = {json.dumps(chave, ensure_ascii=False)};
 let st = JSON.parse(localStorage.getItem(CHAVE_LS) || '{{"escolha":{{}},"nota":{{}}}}'), arquivo = null;
 function doc() {{ const o = {{}}; for (const t of {json.dumps(itens_js)}) o[t] = {{escolha: st.escolha[t] || null,
-  versao: st.escolha[t] && st.escolha[t] !== 'Iguais' ? CHAVE[t][st.escolha[t]] : st.escolha[t] || null, nota: st.nota[t] || ''}};
+  versao: st.escolha[t] && CHAVE[t][st.escolha[t]] ? CHAVE[t][st.escolha[t]] : st.escolha[t] || null, nota: st.nota[t] || ''}};
   return {{pagina: {json.dumps(r['titulo'])}, atualizado: new Date().toISOString(), trechos: o}}; }}
 async function gravar() {{ localStorage.setItem(CHAVE_LS, JSON.stringify(st)); if (!arquivo) return;
   const w = await arquivo.createWritable(); await w.write(JSON.stringify(doc(), null, 1)); await w.close();
   document.getElementById('estado').textContent = 'Gravado às ' + new Date().toLocaleTimeString(); }}
 function pintar() {{ document.querySelectorAll('.escolha button').forEach(b => b.classList.toggle('sim', st.escolha[b.dataset.t] === b.dataset.v));
   document.querySelectorAll('textarea').forEach(a => a.value = st.nota[a.dataset.t] || ''); }}
-document.querySelectorAll('.escolha button').forEach(b => b.onclick = () => {{ st.escolha[b.dataset.t] = b.dataset.v; pintar(); gravar(); }});
+document.querySelectorAll('.escolha button').forEach(b => b.onclick = () => {{ st.escolha[b.dataset.t] = st.escolha[b.dataset.t] === b.dataset.v ? null : b.dataset.v; pintar(); gravar(); }});
 document.querySelectorAll('textarea').forEach(a => a.onchange = () => {{ st.nota[a.dataset.t] = a.value; gravar(); }});
 document.getElementById('salvar').onclick = async () => {{ if (!window.showSaveFilePicker) return alert('Use "Baixar JSON".');
   arquivo = await showSaveFilePicker({{suggestedName: 'escolhas.json'}}); gravar(); }};
