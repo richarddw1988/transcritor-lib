@@ -49,6 +49,11 @@ juiz aprovando aquela semente), botões A / B / Igual, motivo opcional (tom, ên
 defeito), atalhos (1/2/3 tocam, A/B/I escolhem e passam, Q–T motivo, setas). As duas vozes saem no nível do ator, com
 a sala da lib (`mixar_como_lib.mixar`). Ponha ~10% de pares repetidos com A/B trocados (`"repete"`) para medir a
 consistência dele: o juiz treinado não tem como passar dela.
+Toda página precisa deixar **desmarcar e voltar** (lição de 2026-12-09: a 1ª versão da de pares não tinha e ele pediu
+no meio da marcação): clicar de novo na escolha desmarca, botão "Desmarcar este par", setas para navegar sem escolher,
+"faltam N" e "Abrir escolhas.json…" para recuperar as marcas se o navegador perder o armazenamento. Ao corrigir uma
+página já em uso, edite o `index.html` gerado no lugar (as marcas ficam no localStorage, pela mesma chave do título);
+não regere a página, que sorteia de novo.
 
 ## Cuidados
 

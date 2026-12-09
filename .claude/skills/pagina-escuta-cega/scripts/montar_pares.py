@@ -115,8 +115,8 @@ button.sim{{background:#2f5d8a;color:#fff;border-color:#2f5d8a}}.motivos button{
 <h1>{html.escape(r['titulo'])}</h1>
 <p>{html.escape(r.get('pergunta', 'Qual das duas segue melhor o ator?'))} Ouça o ator e as duas vozes; escolha A, B ou Igual. O motivo é opcional.</p>
 <p class="ajuda">Atalhos: <kbd>1</kbd> ator, <kbd>2</kbd> A, <kbd>3</kbd> B (toca do começo) · <kbd>A</kbd> <kbd>B</kbd> <kbd>I</kbd> escolhe e passa
-· motivo: <kbd>Q</kbd> tom <kbd>W</kbd> ênfase <kbd>E</kbd> ritmo/pausa <kbd>R</kbd> naturalidade <kbd>T</kbd> defeito · <kbd>←</kbd> <kbd>→</kbd> navega</p>
-<div><button id="salvar">Salvar em arquivo…</button><button id="baixar">Baixar JSON</button> <span id="estado"></span></div>
+· motivo: <kbd>Q</kbd> tom <kbd>W</kbd> ênfase <kbd>E</kbd> ritmo/pausa <kbd>R</kbd> naturalidade <kbd>T</kbd> defeito · <kbd>←</kbd> <kbd>→</kbd> navega (também sem escolher) · desmarcar: clique de novo na escolha ou <kbd>Backspace</kbd> (limpa escolha e motivo)</p>
+<div><button id="salvar">Salvar em arquivo…</button><button id="baixar">Baixar JSON</button><button id="abrir">Abrir escolhas.json…</button> <span id="estado"></span></div>
 <div class="tela" id="tela"></div>
 <script>
 const TELAS = {json.dumps(telas, ensure_ascii=False)}, CHAVE = {json.dumps(chave, ensure_ascii=False)}, MOTIVOS = {json.dumps(MOTIVOS, ensure_ascii=False)};
@@ -136,21 +136,28 @@ function mostrar() {{ const t = TELAS[st.i], e = st.escolha[t.id], m = st.motivo
    <div class="linha"><span class="rot">B</span><audio id="pb" controls preload="auto" src="${{t.B}}"></audio></div>
    <div class="linha"><span class="rot">Melhor</span>${{['A','B','Igual'].map(v => `<button data-e="${{v}}" class="${{e===v?'sim':''}}">${{v}}</button>`).join('')}}</div>
    <div class="linha motivos"><span class="rot">Motivo (opcional)</span>${{MOTIVOS.map(v => `<button data-m="${{v}}" class="${{m.includes(v)?'sim':''}}">${{v}}</button>`).join('')}}</div>
-   <div class="nav"><button id="ant">← anterior</button><span>${{Object.keys(st.escolha).length}} de ${{TELAS.length}} marcados</span><button id="prox">próximo →</button></div>`;
+   <div class="nav"><button id="ant">← anterior</button><span>${{Object.keys(st.escolha).length}} de ${{TELAS.length}} marcados · faltam ${{TELAS.length - Object.keys(st.escolha).length}}</span><span><button id="limpar">Desmarcar este par</button><button id="prox">próximo →</button></span></div>`;
   document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => escolher(b.dataset.e));
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => motivo(b.dataset.m));
-  document.getElementById('ant').onclick = () => ir(-1); document.getElementById('prox').onclick = () => ir(1); }}
+  document.getElementById('ant').onclick = () => ir(-1); document.getElementById('prox').onclick = () => ir(1);
+  document.getElementById('limpar').onclick = limpar; }}
 function ir(d) {{ st.i = Math.max(0, Math.min(TELAS.length - 1, st.i + d)); gravar(); mostrar(); }}
-function escolher(e) {{ st.escolha[TELAS[st.i].id] = e; gravar(); if (st.i < TELAS.length - 1) ir(1); else mostrar(); }}
+function escolher(e) {{ const id = TELAS[st.i].id; if (st.escolha[id] === e) {{ delete st.escolha[id]; gravar(); mostrar(); return; }}
+  st.escolha[id] = e; gravar(); if (st.i < TELAS.length - 1) ir(1); else mostrar(); }}
+function limpar() {{ const id = TELAS[st.i].id; delete st.escolha[id]; delete st.motivos[id]; gravar(); mostrar(); }}
 function motivo(m) {{ const id = TELAS[st.i].id, l = st.motivos[id] || []; st.motivos[id] = l.includes(m) ? l.filter(x => x !== m) : [...l, m]; gravar(); mostrar(); }}
 function tocar(id) {{ document.querySelectorAll('audio').forEach(a => a.pause()); const a = document.getElementById(id); a.currentTime = 0; a.play(); }}
 document.addEventListener('keydown', ev => {{ if (ev.ctrlKey || ev.metaKey || ev.altKey) return; const k = ev.key.toLowerCase();
   const mapa = {{'1': () => tocar('o'), '2': () => tocar('pa'), '3': () => tocar('pb'), 'a': () => escolher('A'), 'b': () => escolher('B'),
     'i': () => escolher('Igual'), 'q': () => motivo(MOTIVOS[0]), 'w': () => motivo(MOTIVOS[1]), 'e': () => motivo(MOTIVOS[2]),
-    'r': () => motivo(MOTIVOS[3]), 't': () => motivo(MOTIVOS[4]), 'arrowleft': () => ir(-1), 'arrowright': () => ir(1)}};
+    'r': () => motivo(MOTIVOS[3]), 't': () => motivo(MOTIVOS[4]), 'backspace': () => limpar(), 'delete': () => limpar(), 'arrowleft': () => ir(-1), 'arrowright': () => ir(1)}};
   if (mapa[k]) {{ ev.preventDefault(); mapa[k](); }} }});
 document.getElementById('salvar').onclick = async () => {{ if (!window.showSaveFilePicker) return alert('Use "Baixar JSON".');
   arquivo = await showSaveFilePicker({{suggestedName: 'escolhas.json'}}); gravar(); }};
+document.getElementById('abrir').onclick = async () => {{ if (!window.showOpenFilePicker) return alert('Navegador sem essa função.');
+  const [h] = await showOpenFilePicker(); const d = JSON.parse(await (await h.getFile()).text());
+  for (const [id, p] of Object.entries(d.pares || {{}})) {{ if (p.escolha) st.escolha[id] = p.escolha; if (p.motivos && p.motivos.length) st.motivos[id] = p.motivos; }}
+  localStorage.setItem(LS, JSON.stringify(st)); mostrar(); alert('Marcas recuperadas: ' + Object.keys(st.escolha).length); }};
 document.getElementById('baixar').onclick = () => {{ const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(doc(), null, 1)], {{type: 'application/json'}})); a.download = 'escolhas.json'; a.click(); }};
 mostrar();
