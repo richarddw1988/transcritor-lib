@@ -16,3 +16,16 @@ Ambiente próprio: `dados/gemma3/.venv` (torch 2.9.1 cu128, transformers 5.0, pe
 Medir depois: `.claude/skills/transferir-prosodia/scripts/intencao_lora.py` (mesma saída do Ollama, com `--lora
 <pasta>/pontos/passo-N`) e `auc_intencao.py` (MUStARD++ e as 40 marcas do usuário). Pare o Speaches e descarregue o
 Ollama antes (skill `gpu-compartilhada`).
+
+## Levar ao Ollama (`gemma3-intencao`, 2026-12-09)
+
+O Ollama 0.40 não aceita mais `ADAPTER` e não importa o gemma3 de safetensors; o caminho é GGUF:
+
+1. `dados/gemma3/.venv/Scripts/python -X utf8 scripts/treino/gemma3/juntar.py <pontos/passo-N> D:/Projetos/transcritor-dados/modelos/gemma-3-12b-intencao-v1`
+   (W + 2·B·A, arquivo por arquivo; 24 GB em bf16, ~3 min).
+2. `dados/gemma3/.venv/Scripts/python -X utf8 dados/llama.cpp/fonte-b13084/convert_hf_to_gguf.py <juntado> --outtype f16 --outfile dados/llama.cpp/tmp/gemma3-intencao-f16.gguf` (~3 min, 23,5 GB; usa o `gguf-py` que vem no código-fonte, sem pip).
+3. `dados/llama.cpp/bin/llama-quantize.exe <f16.gguf> dados/llama.cpp/tmp/gemma3-intencao-q4_k_m.gguf Q4_K_M` (~4 min, 7,3 GB).
+4. `docker cp` do GGUF e do `Modelfile.intencao` para `/tmp` do contêiner e `docker exec ollama ollama create gemma3-intencao -f /tmp/Modelfile.intencao`; depois apague o GGUF do `/tmp`.
+
+O `Modelfile.intencao` usa o template do treino (sistema no 1º turno do usuário). Medido: MUStARD++ 0,79, marcas 0,92,
+0,51 s por fala (`intencao_exemplos.py --modelo gemma3-intencao` + `auc_intencao.py`).

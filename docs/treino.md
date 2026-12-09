@@ -17,7 +17,7 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção **v5** (LoRA, 2026-12-01) | idem | expressão fala a fala: entonação, emoção, risada e suspiro (`[laughter]`, `[sigh]`) | **em escuta**, não adotado | não (cópia de segurança) | 40 MB | idem, `preparar_sons.py` |
 | Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
 | MOSS-TTS v1.5 + LoRA com a curva do ator (2026-12-08) | `OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5` | intensidade e tom na palavra do ator | **não adotado** (ver 4c: a curva é ignorada) | não | 143 MB por ponto (com o otimizador) | [scripts/treino/moss](../scripts/treino/moss/README.md) |
-| gemma3 12B + LoRA da intenção (2026-12-08) | `google/gemma-3-12b-it` (cópia unsloth) | classificar ironia/sarcasmo como o Mistral 128B, 4× mais rápido | **medido**, não adotado ainda (ver 4d: passa o Mistral nas marcas, fica abaixo no MUStARD++) | não | 250 MB por ponto | [scripts/treino/gemma3](../scripts/treino/gemma3/README.md) |
+| gemma3 12B + LoRA da intenção (2026-12-08) | `google/gemma-3-12b-it` (cópia unsloth) | classificar ironia/sarcasmo como o Mistral 128B, 4× mais rápido | **no Ollama como `gemma3-intencao`**, não ligado na lib (ver 4d: passa o Mistral nas marcas, fica abaixo no MUStARD++) | não | 250 MB por ponto | [scripts/treino/gemma3](../scripts/treino/gemma3/README.md) |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
 
 Nenhum treino baixou modelo novo além da base indicada (o MOSS-TTS foi baixado com o OK do usuário, para teste). Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
@@ -457,7 +457,9 @@ entre a chance dos dígitos 1–6 e a do Mistral. 1463 falas de Malcolm E01–E0
 **Resultado:** nas marcas do usuário (mesma série do treino, falas de fora) o LoRA passa o Mistral, com menos sinceras
 marcadas por engano; no MUStARD++ (Big Bang, Friends…) sobe de 0,68 para 0,78 mas fica abaixo do Mistral: aprendeu
 bem o Malcolm, menos as outras séries. Pontos em `dados/treinos/gemma3/v1-ironia-mistral/pontos` (250 MB cada).
-Falta levar o adaptador ao Ollama da lib (decisão do usuário).
+**No Ollama (2026-12-09):** juntado e convertido em GGUF Q4_K_M (`juntar.py`, llama.cpp b13084), criado como
+`gemma3-intencao` ao lado do `gemma3:12b`: MUStARD++ 0,79, marcas 0,92 (13/16, 3 sinceras), 0,51 s por fala, os
+mesmos números da versão transformers. Ainda não ligado na lib: ela não pergunta a intenção a nenhum LLM hoje.
 
 ## 5. Estimador de acústica
 
