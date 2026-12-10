@@ -403,6 +403,13 @@ diferença fala a fala (79 falas, IC90): v18 − v17 +0,04 (−0,01 a +0,09), v1
 página grande de marcação (`dados/testes/regua/preparar_pagina_grande.py`, `pagina_grande/`: 150 pares + 10 repetidos,
 eixo novo "expressão da voz"), para um juiz que aprenda com o ouvido do usuário (escolha dele, 2026-12-10).
 
+**Apagados (2026-12-10, OK do usuário):** pesos e entradas do v18 e do v19 (`dados/treinos/omnivoice/v18`, `v19`,
+≈250 MB) e as cópias `v18_*`/`v19_*` no volume do dublador. Para refazer: scripts e LEIAMEs em
+`scripts/treino/emocao/experimentos/v18` e `v19` — gerar as entradas (`qualidade_en.py` e `alonga_en.py` no v18;
+`emo_en.py` e `emo_pca.py` no v19, emotion2vec+ na imagem do separador, CPU) e rodar `cadeia_v18.sh`/`cadeia_v19.sh`
+(partida v17 `lora_r/passo-500`, 1500 passos a ≈4,6 s/passo: ≈2 h de treino + 3 × ≈13 min de juiz nas 15 falas, GPU
+inteira). Os caminhos dos scripts apontam para `dados/treinos/omnivoice/vN`.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
