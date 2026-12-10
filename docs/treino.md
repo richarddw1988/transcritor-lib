@@ -604,8 +604,8 @@ original); o modelo convertido para o Speaches foi apagado e o adaptador não fo
 (lora3, com a SDH em inglês: o `preparar_episodios.sh` pegava a 1ª faixa "SDH" sem olhar a língua, corrigido). Nos
 trechos melhorou (E04 7,96% → 7,21%, menos texto inventado), mas **na lib inteira piorou de novo**: E04 4,70% → 5,40%,
 2ª metade do MK2 6,36% → 6,93%, 2ª metade do Derry 12,29% → 16,49%. Combinar original e LoRA pela confiança também não
-ganhou do LoRA sozinho (`combinar.py`). Não adotado. Ficam `lora3/` (221 MB) e `ct2_lora3/` (2,9 GB) até o usuário
-decidir; a cópia no volume do Speaches foi apagada.
+ganhou do LoRA sozinho (`combinar.py`). Não adotado. Adaptadores e o convertido apagados em 2026-12-10 com o OK do
+usuário (ficam os pares e os logs em `dados/treinos/whisper/v2`); a cópia no volume do Speaches também foi apagada.
 
 ## 7. Onde fica cada coisa
 
