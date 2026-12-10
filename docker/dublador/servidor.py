@@ -441,8 +441,16 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             import curva
 
             c = pedido.get("curva") if usar_lora else None
+            if pedido.get("curva"):
+                # Para conferir que a lib manda a curva do ator: quadros e colunas preenchidas, por fala.
+                bruta = pedido["curva"]
+                cheias = [k for k in ("st", "db", "prog", "pausa", "incl", "hnr", "trem", "emo")
+                          if any(v not in (None, 0, 0.0) for v in (bruta.get(k) or []))]
+                print(f"curva: {len(bruta.get('st') or [])} quadros, colunas {','.join(cheias) or 'nenhuma'}"
+                      f"{'' if usar_lora else ' (adaptador desligado: ignorada)'}", flush=True)
             modelo._curva_geracao = (torch.from_numpy(curva.quadros(c["st"], c["db"], len(c["st"]),
-                                                                    prog=c.get("prog"), pausa=c.get("pausa"), qual=c))
+                                                                    prog=c.get("prog"), pausa=c.get("pausa"), qual=c,
+                                                                    emo=c.get("emo")))
                                      if c and len(c.get("st") or []) >= 3 else None)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;

@@ -33,6 +33,8 @@ palavra do texto PT mais perto da mesma fração das letras já faladas (pontua�
 termina nela e põe a pausa nessa fração do tempo, não na das letras (na 8:12b a voz fala o fim mais devagar e a pausa
 pela conta das letras caía antes de "comigo", não depois de "simplesmente").
 "desloca_pausa": fração da fala para mover as pausas pedidas (negativo = mais cedo), para medir quanto a voz atrasa.
+"emo": true (adaptador v19): manda o vetor de atuação do ator ("emo" da fala no roteiro: [5][8], v19/emo_prova.py).
+"alonga": true (adaptador v18): o canal do progresso leva só a vogal que o ator estica (curvas.alongamentos).
 "qualidade": true (adaptador v14): manda também a qualidade da voz do ator (esforço, hnr, tremor; qualidade.py) relativa
 ao normal dele (medianas das janelas "normal_en").
 "moss": true: não chama o dublador; julga as vozes que o moss_gerar.py (MOSS-TTS v1.5, pausas escritas em "texto_moss",
@@ -60,7 +62,7 @@ for c in (AQUI, os.path.join(RAIZ, ".claude/skills/avaliar-dublagem/scripts"), o
     sys.path.insert(0, c)
 import juiz  # noqa: E402
 import voz_praat  # noqa: E402
-from curvas import medir as medir_curva  # noqa: E402
+from curvas import alongamentos, medir as medir_curva  # noqa: E402
 import qualidade as medir_qualidade  # noqa: E402
 from prosodia import medir_palavras  # noqa: E402
 
@@ -277,6 +279,11 @@ for nome_b, b in bracos.items():
                     d = int(round(b["desloca_pausa"] * len(curva["pausa"])))
                     pz = np.roll(np.asarray(curva["pausa"]), d); pz[:max(0, d)] = 0; pz[len(pz) + min(0, d):] = 0
                     curva["pausa"] = [int(v) for v in pz]
+            if b.get("alonga"):  # v18: canal do progresso = vogal esticada do ator (curvas.alongamentos), 0/1 por quadro
+                curva["prog"] = [float(v) for v in alongamentos(trecho, sr_en, len(curva["st"]))]
+                curva.setdefault("pausa", [0] * len(curva["st"]))
+            if b.get("emo") and fala.get("emo"):  # v19: vetor de atuação do ator por trecho, calculado antes (v19/emo_prova.py)
+                curva["emo"] = fala["emo"]
             if b.get("qualidade"):
                 q = medir_qualidade.medir(trecho, sr_en)
                 normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]

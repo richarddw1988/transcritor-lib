@@ -380,6 +380,20 @@ nas falas marcadas: th_5083 rouca, th_6060 choro, th_6183 desespero) e página c
 alongamento ("Helenaaa") precisa do progresso por quadro, que picotou o v13: tentar só nas vogais longas do ator;
 a fala th_6023 é tradução longa demais (16+ sílabas em ~1,9 s): vai para a régua da tradução (avaliar-dublagem).
 
+**v18 (2026-12-10, experimento, não adotado):** do v17 (passo 1500) com a qualidade do ator EN (`v18/qualidade_en.py`,
+9482 falas) e a vogal esticada no canal do progresso (`--alonga`, `curvas.alongamentos`: voz com tom e timbre parados
+por 280 ms+; 1842 falas, acha o "Helenaaa" da th_5170). 1500 passos, 4,6 s/passo, perda de avaliação 5,04 → 4,88.
+Barreira nas 15 falas: passo 500 68/90, 1000 65/90, 1500 65/90 (v17 65/90). HNR das falas rouca/choro/desespero
+(th_5083, th_6060, th_6183): v18 11–16 dB, v17 12–15, ator 4,2/11,1/7,4, profissional 5,5/6,0/6,4 — a voz segue limpa
+demais e a qualidade de entrada não a mudou. Medida de versão (cosseno emotion2vec médio, aprovadas): v17 0,16,
+v18 0,09–0,10, v7 0,10, v14 0,05, v15 0,03 (14 falas; IC90 v17 − v18_1500: −0,01 a +0,16). A análise par
+verdadeiro × trocado já dizia que a qualidade da voz do ator não passa para a dublagem profissional (4e). Na lib,
+`QualidadeAtor` (desligada) manda as três colunas.
+
+**v19 (2026-12-10, em treino):** vetor de atuação do ator (emotion2vec+ relativo ao personagem, PCA 8, 5 trechos;
+`v19/emo_pca.py`) no codificador da curva (19 entradas) e a emoção fora da instrução nas falas com vetor; do v17.
+Desenho e motivo em `dados/treinos/omnivoice/v19/LEIAME.md`.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
@@ -572,6 +586,59 @@ sem tocar nas literais, mas na leitura cega o usuário preferiu a tradução sem
 vem de dizer o literal com o tom, e a tradução direta já a mantém; a reescrita "explica" ou muda o sentido. A única
 escolhida com a intenção ("Yeah, you can't take it that seriously." → "Ah, não precisa levar tão a sério, não.") só
 trocou o registro, sem mudar o que se diz. A intenção serve para medir e orientar a voz, não para reescrever o texto.
+
+## 4e. Juiz automático da atuação (2026-12-10)
+
+Pedido do usuário: melhorar a emoção sem ele precisar ouvir e marcar. Regra: o juiz aprende só com os pares DUAL (ator
+EN + dublagem profissional PT); as marcas do usuário são **prova**, nunca treino (cada consulta em
+`dados/testes/regua/automatico/consultas_prova.md`). Thunderbolts e Malcolm E01 fora de tudo; Superman e Se Beber 3
+fora do treino do juiz.
+
+**O que passa do ator para a dublagem profissional** (`par_trocado.py`: par verdadeiro × a mesma fala EN com outra fala
+do mesmo dublador de duração parecida; 8.311 pares de desenvolvimento, 909 do Superman; AUC 0,5 = acaso):
+
+| Medida | AUC dev | AUC Superman | Mediana no par verdadeiro |
+|---|---|---|---|
+| r do volume (40 pontos) | 0,61 | 0,66 | 0,21 |
+| r do volume por quinto da fala | 0,60 | 0,66 | 0,39 |
+| pausas no mesmo lugar | 0,58 | 0,60 | — |
+| r do tom (40 pontos) | 0,57 | 0,58 | **0,15** |
+| r do tom por quinto | 0,55 | 0,55 | 0,26 |
+| esforço/incl, HNR, tremor (relativos ao personagem) | 0,49–0,54 | 0,50–0,54 | — |
+| tom médio da fala | 0,51 | 0,49 | — |
+
+O dublador profissional segue a curva de tom do ator com r 0,15–0,26 (literatura DE/ES/FR: 0,23–0,25); nossas vozes
+seguem com 0,51–0,59. A qualidade da voz do ator não passa para a dublagem: o v18 trata isso como experimento.
+
+**Réguas nas marcas do usuário** (prova; página do v17 = 14 falas/55 vozes; pares = 24 únicos com letra e 30
+"nenhuma atende"):
+
+| Régua | Página v17: escolha (acaso 2,8/11) | Página v17: par a par | Pares com letra | Escolhida × melhor do "nenhuma atende" (pares) |
+|---|---|---|---|---|
+| Tom como a dublagem profissional real | 6/11 | 32/49 | 8/20 | 0,14 × 0,48 |
+| Tom como o ator | 2/11 | 22/49 | 13/23 | 0,27 × 0,13 |
+| Juiz v1 (curva prevista) | 2/11 | 17/49 | 14/23 | 0,55 × 0,56 |
+
+Juntas, a régua da dublagem profissional fica em 40/69 (58%): os 65% da página não se confirmaram nos pares, e ela dá
+nota alta ao que o usuário recusou. Nenhuma régua de curva acompanha o ouvido; o que ele julga parece estar na expressão
+da voz. Emoção pelo emotion2vec (cosseno, probabilidades), HNR, jitter, shimmer e duração também ficaram no acaso na
+página do v17 (`concordancia_pro.py`).
+
+**Juiz v1** (`dados/treinos/juiz/v1`): ridge que prevê, do ator EN (tom, volume, pausas) e do texto PT (pontuação,
+fronteiras, pergunta), a curva de tom e volume da dublagem profissional; nota = r com a previsão. Nos títulos de fora:
+r com a dublagem real 0,32 (ator cru 0,17), AUC verdadeiro × trocado 0,58. **Reprovado** na prova (tabela acima).
+
+**Emoção do ator → dublagem profissional** (emotion2vec+ large, 5 trechos por fala, `dados/treinos/juiz/v2/extrair.py`,
+6 títulos/1.243 pares): probabilidades AUC 0,58; representação bruta 0,60; **relativa ao normal do personagem 0,64**,
+o maior sinal medido: a emoção do ator passa para a dublagem. Base do v19 (vetor de atuação no lugar do rótulo).
+
+**Juiz v2** (`dados/treinos/juiz/v2`): cabeça pequena (LayerNorm + 1024→64 por lado) sobre o emotion2vec relativo,
+InfoNCE entre falas do mesmo título; 7.764 falas de treino. AUC no Superman e Se Beber 3: 0,62 (o cosseno sem cabeça
+já dá 0,64). **Reprovado** na prova: página v17 6/11, par a par 30/49, pares 12/24, escolhas antigas 2/15 (acaso
+4,8). O cosseno sem cabeça: 3/11, 23/49, 14/24, 5/15, mas é a única régua com "nenhuma atende" abaixo da escolhida
+(0,11 × 0,16) e o v17 à frente na ordem das versões; vira a **medida de versão na média** (skill transferir-prosodia,
+passo 4), não juiz de fala. Próximo passo dependente do usuário: página grande de marcação (~150 pares) para um juiz
+que aprenda com ele, ou testar um medidor pronto (AutoPCP), ou ficar com a medida de versão.
 
 ## 5. Estimador de acústica
 

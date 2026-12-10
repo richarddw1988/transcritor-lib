@@ -87,7 +87,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  repetir_reforco: int = 1, residuo_max: float | None = None,
                  raiva_forte: tuple[float, float] | None = None,
                  prosodia: str | None = None, curvas: str | None = None,
-                 tons: str | None = None, qualidade: str | None = None,
+                 tons: str | None = None, qualidade: str | None = None, alonga: str | None = None,
+                 emo: str | None = None, emo_sem_rotulo: bool = False,
                  pico_max: float | None = None, so_com_curva: bool = False) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
@@ -170,6 +171,21 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             with open(os.path.join(curvas, f"{nome}.curva.json"), encoding="utf-8") as arq:
                 curvas_titulo = json.load(arq)
             resumo["com_curva"] = resumo.get("com_curva", 0) + sum(1 for c in curvas_titulo if c)
+        if alonga and os.path.exists(os.path.join(alonga, f"{nome}.json")):
+            # v18 (--alonga): o canal do progresso leva só a vogal esticada do ator (curvas.alongamentos), 0/1 por quadro
+            with open(os.path.join(alonga, f"{nome}.json"), encoding="utf-8") as arq:
+                mascaras = json.load(arq)
+            curvas_titulo = [{**c, "prog": [float(v) for v in m]} if c and k < len(mascaras) and (m := mascaras[k]) else c
+                             for k, c in enumerate(curvas_titulo)]
+            resumo["com_alongamento"] = resumo.get("com_alongamento", 0) + sum(1 for m in mascaras if m and any(m))
+        emo_titulo = [None] * len(falas)
+        if emo and os.path.exists(os.path.join(emo, f"{nome}.json")):
+            # v19 (--emo): vetor de atuação do ator por trecho (v19/emo_pca.py), vai na curva como "emo"
+            with open(os.path.join(emo, f"{nome}.json"), encoding="utf-8") as arq:
+                emo_titulo = json.load(arq)
+            curvas_titulo = [{**c, "emo": emo_titulo[k]} if c and k < len(emo_titulo) and emo_titulo[k] else c
+                             for k, c in enumerate(curvas_titulo)]
+            resumo["com_emo"] = resumo.get("com_emo", 0) + sum(1 for c in curvas_titulo if c and c.get("emo"))
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
@@ -204,7 +220,9 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             emocional = instrucao(r) != SOTAQUE
             for j in (melhores if emocional else melhores[:1]):
                 par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
-                       "texto_referencia": pontuado(falas[j]["texto"]), "instrucao": instrucao(r),
+                       "texto_referencia": pontuado(falas[j]["texto"]),
+                       # v19 (--emo-sem-rotulo): com o vetor de atuação, a emoção sai da instrução (fica a entrega)
+                       "instrucao": instrucao({**r, "emocao": None}) if emo_sem_rotulo and curvas_titulo[i] and curvas_titulo[i].get("emo") else instrucao(r),
                        "semelhanca": round(float(sem[i, j]), 3), "texto_marcado": marcadas[i],
                        "curva": com_qualidade(relativa_referencia(curvas_titulo[i], falas[i], falas[j], tons_titulo[i], tons_titulo[j])
                                               if tons else curvas_titulo[i], qual_titulo[i], qual_titulo[j])}
@@ -320,6 +338,8 @@ class Lotes(IterableDataset):
         self.sem_marca, self.sem_curva, self.deformar, self.sem_ritmo = sem_marca, sem_curva, deformar, sem_ritmo
         self.sem_qualidade = sem_qualidade
         self.so_pausa = False  # v15 (--so-pausa): o ritmo leva só a pausa, o progresso fica em zero
+        self.alonga = False  # v18 (--alonga): o progresso volta, mas é a máscara da vogal esticada
+        self.sem_emo = 1.0  # v19 (--emo): fração das amostras com curva que treina sem o vetor de atuação
         self.fracao_volume = 0.0  # v16 (--volume): fração das vezes em que o alvo reforçado entra
         self.rng_curva = np.random.default_rng(semente)
         self.tokens_lote, self.semente, self.repetir, self.epoca = tokens_lote, semente, repetir, 0
@@ -345,9 +365,10 @@ class Lotes(IterableDataset):
             com_ritmo = "prog" in bruta and self.rng_curva.random() >= self.sem_ritmo
             com_qual = "incl" in bruta and self.rng_curva.random() >= self.sem_qualidade
             s["curva"] = torch.from_numpy(curva.quadros(bruta["st"], bruta["db"], n, self.deformar, self.rng_curva,
-                                                        prog=bruta.get("prog") if com_ritmo and not self.so_pausa else None,
+                                                        prog=bruta.get("prog") if com_ritmo and (self.alonga or not self.so_pausa) else None,
                                                         pausa=bruta.get("pausa") if com_ritmo else None,
-                                                        qual=bruta if com_qual else None))
+                                                        qual=bruta if com_qual else None,
+                                                        emo=bruta.get("emo") if self.rng_curva.random() >= self.sem_emo else None))
         return s
 
     def set_epoch(self, epoca):
@@ -432,12 +453,17 @@ def main() -> None:
     p.add_argument("--tons", help="v13: pasta de prosodia.py; curva relativa à referência do par (tom e nível)")
     p.add_argument("--qualidade", help="v14: pasta de qualidade.py; a curva leva a qualidade da voz (esforço, hnr, tremor) "
                                        "relativa à referência do par; codificador de 10 entradas")
+    p.add_argument("--alonga", help="v18: pasta de máscaras de vogal esticada (<título>.json, curvas.alongamentos); vão no "
+                                    "canal do progresso, também com --so-pausa")
+    p.add_argument("--emo", help="v19: pasta do vetor de atuação do ator (<título>.json, v19/emo_pca.py); codificador de 19 entradas")
+    p.add_argument("--emo-sem-rotulo", action="store_true", help="v19: nas falas com vetor, a instrução fica sem a emoção")
+    p.add_argument("--sem-emo", type=float, default=0.2, help="v19: fração das amostras com curva que treina sem o vetor")
     p.add_argument("--sem-qualidade", type=float, default=0.2, help="fração das amostras com curva que treina sem a qualidade")
     p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
-    entradas_curva = 10 if a.qualidade else (6 if a.ritmo else 3)  # v14 e v15 / v13 / v12
+    entradas_curva = 19 if a.emo else (10 if a.qualidade else (6 if a.ritmo else 3))  # v19 / v14 e v15 / v13 / v12
 
     if torch.cuda.is_available():  # no Windows passar de 12 GB transborda para a RAM (10x lento)
         torch.cuda.set_per_process_memory_fraction(11 / 12)
@@ -448,7 +474,8 @@ def main() -> None:
                                             reforcos=a.reforcos, repetir_reforco=a.repetir_reforco,
                                             residuo_max=a.residuo_max,
                                             raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None,
-                                            prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade,
+                                            prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade, alonga=a.alonga,
+                                            emo=a.emo, emo_sem_rotulo=a.emo_sem_rotulo,
                                             pico_max=a.pico_max, so_com_curva=a.so_com_curva)
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
@@ -540,7 +567,7 @@ def main() -> None:
         faltando = {n for n in treinaveis if not n.startswith(curva.NOME + ".")} - set(pesos)
         if faltando:
             raise ValueError(f"adaptador inicial sem {len(faltando)} pesos")
-        if a.ritmo or a.qualidade:  # de menos entradas (v12: 3, v13: 6): colunas novas do codificador em zero
+        if a.ritmo or a.qualidade or a.emo:  # de menos entradas (v12: 3, v13: 6): colunas novas do codificador em zero
             pesos = curva.ampliar(pesos, entradas_curva)
         modelo.load_state_dict({n: p.to(next(modelo.parameters()).device) for n, p in pesos.items()}, strict=False)
         print(f"começando de {a.inicial}", flush=True)
@@ -562,6 +589,8 @@ def main() -> None:
                          sem_curva=a.sem_curva, deformar=a.deformar, sem_ritmo=a.sem_ritmo if a.ritmo else 1.0,
                          sem_qualidade=a.sem_qualidade if a.qualidade else 1.0)
     lotes_treino.so_pausa = a.so_pausa
+    lotes_treino.alonga = bool(a.alonga)
+    lotes_treino.sem_emo = a.sem_emo if a.emo else 1.0
     lotes_treino.fracao_volume = a.fracao_volume if a.volume else 0.0
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
@@ -573,6 +602,8 @@ def main() -> None:
                                  batch_size=None, num_workers=0) if avaliacao and not a.teste else None
     if carregador_aval is not None:
         carregador_aval.dataset.so_pausa = a.so_pausa
+        carregador_aval.dataset.alonga = bool(a.alonga)
+        carregador_aval.dataset.sem_emo = 0.0 if a.emo else 1.0
 
     # O codificador da curva começa do zero (o LoRA vem do v10): aprende com lr maior (--lr-curva).
     grupos = [{"params": [p for n, p in treinaveis.items() if not n.startswith(curva.NOME + ".")], "lr": a.lr}]
@@ -596,7 +627,7 @@ def main() -> None:
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
                 "curvas": bool(a.curvas), "sem_curva": a.sem_curva, "deformar": a.deformar, "lr_curva": a.lr_curva,
-                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
+                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "alonga": bool(a.alonga), "emo": bool(a.emo), "emo_sem_rotulo": a.emo_sem_rotulo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
                 "qualidade": bool(a.qualidade), "sem_qualidade": a.sem_qualidade,
             })
 

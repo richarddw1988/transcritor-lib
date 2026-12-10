@@ -26,7 +26,8 @@ import torch.nn as nn
 SUAVE_TOM, SUAVE_VOLUME = 7, 9  # quadros da média móvel (280 e 360 ms)
 ESCALA = 6.0  # st e dB divididos por isto (±1 ≈ meia oitava)
 SILENCIO_DB = -20.0
-CARACTERISTICAS = 10  # tom, volume, presença da curva, progresso, pausa, presença do ritmo (v13: 6), esforço, hnr, tremor, presença da qualidade (v14)
+CARACTERISTICAS = 19  # tom, volume, presença da curva, progresso, pausa, presença do ritmo (v13: 6), esforço, hnr, tremor, presença da qualidade (v14: 10), 8 do vetor de atuação e presença dele (v19)
+EMO = 8  # v19: componentes do vetor de atuação (emotion2vec+ do ator menos o normal do personagem, PCA; v19/emo_pca.py)
 ESCALA_QUALIDADE = {"incl": 6.0, "hnr": 6.0, "trem": 0.3}
 
 
@@ -44,7 +45,7 @@ def _preencher(v, vazio):
     return np.interp(np.arange(len(y)), np.flatnonzero(ok), y[ok])
 
 
-def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None, qual=None) -> np.ndarray:
+def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None, qual=None, emo=None) -> np.ndarray:
     """[n, 10] float32 a partir das listas por quadro (qualquer tamanho). `deformar` > 0 (treino) estica e encolhe o tempo
     aos poucos (até essa fração), para o modelo seguir o contorno sem depender do encaixe exato das sílabas; o ritmo
     (`prog`, `pausa`) não é deformado: ele é o encaixe."""
@@ -74,7 +75,14 @@ def quadros(st, db, n, deformar=0.0, rng=None, prog=None, pausa=None, qual=None)
             v = _media_movel(_preencher(qual[k], 0.0), SUAVE_VOLUME)
             q[:, c] = np.clip(np.interp(t, o, v) / e, -3, 3)
         q[:, 3] = 1.0
-    return np.concatenate([saida, ritmo, q], 1).astype(np.float32)
+    e = np.zeros((n, EMO + 1))
+    if emo is not None and len(emo) >= 1 and all(len(v) == EMO for v in emo):
+        # v19: um vetor por trecho igual da fala (5); entre os centros dos trechos, interpolado
+        v = np.asarray(emo, float); centros = (np.arange(len(v)) + 0.5) / len(v)
+        for c in range(EMO):
+            e[:, c] = np.clip(np.interp(t, centros, v[:, c]), -3, 3)
+        e[:, EMO] = 1.0
+    return np.concatenate([saida, ritmo, q, e], 1).astype(np.float32)
 
 
 class Codificador(nn.Module):

@@ -74,6 +74,47 @@ def ritmo(x, sr, palavras):
     return {"prog": [round(float(v), 3) for v in prog], "pausa": [int(v) for v in pausa]}
 
 
+ALONGA_MIN = 7  # quadros (280 ms) de voz com o espectro parado = vogal esticada ("Helenaaa")
+ALONGA_FLUXO = 9.0  # dB (média quadrática entre faixas) de um quadro ao seguinte: abaixo disso o timbre não mudou
+
+
+def alongamentos(x, sr, n=None):
+    """v18: 1 nos quadros de 40 ms em que o ator estica uma vogal (voz com tom e espectro quase parados por 280 ms+),
+    0 no resto. Vai no canal do progresso (curva.quadros, coluna 0) no lugar do progresso das letras, que picotou o v13."""
+    import parselmouth
+
+    q = sr // QPS
+    m = len(x) // q if n is None else min(n, len(x) // q)
+    saida = np.zeros(m if n is None else n, int)
+    if m < ALONGA_MIN:
+        return [int(v) for v in saida]
+    hz = parselmouth.Sound(x, sampling_frequency=sr).to_pitch(time_step=1 / QPS, pitch_floor=75, pitch_ceiling=650)
+    f0 = np.array([hz.get_value_at_time((k + 0.5) / QPS) for k in range(m)], float)
+    pot = np.abs(np.fft.rfft(x[: m * q].reshape(m, q) * np.hanning(q), axis=1)) ** 2
+    fr = np.fft.rfftfreq(q, 1 / sr)
+    bordas = np.geomspace(100, 4000, 17)  # 16 faixas: o timbre da vogal, sem os harmônicos um a um
+    faixas = 10 * np.log10(np.stack([pot[:, (fr >= a) & (fr < b)].sum(1) for a, b in zip(bordas, bordas[1:])], 1) + 1e-12)
+    nivel = 10 * np.log10(pot.sum(1) + 1e-12)
+    faixas -= faixas.mean(1, keepdims=True)
+    fluxo = np.r_[99.0, np.sqrt(((faixas[1:] - faixas[:-1]) ** 2).mean(1))]
+    st = 12 * np.log2(np.where(np.isnan(f0), 1.0, f0))
+    dst = np.r_[0.0, np.abs(np.diff(st))]
+    alto = nivel > nivel.max() - 20
+    parado = ~np.isnan(f0) & alto & (fluxo < ALONGA_FLUXO) & (dst < 1.0)
+    k = 0
+    while k < m:
+        if parado[k]:
+            j = k
+            while j < m and parado[j]:
+                j += 1
+            if j - k >= ALONGA_MIN:
+                saida[k:j] = 1
+            k = j
+        else:
+            k += 1
+    return [int(v) for v in saida]
+
+
 def medir(x, sr, normal, palavras=None):
     """(st, db) por quadro de 40 ms; st em relação a `normal` (None = sem referência: em relação à mediana da fala).
     Com `palavras` ([(texto, início, fim)] relativos a x), também o ritmo ("prog", "pausa")."""

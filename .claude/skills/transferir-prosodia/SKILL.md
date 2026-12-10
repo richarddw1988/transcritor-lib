@@ -113,6 +113,16 @@ versão, não para decidir entre versões. Quem decide é a escuta.
 Depois, página de escuta às cegas: original fixo + versões sorteadas (A/B/C e a versão atual), o usuário escolhe e
 salva o JSON. Nada vira padrão sem essa escuta.
 
+**Medida de versão (2026-12-10): cosseno emotion2vec relativo ao personagem, na média.** emotion2vec+ large
+(congelado, 5 trechos por fala, `dados/treinos/juiz/v2/extrair_prova.py`), ator e voz cada um menos o normal do seu
+grupo, cosseno médio dos trechos. Nas marcas do usuário foi a única régua que pôs o v17 à frente (v17 0,37, v14 0,27,
+v7 0,25, v15 0,22, como na escuta) e deu nota menor ao "nenhuma atende" que à escolhida (pares: 0,11 × 0,16); nos
+pares DUAL separa a dublagem verdadeira da trocada com AUC 0,64 (melhor que tom 0,57 e volume 0,61). **Fala a fala
+não serve**: acerta 3/11 escolhas, 23/49 par a par, 14/24 pares (acaso). Use para comparar versões ou passos na média
+de muitas falas (sempre só as aprovadas pela barreira), nunca para escolher a voz de uma fala. Réguas que **não**
+acompanham o ouvido (`docs/treino.md`, 4e): tom como o ator, tom como a dublagem profissional (40/69), juiz v1 (curva
+prevista) e juiz v2 (cabeça treinada sobre o emotion2vec).
+
 ## Armadilhas já encontradas
 
 - Chamando o dublador direto (scripts de teste), mande `"modelo": "edwixx/omnivoice-brpt-v15"` como a lib manda: sem
