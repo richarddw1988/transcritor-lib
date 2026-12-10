@@ -418,10 +418,10 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
 
     /// <summary>
     /// Tira a contagem de caracteres que o modelo às vezes põe no fim ("... este estágio. (71)": 4 de 80 falas encurtadas
-    /// no Malcolm), que a voz leria.
+    /// no Malcolm; "... de tudo. (67 characters)" no Thunderbolts, 2026-12-10), que a voz leria.
     /// </summary>
     internal static string? SemContagem(string? texto) =>
-        texto is null ? null : System.Text.RegularExpressions.Regex.Replace(texto, @"\s*[(\[]\d+[)\]]\s*$", string.Empty).Trim();
+        texto is null ? null : System.Text.RegularExpressions.Regex.Replace(texto, @"\s*[(\[]\d+(\s*(characters?|caracteres|chars?))?[)\]]\s*$", string.Empty).Trim();
 
     private sealed record Resposta(string? Curta);
 

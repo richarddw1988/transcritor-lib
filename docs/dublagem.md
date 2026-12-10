@@ -79,6 +79,14 @@ nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo
   do encaixe, também é encurtada (2026-12-10): o atropelo era a 1ª causa de reprovação do v17 nas 93 falas novas do
   Thunderbolts. Nas falas atropeladas, o texto curto levou as vozes aprovadas de 5/30 para 22/30
   (`dados/testes/traducao-janela/encurtar_medida.py`; 4 das 15 curtas caíram na conferência de sentido e ficaram inteiras).
+  Com a **tradução da própria lib** (dublagem de verdade, sem fundo, julgada fala a fala pela barreira;
+  `dados/testes/traducao-janela/lib/`): no trecho de 90 s do Malcolm, atropeladas 4 → 1, encurtadas 1 → 4, aprovadas
+  6 → 7 de 15; nas 15 falas atropeladas do Thunderbolts (recortes juntados, 36 falas para a lib), atropeladas só 6 → 5 e
+  aprovadas 17 → 18: a lib pediu mais curtas, mas 3 de 5 caíram nas regras (a curta abaixo de `CurtaMinima`, 60% do
+  tamanho pedido: "Portanto, você pode fazer alguma coisa a respeito agora." → "Então, pode agir agora.") e 2 no sentido.
+  O caso "right there" (th_2494) não chegou a ser medido: juntado aos vizinhos no recorte, a frase sumiu da tradução
+  ("…you almost killed all of us right there…" → "Tudo bem, então, cada um por si mesmo, é isso mesmo.").
+  A contagem "(67 characters)" que o modelo às vezes põe no fim da curta agora é tirada como a "(71)".
 - Relatório por frase: aceleração, atraso, corte — para achar os pontos ruins sem ouvir 6 h.
 
 ### 4. Voz

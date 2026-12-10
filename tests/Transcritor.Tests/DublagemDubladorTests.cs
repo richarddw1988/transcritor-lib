@@ -699,6 +699,7 @@ public sealed class DublagemDubladorTests : IDisposable
     {
         Assert.Equal("Agradeço a chance.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Agradeço a chance. (71)"));
         Assert.Equal("Tenho 3 filhos.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Tenho 3 filhos."));
+        Assert.Equal("Precisamos nos livrar de tudo.", Transcritor.Traducao.AdaptadorDublagemOllama.SemContagem("Precisamos nos livrar de tudo. (67 characters)"));
         Assert.False(Dublador.AceitarCurta("I have it.", "Eu já tenho isso aqui.", "Já tenho. (9)"));
         Assert.False(Dublador.AceitarCurta("You want to know how I did it?", "Você quer saber como eu fiz isso?", "Como fiz?", 18)); // curta demais
         Assert.True(Dublador.AceitarCurta("You want to know how I did it?", "Você quer saber como eu fiz isso?", "Quer saber como fiz?", 22));
