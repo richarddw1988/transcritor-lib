@@ -362,13 +362,13 @@ public sealed class TranscritorArquivo(
 
     /// <summary>
     /// Transcreve o WAV inteiro. Sem idioma forçado e com <see cref="OpcoesArquivo.ConferirIdioma"/>, antes confere a
-    /// detecção numa amostra do começo (<see cref="ConferenciaIdioma"/>) e transcreve com o idioma vencedor. Arquivo
-    /// que cabe na amostra não é transcrito de novo: o resultado da amostra vencedora já é o do arquivo inteiro (a não
-    /// ser com vocabulário). A conferência roda sem o vocabulário, que não foi medido na detecção do idioma; só a
-    /// transcrição final leva a dica.
+    /// detecção em amostras espalhadas (<see cref="ConferenciaIdioma"/>, vence a maioria, com a marca da faixa
+    /// <paramref name="idiomaFaixa"/> como mais um voto) e transcreve com o idioma vencedor. Arquivo que cabe na amostra
+    /// não é transcrito de novo: o resultado da amostra já é o do arquivo inteiro (a não ser com vocabulário). A
+    /// conferência roda sem o vocabulário, que não foi medido na detecção do idioma; só a transcrição final leva a dica.
     /// </summary>
     private async Task<TranscricaoBruta> TranscreverConferindoIdiomaAsync(
-        string wav, double duracao, string pastaTemporaria, string? vocabulario, CancellationToken cancellationToken)
+        string wav, double duracao, string? idiomaFaixa, string pastaTemporaria, string? vocabulario, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(_opcoes.Idioma) || !_opcoes.ConferirIdioma)
         {
@@ -376,50 +376,80 @@ public sealed class TranscritorArquivo(
         }
 
         var cabeNaAmostra = duracao > 0 && duracao <= _opcoes.SegundosConferirIdioma;
-        var amostra = cabeNaAmostra ? wav : Path.Combine(pastaTemporaria, $"{Guid.NewGuid():N}.idioma.wav");
-        try
+        if (cabeNaAmostra)
         {
-            if (!cabeNaAmostra)
-            {
-                try
-                {
-                    await RecorteWav.RecortarAsync(wav, amostra, 0, _opcoes.SegundosConferirIdioma, cancellationToken).ConfigureAwait(false);
-                }
-                catch (InvalidDataException)
-                {
-                    return await TranscreverEmPedacosAsync(wav, duracao, null, vocabulario, pastaTemporaria, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
-            var detectada = await motor.TranscreverAsync(amostra, null, cancellationToken).ConfigureAwait(false);
-            var outro = ConferenciaIdioma.Outro(detectada.Idioma);
-            var escolhida = detectada;
-            if (outro is not null && ConferenciaIdioma.ConfiancaMedia(detectada) is not null)
-            {
-                var alternativa = await motor.TranscreverAsync(amostra, outro, cancellationToken).ConfigureAwait(false);
-                if (ConferenciaIdioma.AlternativaGanha(detectada, alternativa))
-                {
-                    escolhida = alternativa with { Idioma = outro };
-                }
-            }
-
-            if (cabeNaAmostra && vocabulario is null)
+            var escolhida = await ConferirAmostraAsync(wav, cancellationToken).ConfigureAwait(false);
+            if (vocabulario is null)
             {
                 return escolhida;
             }
 
-            // O idioma vai forçado também quando a detecção ganhou: o arquivo inteiro sai no idioma conferido.
-            var idioma = outro is null ? null : Idiomas.Normalizar(escolhida.Idioma);
-            var final = await TranscreverEmPedacosAsync(wav, duracao, idioma, vocabulario, pastaTemporaria, cancellationToken).ConfigureAwait(false);
-            return idioma is null && cabeNaAmostra ? final with { Idioma = escolhida.Idioma } : final;
+            var forcado = PortuguesOuIngles(escolhida.Idioma);
+            var final = await TranscreverEmPedacosAsync(wav, duracao, forcado, vocabulario, pastaTemporaria, cancellationToken).ConfigureAwait(false);
+            return forcado is null ? final with { Idioma = escolhida.Idioma } : final;
         }
-        finally
+
+        var votos = new List<(string, double)>();
+        string? reserva = null;
+        foreach (var inicio in ConferenciaIdioma.Inicios(duracao, _opcoes.SegundosConferirIdioma, _opcoes.AmostrasConferirIdioma))
         {
-            if (!cabeNaAmostra && File.Exists(amostra))
+            var amostra = Path.Combine(pastaTemporaria, $"{Guid.NewGuid():N}.idioma.wav");
+            try
             {
-                File.Delete(amostra);
+                await RecorteWav.RecortarAsync(wav, amostra, inicio, inicio + _opcoes.SegundosConferirIdioma, cancellationToken).ConfigureAwait(false);
+                var escolhida = await ConferirAmostraAsync(amostra, cancellationToken).ConfigureAwait(false);
+                reserva ??= escolhida.Idioma;
+                if (ConferenciaIdioma.ConfiancaMedia(escolhida) is { } confianca)
+                {
+                    votos.Add((escolhida.Idioma, confianca));
+                }
+            }
+            catch (InvalidDataException)
+            {
+                return await TranscreverEmPedacosAsync(wav, duracao, null, vocabulario, pastaTemporaria, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (File.Exists(amostra))
+                {
+                    File.Delete(amostra);
+                }
             }
         }
+
+        // O idioma vai forçado também quando a detecção ganhou: o arquivo inteiro sai no idioma conferido.
+        var idioma = PortuguesOuIngles(ConferenciaIdioma.Vencedor(votos, idiomaFaixa, reserva ?? string.Empty));
+        return await TranscreverEmPedacosAsync(wav, duracao, idioma, vocabulario, pastaTemporaria, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>"pt" ou "en", ou nulo para outro idioma (o Whisper detecta de novo).</summary>
+    private static string? PortuguesOuIngles(string idioma) =>
+        Idiomas.Normalizar(idioma) is var i && i is Idiomas.Portugues or Idiomas.Ingles ? i : null;
+
+    /// <summary>
+    /// Transcreve a amostra com detecção e confere: português ou inglês, também no outro; outro idioma, nos dois. Fica
+    /// o resultado cujas palavras saíram com mais confiança (com o idioma da transcrição escolhida).
+    /// </summary>
+    private async Task<TranscricaoBruta> ConferirAmostraAsync(string amostra, CancellationToken cancellationToken)
+    {
+        var detectada = await motor.TranscreverAsync(amostra, null, cancellationToken).ConfigureAwait(false);
+        if (ConferenciaIdioma.ConfiancaMedia(detectada) is null)
+        {
+            return detectada;
+        }
+
+        var escolhida = detectada;
+        IEnumerable<string> outros = ConferenciaIdioma.Outro(detectada.Idioma) is { } outro ? [outro] : [Idiomas.Ingles, Idiomas.Portugues];
+        foreach (var o in outros)
+        {
+            var alternativa = await motor.TranscreverAsync(amostra, o, cancellationToken).ConfigureAwait(false);
+            if (ConferenciaIdioma.AlternativaGanha(escolhida, alternativa))
+            {
+                escolhida = alternativa with { Idioma = o };
+            }
+        }
+
+        return escolhida;
     }
 
     /// <summary>
@@ -714,7 +744,9 @@ public sealed class TranscritorArquivo(
             progresso?.Report(new(EtapaProcessamento.ConvertendoAudio, 100));
 
             progresso?.Report(new(EtapaProcessamento.Transcrevendo));
-            var bruta = await TranscreverConferindoIdiomaAsync(wav, info.Duracao, pastaTemporaria, vocabulario, cancellationToken).ConfigureAwait(false);
+            var bruta = await TranscreverConferindoIdiomaAsync(
+                wav, info.Duracao, info.IdiomasFaixas is { } marcas && faixa < marcas.Count ? marcas[faixa] : null, pastaTemporaria, vocabulario,
+                cancellationToken).ConfigureAwait(false);
             if (_opcoes.RepararTrechosSuspeitos)
             {
                 bruta = await RepararAsync(wav, bruta, pastaTemporaria, vocabulario, cancellationToken).ConfigureAwait(false);

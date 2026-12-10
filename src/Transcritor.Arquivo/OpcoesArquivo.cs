@@ -19,15 +19,21 @@ public sealed class OpcoesArquivo
     public string? Idioma { get; set; }
 
     /// <summary>
-    /// Sem <see cref="Idioma"/> forçado, confere a detecção do Whisper entre português e inglês: transcreve o começo
-    /// do áudio (<see cref="SegundosConferirIdioma"/>) também no outro idioma e fica com o que saiu com mais confiança.
-    /// Evita a fala com sotaque voltar já traduzida para o idioma errado. Custa uma transcrição curta a mais por arquivo
-    /// (e outra do começo, nos arquivos mais longos que a amostra).
+    /// Sem <see cref="Idioma"/> forçado, confere a detecção do Whisper entre português e inglês: transcreve amostras
+    /// (<see cref="SegundosConferirIdioma"/>, <see cref="AmostrasConferirIdioma"/>) também no outro idioma e fica com o
+    /// que saiu com mais confiança; vence a maioria. Evita a fala com sotaque voltar já traduzida para o idioma errado e
+    /// o começo sem fala de um filme sair "nn". Custa umas transcrições curtas a mais por arquivo.
     /// </summary>
     public bool ConferirIdioma { get; set; } = true;
 
     /// <summary>Tamanho da amostra da conferência do idioma (o Whisper também detecta pelos primeiros 30 s).</summary>
     public double SegundosConferirIdioma { get; set; } = 30;
+
+    /// <summary>
+    /// Quantas amostras de <see cref="SegundosConferirIdioma"/>, espalhadas pelo arquivo, a conferência do idioma
+    /// usa (vence a maioria; a marca da faixa no contêiner conta como mais um voto). Arquivo curto usa as que couberem.
+    /// </summary>
+    public int AmostrasConferirIdioma { get; set; } = 3;
 
     /// <summary>
     /// Nomes e termos do assunto (pessoas, lugares, siglas, jargão), um por linha ou separados por vírgula, mandados ao

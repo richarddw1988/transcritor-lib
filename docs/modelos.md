@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-12-10 (adaptador v17 vira o padrão da voz da dublagem, no lugar do v7, e a lib passa a mandar a curva do ator; Whisper LoRA não adotado). **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-12-10 (conferência do idioma em 3 amostras com a marca da faixa; adaptador v17 vira o padrão da voz da dublagem, no lugar do v7, e a lib passa a mandar a curva do ator; Whisper LoRA não adotado). **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -1536,6 +1536,14 @@ errado (en02: "I can figure out whether…" virou "Eu posso descobrir se o clima
 devolve a confiança da detecção, então a lib confere assim (`ConferirIdioma`, ligada): transcreve os primeiros 30 s
 também no outro idioma (português ↔ inglês) e fica com o resultado de maior confiança média por palavra. Arquivo que
 cabe na amostra não é transcrito de novo; o mais longo é transcrito inteiro com o idioma vencedor forçado.
+
+Desde 2026-12-10, no arquivo mais longo que a amostra a conferência roda em 3 amostras espalhadas (começo, meio, fim;
+`AmostrasConferirIdioma`), vence a maioria das amostras com fala, e a marca da faixa no contêiner ("por"/"eng") conta
+como mais um voto e ganha os empates. Amostra detectada fora de português e inglês é transcrita nos dois. Medido nos 19
+pares título × faixa marcada dos DUAL de `dados/videos` (`dados/testes/idioma/deteccao.py`, canal central, sem
+separar a voz): a regra antiga (só os primeiros 30 s) errou 13 — 12 pararam com "nn" (logo/música sem fala no começo)
+e o Mortal Kombat 2 em inglês saiu "pt"; a nova erra 0 (2 sem a marca da faixa, ambos no Mortal Kombat 2, cujo meio
+e fim das amostras não têm fala).
 
 Medido em 2026-11-22 nas 20 gravações do usuário (`dados/gravacoes`, 12 em inglês e 8 em português, 7–9 s cada),
 `faster-whisper-large-v3`:

@@ -90,13 +90,15 @@ nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo
   Isolada (sem grudar nas vizinhas), a th_2494 sai "You almost killed all of us right there." → "Você quase matou a gente
   ali." (ênfase no fim, como o ator). Com `CurtaComMinimo` (a nova tentativa diz o mínimo de caracteres), as mesmas
   falas do Thunderbolts: aprovadas 18 → 19, atropeladas 5 → 4, encurtadas 2 → 4; Malcolm 90 s igual (adotado).
-- Omissão na tradução (2026-12-10, `dados/testes/omissao/`): 744 pares inglês × português (tradução do Malcolm S01E01
-  inteiro e texto final das dublagens de 10 min do Malcolm e do Superman), régua independente (qwen3:14b: falta
-  conteúdo?, depois "perda de informação" × redação). A régua marcou 55 como perda de informação (7%), mas numa amostra
-  de 15 só ~4 eram perda de verdade (as outras: redação, trecho em português no "inglês", fala dividida em partes);
-  estimativa grosseira de ~2% de frases com informação perdida. A conferência de sentido pega 18 das 55; perguntando
-  também "deixou informação de fora?", 20, com 9 alarmes falsos em vez de 6 — ganho pequeno, não adotado. O caso
-  "right there" que sumiu vinha do arquivo de teste (recortes juntados), não da tradução da fala isolada.
+- Omissão na tradução (2026-12-10, `dados/testes/omissao/`): régua independente (qwen3:14b: falta conteúdo?, depois
+  "perda de informação" × redação) em pares inglês × português. Tradução do Mortal Kombat 2 inteiro (`--idioma en`,
+  750 frases): 32 marcadas como perda (4%); texto final das dublagens de 10 min do Malcolm e do Superman (310 falas):
+  29 (9%). Lendo amostras, a régua exagera: a maior parte é redação ou erro de tradução ("Are they magic fighting
+  pills?" → "pílulas para lutar contra magia"), e perda de informação de verdade fica em poucas por cento. A
+  conferência de sentido pega 10 de 32 e 8 de 29; perguntando também "deixou informação de fora?", 10 e 9, com 6+1
+  alarmes falsos em vez de 5+1 — não adotado. (A medida da tradução do Malcolm E01 foi descartada: sem `--idioma`, a
+  lib transcreveu a primeira faixa, a dublagem em português.) O "right there" que sumiu na th_2494 vinha do arquivo
+  de teste (recortes juntados), não da tradução da fala isolada.
 - Relatório por frase: aceleração, atraso, corte — para achar os pontos ruins sem ouvir 6 h.
 
 ### 4. Voz

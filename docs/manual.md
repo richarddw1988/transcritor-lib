@@ -198,12 +198,15 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
 ```
 - Grava `C:\videos\aula.mp4.transcricao.json` e guarda no cache (repetir responde em ~0,1 s, sem chamar serviços).
 - Mostra idioma, duração, quantidade de frases e palavras, e as 5 primeiras frases com tradução.
-- Sem `--idioma`, a lib confere a detecção do Whisper entre português e inglês nos primeiros 30 s
-  (`ConferirIdioma`, seção 6). Com sotaque, a detecção sozinha às vezes erra e devolve a fala já traduzida.
+- Sem `--idioma`, a lib confere a detecção do Whisper entre português e inglês em 3 amostras de 30 s espalhadas pelo
+  arquivo (`ConferirIdioma` e `AmostrasConferirIdioma`, seção 6) e fica com a maioria; a marca de idioma da faixa no
+  contêiner conta como mais um voto. Com sotaque, a detecção sozinha às vezes erra e devolve a fala já traduzida; num
+  filme, o começo sem fala (logo, música) saía "nn" e a lib parava (12 de 19 faixas DUAL testadas; agora 0).
 - `--idioma pt` força o idioma (pula a detecção e a conferência); `--json saida.json` grava uma cópia (só com um
   arquivo); `--modelo` troca o Whisper.
 - **Filme dublado** (mais de uma faixa de áudio): com `--idioma en` (ou `pt`), a lib transcreve a faixa marcada com esse
-  idioma; sem `--idioma`, a primeira faixa.
+  idioma; sem `--idioma`, a primeira faixa (nos DUAL que temos, a dublagem em português: para transcrever o original,
+  use `--idioma en`).
 - O áudio é transcrito em pedaços de 30 s cortados no silêncio (`SegundosPorPedaco`, seção 6). No arquivo inteiro de
   uma vez, o Whisper entrava em loop e pulava falas depois de música: num filme de 2 h o erro foi de 55% para 15,5%
   (`docs/modelos.md`). Pedaço que ainda sai em loop (uma repetição real, "peraí, peraí", esticada até o fim do pedaço)
@@ -1071,8 +1074,9 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ConteinerSpeaches` | `speaches` | Contêiner do Speaches, ligado e desligado sob demanda (`Transcritor:Conteineres`); vazio: a lib só chama |
 | `ModeloTranscricao` | `Systran/faster-whisper-large-v3` | Whisper do arquivo |
 | `Idioma` | `null` (automático) | Força `pt` ou `en` |
-| `ConferirIdioma` | `true` | Sem `Idioma`, confere a detecção do Whisper: transcreve o começo do áudio também no outro idioma (português ↔ inglês) e fica com o que saiu com mais confiança por palavra. Evita a fala com sotaque voltar traduzida para o idioma errado. Custa uma transcrição curta a mais por arquivo (duas nos arquivos mais longos que a amostra). Só para pt/en: outro idioma detectado fica como veio |
-| `SegundosConferirIdioma` | `30` | Tamanho da amostra do começo usada na conferência |
+| `ConferirIdioma` | `true` | Sem `Idioma`, confere a detecção do Whisper: transcreve as amostras também no outro idioma (português ↔ inglês; detectado outro idioma, nos dois) e fica com o que saiu com mais confiança por palavra. Evita a fala com sotaque voltar traduzida para o idioma errado. Custa umas transcrições curtas a mais por arquivo. Outro idioma só fica se ganhar em confiança de português e inglês |
+| `SegundosConferirIdioma` | `30` | Tamanho de cada amostra usada na conferência |
+| `AmostrasConferirIdioma` | `3` | Quantas amostras espalhadas (começo, meio, fim) a conferência usa no arquivo mais longo que uma amostra; vence a maioria das que têm fala, com a marca da faixa no contêiner como mais um voto que ganha os empates. Nos DUAL de `dados/videos`: erros 13 → 0 de 19 faixas |
 | `Vocabulario` | `null` | Nomes e termos do assunto (um por linha ou separados por vírgula) mandados ao Whisper como dica ("prompt") em todos os arquivos. Soma com o `<arquivo>.vocabulario.txt`. Até 800 caracteres. A conferência do idioma roda sem a dica; a transcrição final leva |
 | `LerVocabularioAoLado` | `true` | Lê também `<arquivo>.vocabulario.txt` ao lado da mídia, se existir |
 | `CaminhoFfmpeg` / `CaminhoFfprobe` | `ffmpeg` / `ffprobe` | Executáveis (PATH ou caminho completo) |
