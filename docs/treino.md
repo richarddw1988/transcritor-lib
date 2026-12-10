@@ -361,7 +361,13 @@ Retomado após o reinício (passo 1000 → 1500, `lora_r`; o passo 1500 é `lora
 **Juiz no conjunto fixo** (15 falas do Thunderbolts, 6 sementes): aprovadas v7 63/90 (13 falas com alguma), v14 63/90 (14),
 v15 56/90 (14), v17 passo 500 61/90 (12), 1000 64/90 (13), **1500 65/90 (14)**; r do tom nas aprovadas v7 0,51, v14 0,59,
 v15 0,55, v17 0,50–0,51. O v17 erra menos (atropelo, fim cortado) e segue o tom como o v7. Página de escuta com a
-melhor aprovada de cada versão (`dados/testes/regua/preparar_candidatas.py`, `candidatas_v17/pagina`): escuta pendente.
+melhor aprovada de cada versão (`dados/testes/regua/preparar_candidatas.py`, `candidatas_v17/pagina`, escolhas em
+`candidatas_v17/escolhas.json`). **Escuta (2026-12-10):** o v17 foi o escolhido em 6 das 15 falas, v14 e v15 em 2, v7 em
+1, nenhuma atende em 4 (uma sem voz aprovada de nenhuma versão: th_6023). Notas por eixo (atende/quase/não, 13–14 vozes
+cada): v17 11/12/33, v15 6/14/36, v14 5/14/36, v7 1/14/37; o v17 ganha em ritmo/pausa (5 atende contra 0–2) e ênfase (3).
+Tom e naturalidade seguem fracos em todas. Nos comentários, o que falta é a expressão da voz (desesperado, querendo
+chorar, embriagado, rouco, tímido, chamando de longe), a palavra destacada do ator ("all of us", "job", "God") e
+alongamentos ("Helenaaa"); duas notas de tradução ("right there" → "bem ali"; conferir "Helena, pequenina").
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
