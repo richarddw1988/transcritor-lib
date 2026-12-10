@@ -73,6 +73,9 @@ NIVEIS = ["atende", "quase", "não"]
 blocos, chave, itens_js = [], {}, []
 for t in r["trechos"]:
     ordem = [k for k, v in enumerate(r["versoes"]) if "pasta" not in v or os.path.exists(os.path.join(v["pasta"], f"{t['id']}.wav"))]
+    if not ordem:  # nenhuma versão aprovada pelo juiz: o trecho não entra (página com fala vazia, 2026-12-10)
+        print(f"aviso {t['id']}: nenhuma versão aprovada pelo juiz; trecho fora da página")
+        continue
     rng.shuffle(ordem)
     letras = [chr(65 + k) for k in range(len(ordem))]
     fixas = []

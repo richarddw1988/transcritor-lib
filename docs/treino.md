@@ -367,7 +367,17 @@ melhor aprovada de cada versão (`dados/testes/regua/preparar_candidatas.py`, `c
 cada): v17 11/12/33, v15 6/14/36, v14 5/14/36, v7 1/14/37; o v17 ganha em ritmo/pausa (5 atende contra 0–2) e ênfase (3).
 Tom e naturalidade seguem fracos em todas. Nos comentários, o que falta é a expressão da voz (desesperado, querendo
 chorar, embriagado, rouco, tímido, chamando de longe), a palavra destacada do ator ("all of us", "job", "God") e
-alongamentos ("Helenaaa"); duas notas de tradução ("right there" → "bem ali"; conferir "Helena, pequenina").
+alongamentos ("Helenaaa"); duas notas de tradução ("right there" → "bem ali"; conferir "Helena, pequenina"). Tabela fala
+a fala do que o v17 recebe ou não: `.claude/skills/transferir-prosodia/references/escuta-v17.md`.
+
+**Proposta para o v18 (expressão da voz, não treinado):** levar a qualidade da voz do ator EN até o modelo. (1) medir
+`incl`, `hnr` e `trem` (`qualidade.py`) nas 9440 vozes EN do v17 (`en_voz`, só CPU, ~10 min), relativos ao normal do
+personagem EN; (2) treinar a partir do v17 passo 1500 com `--qualidade` nessa pasta (`--sem-qualidade 0.2`), mesma receita
+do v17; (3) na lib, `MapaDeAtuacao.Curva` passa a mandar as três colunas (a conta já existe no Python; portar para C#,
+com teste), sem isso o adaptador nunca as recebe; (4) medir no juiz (barreira + HNR/jitter da voz gerada contra o ator
+nas falas marcadas: th_5083 rouca, th_6060 choro, th_6183 desespero) e página com as mesmas 15 falas. Fora disso:
+alongamento ("Helenaaa") precisa do progresso por quadro, que picotou o v13: tentar só nas vogais longas do ator;
+a fala th_6023 é tradução longa demais (16+ sílabas em ~1,9 s): vai para a régua da tradução (avaliar-dublagem).
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
