@@ -339,14 +339,14 @@ AMOSTRA_LIB = "Portanto, se você gosta do conteúdo aqui, a melhor forma de nos
 NIVEIS_TOM = ["very low pitch", "low pitch", "moderate pitch", "high pitch", "very high pitch"]
 
 
-def amostra_lib(genero, tom_hz=None, numero=0, modelo="edwixx/omnivoice-brpt-v15"):
+def amostra_lib(genero, tom_hz=None, numero=0, modelo="edwixx/omnivoice-brpt-v15", estilo=None):
     """Referência do personagem como a lib faz (Dublador.ReferenciasPorFalanteAsync): voz desenhada pela instrução
     ("male|female, <nível de tom>, portuguese accent") lendo a frase fixa AMOSTRA_LIB, sem clonar ninguém; troca de
     semente/nível até o gênero bater e o tom ficar a ≤ 1 st de tom_hz (até 5 tentativas). genero: "homem"/"mulher".
     Devolve (wav float, sr, texto, instrucao). Use como braço "referência da lib" (a real superestima: 2026-12-07)."""
     nivel, melhor = 2, None
     for tentativa in range(5):
-        ins = ("female" if genero == "mulher" else "male") + (f", {NIVEIS_TOM[nivel]}" if tom_hz else "") + ", portuguese accent"
+        ins = ("female" if genero == "mulher" else "male") + (f", {NIVEIS_TOM[nivel]}" if tom_hz else "") + ", portuguese accent" + (f", {estilo}" if estilo else "")
         pedido = {"texto": AMOSTRA_LIB, "idioma": "pt", "instrucao": ins, "semente": numero + tentativa * 1000, "modelo": modelo}
         q = urllib.request.Request(f"{DUBLADOR}/falar", data=json.dumps(pedido).encode(), method="POST", headers={"Content-Type": "application/json"})
         w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))

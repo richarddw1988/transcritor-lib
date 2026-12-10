@@ -40,7 +40,7 @@ ao normal dele (medianas das janelas "normal_en").
 "moss": true: não chama o dublador; julga as vozes que o moss_gerar.py (MOSS-TTS v1.5, pausas escritas em "texto_moss",
 "[pause 0.4s]") gravou em <saida>/<braço>/bruto/<fala>_s<semente>.wav. Rode o moss_gerar.py antes, com o mesmo roteiro.
 "guardar_aprovadas": true (no roteiro): grava também todas as sementes aprovadas em <saida>/<braço>/aprovadas/.
-"ref_lib": true: em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
+"ref_lib": true (ou um estilo, ex. "sad", "whisper": vai no fim da instrução do desenho da voz): em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
 frase fixa, gênero da referência, tom do ator nas janelas "normal_en"); gravada em <saida>/ref_lib/<ref>.wav. A real
 superestima o que a lib entrega (2026-12-07): ponha sempre um braço com ela antes de concluir.
 """
@@ -149,25 +149,31 @@ def nivel_normal(fala):
 REFS_LIB = {}
 
 
-def referencia_lib(fala):
-    """(arquivo, texto) da referência do jeito da lib para a referência desta fala (uma por referência, em cache)."""
-    k = fala["ref"]
+def referencia_lib(fala, estilo=None):
+    """(arquivo, texto) da referência do jeito da lib para a referência desta fala (uma por referência, em cache).
+    estilo: acrescentado à instrução do desenho da voz ("sad", "whisper"...; teste da voz limpa demais, 2026-12-10)."""
+    k = fala["ref"] if not estilo else f"{fala['ref']}_{estilo.replace(', ', '-')}"
     if k not in REFS_LIB:
         d = os.path.join(SAIDA, "ref_lib"); os.makedirs(d, exist_ok=True)
         arq = os.path.join(d, f"{k}.wav")
         if not os.path.exists(arq):
             trechos = [en[int(a * sr_en):int(z * sr_en)] for a, z in (fala.get("normal_en") or [fala["en"]])]
             tom = juiz.impressao(np.concatenate(trechos), sr_en).get("f0")
-            x, sr_a, _, ins = juiz.amostra_lib(r["referencias"][k].get("genero"), tom, int(k) if str(k).isdigit() else 0, r["modelo"])
+            ref0 = r["referencias"][fala["ref"]]
+            x, sr_a, _, ins = juiz.amostra_lib(ref0.get("genero"), tom, int(fala["ref"]) if str(fala["ref"]).isdigit() else 0, r["modelo"], estilo)
             open(arq, "wb").write(juiz.wav_bytes(x, sr_a))
             print(f"ref_lib {k}: {ins}, tom do ator {tom}", flush=True)
-        REFS_LIB[k] = {"arquivo": arq, "texto": juiz.AMOSTRA_LIB, "genero": r["referencias"][k].get("genero")}
+        REFS_LIB[k] = {"arquivo": arq, "texto": juiz.AMOSTRA_LIB, "genero": r["referencias"][fala["ref"]].get("genero")}
         ref_q[f"lib:{k}"] = voz_praat.medidas(*juiz.ler_wav(arq))
     return REFS_LIB[k]
 
 
+def estilo_ref(b):
+    return b.get("ref_lib") if isinstance(b.get("ref_lib"), str) else None
+
+
 def ref_da(fala, b):
-    return referencia_lib(fala) if b.get("ref_lib") else r["referencias"][fala["ref"]]
+    return referencia_lib(fala, estilo_ref(b)) if b.get("ref_lib") else r["referencias"][fala["ref"]]
 
 
 def falar(fala, semente, curva, guia=None, b=None):
@@ -230,7 +236,8 @@ def pausas_do_ator(x, sr, palavras, minimo=0.15):
 def julgar(x, sr, fala, ator, janela, b=None):
     ref = ref_da(fala, b or {})
     ouvido = juiz.transcrever(x, sr)
-    chave = f"lib:{fala['ref']}" if (b or {}).get("ref_lib") else fala["ref"]
+    e = estilo_ref(b or {})
+    chave = (f"lib:{fala['ref']}" + (f"_{e.replace(', ', '-')}" if e else "")) if (b or {}).get("ref_lib") else fala["ref"]
     # pausa de interpretação no mesmo ponto da fala do ator não reprova (como em juiz.bancada)
     a, z = fala["en"]
     pal_a = [{"texto": w["texto"], "inicio": w["inicio"] - a, "fim": w["fim"] - a} for w in palavras_en([fala["en"]])]
