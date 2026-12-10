@@ -600,6 +600,13 @@ original); o modelo convertido para o Speaches foi apagado e o adaptador não fo
 
 **Para tentar de novo:** trechos sem fala com texto vazio, 10–20 títulos, medir sempre na lib inteira.
 
+**4º teste (2026-12-09, `dados/treinos/whisper/v2`):** + 25% de trechos sem fala com texto vazio e a 1ª metade do Derry
+(lora3, com a SDH em inglês: o `preparar_episodios.sh` pegava a 1ª faixa "SDH" sem olhar a língua, corrigido). Nos
+trechos melhorou (E04 7,96% → 7,21%, menos texto inventado), mas **na lib inteira piorou de novo**: E04 4,70% → 5,40%,
+2ª metade do MK2 6,36% → 6,93%, 2ª metade do Derry 12,29% → 16,49%. Combinar original e LoRA pela confiança também não
+ganhou do LoRA sozinho (`combinar.py`). Não adotado. Ficam `lora3/` (221 MB) e `ct2_lora3/` (2,9 GB) até o usuário
+decidir; a cópia no volume do Speaches foi apagada.
+
 ## 7. Onde fica cada coisa
 
 | O quê | Onde | No Git? | Se perder |

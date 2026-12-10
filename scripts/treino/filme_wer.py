@@ -46,9 +46,10 @@ def ed(a, b):
 
 import os
 DEBUG = os.environ.get("DEBUG")
-legenda = ler_srt(sys.argv[1])
+DESDE = float(os.environ.get("DESDE", "0"))  # mede só a partir deste segundo (ex.: a 2ª metade, fora do treino)
+legenda = [x for x in ler_srt(sys.argv[1]) if x[0] >= DESDE]
 trans = json.load(open(sys.argv[2], encoding='utf-8'))
-palavras = [(p['inicio'], p['fim'], p['texto']) for f in trans['frases'] for p in f['palavras']]
+palavras = [(p['inicio'], p['fim'], p['texto']) for f in trans['frases'] for p in f['palavras'] if p['inicio'] >= DESDE]
 nomes = [l.strip() for l in open(sys.argv[3], encoding='utf-8')] if len(sys.argv) > 3 else []
 nomes_norm = {norm(n): n for nome in nomes for n in nome.split() if norm(n)}
 
