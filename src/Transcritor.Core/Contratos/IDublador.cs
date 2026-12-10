@@ -229,6 +229,11 @@ public sealed record PedidoEncurtar(string Original, string Traducao, string Ori
     /// tenta de novo sem repetir o problema.
     /// </summary>
     public string? Recusada { get; init; }
+
+    /// <summary>
+    /// Tamanho mínimo da nova versão (caracteres), quando a recusada saiu curta demais; nulo sem mínimo.
+    /// </summary>
+    public int? MinimoCaracteres { get; init; }
 }
 
 /// <summary>Pedido para conferir se a versão curta de uma fala da dublagem diz o mesmo que o original.</summary>

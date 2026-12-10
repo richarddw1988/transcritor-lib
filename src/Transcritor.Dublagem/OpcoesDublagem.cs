@@ -128,6 +128,13 @@ public sealed class OpcoesDublagem
     public double? SilabasPorSegundoMaximas { get; set; } = 8.0;
 
     /// <summary>
+    /// Na nova tentativa de encurtar, depois de uma versão recusada por ficar curta demais (abaixo de 60% do pedido), diz
+    /// ao modelo o tamanho mínimo. Nas 15 falas atropeladas do Thunderbolts (2026-12-10): aprovadas 18 → 19 de 36,
+    /// encurtadas 2 → 4 ("É por isso que ele fez isso." → "Por isso fez." recusada → "Por isso ele fez."); Malcolm 90 s igual.
+    /// </summary>
+    public bool CurtaComMinimo { get; set; } = true;
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

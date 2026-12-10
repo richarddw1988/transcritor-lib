@@ -87,6 +87,16 @@ nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo
   O caso "right there" (th_2494) não chegou a ser medido: juntado aos vizinhos no recorte, a frase sumiu da tradução
   ("…you almost killed all of us right there…" → "Tudo bem, então, cada um por si mesmo, é isso mesmo.").
   A contagem "(67 characters)" que o modelo às vezes põe no fim da curta agora é tirada como a "(71)".
+  Isolada (sem grudar nas vizinhas), a th_2494 sai "You almost killed all of us right there." → "Você quase matou a gente
+  ali." (ênfase no fim, como o ator). Com `CurtaComMinimo` (a nova tentativa diz o mínimo de caracteres), as mesmas
+  falas do Thunderbolts: aprovadas 18 → 19, atropeladas 5 → 4, encurtadas 2 → 4; Malcolm 90 s igual (adotado).
+- Omissão na tradução (2026-12-10, `dados/testes/omissao/`): 744 pares inglês × português (tradução do Malcolm S01E01
+  inteiro e texto final das dublagens de 10 min do Malcolm e do Superman), régua independente (qwen3:14b: falta
+  conteúdo?, depois "perda de informação" × redação). A régua marcou 55 como perda de informação (7%), mas numa amostra
+  de 15 só ~4 eram perda de verdade (as outras: redação, trecho em português no "inglês", fala dividida em partes);
+  estimativa grosseira de ~2% de frases com informação perdida. A conferência de sentido pega 18 das 55; perguntando
+  também "deixou informação de fora?", 20, com 9 alarmes falsos em vez de 6 — ganho pequeno, não adotado. O caso
+  "right there" que sumiu vinha do arquivo de teste (recortes juntados), não da tradução da fala isolada.
 - Relatório por frase: aceleração, atraso, corte — para achar os pontos ruins sem ouvir 6 h.
 
 ### 4. Voz

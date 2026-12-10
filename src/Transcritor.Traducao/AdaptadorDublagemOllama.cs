@@ -56,7 +56,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             ? string.Empty
             : $" A previous answer was rejected: \"{pedido.Recusada}\". Never add a tag or question at the end (né?, sabia?, " +
               "viu?, certo?, right?, you know?), keep every idea of the translation and keep its verbs (do not change what " +
-              "is done, seen or asked).";
+              "is done, seen or asked)." +
+              (pedido.MinimoCaracteres is { } minimo ? $" It was too short: the new line must have at least {minimo} characters." : string.Empty);
         var sistema =
             $"You adapt a {idioma} translation for DUBBING: the new line must be spoken in less time, so it must have at most " +
             $"{pedido.MaximoCaracteres} characters. Keep the full meaning of the original. Remove only filler words (so, okay, " +

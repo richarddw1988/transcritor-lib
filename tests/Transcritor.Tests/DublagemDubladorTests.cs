@@ -898,6 +898,30 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("Alguém precisa agir.", r.Falas[0].Texto);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Curta_recusada_por_ser_curta_demais_e_pedida_de_novo_com_o_minimo(bool comMinimo)
+    {
+        const string longa = "Alguém tem que fazer alguma.";
+        var adaptador = new FakeAdaptador(p => p.Recusada is null ? "Agir." : "Alguém precisa agir.");
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => (o.SilabasPorSegundoMaximas, o.CurtaComMinimo) = (4, comMinimo));
+
+        await dublador.DublarAsync(Pedido(F(1, 2.5, "Somebody has to do something.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
+
+        var pedidos = adaptador.Pedidos.Where(p => p.Traducao == longa).ToList();
+        Assert.Equal(2, pedidos.Count);
+        Assert.Equal("Agir.", pedidos[1].Recusada);
+        if (comMinimo)
+        {
+            Assert.Equal((int)Math.Ceiling(Dublador.CurtaMinima * pedidos[1].MaximoCaracteres), pedidos[1].MinimoCaracteres);
+        }
+        else
+        {
+            Assert.Null(pedidos[1].MinimoCaracteres);
+        }
+    }
+
     [Fact]
     public async Task Fala_que_cabe_acelerando_sem_limite_de_silabas_fica_a_completa()
     {

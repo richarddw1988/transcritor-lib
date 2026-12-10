@@ -2425,8 +2425,11 @@ internal sealed partial class Dublador(
             if (!boa && !string.IsNullOrWhiteSpace(curta) && curta.Trim() != u.Texto.Trim())
             {
                 // Recusada (no Malcolm, "Posso te retornar depois, sabia?"): sem nova tentativa, a completa sai cortada no fim.
+                // Curta demais (abaixo de CurtaMinima do pedido): com CurtaComMinimo, a nova tentativa diz o mínimo.
+                int? minimo = _opcoes.CurtaComMinimo && curta.Trim().Length < CurtaMinima * maximo ? (int)Math.Ceiling(CurtaMinima * maximo) : null;
                 curta = await adaptador.EncurtarAsync(
-                    new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = curta }, cancellationToken).ConfigureAwait(false);
+                    new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = curta, MinimoCaracteres = minimo }, cancellationToken)
+                    .ConfigureAwait(false);
                 curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
                 boa = await BoaAsync(curta).ConfigureAwait(false);
             }
