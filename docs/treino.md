@@ -357,6 +357,11 @@ pelo pico, 2572 pares de treino. ~5–7 s/passo, 3,9 GB reservado; perda de aval
 Salvos `lora/passo-500` e `passo-1000`. Retomar: `cadeia_v17c.sh` com `--inicial /v17/lora/passo-1000 --passos 500`,
 copiar os passos para `emocao/v17_*` e rodar `dados/testes/regua/conjunto/cadeia_v17.sh` (juiz nas 15 falas do
 Thunderbolts).
+Retomado após o reinício (passo 1000 → 1500, `lora_r`; o passo 1500 é `lora_r/passo-500`); perda de avaliação 4,81–4,86.
+**Juiz no conjunto fixo** (15 falas do Thunderbolts, 6 sementes): aprovadas v7 63/90 (13 falas com alguma), v14 63/90 (14),
+v15 56/90 (14), v17 passo 500 61/90 (12), 1000 64/90 (13), **1500 65/90 (14)**; r do tom nas aprovadas v7 0,51, v14 0,59,
+v15 0,55, v17 0,50–0,51. O v17 erra menos (atropelo, fim cortado) e segue o tom como o v7. Página de escuta com a
+melhor aprovada de cada versão (`dados/testes/regua/preparar_candidatas.py`, `candidatas_v17/pagina`): escuta pendente.
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,

@@ -37,6 +37,29 @@ def compressao(t):
 pares = sorted(json.load(open(f'{pasta}/pares.json', encoding='utf-8')), key=lambda p: p['inicio'])
 if '--metade2' in sys.argv:
     pares = pares[len(pares) // 2:]
+proc.tokenizer.set_prefix_tokens(language='en', task='transcribe', predict_timestamps=False)
+
+
+def confianca(xi, texto):
+    """Log-probabilidade média dos tokens do texto final (forçado) e, por palavra, a média dos seus tokens; para combinar
+    duas transcrições pela confiança (trecho a trecho ou palavra a palavra)."""
+    ids = torch.tensor([proc.tokenizer(texto.strip()).input_ids], device='cuda')
+    with torch.no_grad():
+        lp = torch.log_softmax(modelo(input_features=xi, decoder_input_ids=ids[:, :-1]).logits.float(), -1)[0]
+    alvo = ids[0, 1:]; v = lp[torch.arange(len(alvo)), alvo].tolist()
+    pal = []
+    for tok, s in zip(alvo.tolist(), v):
+        if tok >= proc.tokenizer.eos_token_id:  # prefixo e fim
+            continue
+        txt = proc.tokenizer.decode([tok])
+        if txt.startswith(' ') or not pal:
+            pal.append([txt.strip(), [s]])
+        else:
+            pal[-1][0] += txt; pal[-1][1].append(s)
+    conta = [s for _, ss in pal for s in ss]
+    return (round(sum(conta) / len(conta), 3) if conta else None), [[w, round(sum(ss) / len(ss), 3)] for w, ss in pal]
+
+
 ini = time.time(); erros = n = refeitos = 0; saida = []
 for k in range(0, len(pares), 4):
     lote = pares[k:k + 4]
@@ -59,11 +82,12 @@ for k in range(0, len(pares), 4):
             t = proc.batch_decode(r, skip_special_tokens=True)[0]
             if not ruim(t, r.shape[1] - 4):
                 textos[i] = t; break
-    for p, t in zip(lote, textos):
+    for i, (p, t) in enumerate(zip(lote, textos)):
         r, h = toks(p['texto']), toks(t)
         e = ed(r, h); erros += e; n += len(r)
+        conf, pal = confianca(x[i:i + 1], t)
         saida.append({'audio': p['audio'], 'texto': p['texto'], 'saiu': t.strip(), 'erros': e, 'palavras': len(r),
-                      'erro_lib': p['erro_whisper']})
+                      'erro_lib': p['erro_whisper'], 'confianca': conf, 'palavras_conf': pal})
 sil = [s for s in saida if s['palavras'] == 0]
 inventados = sum(1 for s in sil if toks(s['saiu']))
 print(f'sem fala: {inventados} de {len(sil)} trechos com texto inventado', flush=True)
