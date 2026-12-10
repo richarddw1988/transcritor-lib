@@ -873,6 +873,43 @@ public sealed class DublagemDubladorTests : IDisposable
     public void Encurtada_so_quando_a_completa_nao_cabe_nem_no_limite(double completa, double curta, bool usarCurta) =>
         Assert.Equal(usarCurta, Dublador.UsarCurta(completa, curta, new OpcoesDublagem()));
 
+    [Theory]
+    [InlineData("Então vai ficar sentado aqui e deixar ele te controlar?", 2.0, 1.9, 8.0, 1.25)] // th_6023: 19 grupos de vogais em 1,9 s
+    [InlineData("Então vai ficar sentado aqui e deixar ele te controlar?", 1.5, 2.5, 8.0, 1.58)] // cabe sem acelerar: o ritmo é o natural
+    [InlineData("Bem ali.", 0.5, 1.0, 8.0, 0.75)]
+    [InlineData("Bem ali.", 0.6, 1.0, null, 0)] // sem limite
+    public void Excesso_de_silabas_e_medido_no_tempo_depois_do_encaixe(string texto, double duracao, double tempo, double? maximas, double esperado) =>
+        Assert.Equal(esperado, Dublador.ExcessoDeSilabas(texto, duracao, tempo, maximas), 2);
+
+    [Fact]
+    public async Task Fala_que_cabe_acelerando_mas_sairia_atropelada_e_encurtada()
+    {
+        // A voz falsa fala 15 caracteres/s: 28 caracteres = 1,87 s, que cabem nos ~2 s da boca sem acelerar; 9 sílabas em
+        // 1,87 s = 4,8/s passam do limite do teste (4/s; o padrão é 8, mas a voz falsa é lenta para o texto).
+        const string longa = "Alguém tem que fazer alguma.";
+        var adaptador = new FakeAdaptador(_ => "Alguém precisa agir.");
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.SilabasPorSegundoMaximas = 4);
+
+        var r = await dublador.DublarAsync(Pedido(F(1, 2.5, "Somebody has to do something.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
+
+        Assert.Single(adaptador.Pedidos, p => p.Traducao == longa);
+        Assert.True(r.Falas[0].Encurtada);
+        Assert.Equal("Alguém precisa agir.", r.Falas[0].Texto);
+    }
+
+    [Fact]
+    public async Task Fala_que_cabe_acelerando_sem_limite_de_silabas_fica_a_completa()
+    {
+        const string longa = "Alguém tem que fazer alguma.";
+        var adaptador = new FakeAdaptador(_ => "Alguém precisa agir.");
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.SilabasPorSegundoMaximas = null);
+
+        var r = await dublador.DublarAsync(Pedido(F(1, 2.5, "Somebody has to do something.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
+
+        Assert.Empty(adaptador.Pedidos);
+        Assert.False(r.Falas[0].Encurtada);
+    }
+
     [Fact]
     public async Task Versao_curta_sem_os_termos_tecnicos_e_recusada()
     {

@@ -121,6 +121,13 @@ public sealed class OpcoesDublagem
     public double AceleracaoLimite { get; set; } = 1.3;
 
     /// <summary>
+    /// Sílabas por segundo que a fala pode ter depois do encaixe; acima disso ela é encurtada mesmo cabendo até
+    /// <see cref="AceleracaoLimite"/> (nulo desliga). O juiz da voz reprova acima de 8 ("atropelada"); nas 93 falas novas do
+    /// Thunderbolts (2026-12-10) era a 1ª causa de reprovação do v17 (19 de 186 vozes).
+    /// </summary>
+    public double? SilabasPorSegundoMaximas { get; set; } = 8.0;
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

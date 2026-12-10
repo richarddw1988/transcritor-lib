@@ -75,6 +75,10 @@ nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo
 - Pode começar até 0,2 s antes e invadir a pausa seguinte; o atraso de uma frase **nunca passa** para as seguintes:
   se ainda não couber, a frase seguinte começa no seu horário e a anterior é acelerada até o limite duro
   (`AceleracaoLimite`, proposta 1,3×) e, por último, cortada no fim com fade (registrado no relatório).
+- Fala que caberia acelerando, mas passaria de `SilabasPorSegundoMaximas` (8 sílabas/s, o limite do juiz da voz) depois
+  do encaixe, também é encurtada (2026-12-10): o atropelo era a 1ª causa de reprovação do v17 nas 93 falas novas do
+  Thunderbolts. Nas falas atropeladas, o texto curto levou as vozes aprovadas de 5/30 para 22/30
+  (`dados/testes/traducao-janela/encurtar_medida.py`; 4 das 15 curtas caíram na conferência de sentido e ficaram inteiras).
 - Relatório por frase: aceleração, atraso, corte — para achar os pontos ruins sem ouvir 6 h.
 
 ### 4. Voz

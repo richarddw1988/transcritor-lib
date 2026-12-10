@@ -170,7 +170,16 @@ internal sealed partial class Dublador(
                     // A curta é comparada no tempo que a completa pode usar sem ser encurtada; a alongada, no da boca.
                     var curtaNaBoca = unidades[i].Encurtada && Curta(unidades[i]);
                     var tempo = unidades[i].Encurtada && !curtaNaBoca ? TempoSemEncurtar(unidades, i, info.Duracao) : Boca(unidades, i, info.Duracao);
-                    var usar = UsarCurta(VozGerada.DuracaoAudivel(completas[i]) / tempo, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
+                    // A completa que caberia acelerando, mas sairia atropelada (sílabas por segundo), conta como passando do limite.
+                    var razaoCompleta = VozGerada.DuracaoAudivel(completas[i]) / tempo;
+                    if (unidades[i].Encurtada)
+                    {
+                        var limite = curtaNaBoca ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite;
+                        razaoCompleta = Math.Max(razaoCompleta, limite * ExcessoDeSilabas(
+                            unidades[i].Completa ?? unidades[i].Texto, VozGerada.DuracaoAudivel(completas[i]), tempo, _opcoes.SilabasPorSegundoMaximas));
+                    }
+
+                    var usar = UsarCurta(razaoCompleta, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
                         curtaNaBoca ? _opcoes.AceleracaoMaxima : null);
                     if (adaptacoes.TryGetValue(i, out var registro) && unidades[i].Alongada)
                     {
@@ -2162,9 +2171,10 @@ internal sealed partial class Dublador(
             }
 
             // Fala curta (Kelly e a videochamada no Malcolm): na boca, sem passar de AceleracaoMaxima.
-            var excesso = Curta(unidades[i])
-                ? VozGerada.DuracaoAudivel(vozes[i]) / (Boca(unidades, i, duracaoTotal) * _opcoes.AceleracaoMaxima)
-                : VozGerada.DuracaoAudivel(vozes[i]) / (TempoSemEncurtar(unidades, i, duracaoTotal) * _opcoes.AceleracaoLimite);
+            var duracao = VozGerada.DuracaoAudivel(vozes[i]);
+            var tempo = Curta(unidades[i]) ? Boca(unidades, i, duracaoTotal) : TempoSemEncurtar(unidades, i, duracaoTotal);
+            var excesso = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
+            excesso = Math.Max(excesso, ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas));
             if (excesso > 1)
             {
                 unidades[i] = unidades[i] with { Excesso = excesso };
@@ -2173,6 +2183,21 @@ internal sealed partial class Dublador(
         }
 
         return lista;
+    }
+
+    /// <summary>
+    /// Quanto a fala passa de <paramref name="maximas"/> sílabas por segundo depois do encaixe (1 = no limite; 0 sem limite):
+    /// a voz que cabe acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/> ainda pode sair atropelada, se já era
+    /// rápida. Encaixada, ela dura o tempo disponível (ou a duração natural, se cabe sem acelerar).
+    /// </summary>
+    internal static double ExcessoDeSilabas(string texto, double duracao, double tempo, double? maximas)
+    {
+        if (maximas is not { } max || max <= 0 || duracao <= 0 || tempo <= 0)
+        {
+            return 0;
+        }
+
+        return CriterioAvaliacao.Silabas(texto) / Math.Min(duracao, tempo) / max;
     }
 
     /// <summary>
