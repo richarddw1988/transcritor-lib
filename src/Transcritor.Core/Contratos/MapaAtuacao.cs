@@ -104,7 +104,20 @@ public sealed record InterpretacaoAtuacao(
 /// Curva por quadro de 40 ms no formato do campo "curva" do dublador (docker/dublador/curva.py): tom acima do normal
 /// (st), volume relativo à média da fala (dB), progresso do texto (fração das letras já faladas) e pausa.
 /// </summary>
-public sealed record CurvaAtuacao(IReadOnlyList<double?> Tom, IReadOnlyList<double?> Volume, IReadOnlyList<double> Progresso, IReadOnlyList<bool> Pausa);
+public sealed record CurvaAtuacao(IReadOnlyList<double?> Tom, IReadOnlyList<double?> Volume, IReadOnlyList<double> Progresso, IReadOnlyList<bool> Pausa)
+{
+    /// <summary>
+    /// Qualidade da voz por quadro, relativa ao normal do personagem (adaptador v18; nula sem a medida): esforço vocal
+    /// (dB da banda de 1 a 4 kHz menos a de 60 Hz a 1 kHz; sobe com voz tensa, desce com voz soprosa).
+    /// </summary>
+    public IReadOnlyList<double?>? Esforco { get; init; }
+
+    /// <summary>Harmônico/ruído (dB) relativo ao normal: desce com ar, rouquidão e choro.</summary>
+    public IReadOnlyList<double?>? Hnr { get; init; }
+
+    /// <summary>Tremor do tom (semitons) relativo ao normal: sobe com voz trêmula.</summary>
+    public IReadOnlyList<double?>? Tremor { get; init; }
+}
 
 /// <summary>Camada 3, o que a fala no outro idioma deve seguir.</summary>
 /// <param name="PalavraEnfase">Índice da palavra enfatizada (<see cref="PalavraAtuacao.Destaque"/> maior); nulo com

@@ -319,9 +319,26 @@ public sealed class OpcoesDublagem
     /// grito, sussurro...) pela tradução e pelo volume e tom da original, e a etiqueta vai na instrução do OmniVoice, que
     /// precisa do adaptador de emoção ligado no serviço (<c>DUBLADOR_LORA</c>, ver docs/dublagem.md). Desligado, toda fala
     /// sai com a instrução de sempre. Ligado por padrão desde 2026-12-02 (adaptador v7, escolha do usuário depois da escuta:
-    /// entonação da Lois melhor); em 2026-11-28, com o v1, as vozes com emoção soaram estranhas e ficava desligado.
+    /// entonação da Lois melhor); em 2026-11-28, com o v1, as vozes com emoção soaram estranhas e ficava desligado. Desde
+    /// 2026-12-10 o adaptador padrão é o v17 (ver <see cref="CurvaAtor"/>).
     /// </summary>
     public bool Emocao { get; set; } = true;
+
+    /// <summary>
+    /// Manda ao dublador a curva do ator original em cada fala clonada: tom acima do normal do personagem e volume
+    /// relativo à média da fala, por quadro de 40 ms, e as pausas do ator levadas para o texto traduzido. Só o adaptador
+    /// treinado com a curva do ator em inglês a usa (v17, padrão desde 2026-12-10: escolhido em 6 de 15 falas na escuta
+    /// contra 1 do v7, melhor em ritmo/pausa e ênfase); com um adaptador sem curva (v7), desligue, senão ele liga em toda
+    /// fala clonada.
+    /// </summary>
+    public bool CurvaAtor { get; set; } = true;
+
+    /// <summary>
+    /// Com <see cref="CurvaAtor"/>, manda também a qualidade da voz do ator em cada quadro (esforço, harmônico/ruído e
+    /// tremor, relativos ao normal do personagem): choro, rouquidão, voz tensa. Só o adaptador v18, treinado com ela, a usa;
+    /// o v17 foi treinado sem e recebe colunas que nunca viu. Desligada por padrão até o v18 ser escolhido na escuta.
+    /// </summary>
+    public bool QualidadeAtor { get; set; }
 
     /// <summary>
     /// Com voz por personagem, cria a voz de cada um no tom da voz original dele: a amostra é gerada com o nível de tom do

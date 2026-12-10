@@ -147,8 +147,9 @@ O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta
 myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
 `DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
 
-**Modelos treinados aqui (vêm no repositório):** o adaptador de emoção v7 (`modelos/emocao-v7`, 40 MB, usado pela
-emoção da dublagem, ligada por padrão) o script copia para o volume do `dublador` (pasta `emocao/v7`) quando não está lá; nada a treinar.
+**Modelos treinados aqui (vêm no repositório):** o adaptador de voz v17 (`modelos/emocao-v17`, 41 MB, usado pela
+curva do ator e pela emoção da dublagem, ligadas por padrão) o script copia para o volume do `dublador` (pasta `emocao/v17`)
+quando não está lá; nada a treinar. O v7 (`modelos/emocao-v7`), padrão até 2026-12-10, fica guardado para voltar.
 Os pesos, a data, o SHA-256 e como foi treinado estão no `README.md` da pasta.
 
 **Estimador de acústica (vem na imagem):** a imagem do `dublador` traz os pesos do estimador de acústica v1
@@ -593,15 +594,20 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos. Com `TimbrePorPersonagem` (desligado até a
      escuta), cada personagem com 5 s de fala ou mais ganha antes disso a própria equalização, até ±9 dB por banda, pela
      voz original dele: na v27 a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo.
-  7. **Emoção** (ligada por padrão desde 2026-12-02, com o adaptador v7; `--sem-emocao` ou `Emocao: false` desliga): antes de gerar as vozes, o `gemma3:12b`
+  7. **Emoção** (ligada por padrão desde 2026-12-02; adaptador v17 desde 2026-12-10, antes o v7; `--sem-emocao` ou `Emocao: false` desliga): antes de gerar as vozes, o `gemma3:12b`
      etiqueta cada fala com uma emoção (neutral, happy, sad, angry, scared, surprised) e uma entrega (normal, shouting,
      whisper) pela tradução, por 3 falas vizinhas de cada lado e pelo volume e tom da fala original em relação ao normal
      do personagem; grito só fica se a original estiver ≥ 1,5 dB acima do normal ou ≥ 4 semitons mais aguda, sussurro só
      se estiver ≥ 4 dB abaixo (o modelo marcava sussurro pelas palavras). A etiqueta vai no fim da instrução da fala
      (`portuguese accent, angry, shouting`) e o serviço `dublador` liga, só nessas falas, um adaptador do OmniVoice
      treinado com a dublagem brasileira de filmes e séries (`scripts/treino/emocao`, ver [dublagem.md](dublagem.md));
-     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v7) vem no repositório
-     (`modelos/emocao-v7`) e o script de preparo o põe no serviço. Sem o adaptador instalado no serviço
+     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v17) vem no repositório
+     (`modelos/emocao-v17`) e o script de preparo o põe no serviço. **Curva do ator** (`CurvaAtor`, ligada por padrão
+     desde 2026-12-10): em cada fala clonada, a lib mede no canal central da original o tom (acima do normal do
+     personagem) e o volume (relativo à média da fala) a cada 40 ms e as pausas do ator, leva cada pausa para o limite
+     de palavra da tradução com a mesma fração de letras já faladas, e manda isso ao `dublador` (campo `curva`); o v17
+     foi treinado para seguir essa curva (ritmo, pausas e ênfase), e com ela o adaptador liga em toda fala clonada.
+     Sem o adaptador instalado no serviço
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga e `--emocao` liga
      quando a configuração desliga. Com a emoção e o fundo separado (`ManterSomSemFala`), a risada do ator fora das falas
@@ -1224,6 +1230,8 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
 | `Emocao` | `true` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
+| `CurvaAtor` | `true` | Manda ao `dublador`, em cada fala clonada, a curva do ator original (tom, volume e pausas por quadro de 40 ms; 4.10, item 7). Só o adaptador v17 (padrão desde 2026-12-10) a usa; com o v7 no serviço, ponha `false` (senão ele liga em toda fala clonada) |
+| `QualidadeAtor` | `false` | Com `CurvaAtor`, manda também a qualidade da voz do ator por quadro (esforço, ar/HNR e tremor, relativos ao normal do personagem). Só para um adaptador treinado com essas colunas (v18, em teste); o v17 as ignora |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
 | `SementesPorFala` | `4` | Gera cada fala clonada com esse número de sementes e fica com a de timbre mais perto da amostra do personagem (impressão ECAPA do serviço; sem o serviço de impressão, gera uma só). O usuário ouviu o timbre do mesmo personagem mudar entre falas; na bancada de 19 falas do Malcolm a semelhança entre falas da mesma voz foi de 0,58 (1) para 0,62 (4), com a geração da voz ~4× mais lenta. `1` = uma só |
 | `MelodiaDoAtor` | `false` | Com `SementesPorFala` acima de 1, a escolha da semente pesa também a melodia: fica a fala de faixa de tom (semitons entre os percentis 10 e 90) mais perto da fala do ator, no modo de uma voz por personagem. Na v23 a lib tinha 5,9 st, o ator 8,2 e a profissional 9,7. Efeito não medido; em teste |

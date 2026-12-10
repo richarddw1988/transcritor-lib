@@ -428,16 +428,16 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
     }
-    # Adaptador de emoção v7 (dublar --emocao; 40 MB, treinado aqui): vem no repositório (modelos/emocao-v7) e é copiado
+    # Adaptador de voz v17 (curva do ator e emoção; 41 MB, treinado aqui): vem no repositório (modelos/emocao-v17) e é copiado
     # para o volume, na pasta que o DUBLADOR_LORA do docker-compose.yml aponta, quando não está lá.
-    $null = & docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 -c 'test -f /root/.cache/huggingface/emocao/v7/lora.safetensors' 2>$null
-    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de emoção v7' }
-    elseif ($SoConferir) { Escrever-Falha 'Dublagem sem o adaptador de emoção v7 no volume (rode o script sem -SoConferir).' }
+    $null = & docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 -c 'test -f /root/.cache/huggingface/emocao/v17/lora.safetensors' 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de voz v17' }
+    elseif ($SoConferir) { Escrever-Falha 'Dublagem sem o adaptador de voz v17 no volume (rode o script sem -SoConferir).' }
     else {
-        $origem = Join-Path $raiz 'modelos\emocao-v7'
-        Rodar-Programa { docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface -v "${origem}:/origem:ro" transcritor/dublador:omnivoice-0.2.4 -c 'mkdir -p /root/.cache/huggingface/emocao/v7 && cp /origem/lora.safetensors /origem/lora.json /root/.cache/huggingface/emocao/v7/' }
-        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de emoção v7 copiado para o volume' }
-        else { Escrever-Falha 'Não consegui copiar o adaptador de emoção (modelos\emocao-v7) para o volume do dublador.' }
+        $origem = Join-Path $raiz 'modelos\emocao-v17'
+        Rodar-Programa { docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface -v "${origem}:/origem:ro" transcritor/dublador:omnivoice-0.2.4 -c 'mkdir -p /root/.cache/huggingface/emocao/v17 && cp /origem/lora.safetensors /origem/lora.json /root/.cache/huggingface/emocao/v17/' }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de voz v17 copiado para o volume' }
+        else { Escrever-Falha 'Não consegui copiar o adaptador de voz (modelos\emocao-v17) para o volume do dublador.' }
     }
 }
 

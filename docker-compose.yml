@@ -110,13 +110,15 @@ services:
     # OmniVoice (k2-fsa) + fine-tune pt-BR atrás de uma API HTTP pequena; ver docker/dublador. Parte da imagem do
     # separador (constrói o separador antes). Os pesos (~5,7 GB: base + pt-BR) são baixados no 1º pedido para o volume.
     # A lib liga o contêiner ao dublar e o desliga depois de ocioso (OpcoesDublagem.ConteinerDublador).
-    # DUBLADOR_LORA: adaptador de emoção (OpcoesDublagem.Emocao / dublar --emocao), treinado aqui, não baixado
+    # DUBLADOR_LORA: adaptador de voz (OpcoesDublagem.Emocao e CurvaAtor), treinado aqui, não baixado
     # (scripts/treino/emocao/README.md); sem a pasta no volume o serviço segue sem ele e tira as etiquetas da instrução.
+    # v17 desde 2026-12-10 (curva do ator em inglês; modelos/emocao-v17). Voltar ao v7: emocao/v7 aqui e
+    # CurvaAtor: false no appsettings.json (docs/modelos.md).
     build:
       context: ./docker/dublador
     image: transcritor/dublador:omnivoice-0.2.4
     environment:
-      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v7
+      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v17
       # Conversor de timbre (OpcoesDublagem.ConverterTimbre, desligado por padrão): código e pesos do OpenVoice V2 copiados
       # para o volume (docs/manual.md, seção 3); sem a pasta, /timbre responde 501 e o resto funciona.
       DUBLADOR_OPENVOICE: /root/.cache/huggingface/openvoice

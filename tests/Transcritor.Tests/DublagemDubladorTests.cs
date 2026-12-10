@@ -2109,5 +2109,37 @@ public sealed class ClienteDubladorTests
         Assert.Equal(1.235, json.RootElement.GetProperty("duracao").GetDouble());
         Assert.Equal("AQI=", json.RootElement.GetProperty("referencia").GetString());
         Assert.Equal("edwixx/omnivoice-brpt-v15", json.RootElement.GetProperty("modelo").GetString());
+        Assert.False(json.RootElement.TryGetProperty("curva", out _)); // sem curva, o campo nem vai
+    }
+
+    [Fact]
+    public async Task Manda_a_curva_do_ator_sem_o_progresso_vazio()
+    {
+        string? corpo = null;
+        var handler = new FakeHttpHandler((_, texto) =>
+        {
+            corpo = texto;
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(DublagemDubladorTests.Wav(1)) };
+        });
+        var cliente = new ClienteDublador(
+            new HttpClient(handler) { BaseAddress = new Uri("http://dublador.test:8003/") },
+            Microsoft.Extensions.Options.Options.Create(new OpcoesDublagem()));
+        var curva = new CurvaAtuacao([1.5, null, -2], [0, null, -3.5], [], [false, true, false]);
+
+        await cliente.FalarAsync(new PedidoVoz("Olá.", "pt", [1, 2], "Hi.", null) { Curva = curva }, CancellationToken.None);
+
+        using var json = System.Text.Json.JsonDocument.Parse(corpo!);
+        var c = json.RootElement.GetProperty("curva");
+        Assert.Equal("[1.5,null,-2]", c.GetProperty("st").GetRawText());
+        Assert.Equal("[0,null,-3.5]", c.GetProperty("db").GetRawText());
+        Assert.Equal("[0,1,0]", c.GetProperty("pausa").GetRawText());
+        Assert.False(c.TryGetProperty("prog", out _)); // o v17 treinou sem o progresso: vazio não vai
+        Assert.False(c.TryGetProperty("hnr", out _)); // sem a qualidade da voz (v18), nem vai
+
+        await cliente.FalarAsync(new PedidoVoz("Olá.", "pt", [1, 2], "Hi.", null) { Curva = curva with { Esforco = [1, null, 2], Hnr = [-3, null, 0], Tremor = [0.1, null, 0] } }, CancellationToken.None);
+
+        using var comQualidade = System.Text.Json.JsonDocument.Parse(corpo!);
+        Assert.Equal("[-3,null,0]", comQualidade.RootElement.GetProperty("curva").GetProperty("hnr").GetRawText());
+        Assert.Equal("[1,null,2]", comQualidade.RootElement.GetProperty("curva").GetProperty("incl").GetRawText());
     }
 }

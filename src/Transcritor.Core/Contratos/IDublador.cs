@@ -165,7 +165,14 @@ public interface IDublador
 /// <param name="Semente">Semente aleatória (vozes diferentes para a mesma instrução); nulo = a do serviço (0).</param>
 public sealed record PedidoVoz(
     string Texto, string Idioma, byte[]? Referencia, string? TextoReferencia, double? Duracao, string? Instrucao = null,
-    int? Semente = null);
+    int? Semente = null)
+{
+    /// <summary>
+    /// Curva do ator original (tom, volume e pausas por quadro de 40 ms) para o adaptador treinado com ela (v17); nula =
+    /// sem curva. O progresso vazio não é mandado.
+    /// </summary>
+    public CurvaAtuacao? Curva { get; init; }
+}
 
 /// <summary>Impressão da voz de uma fala, para saber quem fala.</summary>
 /// <param name="Vetor">Vetor normalizado: falas da mesma pessoa têm produto escalar alto.</param>

@@ -141,6 +141,11 @@ internal sealed partial class Dublador(
                 : await ReferenciasAsync(pedido, unidades, faixa, destino, modo, pasta, cancellationToken).ConfigureAwait(false);
             ConcordarGeneros(unidades, falantes);
             AplicarCorrecoes(unidades, pedido.Correcoes);
+            if (_opcoes.CurvaAtor)
+            {
+                await CurvasAtorAsync(pcm, unidades, frases, falantes?.Rotulos, _opcoes.QualidadeAtor, cancellationToken).ConfigureAwait(false);
+            }
+
             var vozes = new byte[unidades.Count][];
             await GerarNaturaisAsync(unidades, referencias, vozes, destino, progresso, 0, cancellationToken).ConfigureAwait(false);
 
@@ -2119,8 +2124,10 @@ internal sealed partial class Dublador(
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
                 ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
                 : null;
+            // A curva também só com a fala clonada: o v17 foi treinado com a referência da mesma voz.
+            var curva = referencia is { Wav.Length: > 0 } && unidades[i].CurvaAtor is { } curvaAtor ? CurvaAtor.ParaTexto(curvaAtor, unidades[i].Texto) : null;
             vozes[i] = await FalarMelhorTimbreAsync(
-                    unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente, unidades[i].FaixaTomAtor)
+                    unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente, unidades[i].FaixaTomAtor, curva)
                 .ConfigureAwait(false);
             if (referencia?.VozAtor is { } ator && vozes[i].Length > 0)
             {
@@ -2436,26 +2443,26 @@ internal sealed partial class Dublador(
     /// </summary>
     internal async Task<byte[]> FalarMelhorTimbreAsync(
         string texto, string idioma, Referencia? referencia, string? instrucao, CancellationToken cancellationToken, int? semente = null,
-        double? faixaAtor = null)
+        double? faixaAtor = null, CurvaAtuacao? curva = null)
     {
         var melodia = _opcoes.MelodiaDoAtor && faixaAtor is > 0 ? faixaAtor : null;
         if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 })
         {
-            return await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
+            return await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente, curva).ConfigureAwait(false);
         }
 
         // A escolha fica guardada ao lado do cache das vozes: na tentativa seguinte da avaliação (e numa dublagem repetida)
         // a fala sai direto da semente vencedora, sem gerar nem medir as outras de novo. Na v22 do Malcolm cada refeita
         // levou 26 a 35 min.
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
-        var chave = Chave(voz.Identificador, idioma, texto, referencia, null, $"{instrucao}#melhor{_opcoes.SementesPorFala}#{semente}"
+        var chave = Chave(voz.Identificador, idioma, texto, referencia, null, $"{instrucao}#melhor{_opcoes.SementesPorFala}#{semente}{MarcaCurva(curva)}"
             + (melodia is { } alvoMelodia ? string.Create(CultureInfo.InvariantCulture, $"#melodia{alvoMelodia:F1}/{_opcoes.EscalaMelodia}") : string.Empty));
         var escolha = Path.Combine(pastaCache, chave[..2], chave + ".semente");
         if (File.Exists(escolha)
             && int.TryParse(await File.ReadAllTextAsync(escolha, cancellationToken).ConfigureAwait(false), NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)
             && k >= 0 && k < _opcoes.SementesPorFala)
         {
-            var guardada = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(k)).ConfigureAwait(false);
+            var guardada = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(k), curva).ConfigureAwait(false);
             if (guardada.Length > 0)
             {
                 return guardada;
@@ -2463,7 +2470,7 @@ internal sealed partial class Dublador(
         }
 
         int? SementeDe(int i) => i == 0 ? semente : (semente ?? 0) + i;
-        var primeira = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente).ConfigureAwait(false);
+        var primeira = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente, curva).ConfigureAwait(false);
         if (primeira.Length == 0)
         {
             return primeira;
@@ -2481,7 +2488,7 @@ internal sealed partial class Dublador(
         var (melhor, nota, vencedora) = (primeira, Nota(await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)), 0);
         for (var i = 1; i < _opcoes.SementesPorFala; i++)
         {
-            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(i)).ConfigureAwait(false);
+            var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(i), curva).ConfigureAwait(false);
             if (wav.Length == 0)
             {
                 continue;
@@ -2516,12 +2523,101 @@ internal sealed partial class Dublador(
         return soma;
     }
 
+    /// <summary>Parte da chave do cache que muda com a curva (vazia sem ela).</summary>
+    internal static string MarcaCurva(CurvaAtuacao? curva)
+    {
+        if (curva is null)
+        {
+            return string.Empty;
+        }
+
+        var texto = string.Join(";", curva.Tom.Select(v => v?.ToString("0.##", CultureInfo.InvariantCulture))) + "|"
+            + string.Join(";", curva.Volume.Select(v => v?.ToString("0.##", CultureInfo.InvariantCulture))) + "|"
+            + string.Join(";", curva.Progresso.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture))) + "|"
+            + string.Concat(curva.Pausa.Select(p => p ? '1' : '0'))
+            + string.Concat(new[] { curva.Esforco, curva.Hnr, curva.Tremor }.Select(q =>
+                "|" + (q is null ? "-" : string.Join(";", q.Select(v => v?.ToString("0.##", CultureInfo.InvariantCulture))))));
+        return "#curva" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(texto)))[..16];
+    }
+
+    /// <summary>
+    /// Curva do ator (<see cref="CurvaAtor.Medir"/>) de cada fala no PCM da original, com as palavras dela e o tom normal
+    /// do personagem (mediana do tom das falas dele; menos de 3 falas com tom, a de todas). Com <paramref name="qualidade"/>,
+    /// também a qualidade da voz (<see cref="CurvaAtor.ComQualidade"/>) relativa ao normal do personagem (mediana das
+    /// medianas das falas dele, ou de todas com menos de 3).
+    /// </summary>
+    private static async Task CurvasAtorAsync(
+        string pcmOriginal, List<Unidade> unidades, IReadOnlyList<Frase> frases, int[]? rotulos, bool qualidade, CancellationToken cancellationToken)
+    {
+        var qualidades = new QualidadeVoz?[unidades.Count];
+        var tons = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
+        var todos = tons.OfType<double>().Order().ToList();
+        if (todos.Count == 0)
+        {
+            return;
+        }
+
+        var personagens = rotulos ?? new int[unidades.Count];
+        var normais = Enumerable.Range(0, unidades.Count).GroupBy(i => personagens[i]).ToDictionary(
+            g => g.Key,
+            g => g.Select(i => tons[i]).OfType<double>().Order().ToList() is { Count: >= 3 } d ? d[d.Count / 2] : todos[todos.Count / 2]);
+        await using var arquivo = File.OpenRead(pcmOriginal);
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            var de = (long)(Math.Max(0, u.Inicio) * TaxaOriginal) * 2;
+            var tamanho = (int)(Math.Max(0, u.Fim - u.Inicio) * TaxaOriginal) * 2;
+            if (tamanho <= 0 || de >= arquivo.Length)
+            {
+                continue;
+            }
+
+            var bytes = new byte[Math.Min(tamanho, arquivo.Length - de)];
+            arquivo.Position = de;
+            await arquivo.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            var amostras = new short[bytes.Length / 2];
+            Buffer.BlockCopy(bytes, 0, amostras, 0, amostras.Length * 2);
+            var palavras = u.Frases.Where(f => f >= 0 && f < frases.Count).SelectMany(f => frases[f].Palavras)
+                .Where(p => p.Fim > u.Inicio && p.Inicio < u.Fim)
+                .Select(p => new PalavraTempo(p.Texto, Math.Max(0, p.Inicio - u.Inicio), Math.Min(u.Fim, p.Fim) - u.Inicio))
+                .ToList();
+            unidades[i] = u with { CurvaAtor = CurvaAtor.Medir(amostras, TaxaOriginal, palavras, normais[personagens[i]]) };
+            if (qualidade && unidades[i].CurvaAtor is not null)
+            {
+                qualidades[i] = Entonacao.Qualidade(amostras, TaxaOriginal);
+            }
+        }
+
+        if (!qualidade)
+        {
+            return;
+        }
+
+        static double? Med(IEnumerable<double?> v) => v.OfType<double>().Order().ToList() is { Count: > 0 } c ? c[c.Count / 2] : null;
+        (double? Incl, double? Hnr, double? Trem) Normal(IEnumerable<int> falas)
+        {
+            var m = falas.Where(i => qualidades[i] is not null).Select(i => qualidades[i]!.Medianas).ToList();
+            return (Med(m.Select(x => x.Incl)), Med(m.Select(x => x.Hnr)), Med(m.Select(x => x.Trem)));
+        }
+
+        var todas = Normal(Enumerable.Range(0, unidades.Count));
+        var normaisQualidade = Enumerable.Range(0, unidades.Count).GroupBy(i => personagens[i]).ToDictionary(
+            g => g.Key, g => g.Count(i => qualidades[i] is not null) >= 3 ? Normal(g) : todas);
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            if (qualidades[i] is { } q && unidades[i].CurvaAtor is { } c)
+            {
+                unidades[i] = unidades[i] with { CurvaAtor = CurvaAtor.ComQualidade(c, q, normaisQualidade[personagens[i]]) };
+            }
+        }
+    }
+
     private async Task<byte[]> FalarAsync(
         string texto, string idioma, Referencia? referencia, double? duracao, CancellationToken cancellationToken, string? instrucao = null,
-        int? semente = null)
+        int? semente = null, CurvaAtuacao? curva = null)
     {
         instrucao ??= referencia?.Instrucao;
-        var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, semente is null ? instrucao : $"{instrucao}#{semente}");
+        var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, (semente is null ? instrucao : $"{instrucao}#{semente}") + MarcaCurva(curva));
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
         var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");
         byte[] Pronta(byte[] bruto) => VozGerada.EncurtarPausas(VozGerada.Aparar(bruto), _opcoes.PausaMaxima);
@@ -2546,7 +2642,7 @@ internal sealed partial class Dublador(
         {
             var s = tentativa == 0 ? semente : (semente ?? 0) + tentativa;
             var pedido = tentativa < TentativasVoz / 2 ? texto : comPonto;
-            if (await TentarAsync(new PedidoVoz(pedido, idioma, wavReferencia, referencia?.Texto, duracao, instrucao, s)).ConfigureAwait(false))
+            if (await TentarAsync(new PedidoVoz(pedido, idioma, wavReferencia, referencia?.Texto, duracao, instrucao, s) { Curva = curva }).ConfigureAwait(false))
             {
                 return pronta;
             }
@@ -2824,6 +2920,9 @@ internal sealed partial class Dublador(
     {
         /// <summary>Palavras do original com tempo (para dividir a frase longa).</summary>
         public IReadOnlyList<Palavra> Palavras { get; init; } = [];
+
+        /// <summary>Curva do ator nesta fala, na linha do tempo dele (<see cref="CurvaAtor"/>); nula sem a opção ou sem tom.</summary>
+        public CurvaAtuacao? CurvaAtor { get; init; }
 
         /// <summary>Número da parte (1, 2, ...) quando a frase foi dividida; 0 = frase inteira.</summary>
         public int Parte { get; init; }
