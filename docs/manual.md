@@ -565,6 +565,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      fica a versão que muda menos o ritmo (`Alongar`). Toda fala cuja voz acaba antes da boca entra no `ajustes.json`
      (`adaptacoes`: `inicio`, `fim`, `texto`, `razao` voz ÷ boca, `decisao` — alongada, todas as longas recusadas, voltou
      à completa, cabe no ritmo lento, uma palavra só... —, `tentativas` com o motivo de cada recusa e `razaoAlongada`).
+     Toda fala que a lib tentou encurtar também entra (desde 2026-12-10): `razao` é o excesso (tempo ou sílabas por
+     segundo, o maior), `decisao` encurtada, todas as curtas recusadas ou voltou à completa, `tentativas` com cada curta e
+     "aceita", "regras" ou "sentido mudou", e `razaoAlongada` a curta ÷ tempo.
      A versão curta também é
      recusada se trouxer muleta nova ("Posso te retornar depois, sabia?") ou se for só um pedaço da tradução sem uma
      palavra de conteúdo da ponta ("Ela quebrou." de "Ela quebrou meu celular.", "Evitada." de "Crise evitada."); aí o modelo tenta de novo, sabendo o que foi

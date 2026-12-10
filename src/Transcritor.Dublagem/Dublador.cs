@@ -151,11 +151,12 @@ internal sealed partial class Dublador(
 
             var encurtar = Encurtaveis(unidades, vozes, info.Duracao);
             var adaptacoes = new SortedDictionary<int, AdaptacaoAjuste>();
-            var alongar = Alongaveis(unidades, vozes, info.Duracao, adaptacoes);
+            // A fala encurtada pelas sílabas por segundo pode durar menos que a boca: não é alongada ao mesmo tempo.
+            var alongar = Alongaveis(unidades, vozes, info.Duracao, adaptacoes, [.. encurtar]);
             if (encurtar.Count + alongar.Count > 0)
             {
                 await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
-                await EncurtarAsync(unidades, encurtar, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
+                await EncurtarAsync(unidades, encurtar, falado, destino, progresso, cancellationToken, adaptacoes).ConfigureAwait(false);
                 await AlongarAsync(unidades, alongar, falado, destino, progresso, cancellationToken, adaptacoes).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
                 ConcordarGeneros(unidades, falantes);
@@ -181,6 +182,15 @@ internal sealed partial class Dublador(
 
                     var usar = UsarCurta(razaoCompleta, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
                         curtaNaBoca ? _opcoes.AceleracaoMaxima : null);
+                    if (adaptacoes.TryGetValue(i, out var registroCurta) && unidades[i].Encurtada)
+                    {
+                        adaptacoes[i] = registroCurta with
+                        {
+                            RazaoAlongada = Math.Round(VozGerada.DuracaoAudivel(vozes[i]) / tempo, 3),
+                            Decisao = usar ? "encurtada" : "voltou à completa (a curta não chegou mais perto do tempo)",
+                        };
+                    }
+
                     if (adaptacoes.TryGetValue(i, out var registro) && unidades[i].Alongada)
                     {
                         adaptacoes[i] = registro with
@@ -2236,11 +2246,17 @@ internal sealed partial class Dublador(
     /// fechar. Fala de uma palavra não entra: costuma ser pedaço de frase ("Eles", de "Do... them want to come?"), e o
     /// modelo a completava com sentido novo ("Eles fizeram, então.").
     /// </summary>
-    private List<int> Alongaveis(List<Unidade> unidades, byte[][] vozes, double duracaoTotal, SortedDictionary<int, AdaptacaoAjuste>? registro = null)
+    private List<int> Alongaveis(
+        List<Unidade> unidades, byte[][] vozes, double duracaoTotal, SortedDictionary<int, AdaptacaoAjuste>? registro = null, HashSet<int>? encurtadas = null)
     {
         var lista = new List<int>();
         for (var i = 0; i < unidades.Count; i++)
         {
+            if (encurtadas?.Contains(i) == true)
+            {
+                continue;
+            }
+
             var razao = VozGerada.DuracaoAudivel(vozes[i]) / Boca(unidades, i, duracaoTotal);
             if (razao >= 1)
             {
@@ -2392,7 +2408,7 @@ internal sealed partial class Dublador(
 
     private async Task EncurtarAsync(
         List<Unidade> unidades, List<int> indices, string origem, string destino, IProgress<ProgressoProcessamento>? progresso,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, SortedDictionary<int, AdaptacaoAjuste>? registro = null)
     {
         progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, 0));
         var aceitas = new List<int>();
@@ -2401,6 +2417,7 @@ internal sealed partial class Dublador(
             var i = indices[n];
             var u = unidades[i];
             var maximo = Math.Max(10, (int)(u.Texto.Length / u.Excesso));
+            var tentativas = new List<string>();
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
             curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
@@ -2420,15 +2437,31 @@ internal sealed partial class Dublador(
                 aceitas.Add(i);
             }
 
+            registro?.Add(i, new AdaptacaoAjuste(
+                Math.Round(u.Inicio, 3), Math.Round(u.Fim, 3), u.Texto, Math.Round(u.Excesso, 3), boa ? "encurtar pedido" : "todas as curtas recusadas")
+            {
+                Tentativas = tentativas,
+            });
+
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
 
             // As regras sem modelo primeiro; o modelo confere o sentido só da curta que passou nelas. No Malcolm (0:16),
             // "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?": mais curta, sem muleta, mas
             // com outro verbo, e o usuário ouviu como fala errada.
-            async Task<bool> BoaAsync(string candidata) =>
-                AceitarCurta(u.Original, u.Texto, candidata, maximo)
-                && await adaptador!.MesmoSentidoAsync(
+            // O que foi tentado vai para o ajustes.json ("curta → aceita", "→ regras", "→ sentido mudou").
+            async Task<bool> BoaAsync(string candidata)
+            {
+                if (!AceitarCurta(u.Original, u.Texto, candidata, maximo))
+                {
+                    tentativas.Add($"{candidata} → regras");
+                    return false;
+                }
+
+                var mesmo = await adaptador!.MesmoSentidoAsync(
                     new PedidoConferirCurta(u.Original, u.Texto, candidata, origem, destino), cancellationToken).ConfigureAwait(false) != false;
+                tentativas.Add($"{candidata} → {(mesmo ? "aceita" : "sentido mudou")}");
+                return mesmo;
+            }
         }
 
         indices.Clear();
