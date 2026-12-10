@@ -390,9 +390,18 @@ v18 0,09–0,10, v7 0,10, v14 0,05, v15 0,03 (14 falas; IC90 v17 − v18_1500: �
 verdadeiro × trocado já dizia que a qualidade da voz do ator não passa para a dublagem profissional (4e). Na lib,
 `QualidadeAtor` (desligada) manda as três colunas.
 
-**v19 (2026-12-10, em treino):** vetor de atuação do ator (emotion2vec+ relativo ao personagem, PCA 8, 5 trechos;
-`v19/emo_pca.py`) no codificador da curva (19 entradas) e a emoção fora da instrução nas falas com vetor; do v17.
-Desenho e motivo em `dados/treinos/omnivoice/v19/LEIAME.md`.
+**v19 (2026-12-10, não adotado):** vetor de atuação do ator (emotion2vec+ relativo ao personagem, PCA 8, 5 trechos;
+`v19/emo_pca.py`) no codificador da curva (19 entradas) e a emoção fora da instrução nas falas com vetor; do v17,
+1500 passos. Desenho e motivo em `dados/treinos/omnivoice/v19/LEIAME.md`. Nas 15 falas: barreira 59/64/58 de 90
+(passos 500/1000/1500; v17 65), medida de versão 0,12/0,15/0,19 (v17 0,16), mais fins abruptos.
+
+**Bancada grande (2026-12-10):** 93 falas do Thunderbolts fora das 15 (`dados/testes/regua/conjunto_grande.json`,
+`conjunto_grande_cadeia.sh`), 2 sementes, barreira: v17 148/186, v18_500 151/186, v19_1500 149/186 (11–12 falas sem voz
+aprovada; atropelo 18–19 e fim abrupto 10–12 em todas). Medida de versão: v17 0,148, v18_500 0,166, v19_1500 0,116;
+diferença fala a fala (79 falas, IC90): v18 − v17 +0,04 (−0,01 a +0,09), v19 − v17 −0,01 (−0,06 a +0,04), v19 − v18
+−0,05 (−0,10 a 0,00). A vantagem do v19 nas 15 falas era ruído; nenhuma passa o v17 com clareza. Dessas vozes saiu a
+página grande de marcação (`dados/testes/regua/preparar_pagina_grande.py`, `pagina_grande/`: 150 pares + 10 repetidos,
+eixo novo "expressão da voz"), para um juiz que aprenda com o ouvido do usuário (escolha dele, 2026-12-10).
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,

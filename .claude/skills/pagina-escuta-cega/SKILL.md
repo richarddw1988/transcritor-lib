@@ -62,6 +62,10 @@ Feito no mesmo dia: `montar_pagina.py` tem "Nenhuma atende" e clique de novo des
 formato 2 (escolha A / B / Igual / Nenhuma atende, nota por eixo de cada voz — atende / quase / não atende —, defeito,
 momentos do problema com a tecla M, comentário). Pedido do usuário: "precisa ter umas opções melhores". Também ponha
 mais candidatas por fala (a melhor semente de cada versão pela barreira) para aumentar a chance de haver uma que atende.
+**Página grande (2026-12-10):** `dados/testes/regua/preparar_pagina_grande.py` (93 falas do Thunderbolts, melhor
+semente aprovada de v17/v18/v19, 2 pares por fala, 150 + 10 repetidos) com `"eixos"` no pares.json (novo eixo
+"expressão da voz"). O relatório do juiz precisa estar sem o invólucro `"versoes"` (o script grava `juiz_pagina.<v>.json`).
+Tempo estimado (não medido com ele): ~30 s por par (ator 2,9 s + duas vozes ~2,5 s, ouvidas duas vezes, e as notas) ≈ 80 min.
 
 ## Cuidados
 

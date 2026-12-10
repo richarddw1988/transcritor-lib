@@ -15,6 +15,7 @@ pares.json:
   "saida": "F:/.../dados/testes/regua/pares",
   "semente": 1,
   "pergunta": "Qual das duas segue melhor o ator?",                     (opcional)
+  "eixos": ["tom", "ênfase", "ritmo/pausa", "naturalidade", "expressão da voz"],   (opcional; padrão: os 4 primeiros)
   "pares": [ {"id": "p01", "fala": "th_2334", "texto": "Eu não vou...",   (texto: mostrado; opcional)
               "ator": {"arquivo": ".../ator.wav", "inicio": 10.2, "fim": 12.9},
               "a": {"nome": "v7/s1", "arquivo": ".../th_2334_s1.wav", "juiz": ".../juiz.v7.json", "semente": 1},
@@ -107,7 +108,7 @@ for n, p in enumerate(ordem, 1):
     chave[p["id"]] = {"A": p["a"]["nome"], "B": p["b"]["nome"], "fala": p["fala"], "repete": p.get("repete")}
     telas.append({"id": p["id"], "n": n, "texto": html.escape(p.get("texto", "")), "ator": arq_ator, "A": lados["a"], "B": lados["b"]})
 
-EIXOS = ["tom", "ênfase", "ritmo/pausa", "naturalidade"]
+EIXOS = r.get("eixos") or ["tom", "ênfase", "ritmo/pausa", "naturalidade"]  # 2026-12-10: + "expressão da voz" na página grande
 MODELO = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>__TITULO__</title>
 <style>body{font:15px/1.45 system-ui,"Segoe UI",sans-serif;max-width:860px;margin:0 auto;padding:14px 20px 60px;background:#f6f5f2;color:#1d1d1b}
 .tela{background:#fff;border:1px solid #e2e0da;border-radius:10px;padding:14px 18px}.linha{display:flex;align-items:center;gap:10px;margin:6px 0}
