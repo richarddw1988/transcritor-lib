@@ -1761,7 +1761,9 @@ Ferramenta pessoal em [ferramentas/opencode-voz](../ferramentas/opencode-voz/REA
 | Função | Modelo | Medido (Ryzen 7 5700G, Qwen carregado) |
 |---|---|---|
 | Fala → texto | `Systran/faster-whisper-small`, int8, 6 threads, beam 1 | 7 s de fala em ~2,3–2,9 s; RAM do contêiner ~1,3 GB |
-| Texto → fala | `speaches-ai/Kokoro-82M-v1.0-ONNX`, vozes `pf_dora` e `pm_alex` (pt-BR) | 23 letras em 0,5–0,8 s; 105 letras em ~2,2 s |
+| Texto → fala | `speaches-ai/Kokoro-82M-v1.0-ONNX`, vozes `pf_dora` e `pm_alex` (pt-BR) | 23 letras em 0,5–0,8 s; 105 letras em ~2,2 s; sotaque de inglês (o usuário reclamou) |
+| Texto → fala (alternativa) | Piper pt-BR `faber`, `cadu`, `jeff` medium (`rhasspy/piper-voices`) | 150 letras em ~0,5 s |
+| Texto → fala (alternativa, internet) | Edge `pt-BR-FranciscaNeural`, `AntonioNeural`, `ThalitaMultilingualNeural` | 150 letras em ~3 s; texto sai do PC |
 
 Testados e não usados: o mesmo Whisper small pelo servidor do Speaches (~6 s para os mesmos 7 s; o `voz.py` chama o
 faster-whisper direto) e `deepdml/faster-whisper-large-v3-turbo-ct2` na CPU (~8 s: lento para conversa; o modelo ficou

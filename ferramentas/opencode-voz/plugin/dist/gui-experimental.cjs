@@ -69,6 +69,18 @@ const INSTRUCAO =
   "Não leia código, caminhos longos nem comandos em voz alta: diga o que fez e onde. " +
   "Depois de trabalhar (editar, rodar comandos), resuma o resultado em uma ou duas frases."
 
+// Vozes: Kokoro e Piper rodam no contêiner opencode-voz (CPU); Edge pela internet (o texto vai para a Microsoft).
+const VOZES = [
+  { id: "pf_dora", nome: "Kokoro feminina" },
+  { id: "pm_alex", nome: "Kokoro masculina" },
+  { id: "piper:faber", nome: "Piper Faber" },
+  { id: "piper:cadu", nome: "Piper Cadu" },
+  { id: "piper:jeff", nome: "Piper Jeff" },
+  { id: "edge:pt-BR-FranciscaNeural", nome: "Edge Francisca (internet)" },
+  { id: "edge:pt-BR-AntonioNeural", nome: "Edge Antonio (internet)" },
+  { id: "edge:pt-BR-ThalitaMultilingualNeural", nome: "Edge Thalita (internet)" },
+]
+
 // ---------- preferências (localStorage da janela) ----------
 const PADRAO = { voz: "pf_dora", velocidade: 1.1, silencioMs: 1100, interromper: true, sensibilidade: 15 }
 function lerPrefs() {
@@ -724,9 +736,15 @@ const setup = (ctx) => {
           { id: "calar", label: "Parar de falar", icon: "outline-audio", run: () => falador.parar() },
           {
             id: "voz",
-            label: p.voz === "pf_dora" ? "Voz: feminina (trocar)" : "Voz: masculina (trocar)",
+            label: `Voz: ${(VOZES.find((v) => v.id === p.voz) || { nome: p.voz }).nome} (trocar)`,
             icon: "outline-reset",
-            run: () => mudarPrefs({ voz: p.voz === "pf_dora" ? "pm_alex" : "pf_dora" }),
+            run: () => {
+              const i = VOZES.findIndex((v) => v.id === p.voz)
+              const proxima = VOZES[(i + 1) % VOZES.length]
+              mudarPrefs({ voz: proxima.id })
+              falador.parar()
+              falador.dizer("Olá, esta é a voz " + proxima.nome + ".")
+            },
           },
           {
             id: "pausa",

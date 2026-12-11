@@ -97,8 +97,31 @@ class Fala(BaseModel):
     velocidade: float = 1.1
 
 
+_piper: dict = {}
+
+
+def piper(nome: str):
+    """Vozes pt-BR do Piper (rhasspy/piper-voices, 'medium'): faber, cadu, jeff."""
+    if nome not in _piper:
+        from piper.voice import PiperVoice
+
+        caminho = glob.glob(
+            f"{HUB}/models--rhasspy--piper-voices/snapshots/*/pt/pt_BR/{nome}/medium/pt_BR-{nome}-medium.onnx"
+        )[0]
+        _piper[nome] = PiperVoice.load(caminho)
+    return _piper[nome]
+
+
 @app.post("/falar")
 def falar(f: Fala):
+    if f.voz.startswith("piper:"):
+        voz = piper(f.voz.split(":", 1)[1])
+        saida = io.BytesIO()
+        with _trava_kokoro, wave.open(saida, "wb") as w:
+            # length_scale menor = mais rápido
+            voz.synthesize(f.texto, w, length_scale=1.0 / max(0.5, f.velocidade))
+        return Response(saida.getvalue(), media_type="audio/wav")
+
     with _trava_kokoro:
         amostras, taxa = kokoro().create(f.texto, voice=f.voz, speed=f.velocidade, lang="pt-br")
     pcm = (np.clip(amostras, -1, 1) * 32767).astype(np.int16)

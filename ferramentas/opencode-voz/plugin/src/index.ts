@@ -19,6 +19,30 @@ function paraBase64(bytes: ArrayBuffer): string {
   return Buffer.from(bytes).toString("base64")
 }
 
+/**
+ * Vozes neurais do Edge (pt-BR-FranciscaNeural, pt-BR-AntonioNeural...): as mais naturais, mas pela internet — o
+ * texto da resposta vai para a Microsoft. Devolve MP3 em base64 (a janela decodifica igual ao WAV).
+ */
+async function falarEdge(texto: string, voz: string, velocidade: number): Promise<string> {
+  const { MsEdgeTTS, OUTPUT_FORMAT } = await import("msedge-tts")
+  const tts = new MsEdgeTTS()
+  try {
+    await tts.setMetadata(voz, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3)
+    const porcento = Math.round((velocidade - 1) * 100)
+    const { audioStream } = tts.toStream(texto, { rate: `${porcento >= 0 ? "+" : ""}${porcento}%` })
+    const partes: Buffer[] = []
+    await new Promise<void>((ok, erro) => {
+      audioStream.on("data", (d: Buffer) => partes.push(d))
+      audioStream.on("end", () => ok())
+      audioStream.on("close", () => ok())
+      audioStream.on("error", erro)
+    })
+    return Buffer.concat(partes).toString("base64")
+  } finally {
+    tts.close()
+  }
+}
+
 export default Plugin.define({
   id: "conversa-voz",
   async setup(ctx) {
@@ -55,6 +79,7 @@ export default Plugin.define({
       },
       falar: async (entrada) => {
         const { texto, voz, velocidade } = entrada as { texto: string; voz: string; velocidade: number }
+        if (voz.startsWith("edge:")) return falarEdge(texto, voz.slice(5), velocidade)
         const r = await fetch(`${ENDERECO}/falar`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
