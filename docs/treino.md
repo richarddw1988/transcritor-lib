@@ -410,6 +410,13 @@ eixo novo "expressão da voz"), para um juiz que aprenda com o ouvido do usuári
 (partida v17 `lora_r/passo-500`, 1500 passos a ≈4,6 s/passo: ≈2 h de treino + 3 × ≈13 min de juiz nas 15 falas, GPU
 inteira). Os caminhos dos scripts apontam para `dados/treinos/omnivoice/vN`.
 
+**Apagados (2026-12-11, OK do usuário):** os pesos (`lora/`) do v9 ao v16 e o `teste-en` do v9, os pontos do MOSS v1/v2,
+os pontos intermediários do gemma3 da intenção (fica o `passo-331`, o final, já no Ollama como `gemma3-intencao`), os
+áudios de teste do `whisper/v2`, o ambiente `dados/gemma3/.venv` e a cópia 4 bits `gemma-3-12b-it-nf4` no D:. Os
+scripts, LEIAMEs, logs e números continuam nas pastas de cada versão; refazer um peso = rodar de novo a `cadeia*.sh`
+da pasta (≈2–3 h de GPU cada). As imagens `comparar-chatterbox`/`comparar-qwen` e o volume `transcritor-comparar-voz-hf`
+também saíram (refazer: `scripts/comparar-voz/README.md`).
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
