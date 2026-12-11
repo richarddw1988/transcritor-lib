@@ -71,21 +71,27 @@ const INSTRUCAO =
 
 // Vozes: Kokoro e Piper rodam no contêiner opencode-voz (CPU); Edge pela internet (o texto vai para a Microsoft).
 const VOZES = [
-  { id: "pf_dora", nome: "Kokoro feminina" },
-  { id: "pm_alex", nome: "Kokoro masculina" },
-  { id: "piper:faber", nome: "Piper Faber" },
-  { id: "piper:cadu", nome: "Piper Cadu" },
-  { id: "piper:jeff", nome: "Piper Jeff" },
   { id: "edge:pt-BR-FranciscaNeural", nome: "Edge Francisca (internet)" },
   { id: "edge:pt-BR-AntonioNeural", nome: "Edge Antonio (internet)" },
   { id: "edge:pt-BR-ThalitaMultilingualNeural", nome: "Edge Thalita (internet)" },
+  { id: "piper:cadu", nome: "Piper Cadu" },
+  { id: "piper:faber", nome: "Piper Faber" },
+  { id: "piper:jeff", nome: "Piper Jeff" },
+  { id: "pf_dora", nome: "Kokoro feminina" },
+  { id: "pm_alex", nome: "Kokoro masculina" },
 ]
 
 // ---------- preferências (localStorage da janela) ----------
-const PADRAO = { voz: "pf_dora", velocidade: 1.1, silencioMs: 1100, interromper: true, sensibilidade: 15 }
+// versao 2 (2026-12-11): o usuário escolheu as vozes do Edge; a Francisca vira o padrão, também para quem já tinha prefs.
+const PADRAO = { versao: 2, voz: "edge:pt-BR-FranciscaNeural", velocidade: 1.1, silencioMs: 1100, interromper: true, sensibilidade: 15 }
 function lerPrefs() {
   try {
-    return { ...PADRAO, ...JSON.parse(localStorage.getItem("conversa-voz.prefs") || "{}") }
+    const salvas = JSON.parse(localStorage.getItem("conversa-voz.prefs") || "{}")
+    if ((salvas.versao || 1) < PADRAO.versao) {
+      salvas.versao = PADRAO.versao
+      salvas.voz = PADRAO.voz
+    }
+    return { ...PADRAO, ...salvas }
   } catch {
     return { ...PADRAO }
   }

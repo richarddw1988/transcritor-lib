@@ -79,16 +79,27 @@ export default Plugin.define({
       },
       falar: async (entrada) => {
         const { texto, voz, velocidade } = entrada as { texto: string; voz: string; velocidade: number }
-        if (voz.startsWith("edge:")) return falarEdge(texto, voz.slice(5), velocidade)
-        const r = await fetch(`${ENDERECO}/falar`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ texto, voz, velocidade }),
-          signal: AbortSignal.timeout(60000),
-        })
-        if (!r.ok) throw new Error(`serviço de voz: HTTP ${r.status} ${await r.text()}`)
-        return paraBase64(await r.arrayBuffer())
+        if (voz.startsWith("edge:")) {
+          try {
+            return await falarEdge(texto, voz.slice(5), velocidade)
+          } catch {
+            // Sem internet ou Edge fora do ar: segue com a voz pt-BR local, em vez de calar.
+            return falarLocal(texto, "piper:cadu", velocidade)
+          }
+        }
+        return falarLocal(texto, voz, velocidade)
       },
     })
   },
 })
+
+async function falarLocal(texto: string, voz: string, velocidade: number): Promise<string> {
+  const r = await fetch(`${ENDERECO}/falar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texto, voz, velocidade }),
+    signal: AbortSignal.timeout(60000),
+  })
+  if (!r.ok) throw new Error(`serviço de voz: HTTP ${r.status} ${await r.text()}`)
+  return paraBase64(await r.arrayBuffer())
+}

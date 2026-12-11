@@ -65,7 +65,7 @@ O OpenCode recarrega o plugin sozinho quando o arquivo muda; não precisa reinic
 
 ## Vozes
 
-O menu do botão troca a voz (ela se apresenta ao trocar). Comparação de 2026-12-11, mesma frase de 150 letras:
+Padrão: **Edge Francisca** (escolha do usuário em 2026-12-11, junto com Antonio e Thalita, que vêm logo depois no menu). Sem internet, a fala cai sozinha para a Piper Cadu, local. O menu do botão troca a voz (ela se apresenta ao trocar). Comparação de 2026-12-11, mesma frase de 150 letras:
 
 | Voz | Onde roda | Tempo da frase | Observação |
 |---|---|---|---|
