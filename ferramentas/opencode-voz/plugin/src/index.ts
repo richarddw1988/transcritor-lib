@@ -24,7 +24,9 @@ function paraBase64(bytes: ArrayBuffer): string {
  * texto da resposta vai para a Microsoft. Devolve MP3 em base64 (a janela decodifica igual ao WAV).
  */
 async function falarEdge(texto: string, voz: string, velocidade: number): Promise<string> {
-  const { MsEdgeTTS, OUTPUT_FORMAT } = await import("msedge-tts")
+  // O OpenCode não acha pacotes pelo nome a partir de um plugin local; importa pelo caminho do arquivo.
+  const arquivo = new URL("../node_modules/msedge-tts/dist/index.js", import.meta.url).href
+  const { MsEdgeTTS, OUTPUT_FORMAT } = (await import(arquivo)) as typeof import("msedge-tts")
   const tts = new MsEdgeTTS()
   try {
     await tts.setMetadata(voz, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3)
@@ -82,8 +84,10 @@ export default Plugin.define({
         if (voz.startsWith("edge:")) {
           try {
             return await falarEdge(texto, voz.slice(5), velocidade)
-          } catch {
+          } catch (erro) {
             // Sem internet ou Edge fora do ar: segue com a voz pt-BR local, em vez de calar.
+            await mkdir(dirname(REGISTRO), { recursive: true }).catch(() => {})
+            await appendFile(REGISTRO, `${new Date().toISOString()} Edge falhou (${String(erro).slice(0, 200)}); usando Piper Cadu\n`, "utf8").catch(() => {})
             return falarLocal(texto, "piper:cadu", velocidade)
           }
         }

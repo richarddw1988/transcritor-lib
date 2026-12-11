@@ -466,7 +466,7 @@ const setup = (ctx) => {
         const t = limparParaFala(texto)
         if (!t) return
         lidoRecente = (lidoRecente + " " + t).slice(-600)
-        registrar("vou falar: " + JSON.stringify(t.slice(0, 120)))
+        registrar("vou falar (" + lerPrefs().voz + "): " + JSON.stringify(t.slice(0, 120)))
         fila.push(t)
         void laco()
       },
