@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin"
 import { appendFile, mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
+import { falarEdge } from "./edge.js"
 import { ConversaRpc } from "./rpc.js"
 
 /**
@@ -17,32 +18,6 @@ const ENDERECO = (process.env.OPENCODE_VOZ_URL ?? "http://127.0.0.1:8010").repla
 
 function paraBase64(bytes: ArrayBuffer): string {
   return Buffer.from(bytes).toString("base64")
-}
-
-/**
- * Vozes neurais do Edge (pt-BR-FranciscaNeural, pt-BR-AntonioNeural...): as mais naturais, mas pela internet — o
- * texto da resposta vai para a Microsoft. Devolve MP3 em base64 (a janela decodifica igual ao WAV).
- */
-async function falarEdge(texto: string, voz: string, velocidade: number): Promise<string> {
-  // O OpenCode não acha pacotes pelo nome a partir de um plugin local; importa pelo caminho do arquivo.
-  const arquivo = new URL("../node_modules/msedge-tts/dist/index.js", import.meta.url).href
-  const { MsEdgeTTS, OUTPUT_FORMAT } = (await import(arquivo)) as typeof import("msedge-tts")
-  const tts = new MsEdgeTTS()
-  try {
-    await tts.setMetadata(voz, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3)
-    const porcento = Math.round((velocidade - 1) * 100)
-    const { audioStream } = tts.toStream(texto, { rate: `${porcento >= 0 ? "+" : ""}${porcento}%` })
-    const partes: Buffer[] = []
-    await new Promise<void>((ok, erro) => {
-      audioStream.on("data", (d: Buffer) => partes.push(d))
-      audioStream.on("end", () => ok())
-      audioStream.on("close", () => ok())
-      audioStream.on("error", erro)
-    })
-    return Buffer.concat(partes).toString("base64")
-  } finally {
-    tts.close()
-  }
 }
 
 export default Plugin.define({

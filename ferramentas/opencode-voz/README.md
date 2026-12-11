@@ -13,7 +13,7 @@ alto-falante ◄── Kokoro pt-BR (CPU), frase a frase ◄── resposta do m
 | Peça | Onde | O que faz |
 |---|---|---|
 | Serviço de voz | `docker-compose.yml` + `servidor/voz.py`, contêiner `opencode-voz`, `http://127.0.0.1:8010` | `POST /ouvir` (WAV 16 kHz → texto, Whisper `Systran/faster-whisper-small` int8, 6 threads, beam 1, filtro de silêncio), `POST /falar` (texto → WAV: Kokoro 82M ONNX `pf_dora`/`pm_alex`, ou Piper pt-BR `piper:faber`/`piper:cadu`/`piper:jeff`) |
-| Plugin | `plugin/` (registrado em `C:\Users\<você>\.config\opencode\opencode.jsonc`) | `src/index.ts`: parte do servidor do OpenCode, repassa o áudio ao serviço, fala com as vozes do Edge (`edge:pt-BR-FranciscaNeural` etc., pacote `msedge-tts`) e grava o registro; `dist/gui-experimental.cjs`: o botão, o microfone, o detector de fala e a leitura |
+| Plugin | `plugin/` (registrado em `C:\Users\<você>\.config\opencode\opencode.jsonc`) | `src/index.ts`: parte do servidor do OpenCode, repassa o áudio ao serviço, fala com as vozes do Edge (`edge:pt-BR-FranciscaNeural` etc., em `src/edge.ts`, sem pacotes: o OpenCode não resolve dependências de plugin local) e grava o registro; `dist/gui-experimental.cjs`: o botão, o microfone, o detector de fala e a leitura |
 
 A imagem é a do Speaches da lib (`transcritor/speaches:0.8.3-descarregar`, já traz faster-whisper e kokoro-onnx),
 rodando o `voz.py` no lugar do servidor do Speaches, e o cache de modelos é o mesmo volume
@@ -58,8 +58,6 @@ plugin):
 ```jsonc
 { "package": "F:\\Projeto\\transcritor-lib\\ferramentas\\opencode-voz\\plugin", "options": {} }
 ```
-
-Na pasta `plugin`, rode `npm install` uma vez (instala o `msedge-tts`, para as vozes do Edge; `node_modules` fica fora do Git).
 
 O OpenCode recarrega o plugin sozinho quando o arquivo muda; não precisa reiniciar o app.
 
