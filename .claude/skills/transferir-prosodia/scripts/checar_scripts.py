@@ -16,7 +16,7 @@ RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
 GERA = re.compile(r"/falar[\"']|8003/falar|_carregar\(")
 JUIZ = re.compile(r"juiz\.(barreira|bancada)\(|gerar_com_juiz")
 MODELO = re.compile(r"omnivoice-brpt-v15|\[\"modelo\"\]|roteiro")
-IGNORAR = ("docker", "gerar_com_juiz.py", "juiz.py", "checar_scripts.py", ".venv")
+IGNORAR = ("docker", "gerar_com_juiz.py", "juiz.py", "checar_scripts.py", ".venv", "arquivo")  # arquivo: scripts antigos guardados só como receita
 
 
 def falhas(caminho):

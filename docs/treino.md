@@ -417,6 +417,19 @@ scripts, LEIAMEs, logs e números continuam nas pastas de cada versão; refazer 
 da pasta (≈2–3 h de GPU cada). As imagens `comparar-chatterbox`/`comparar-qwen` e o volume `transcritor-comparar-voz-hf`
 também saíram (refazer: `scripts/comparar-voz/README.md`).
 
+**Apagados (2026-12-11, 2ª parte, OK do usuário):** o material de treino — vozes separadas e mídias do v7, base-v1-v4
+e v8, vozes e áudios da detecção de risada e os `.npz`/`.npy` de treino (risada v1–v5 e acústica) — e, junto, os
+pesos guardados nessas pastas (passos do v7, `lora-v4`, v8 e os detectores de risada de treino). Ficam: os
+adaptadores finais em `modelos/` (emocao-v4, v7, v17), o detector de risada que a lib usa (embutido em
+`src/Transcritor.Dublagem/Recursos/risada.bin`), os modelos acústicos em `modelos/acustica-*`, os LEIAMEs, logs e
+avaliações nas pastas. Scripts e LEIAMEs copiados para `scripts/treino/arquivo/` (só receita; o `checar_scripts.py`
+ignora a pasta). Refazer o material: `preparar.py`/`extrair.py` sobre os títulos de `dados/videos` (separação do
+Demucs, várias horas de GPU por rodada). No D:, o Mistral Medium 3.5 128B (120 GB) e o ambiente do AirLLM (5,1 GB) e o
+`gemma-3-12b-it` completo (23 GB) saíram: refazer = baixar de novo (`mistralai/Mistral-Medium-3.5-128B`,
+`unsloth/gemma-3-12b-it`); os scripts e resultados do AirLLM ficam em `D:/Projetos/transcritor-dados/airllm/`. A
+imagem `transcritor/treino:whisper-lora` e o volume `transcritor-treino-hf` (Whisper LoRA, não adotado) também saíram:
+refazer com `scripts/treino/README.md`.
+
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
 `montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
