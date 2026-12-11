@@ -110,7 +110,7 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
    `-SemHomofonos` pula). Sem eles, a correção pelo modelo não roda (5.5).
 
 No fim, Speaches, separador, dublador e avaliador também ficam parados: a lib liga cada contêiner na hora em que vai usá-lo e o
-desliga depois de 5 min sem uso (seção 8). O Ollama fica no ar (compartilhado): a lib não o liga nem o para, só tira o
+desliga depois de 5 min sem uso (seção 8); o que já estava no ar quando a lib chegou (ligado à mão) ela não desliga. O Ollama fica no ar (compartilhado): a lib não o liga nem o para, só tira o
 modelo da GPU (`keep_alive` 0) quando precisa dela, e o próprio Ollama o tira depois de 10 min sem uso.
 
 A pasta `dados/` fica dentro do clone: um clone novo precisa dos passos 6 e 7 de novo (o resto fica no Docker).
@@ -726,7 +726,9 @@ Ainda não há pacote NuGet: referencie os projetos.
 `AddTranscritorTraducao`) liga o contêiner na primeira chamada ao serviço, espera ele responder e o desliga depois de
 5 min sem uso (`OpcoesConteineres.DesligarAposOcioso`, seção 6). A 1ª chamada depois de parado paga a subida (seção 8).
 Vários programas da máquina podem usar o mesmo contêiner: cada um deixa marcas de uso em
-`%LOCALAPPDATA%\Transcritor\conteineres`, e nenhum desliga o que outro está usando ou usou dentro do tempo ocioso. Se
+`%LOCALAPPDATA%\Transcritor\conteineres`, e nenhum desliga o que outro está usando ou usou dentro do tempo ocioso.
+A lib só desliga o que ela ligou (desde 2026-12-11): quem liga deixa `<contêiner>.ligado` nessa pasta e quem desliga o
+apaga; contêiner que já estava no ar quando a lib chegou fica no ar depois. Se
 o serviço roda fora do docker ou é compartilhado (o Ollama, por padrão), deixe o nome do contêiner vazio
 (`OpcoesTraducao.ConteinerOllama = ""`) ou desligue tudo com `OpcoesConteineres.Gerenciar = false`. Para um HttpClient
 seu falar com um desses serviços pelo mesmo controle, use `ConteinerSobDemanda` como handler
@@ -1181,10 +1183,10 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 
 | Chave | Padrão | O que é |
 |---|---|---|
-| `Gerenciar` | `true` | Liga o contêiner parado na primeira chamada ao serviço e o desliga depois de `DesligarAposOcioso` sem uso; `false`: a lib só chama, e os serviços precisam estar no ar |
+| `Gerenciar` | `true` | Liga o contêiner parado na primeira chamada ao serviço e o desliga depois de `DesligarAposOcioso` sem uso (só o que a lib ligou; o que já estava no ar fica); `false`: a lib só chama, e os serviços precisam estar no ar |
 | `CaminhoDocker` | `docker` | Executável do docker; sem ele a lib só chama os serviços |
 | `TempoMaximoSubida` | `00:03:00` | Quanto esperar o serviço ligado responder |
-| `DesligarAposOcioso` | `00:05:00` | Sem uso de nenhum programa por este tempo, desliga; `null` não desliga. Ao fechar o programa, o que ele usou e ninguém mais usa é desligado na hora |
+| `DesligarAposOcioso` | `00:05:00` | Sem uso de nenhum programa por este tempo, desliga o que a lib ligou; `null` não desliga. Ao fechar o programa, o que a lib ligou e ninguém mais usa é desligado na hora |
 | `PastaUso` | `%LOCALAPPDATA%\Transcritor\conteineres` | Marcas de uso entre os programas da máquina |
 
 **`Transcritor:Dublagem`**
@@ -1327,7 +1329,8 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
   nem memória da VM do WSL (parados com o modelo fora da GPU, ocupavam ~0,8, ~0,3 e ~0,7 GB de RAM). A lib liga o
   contêiner na primeira chamada ao serviço e espera ele responder: medido em 2026-11-25, 6–17 s o Speaches, 8–17 s o
   Ollama e 4–6 s o separador (a 1ª subida depois de um tempo é a mais lenta), mais a carga do modelo. Depois de 5 min
-  sem uso de nenhum programa (`DesligarAposOcioso`) ele é desligado; o programa que fecha desliga na hora o que usou,
+  sem uso de nenhum programa (`DesligarAposOcioso`) ele é desligado, se foi a lib que o ligou (o que já estava no ar
+  quando ela chegou fica no ar, desde 2026-12-11); o programa que fecha desliga na hora o que a lib ligou,
   se ninguém mais estiver usando. Por isso cada comando do Cli paga a subida dos serviços que usa (medido: ~16 s num
   áudio curto com tradução, 65,8 s contra 49,7 s com tudo no ar). Um programa só
   desliga um contêiner se nenhum outro programa da máquina estiver usando nem tiver usado nos últimos 5 min (marcas em

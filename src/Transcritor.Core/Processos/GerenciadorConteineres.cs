@@ -15,6 +15,10 @@ namespace Transcritor.Core.Processos;
 /// programa vivo estiver usando nem tiver usado dentro do tempo ocioso. Ligar e desligar acontecem com
 /// "&lt;contêiner&gt;.trava" travado, para um programa não desligar o que o outro acabou de ligar.
 /// </para>
+/// <para>
+/// Só desliga o que a lib ligou: quem liga deixa "&lt;contêiner&gt;.ligado" e quem desliga o apaga. Contêiner que já estava
+/// no ar quando a lib chegou (ligado à mão ou por outro programa) fica no ar.
+/// </para>
 /// </summary>
 public sealed class GerenciadorConteineres : IAsyncDisposable, IDisposable
 {
@@ -188,6 +192,18 @@ public sealed class GerenciadorConteineres : IAsyncDisposable, IDisposable
             await Task.Delay(IntervaloEspera, cancellationToken).ConfigureAwait(false);
         }
 
+        try
+        {
+            File.WriteAllText(CaminhoLigado(conteiner), Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (IOException)
+        {
+            // sem a marca o contêiner só fica no ar depois do uso
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
         e.Confirmado = true;
         return true;
     }
@@ -284,10 +300,17 @@ public sealed class GerenciadorConteineres : IAsyncDisposable, IDisposable
                 return;
             }
 
-            var docker = Docker(conteiner);
-            if (await docker.NoArAsync(CancellationToken.None).ConfigureAwait(false) == true)
+            // Já estava no ar quando a lib chegou: não é dela para desligar.
+            var ligado = CaminhoLigado(conteiner);
+            if (File.Exists(ligado))
             {
-                await docker.PararAsync(CancellationToken.None).ConfigureAwait(false);
+                var docker = Docker(conteiner);
+                if (await docker.NoArAsync(CancellationToken.None).ConfigureAwait(false) == true)
+                {
+                    await docker.PararAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                Apagar(ligado);
             }
 
             e.Confirmado = false;
@@ -334,6 +357,9 @@ public sealed class GerenciadorConteineres : IAsyncDisposable, IDisposable
 
     private string CaminhoMarca(string conteiner, int pid, string tipo) =>
         Path.Combine(_opcoes.PastaUso, string.Create(CultureInfo.InvariantCulture, $"{conteiner}.{pid}.{tipo}"));
+
+    /// <summary>Marca de que a lib ligou o contêiner (só então ela o desliga).</summary>
+    private string CaminhoLigado(string conteiner) => Path.Combine(_opcoes.PastaUso, conteiner + ".ligado");
 
     /// <summary>Arquivo aberto enquanto o programa usa o contêiner (o sistema o apaga se o programa morrer, no Windows).</summary>
     private FileStream CriarMarcaUso(string conteiner) =>
