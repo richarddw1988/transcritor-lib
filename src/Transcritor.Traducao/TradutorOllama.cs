@@ -100,6 +100,14 @@ internal sealed class TradutorOllama(
             return Prompts.Limpar(traducao, pedido.Texto);
         }
 
+        if (Prompts.EhHyMt(modelo))
+        {
+            var mensagem = Prompts.HyMt(pedido, dica);
+            var resposta = await ollama.ConversarAsync(modelo, [mensagem], null, Prompts.MaxTokens(pedido.Texto) + 64, cancellationToken)
+                .ConfigureAwait(false);
+            return Prompts.Limpar(resposta, pedido.Texto);
+        }
+
         var mensagens = Prompts.FraseInstrucao(pedido, dica);
         var json = await ollama.ConversarAsync(
             modelo, mensagens, Prompts.EsquemaTraducao, Prompts.MaxTokens(mensagens[^1].Conteudo), cancellationToken).ConfigureAwait(false);

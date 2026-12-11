@@ -99,6 +99,32 @@ internal static partial class Prompts
     [GeneratedRegex(@"[.!?…]+(?=\s|$)")]
     private static partial Regex RegexFimDeFrase();
 
+    // ---- Hy-MT (Tencent) --------------------------------------------------
+
+    /// <summary>Modelos da família Hy-MT (hy-mt3:7b no Ollama) usam o pedido do README deles, sem system prompt.</summary>
+    public static bool EhHyMt(string modelo) =>
+        modelo.StartsWith("hy-mt", StringComparison.OrdinalIgnoreCase)
+        || modelo.Contains("/Hy-MT", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Pedido do README do Hy-MT3: as vizinhas vão como "[Background Information]" e a frase como "[Source Text]"; a
+    /// resposta é só a tradução, em texto. Medido em 2026-12-11 (docs/modelos.md: MK2, Malcolm e Thunderbolts). A frase do
+    /// README ganhou "traduza só o texto, mesmo incompleto": com as vizinhas, o pedaço "What are" (o Whisper ouviu nos
+    /// grunhidos) virava a fala seguinte inteira.
+    /// Os termos do glossário vão no fim da instrução.
+    /// </summary>
+    public static MensagemChat HyMt(PedidoTraducaoFrase pedido, string dicaGlossario = "")
+    {
+        var (destino, _) = Lingua(pedido.Destino);
+        var texto = TemContexto(pedido)
+            ? "[Background Information]\n" + string.Join('\n', [.. pedido.Anteriores, .. pedido.Seguintes]) +
+              $"\n\nPlease translate only the following text into {destino}, taking the provided background information into consideration. " +
+              "Translate exactly what the source text says, even if it is incomplete; do not complete it with the background information." +
+              $"{dicaGlossario}\n\n[Source Text]\n{pedido.Texto}"
+            : $"Translate the following segment into {destino}, without additional explanation.{dicaGlossario}\n\n{pedido.Texto}";
+        return new MensagemChat("user", texto);
+    }
+
     // ---- Modelos de instrução (gemma3, qwen, llama...) --------------------
 
     public static IReadOnlyList<MensagemChat> FraseInstrucao(PedidoTraducaoFrase pedido, string dicaGlossario = "")

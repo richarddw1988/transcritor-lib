@@ -15,10 +15,11 @@ public sealed class OpcoesTraducao
     public string ConteinerOllama { get; set; } = "";
 
     /// <summary>
-    /// Modelo para as frases de um arquivo (processado antes de assistir; qualidade vale mais que velocidade).
-    /// No audiolivro de teste o 12b corrigiu erros de gramática e sentido do 4b, a ~6,7 s por frase.
+    /// Modelo para as frases de um arquivo e da dublagem (qualidade vale mais que velocidade). Hy-MT3 7B desde
+    /// 2026-12-11: em MK2, Malcolm e Thunderbolts omitiu cerca de 1/3 do que o translategemma:12b omitia e foi o preferido
+    /// às cegas nos três (docs/modelos.md). Para voltar: "translategemma:12b" (cada família tem seu formato de pedido).
     /// </summary>
-    public string ModeloFrases { get; set; } = "translategemma:12b";
+    public string ModeloFrases { get; set; } = "hy-mt3:7b";
 
     /// <summary>
     /// Modelo para frase avulsa: tempo real, comando traduzir e a frase de apoio da palavra (~1–2 s por frase).

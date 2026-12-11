@@ -95,7 +95,7 @@ param(
     [switch] $SoConferir,
     [switch] $SemTempoReal,
     [string] $ModeloTranscricao = 'Systran/faster-whisper-large-v3',
-    [string] $ModeloFrases = 'translategemma:12b',
+    [string] $ModeloFrases = 'hy-mt3:7b',
     [string] $ModeloFrasesTempoReal = 'translategemma:4b',
     [string] $ModeloPalavras = 'gemma3:4b',
     [switch] $ComAnaliseDeSentido,
@@ -469,7 +469,15 @@ if ($ollamaNoAr) {
         elseif ($SoConferir) { Escrever-Falha "Ollama sem o modelo $modelo" }
         else {
             Write-Host "  Baixando $modelo no Ollama..."
-            Rodar-Programa { docker exec ollama ollama pull $modelo }
+            if ($modelo -eq 'hy-mt3:7b') {
+                # Não está na biblioteca do Ollama: vem do Hugging Face (GGUF da Tencent, Q4_K_M, 5,15 GB; o template de
+                # conversa vem no próprio arquivo) e ganha o nome curto que a lib usa.
+                $origemHy = 'hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M'
+                Rodar-Programa { docker exec ollama ollama pull $origemHy }
+                if ($LASTEXITCODE -eq 0) { Rodar-Programa { docker exec ollama ollama cp $origemHy $modelo } }
+                if ($LASTEXITCODE -eq 0) { $null = & docker exec ollama ollama rm $origemHy 2>$null; $global:LASTEXITCODE = 0 }
+            }
+            else { Rodar-Programa { docker exec ollama ollama pull $modelo } }
             if ($LASTEXITCODE -eq 0) { Escrever-Ok "Ollama: $modelo baixado" }
             else { Escrever-Falha "Não consegui baixar $modelo no Ollama." }
         }
@@ -606,7 +614,7 @@ if ($dockerOk) {
 Write-Host ''
 if ($problemas.Count -eq 0) {
     Write-Host 'Ambiente pronto.' -ForegroundColor Green
-    if ($ModeloTranscricao -ne 'Systran/faster-whisper-large-v3' -or $ModeloFrases -ne 'translategemma:12b' -or $ModeloFrasesTempoReal -ne 'translategemma:4b' -or $ModeloPalavras -ne 'gemma3:4b') {
+    if ($ModeloTranscricao -ne 'Systran/faster-whisper-large-v3' -or $ModeloFrases -ne 'hy-mt3:7b' -or $ModeloFrasesTempoReal -ne 'translategemma:4b' -or $ModeloPalavras -ne 'gemma3:4b') {
         Write-Host 'Lembre de pôr os mesmos modelos em src/Transcritor.Cli/appsettings.json (ou na configuração do seu app).' -ForegroundColor Yellow
     }
     Write-Host 'Teste:  dotnet run --project src/Transcritor.Cli -- arquivo C:\caminho\video.mp4 --saida Ambos'

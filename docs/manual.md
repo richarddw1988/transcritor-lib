@@ -101,7 +101,7 @@ O script é idempotente (pode rodar quantas vezes quiser, só faz o que falta):
    ele usa junto com outros programas da máquina; os modelos ficam na pasta `D:\Projetos\ollama\models` (bind mount;
    em outra máquina, ajuste o caminho no `docker/ollama/docker-compose.yml`: se a pasta não existir, o docker a cria vazia
    e o `ollama pull` deste script baixa os modelos nela);
-4. baixa os modelos que faltam (Whisper no Speaches; translategemma 12b e 4b, gemma3 4b e, para a correção e a
+4. baixa os modelos que faltam (Whisper no Speaches; Hy-MT3 7B (`hy-mt3:7b`, do Hugging Face `tencent/Hy-MT3-7B-GGUF`, 5,15 GB) e translategemma 4b, gemma3 4b e, para a correção e a
    dublagem, gemma3 12b no Ollama; os pesos do OmniVoice, ~5,7 GB, no volume `transcritor-dublador-hf`; o UTMOS,
    411 MB de pesos do GitHub, conferidos pelo SHA-256, no volume `transcritor-avaliador-cache`);
 5. compila a solução e roda `transcritor servicos`;
@@ -1112,7 +1112,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 |---|---|---|
 | `OllamaUrl` | `http://localhost:11434` | Ollama |
 | `ConteinerOllama` | vazio | Contêiner do Ollama que a lib liga na 1ª tradução, correção ou análise e desliga sem uso (`Transcritor:Conteineres`). Vazio (padrão desde 2026-12-03): o Ollama é compartilhado (`docker/ollama/docker-compose.yml`) ou roda fora do docker, e a lib só chama a API e tira o modelo da GPU (`keep_alive` 0) |
-| `ModeloFrases` | `translategemma:12b` | Frases do arquivo |
+| `ModeloFrases` | `hy-mt3:7b` | Frases do arquivo e da dublagem (desde 2026-12-11; `translategemma:12b` para voltar ao anterior; cada família tem seu pedido) |
 | `ModeloFrasesTempoReal` | `translategemma:4b` | Frases no tempo real e comando `traduzir` (vazio = `ModeloFrases`) |
 | `ModeloPalavras` | `gemma3:4b` | Palavra solta |
 | `CaminhoDicionario` | nulo (no Cli: `dados/dicionario/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
