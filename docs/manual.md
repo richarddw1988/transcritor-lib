@@ -865,6 +865,7 @@ Todos herdam de `TranscritorException`:
 | Exceção | Quando | O que fazer |
 |---|---|---|
 | `ServicoIndisponivelException` | Speaches, Ollama ou WhisperLiveKit não respondeu (`Servico`, `Url`), ou o contêiner do WhisperLiveKit não ligou ou não aceitou conexão em `TempoMaximoSubida` | `docker compose up -d <serviço>`; ver logs (`docker logs whisperlivekit`) |
+| Botão **Conversar** do OpenCode diz "Serviço de voz fora do ar" | Contêiner `opencode-voz` parado (ferramenta fora da lib) | `docker compose -f ferramentas/opencode-voz/docker-compose.yml up -d`; ver [ferramentas/opencode-voz](../ferramentas/opencode-voz/README.md) |
 | `ModeloNaoInstaladoException` | O serviço respondeu, mas o modelo não está instalado; a mensagem traz o comando | rode o comando da mensagem ou o script |
 | `FerramentaExternaException` | ffmpeg/ffprobe ausente ou falhou | `winget install Gyan.FFmpeg`, terminal novo |
 

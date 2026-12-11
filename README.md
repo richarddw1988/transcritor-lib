@@ -72,6 +72,9 @@ Os contêineres ficam parados até a lib precisar deles: ela liga cada um na hor
 
 Por que esses modelos, o que mais foi testado e quanto cada um custa: [docs/modelos.md](docs/modelos.md).
 
+Fora da lib, em [ferramentas/opencode-voz](ferramentas/opencode-voz/README.md): conversa por voz mãos-livres com o
+OpenCode Desktop (contêiner `opencode-voz`, porta 8010, Whisper small e Kokoro só na CPU, com a imagem do Speaches).
+
 ## Projetos
 
 | Projeto | Papel |

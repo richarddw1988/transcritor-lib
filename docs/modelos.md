@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-11-30. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-12-11. **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -1752,6 +1752,23 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
   das vezes, de graça.
 - O ganho real até aqui veio do vocabulário do assunto (acima).
 - Não medido: um segundo modelo diferente, como o `large-v3-turbo`, que não está instalado e precisaria ser baixado.
+
+## Fora da lib: conversa por voz com o OpenCode (2026-12-11)
+
+Ferramenta pessoal em [ferramentas/opencode-voz](../ferramentas/opencode-voz/README.md), contêiner `opencode-voz`
+(porta 8010), **só na CPU** para não disputar a GPU com o Qwen4 35B-A3B do Magnitude (~11 GB de VRAM carregado).
+
+| Função | Modelo | Medido (Ryzen 7 5700G, Qwen carregado) |
+|---|---|---|
+| Fala → texto | `Systran/faster-whisper-small`, int8, 6 threads, beam 1 | 7 s de fala em ~2,3–2,9 s; RAM do contêiner ~1,3 GB |
+| Texto → fala | `speaches-ai/Kokoro-82M-v1.0-ONNX`, vozes `pf_dora` e `pm_alex` (pt-BR) | 23 letras em 0,5–0,8 s; 105 letras em ~2,2 s; sotaque de inglês (o usuário reclamou) |
+| Texto → fala (alternativa) | Piper pt-BR `faber`, `cadu`, `jeff` medium (`rhasspy/piper-voices`) | 150 letras em ~0,5 s |
+| Texto → fala (alternativa, internet) | Edge `pt-BR-FranciscaNeural`, `AntonioNeural`, `ThalitaMultilingualNeural` | 150 letras em ~3 s; texto sai do PC |
+
+Testados e não usados: o mesmo Whisper small pelo servidor do Speaches (~6 s para os mesmos 7 s; o `voz.py` chama o
+faster-whisper direto) e `deepdml/faster-whisper-large-v3-turbo-ct2` na CPU (~8 s: lento para conversa; o modelo ficou
+no cache, 1,6 GB; apague com `huggingface-cli delete-cache` no Speaches se não for usar). Qualidade da transcrição da
+fala do usuário: não medida.
 
 ## Modelos testados e por que foram ou não escolhidos
 
