@@ -1,0 +1,13 @@
+{
+  "name": "opencode-conversa-voz",
+  "version": "0.1.0",
+  "description": "Conversa por voz mãos-livres no OpenCode Desktop: ouve, envia sozinho quando você para de falar e lê a resposta (Whisper e Kokoro locais, na CPU)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "dependencies": {},
+  "exports": {
+    ".": "./src/index.ts",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  }
+}

@@ -1,0 +1,46 @@
+﻿# Voz do OpenCode (conversa mãos-livres): ouvir (Whisper) e falar (Kokoro), SÓ NA CPU.
+#
+# Usa a mesma imagem do Speaches da lib (Python com faster-whisper e kokoro-onnx), mas sem GPU: a placa fica inteira para o Qwen do Magnitude.
+# Compartilha o cache de modelos com o Speaches da lib (volume transcritor_hf-cache-speaches).
+#
+#   docker compose -f ferramentas/opencode-voz/docker-compose.yml up -d
+#   Endereço: http://127.0.0.1:8010  (POST /ouvir com WAV 16 kHz, POST /falar, GET /saude)
+#
+# Modelos (uma vez; o serviço roda offline): Systran/faster-whisper-small e speaches-ai/Kokoro-82M-v1.0-ONNX,
+# baixados para o cache com o Speaches da lib:  curl.exe -X POST http://localhost:8000/v1/models/<modelo>
+# O plugin em ferramentas/opencode-voz/plugin usa este serviço. Ver ferramentas/opencode-voz/README.md.
+
+name: opencode-voz
+
+services:
+  voz:
+    image: transcritor/speaches:0.8.3-descarregar
+    container_name: opencode-voz
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8010:8000"
+    # Servidor próprio (servidor/voz.py) em vez do Speaches: Whisper e Kokoro direto, 3x mais rápido na CPU.
+    entrypoint: ["/home/ubuntu/speaches/.venv/bin/python", "/voz/voz.py"]
+    environment:
+      VOZ_WHISPER: Systran/faster-whisper-small
+      VOZ_THREADS: "6"
+      VOZ_IDIOMA: pt
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - hf-cache:/home/ubuntu/.cache/huggingface/hub
+      - ./servidor:/voz:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:8000/saude"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+volumes:
+  hf-cache:
+    external: true
+    name: transcritor_hf-cache-speaches
