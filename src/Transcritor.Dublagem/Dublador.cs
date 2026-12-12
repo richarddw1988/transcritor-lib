@@ -1598,13 +1598,15 @@ internal sealed partial class Dublador(
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round(++feitas * 100.0 / longas, 1)));
             var originais = partes.Select(p => string.Join(' ', u.Palavras.Skip(p.De).Take(p.Ate - p.De + 1).Select(w => w.Texto.Trim())))
                 .ToList();
-            var traduzidas = await adaptador.DividirAsync(new PedidoDividir(originais, u.Texto, origem, destino), cancellationToken)
+            // Corte na pontuação do original vai na pontuação da tradução, sem modelo; sem ela, o modelo escolhe onde cortar.
+            var naPontuacao = DivisaoFrase.NaPontuacao(originais, u.Texto);
+            var traduzidas = naPontuacao ?? await adaptador.DividirAsync(new PedidoDividir(originais, u.Texto, origem, destino), cancellationToken)
                 .ConfigureAwait(false);
             // O modelo reescreveu em vez de cortar, ou deu a uma parte texto demais ou de menos para o tempo de boca
             // dela: a tradução é repartida na proporção do tempo de cada parte.
             var tempos = partes.Select(p => Math.Max(0.2, (p.Fim ?? u.Palavras[p.Ate].Fim) - (p.Inicio ?? u.Palavras[p.De].Inicio))).ToList();
-            if (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas)
-                || !DivisaoFrase.Proporcionada(traduzidas, tempos))
+            if (naPontuacao is null && (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas)
+                || !DivisaoFrase.Proporcionada(traduzidas, tempos)))
             {
                 traduzidas = DivisaoFrase.Proporcional(u.Texto, tempos);
             }

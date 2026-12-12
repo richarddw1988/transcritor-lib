@@ -150,13 +150,13 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Frase_longa_e_dublada_em_partes_no_tempo_de_cada_parte()
     {
-        // 16 palavras = 7,9 s, vírgula depois da 7ª (3,4 s): duas partes.
-        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro pedaço da frase,", "e o segundo pedaço dela."]);
+        // 16 palavras = 7,9 s, vírgula depois da 7ª (3,4 s): duas partes. A tradução não tem vírgula ali: o modelo corta.
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro pedaço da frase", "e o segundo pedaço dela."]);
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
         var divisao = Assert.Single(adaptador.Divisoes);
@@ -175,26 +175,26 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
         // As palavras são as da tradução (não as que o modelo inventou), cortadas perto da proporção 3,4 s : 4,4 s.
-        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Primeiro pedaço", "da frase e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
     }
 
     [Fact]
     public async Task Divisao_desproporcional_ao_tempo_de_boca_e_refeita()
     {
         // O modelo deu quase tudo à 2ª parte; a 1ª (3,4 s de 7,9 s) ficaria muda no fim.
-        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase, e o segundo pedaço dela."]);
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase e o segundo pedaço dela."]);
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
-        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Primeiro pedaço", "da frase e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
     }
 
     [Fact]

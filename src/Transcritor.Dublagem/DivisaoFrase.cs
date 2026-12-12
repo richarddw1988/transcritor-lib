@@ -276,6 +276,70 @@ internal static class DivisaoFrase
     }
 
     /// <summary>
+    /// Quanto a vírgula ou o ponto da tradução pode ficar longe do ponto correspondente do original (fração das letras da
+    /// frase) para valer como o mesmo corte, em <see cref="NaPontuacao"/>.
+    /// </summary>
+    internal const double DesvioPontuacao = 0.2;
+
+    /// <summary>
+    /// Reparte a tradução na pontuação que corresponde à do original: quando toda parte do original termina em vírgula,
+    /// ponto ou parecido, a da tradução termina na pontuação dela mais perto da mesma altura da frase (em letras, até
+    /// <see cref="DesvioPontuacao"/>). Nulo se uma parte do original não termina em pontuação ou a tradução não tem uma
+    /// por perto. Repartir pelo tempo quebrava a oração: "Mitig, | what were those things?" saía "Mitig, o que eram |
+    /// aquelas coisas?" (a pausa do ator depois do nome dá a ele mais tempo do que letras); no Derry, no Malcolm e no
+    /// Superman (2026-12-12), 11 dos 32 cortes eram assim ("mais paciente, menos | irritadiço").
+    /// </summary>
+    internal static IReadOnlyList<string>? NaPontuacao(IReadOnlyList<string> originais, string traducao)
+    {
+        static double Letras(string t) => t.Count(char.IsLetterOrDigit);
+        static bool Pontuada(string t) => t.TrimEnd().TrimEnd('"', '\'', '”', '’') is { Length: > 0 } f && ",.;:!?…".Contains(f[^1], StringComparison.Ordinal);
+
+        var palavras = traducao.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var totalOriginal = originais.Sum(Letras);
+        var totalTraducao = Letras(traducao);
+        if (originais.Count < 2 || totalOriginal <= 0 || totalTraducao <= 0)
+        {
+            return null;
+        }
+
+        var partes = new List<string>(originais.Count);
+        var de = 0;
+        double antes = 0;
+        for (var k = 0; k < originais.Count - 1; k++)
+        {
+            antes += Letras(originais[k]);
+            if (!Pontuada(originais[k]))
+            {
+                return null;
+            }
+
+            var corte = -1;
+            var menor = DesvioPontuacao;
+            var letras = Letras(string.Concat(palavras.Take(de)));
+            for (var i = de; i < palavras.Length - 1; i++)
+            {
+                letras += Letras(palavras[i]);
+                var desvio = Math.Abs((letras / totalTraducao) - (antes / totalOriginal));
+                if (Pontuada(palavras[i]) && desvio <= menor)
+                {
+                    (corte, menor) = (i, desvio);
+                }
+            }
+
+            if (corte < 0)
+            {
+                return null;
+            }
+
+            partes.Add(string.Join(' ', palavras[de..(corte + 1)]));
+            de = corte + 1;
+        }
+
+        partes.Add(string.Join(' ', palavras[de..]));
+        return partes;
+    }
+
+    /// <summary>
     /// A repartição dá a cada parte um pedaço da tradução compatível com o tempo de boca dela: a fatia de letras de
     /// cada parte fica entre <paramref name="minimo"/> e <paramref name="maximo"/> vezes a fatia de tempo. No Malcolm o
     /// modelo deu 39% do texto a uma parte com 90% do tempo: ela sobrou muda no fim e a outra teve de ser encurtada.
