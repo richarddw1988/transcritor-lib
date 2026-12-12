@@ -145,6 +145,14 @@ public sealed class OpcoesDublagem
     public double NotaMinimaCurta { get; set; } = 3.0;
 
     /// <summary>
+    /// Confere se a tradução completa é o que um brasileiro diria: o jeito falado (<see cref="Coloquial"/>) que ficou pior
+    /// que a tradução volta atrás, e cada fala é reescrita mexendo o mínimo; a reescrita só entra se
+    /// passar nas regras, ganhar da atual na comparação e mantiver o sentido. Só para português. Experimental
+    /// (docs/modelos.md).
+    /// </summary>
+    public bool RevisarNaturalidade { get; set; }
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

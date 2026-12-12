@@ -257,3 +257,15 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   1 dB da profissional no brilho do Derry): falta achar a medida.
 - Página de escuta: o visualizador do aplicativo não toca `<audio>` com `data:`; use Web Audio (`dados/fala-curta/pagina.py`)
   e mande também um MP4. Ponha a dublagem profissional como referência: ele pede.
+- **Frase partida no meio: olhe quem estragou antes de culpar a tradução** (2026-12-12). "Mitig, que era | aquelas coisas?" e
+  "Então, que é que ele quer?" saíram certas do tradutor; o jeito falado as piorou e o corte por tempo caiu no meio da
+  oração. Dos 32 cortes do Derry, Superman e Malcolm, 11 quebravam uma oração; cortar na pontuação correspondente baixou o
+  Derry de 5 para 1.
+- **Nota de LLM não serve de corte; comparação em pares serve** (2026-12-12): a mesma fala foi de 2,0 a 3,5 só por tirar os
+  espaços do JSON. Meça com o pedido byte a byte igual ao da lib (o C# manda compacto), de preferência pela própria lib.
+- **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
+  de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.
+- **IA que ouve áudio, de fora, não escolhe como o usuário** (2026-12-12, 104 pares já marcados): 17 e 21 de 57 pares com
+  vencedor em duas rodadas (acaso 17), firme consigo mesma (87 de 104) e com viés para a letra B (76% na página grande).
+  Ela ouve defeito real (um "Se" e um "E" a mais no início, que o Whisper também ouviu), mas o usuário às vezes prefere
+  essa voz. Prova pronta para outra IA: `dados/testes/regua/pagina_grande_ia` (`montar.py`, `conferir.py`).
