@@ -647,8 +647,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      avisar que naturalidade e emoção não foram conferidas (5.7). **Reprovada:** cada fala com problema grave ganha uma correção
      (outra semente da voz e, se o sentido não bate numa fala encurtada ou alongada, a tradução completa sem adaptar), a
      mídia é dublada de novo (as falas que não mudaram vêm do cache) e reavaliada; as correções das falas que já
-     passaram ficam. Cada fala guarda a melhor versão que já teve: a que piorou numa refeita volta àquela versão (com a
-     correção que a produziu) em vez de ganhar outra semente, e a tentativa seguinte junta o melhor de cada fala. No
+     passaram ficam. A fala que segue reprovada ganha outra semente a cada tentativa (no Derry 10 min, graves 11 → 8 → 6
+     de 137, sem nenhuma aprovada virar reprovada; 75,5 min nas 3 tentativas). No
      máximo 3 tentativas (`--tentativas` 1 a 3), parando antes se a refeita não avançou (nem menos falas graves, nem nota
      geral 0,1 acima da melhor, nem alguma fala melhor que a melhor versão dela; na v22 do Malcolm a nota ficou em 8,71 /
      8,73 / 8,72). Com

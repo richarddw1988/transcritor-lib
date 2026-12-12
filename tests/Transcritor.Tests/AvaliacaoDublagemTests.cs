@@ -545,10 +545,10 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Fact]
-    public async Task Terceira_tentativa_junta_o_melhor_de_cada_fala()
+    public async Task Refeita_com_alguma_fala_melhor_tenta_a_terceira()
     {
-        // 2ª tentativa: a fala 1 melhora e a 2 piora; no todo nada avança (mesmo número de graves), mas a 3ª vale a pena:
-        // a fala 1 tenta outra semente e a 2 volta à versão da 1ª tentativa (semente de sempre).
+        // 2ª tentativa: a fala 1 melhora e a 2 piora; no todo nada avança (mesmo número de graves), mas a 3ª vale a pena,
+        // e as duas ganham semente nova (a que piorou não volta à versão reprovada).
         var avaliacao = new FakeAvaliacao(
             _ => [Nota(9), Ruim(5), Ruim(6)],
             _ => [Nota(9), Ruim(6), Ruim(4)],
@@ -559,11 +559,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);
 
         Assert.Equal(3, interno.Pedidos.Count);
-        var terceira = interno.Pedidos[2].Correcoes!;
-        Assert.Equal(3000, terceira.Single(c => c.Frase == 1).Semente);
-        var voltou = terceira.Single(c => c.Frase == 2);
-        Assert.Null(voltou.Semente);
-        Assert.Contains("volta à da tentativa 1", voltou.Motivo, StringComparison.Ordinal);
+        Assert.All(interno.Pedidos[2].Correcoes!, c => Assert.Equal(3000, c.Semente));
     }
 
     [Fact]

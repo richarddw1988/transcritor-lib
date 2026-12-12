@@ -72,11 +72,11 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
                 }
 
                 geralPorTentativa.Add(a.Geral);
-                var proximas = AvaliacaoDublagem.Correcoes(r.Falas, a, correcoes, t + 1, o.NotaMinima, melhores);
+                var proximas = AvaliacaoDublagem.Correcoes(r.Falas, a, correcoes, t + 1, o.NotaMinima);
                 var falasMelhores = AvaliacaoDublagem.RegistrarMelhores(melhores, r.Falas, a, correcoes);
 
-                // Avançou no todo ou em alguma fala: a próxima tentativa junta o melhor de cada fala e tenta de novo as que
-                // seguem reprovadas.
+                // Avançou no todo ou em alguma fala (melhor que a melhor versão dela): vale tentar de novo as que seguem
+                // reprovadas. No Derry (2026-12-12) a 2ª tentativa tirou 3 graves e a 3ª mais 2.
                 var avancou = melhor is null || Avancou(a, melhor.Value.A) || falasMelhores > 0;
                 if (melhor is null || MelhorQue(a, melhor.Value.A))
                 {

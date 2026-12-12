@@ -565,13 +565,12 @@ internal sealed class AvaliacaoDublagem(
     /// A emoção pedida não muda: sem modelo de emoção validado, a avaliação não sabe qual emoção pôr. As correções de
     /// tentativas anteriores das falas que agora passaram ficam, para a próxima tentativa repetir a interpretação
     /// aprovada (a voz vem do cache). Fala sem medida não é refeita: outra voz não faz o medidor responder. Fala que
-    /// piorou em relação à melhor versão dela numa tentativa anterior (<paramref name="melhores"/>) volta àquela versão em
-    /// vez de ganhar outra semente: cada fala fica com o que já deu certo para ela, e a tentativa seguinte junta o melhor de
-    /// cada uma (pedido do usuário, 2026-12-12: a lib se corrigir sozinha).
+    /// piorou numa refeita também ganha outra semente, em vez de voltar à versão anterior: no Derry (2026-12-12) as 3 que
+    /// voltaram seguiram reprovadas, e as 5 que passaram vieram de voz nova ou da tradução completa.
     /// </summary>
     internal static IReadOnlyList<CorrecaoFala> Correcoes(
         IReadOnlyList<FalaDublada> falas, ResultadoAvaliacao avaliacao, IReadOnlyList<CorrecaoFala>? anteriores, int proximaTentativa,
-        double minima, IReadOnlyDictionary<(int Frase, int Parte), VersaoFala>? melhores = null)
+        double minima)
     {
         ArgumentNullException.ThrowIfNull(falas);
         ArgumentNullException.ThrowIfNull(avaliacao);
@@ -586,15 +585,6 @@ internal sealed class AvaliacaoDublagem(
 
             var n = a.Notas!;
             var anterior = lista.GetValueOrDefault((f.Frases[0], f.Parte));
-            if (melhores?.GetValueOrDefault((f.Frases[0], f.Parte)) is { } melhor && FalaMelhor(melhor, new VersaoFala(anterior, n, a.Reprovada, avaliacao.Tentativa)))
-            {
-                lista[(f.Frases[0], f.Parte)] = (melhor.Correcao ?? new CorrecaoFala(f.Frases[0], f.Parte)) with
-                {
-                    Motivo = $"piorou na tentativa {avaliacao.Tentativa}; volta à da tentativa {melhor.Tentativa}",
-                };
-                continue;
-            }
-
             lista[(f.Frases[0], f.Parte)] = new CorrecaoFala(f.Frases[0], f.Parte)
             {
                 Emocao = anterior?.Emocao,
