@@ -312,6 +312,30 @@ public sealed class LacunasLegendaTests
         Assert.DoesNotContain("So So", texto, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Palavra_solta_do_Whisper_longe_da_fala_da_lugar_a_da_legenda()
+    {
+        // Derry: "Hey," em 541,9 (canal central mudo) e "what's wrong?" em 545,0; a legenda põe "Hey, what's wrong?" em 544,9.
+        var itens = LegendaSrt.Ler("""
+            1
+            00:08:59,000 --> 00:09:01,000
+            Over here.
+
+            2
+            00:09:04,900 --> 00:09:06,500
+            Hey, what's wrong?
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" Over", 539.2, 539.5, 0.9), new(" here.", 539.5, 539.9, 0.9), new(" Hey,", 541.9, 542.2, 0.6), new(" what's", 545.0, 545.3, 0.9), new(" wrong?", 545.3, 545.7, 0.9),
+        };
+
+        var corrigidas = LacunasLegenda.Corrigir(itens, palavras);
+
+        Assert.Equal(" Over here. Hey, what's wrong?", string.Concat(corrigidas.Select(p => p.Texto)));
+        Assert.Equal(545.0, corrigidas.Single(p => p.Texto.Contains("Hey", StringComparison.Ordinal)).Inicio);
+    }
+
     private static List<string> MontarTextos(IEnumerable<Palavra> palavras) =>
         [.. MontadorFrasesDe([new Palavra(" I'm", 140.57, 140.67, 0.9), new Palavra(" not", 140.67, 140.77, 0.9), new Palavra(" gonna", 140.77, 140.91, 0.9),
             new Palavra(" make", 140.91, 141.09, 0.9), new Palavra(" your", 141.09, 141.21, 0.9), .. palavras])];

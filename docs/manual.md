@@ -230,7 +230,8 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   viram menos só se soarem parecido com a legenda ("want to" → "wanna") ou se a legenda tiver um nome com maiúscula que
   o Whisper não escreveu em lugar nenhum ("Let me take." → "Mitig," no Derry). Frases que o Whisper inventa na música
   ("Transcription by CastingWords", "Thanks for watching") saem quando a legenda por perto não as diz, e a palavra que a
-  legenda acrescenta não entra de novo se o Whisper acabou de dizê-la ("So So what"). Legenda de imagem (PGS, VobSub)
+  legenda acrescenta não entra de novo se o Whisper acabou de dizê-la ("So So what"), a não ser que a dele esteja
+  solta, mais de 1,5 s antes da fala: aí sai a dele e fica a da legenda, no tempo certo ("Hey," 3 s adiantado). Legenda de imagem (PGS, VobSub)
   não é lida.
 - **Nomes e termos do assunto** (pessoas, lugares, siglas, jargão): ponha um por linha (ou separados por vírgula) em
   `C:\videos\aula.mp4.vocabulario.txt`, ao lado da mídia, ou passe `--vocabulario termos.txt` para todos os arquivos

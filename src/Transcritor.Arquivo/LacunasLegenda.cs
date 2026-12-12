@@ -15,7 +15,7 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 8;
+    public const int Versao = 9;
 
     /// <summary>
     /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
@@ -458,19 +458,28 @@ internal static class LacunasLegenda
         }
     }
 
-    /// <summary>Palavra mantida mais perto de <paramref name="i"/> na direção <paramref name="passo"/> (nula se não houver).</summary>
-    private static Palavra? Vizinha(Palavra?[] saida, int i, int passo)
+    /// <summary>
+    /// Distância (s) da palavra repetida do Whisper até a palavra que a legenda continua a partir da qual a do Whisper é
+    /// tida como fora de lugar. No Derry: "Hey," 3,1 s, "What" 3,8 s e "So" 2,8 s antes; as coladas ("the only") ficam.
+    /// </summary>
+    public const double LongeDaSeguinte = 1.5;
+
+    /// <summary>Índice da palavra mantida mais perto de <paramref name="i"/> na direção <paramref name="passo"/> (−1 se não houver).</summary>
+    private static int IndiceVizinha(Palavra?[] saida, int i, int passo)
     {
         for (var k = i + passo; k >= 0 && k < saida.Length; k += passo)
         {
-            if (saida[k] is { } p)
+            if (saida[k] is not null)
             {
-                return p;
+                return k;
             }
         }
 
-        return null;
+        return -1;
     }
+
+    /// <summary>Palavra mantida mais perto de <paramref name="i"/> na direção <paramref name="passo"/> (nula se não houver).</summary>
+    private static Palavra? Vizinha(Palavra?[] saida, int i, int passo) => IndiceVizinha(saida, i, passo) is var k and >= 0 ? saida[k] : null;
 
     private static string UltimaChave(string texto) => Normalizar(texto).LastOrDefault() ?? string.Empty;
 
@@ -486,12 +495,21 @@ internal static class LacunasLegenda
     {
         // A palavra que a legenda acrescenta e o Whisper disse logo antes (ou logo depois, em outro bloco) não entra de
         // novo: no Derry (2026-12-12) saíam "So So what" e "to to survive".
-        var anteriorGlobal = w1 < n ? Vizinha(saida, indices[w1], -1) : null;
+        // Se a do Whisper ficou solta, longe (mais de LongeDaSeguinte) da palavra que a legenda continua, ela é a errada:
+        // sai a dele e entra a da legenda ("Hey," 3 s antes de "what's wrong?" no Derry, com o canal central mudo).
+        var iAnterior = w1 < n ? IndiceVizinha(saida, indices[w1], -1) : -1;
         var seguinteGlobal = w0 >= 0 ? Vizinha(saida, indices[w0], +1) : null;
-        while (soLegenda.Count > 0 && anteriorGlobal is { } a && w1 < n && legenda[soLegenda[0]].Chave == UltimaChave(a.Texto)
+        if (soLegenda.Count > 0 && iAnterior >= 0 && saida[iAnterior] is { } a && legenda[soLegenda[0]].Chave == UltimaChave(a.Texto)
             && (w0 < 0 || indices[w1] - 1 != indices[w0]))
         {
-            soLegenda = soLegenda.Skip(1).ToList();
+            if (palavras[indices[w1]].Inicio - a.Fim > LongeDaSeguinte && Normalizar(a.Texto).Length == 1)
+            {
+                saida[iAnterior] = null;
+            }
+            else
+            {
+                soLegenda = soLegenda.Skip(1).ToList();
+            }
         }
 
         while (soLegenda.Count > 0 && seguinteGlobal is { } d && w0 >= 0 && legenda[soLegenda[^1]].Chave == PrimeiraChave(d.Texto)
