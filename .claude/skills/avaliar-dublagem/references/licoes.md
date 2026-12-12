@@ -249,3 +249,11 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   deixa passar sujeito trocado ("Sei que não direi isso.", de "Você sabe que..."). Para medir só o texto, sem dublar:
   `dados/fala-curta/medir` (chama a escolha da própria lib nas falas já encurtadas, ~15 min de GPU).
 - Falas sobrepostas começam quase juntas: ao casar `ajustes.json` com `dublagem.json`, case pelo texto, não só pelo tempo.
+- **Escuta do Derry (2026-12-12): nenhuma das versões atende em 14 de 14.** Queixas: sem emoção (13), texto errado (8 ou mais),
+  voz fechada (5). Encurtar estraga tradução certa: ele pediu "nós vamos embora" e "pelagem negra como a meia-noite", que a
+  tradução direta já trazia. Antes de melhorar a curta, veja se a completa cabe acelerada. Sussurro no original ("You need
+  me.", "One by one.") saiu como fala normal; a etiqueta de "You need me." era "angry, shouting". "Mitig, what were those
+  things?" perdeu o nome na transcrição. A "voz fechada" não aparece no espectro até 7,5 kHz da voz separada (a lib fica a
+  1 dB da profissional no brilho do Derry): falta achar a medida.
+- Página de escuta: o visualizador do aplicativo não toca `<audio>` com `data:`; use Web Audio (`dados/fala-curta/pagina.py`)
+  e mande também um MP4. Ponha a dublagem profissional como referência: ele pede.
