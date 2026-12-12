@@ -60,7 +60,6 @@ public sealed class DublagemRevisaoTests
     [InlineData("You know I'm not going to say that.", "Você sabe que eu não vou dizer isso.", "Sei que não direi isso.")]
     [InlineData("I don't want to go.", "Eu não quero ir.", "Quero ir.")]
     [InlineData("We did it.", "A gente conseguiu.", "Consegui.")]
-    [InlineData("I trust him.", "Eu confio nele.", "Não confio nele.")]
     [InlineData("I told her.", "Eu contei para ela.", "Você contou para ela.")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
@@ -76,6 +75,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("Ela quebrou meu celular.", "Quebrou meu celular.")]
     [InlineData("O senhor está me ouvindo?", "Está me ouvindo?")]
     [InlineData("Você quer saber como eu fiz isso?", "Quer saber como fiz?")]
+    [InlineData("Você sabe do que eu tava falando?", "Sabe do que falei?")]
+    [InlineData("Tomara que a gente possa usar isso.", "Espero que possamos usar isso.")]
+    [InlineData("Isso foi fora do assunto.", "Não era pra falar isso.")]
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
 

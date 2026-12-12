@@ -359,14 +359,52 @@ internal static partial class RevisaoTraducao
         "fui", "tive", "quis", "pude", "vi", "consegui", "estive", "trouxe", "pus", "soube", "vim",
     };
 
-    /// <summary>Quantas formas verbais da 1ª pessoa do singular o texto tem (lista acima e as terminadas em "-ei": "falei", "direi").</summary>
-    private static int ContarVerbosEu(string texto) =>
-        Palavras(texto).Count(p => VerbosEu.Contains(p) || (p.Length >= 5 && p.EndsWith("ei", StringComparison.Ordinal)));
+    private static bool VerboEu(string p) => VerbosEu.Contains(p) || (p.Length >= 5 && p.EndsWith("ei", StringComparison.Ordinal));
+
+    /// <summary>Palavras que podem ficar entre o "eu" e o verbo ("eu não vou", "eu já te disse").</summary>
+    private static readonly HashSet<string> EntreEuEVerbo = new(StringComparer.Ordinal) { "já", "também", "só", "ainda", "te", "me", "lhe", "o", "a", "se" };
+
+    /// <summary>
+    /// Quantas vezes o texto fala na 1ª pessoa do singular: formas verbais da lista acima e terminadas em "-ei" ("falei",
+    /// "direi"), mais cada "eu" cujo verbo não está na lista ("eu tava falando"), para "eu vou" não contar duas vezes.
+    /// </summary>
+    private static int ContarVerbosEu(string texto)
+    {
+        var palavras = Palavras(texto);
+        var n = 0;
+        for (var i = 0; i < palavras.Count; i++)
+        {
+            if (VerboEu(palavras[i]))
+            {
+                n++;
+            }
+            else if (palavras[i] == "eu")
+            {
+                var j = i + 1;
+                while (j < palavras.Count && (Negacoes.Contains(palavras[j]) || EntreEuEVerbo.Contains(palavras[j])))
+                {
+                    j++;
+                }
+
+                if (j >= palavras.Count || !VerboEu(palavras[j]))
+                {
+                    n++;
+                }
+            }
+        }
+
+        return n;
+    }
 
     private static HashSet<string> PessoasDe(string texto)
     {
         var palavras = Palavras(texto);
         var pessoas = new HashSet<string>(palavras.Where(Pessoas.ContainsKey).Select(p => Pessoas[p]), StringComparer.Ordinal);
+        if (palavras.Any(p => p.Length >= 5 && (p.EndsWith("amos", StringComparison.Ordinal) || p.EndsWith("emos", StringComparison.Ordinal) || p.EndsWith("imos", StringComparison.Ordinal))))
+        {
+            pessoas.Add("nós"); // verbo na 1ª do plural ("encontremos") mantém o "a gente"
+        }
+
         var junto = " " + string.Join(' ', palavras) + " ";
         foreach (var duas in PessoasDeDuas.Where(d => junto.Contains(" " + d + " ", StringComparison.Ordinal)))
         {
@@ -377,8 +415,8 @@ internal static partial class RevisaoTraducao
     }
 
     /// <summary>
-    /// O que a versão curta trocou no sentido da completa, que nenhuma nota de naturalidade compensa: negação tirada ou
-    /// posta; pessoa do discurso (você, vocês, nós) posta; e pessoa tirada com a ação passada para quem fala ("Você sabe
+    /// O que a versão curta trocou no sentido da completa, que nenhuma nota de naturalidade compensa: negação tirada;
+    /// pessoa do discurso (você, vocês, nós) posta; e pessoa tirada com a ação passada para quem fala ("Você sabe
     /// que eu não vou dizer isso." → "Sei que não direi isso.", pedido do usuário, 2026-12-12). Vazia quando o sentido se
     /// mantém.
     /// </summary>
@@ -387,9 +425,11 @@ internal static partial class RevisaoTraducao
         var problemas = new List<string>();
         var negaCompleta = Palavras(completa).Any(Negacoes.Contains);
         var negaCurta = Palavras(curta).Any(Negacoes.Contains);
-        if (negaCompleta != negaCurta)
+        // Só a negação tirada: nas 80 curtas do Derry e do Superman, pôr negação só reescreveu ("Isso foi fora do
+        // assunto." → "Não era pra falar isso.").
+        if (negaCompleta && !negaCurta)
         {
-            problemas.Add(negaCompleta ? "tirou a negação" : "pôs negação");
+            problemas.Add("tirou a negação");
         }
 
         var antes = PessoasDe(completa);
