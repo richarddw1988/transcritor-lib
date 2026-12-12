@@ -40,6 +40,8 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
   solta em `F:\Projeto`: tudo fica em `dados\` (fora do Git).
 - Dublagem (ouvir, medir, corrigir, dublar de novo): siga a skill do projeto `.claude/skills/avaliar-dublagem`
   (roteiro, réguas e scripts de medida) e atualize as lições dela ao fim de cada rodada.
+- Engenharia do resto da lib (ASR, tradução, contrato JSON, API, serviços, modelo novo): siga a skill
+  `.claude/skills/transcritor-lib-engineer` (regras, mapa do código e o que já foi testado).
 - Outras skills do projeto (`.claude/skills`, versionadas): `gpu-compartilhada` (dividir a GPU), `treinar-voz-emocao`
   (adaptador de emoção), `pagina-escuta-cega` (mandar versões para o usuário ouvir e decidir), `retomar-apos-queda`
   (queda de energia/Docker/sessão), `voice-performance-lab` (análise acústica de um trecho de voz: Praat, curva de tom,
@@ -58,6 +60,7 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 | Mandar qualquer coisa para o usuário ouvir e escolher | `pagina-escuta-cega` (só depois do juiz) |
 | Treinar/medir adaptador de emoção, curva ou ritmo do OmniVoice | `treinar-voz-emocao` |
 | Antes de pôr a GPU para trabalhar (serviço, treino, dublagem, medição) | `gpu-compartilhada` |
+| Transcrição, alinhamento, tradução, contrato JSON, API, Cli, serviços; avaliar modelo novo | `transcritor-lib-engineer` |
 | Queda de energia, Docker caído, sessão morta, log sem linha final | `retomar-apos-queda` |
 | Análise acústica de um trecho de voz (Praat, tom, roteiro de correção) | `voice-performance-lab` |
 
