@@ -531,10 +531,7 @@ cmdIntencao.SetAction(async (resultado, ct) =>
         }
 
         var conteudo = new { modelo = analisador.Identificador, segundos = Math.Round(relogio.Elapsed.TotalSeconds, 1), falas };
-        await File.WriteAllTextAsync(saida, System.Text.Json.JsonSerializer.Serialize(conteudo, new System.Text.Json.JsonSerializerOptions
-        {
-            WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        }), new UTF8Encoding(false), ct);
+        await File.WriteAllTextAsync(saida, System.Text.Json.JsonSerializer.Serialize(conteudo, JsonCli.Indentado), new UTF8Encoding(false), ct);
         Console.WriteLine($"{transcricao.Frases.Count} frases, {naoLiterais} não literais, {relogio.Elapsed.TotalSeconds:F0} s: {saida}");
         return 0;
     });
@@ -1464,4 +1461,14 @@ internal sealed class ProgressoConsole : IProgress<ProgressoProcessamento>
         var detalhe = value.Detalhe is null ? string.Empty : $" ({value.Detalhe})";
         Console.Write($"\r{arquivo}{value.Etapa,-18}{percentual}{detalhe}");
     }
+}
+
+/// <summary>Opções de JSON do Cli, criadas uma vez (CA1869).</summary>
+internal static class JsonCli
+{
+    /// <summary>Indentado e com acentos legíveis.</summary>
+    internal static readonly System.Text.Json.JsonSerializerOptions Indentado = new()
+    {
+        WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 }

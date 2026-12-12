@@ -50,6 +50,7 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
             var tentativas = Math.Clamp(o.Tentativas, 1, TentativasMaximas);
             var correcoes = pedido.Correcoes;
             var geralPorTentativa = new List<double?>();
+            var melhores = new Dictionary<(int Frase, int Parte), VersaoFala>();
             (ResultadoDublagem R, ResultadoAvaliacao A)? melhor = null;
             for (var t = 1; t <= tentativas; t++)
             {
@@ -71,7 +72,12 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
                 }
 
                 geralPorTentativa.Add(a.Geral);
-                var avancou = melhor is null || Avancou(a, melhor.Value.A);
+                var proximas = AvaliacaoDublagem.Correcoes(r.Falas, a, correcoes, t + 1, o.NotaMinima);
+                var falasMelhores = AvaliacaoDublagem.RegistrarMelhores(melhores, r.Falas, a, correcoes);
+
+                // Avançou no todo ou em alguma fala (melhor que a melhor versão dela): vale tentar de novo as que seguem
+                // reprovadas. No Derry (2026-12-12) a 2ª tentativa tirou 3 graves e a 3ª mais 2.
+                var avancou = melhor is null || Avancou(a, melhor.Value.A) || falasMelhores > 0;
                 if (melhor is null || MelhorQue(a, melhor.Value.A))
                 {
                     melhor = (r, a);
@@ -84,7 +90,7 @@ internal sealed class DubladorAvaliado(IDublador dublador, IOptions<OpcoesDublag
                     break;
                 }
 
-                correcoes = AvaliacaoDublagem.Correcoes(r.Falas, a, correcoes, t + 1, o.NotaMinima);
+                correcoes = proximas;
             }
 
             var (escolhida, avaliada) = melhor!.Value;

@@ -2021,7 +2021,21 @@ internal sealed partial class Dublador(
 
         /// <summary>Voz alongada ÷ boca; nula sem alongada.</summary>
         public double? RazaoAlongada { get; init; }
+
+        /// <summary>Por que a fala foi mandada encurtar (nulo quando não foi).</summary>
+        public GatilhoEncurtar? Gatilho { get; init; }
     }
+
+    /// <summary>
+    /// Por que a completa foi mandada encurtar, para conferir depois sem refazer a conta (na escuta do Derry, 2026-12-12,
+    /// não dava para saber se foi a velocidade ou as sílabas por segundo).
+    /// </summary>
+    /// <param name="Motivo">"velocidade" (passa de <see cref="OpcoesDublagem.AceleracaoLimite"/>, ou da máxima na fala curta) ou "sílabas" (passa de <see cref="OpcoesDublagem.SilabasPorSegundoMaximas"/>).</param>
+    /// <param name="Duracao">Duração natural da voz da completa (s).</param>
+    /// <param name="Tempo">Tempo disponível (s).</param>
+    /// <param name="Aceleracao">Duração ÷ tempo.</param>
+    /// <param name="SilabasPorSegundo">Sílabas por segundo da completa encaixada.</param>
+    internal sealed record GatilhoEncurtar(string Motivo, double Duracao, double Tempo, double Aceleracao, double SilabasPorSegundo);
 
     /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
     internal const double VolumePersonagemMaximo = 6;
@@ -2183,11 +2197,18 @@ internal sealed partial class Dublador(
             // Fala curta (Kelly e a videochamada no Malcolm): na boca, sem passar de AceleracaoMaxima.
             var duracao = VozGerada.DuracaoAudivel(vozes[i]);
             var tempo = Curta(unidades[i]) ? Boca(unidades, i, duracaoTotal) : TempoSemEncurtar(unidades, i, duracaoTotal);
-            var excesso = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
-            excesso = Math.Max(excesso, ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas));
+            var porTempo = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
+            var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas);
+            var excesso = Math.Max(porTempo, porSilabas);
             if (excesso > 1)
             {
-                unidades[i] = unidades[i] with { Excesso = excesso };
+                unidades[i] = unidades[i] with
+                {
+                    Excesso = excesso,
+                    Gatilho = new GatilhoEncurtar(
+                        porTempo >= porSilabas ? "velocidade" : "sílabas", Math.Round(duracao, 3), Math.Round(tempo, 3),
+                        Math.Round(duracao / tempo, 3), Math.Round(CriterioAvaliacao.Silabas(unidades[i].Texto) / Math.Min(duracao, tempo), 2)),
+                };
                 lista.Add(i);
             }
         }
@@ -2462,6 +2483,7 @@ internal sealed partial class Dublador(
                     Math.Round(u.Inicio, 3), Math.Round(u.Fim, 3), u.Texto, Math.Round(u.Excesso, 3), aceita ? "encurtar pedido" : "todas as curtas recusadas")
                 {
                     Tentativas = tentativas,
+                    Gatilho = u.Gatilho,
                 });
                 progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
             }
@@ -2559,7 +2581,9 @@ internal sealed partial class Dublador(
     /// A versão curta só entra se for mais curta (e não menos que <see cref="CurtaMinima"/> do tamanho pedido), sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
     /// abreviada que a completa não tinha, com todos os termos técnicos da completa, sem muleta nova ("Posso te retornar
     /// depois, sabia?", de "You know, I can call back later.") e sem cortar palavra de conteúdo de uma ponta da completa
-    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular.").
+    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular."), nem trocar negação
+    /// ou pessoa do discurso (<see cref="RevisaoTraducao.SentidoTrocado"/>: "Sei que não direi isso." de "Você sabe que eu
+    /// não vou dizer isso."). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -2570,7 +2594,8 @@ internal sealed partial class Dublador(
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
-        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0;
+        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
+        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0;
 
     /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, IReadOnlyList<float>> _vetoresReferencia = [];
@@ -3085,6 +3110,9 @@ internal sealed partial class Dublador(
 
         /// <summary>Quantas vezes a fala natural passa do tempo livre (preenchido antes de encurtar).</summary>
         public double Excesso { get; init; } = 1;
+
+        /// <summary>Por que foi mandada encurtar (vai para o ajustes.json).</summary>
+        public GatilhoEncurtar? Gatilho { get; init; }
 
         /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
         public string? Emocao { get; init; }

@@ -227,7 +227,12 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   palavras são alinhadas com as da legenda e, entre duas que casam, o que o Whisper ouviu diferente vira o que a legenda
   diz (até 3 palavras; o tempo é o do Whisper e `ouvida` guarda o que ele ouviu): "problem" → "No problem", "instal" →
   "install"; palavra que só o Whisper tem sai se a confiança dele for abaixo de 0,3 ("You" antes de "Well,"), e várias
-  viram menos só se soarem parecido com a legenda ("want to" → "wanna"). Legenda de imagem (PGS, VobSub) não é lida.
+  viram menos só se soarem parecido com a legenda ("want to" → "wanna") ou se a legenda tiver um nome com maiúscula que
+  o Whisper não escreveu em lugar nenhum ("Let me take." → "Mitig," no Derry). Frases que o Whisper inventa na música
+  ("Transcription by CastingWords", "Thanks for watching") saem quando a legenda por perto não as diz, e a palavra que a
+  legenda acrescenta não entra de novo se o Whisper acabou de dizê-la ("So So what"), a não ser que a dele esteja
+  solta, mais de 1,5 s antes da fala: aí sai a dele e fica a da legenda, no tempo certo ("Hey," 3 s adiantado). Legenda de imagem (PGS, VobSub)
+  não é lida.
 - **Nomes e termos do assunto** (pessoas, lugares, siglas, jargão): ponha um por linha (ou separados por vírgula) em
   `C:\videos\aula.mp4.vocabulario.txt`, ao lado da mídia, ou passe `--vocabulario termos.txt` para todos os arquivos
   da execução (os dois somam; linhas com `#` são comentário). A lista vai ao Whisper como dica. No FLEURS, com ~15
@@ -570,10 +575,15 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      à completa, cabe no ritmo lento, uma palavra só... —, `tentativas` com o motivo de cada recusa e `razaoAlongada`).
      Toda fala que a lib tentou encurtar também entra (desde 2026-12-10): `razao` é o excesso (tempo ou sílabas por
      segundo, o maior), `decisao` encurtada, todas as curtas recusadas ou voltou à completa, `tentativas` com cada curta e
-     "aceita", "regras" ou "sentido mudou", e `razaoAlongada` a curta ÷ tempo.
+     "aceita", "regras" ou "sentido mudou", `razaoAlongada` a curta ÷ tempo e `gatilho` por que a fala foi mandada
+     encurtar (`motivo` "velocidade" ou "sílabas", `duracao` natural, `tempo` disponível, `aceleracao` e
+     `silabasPorSegundo` da completa).
      A versão curta também é
      recusada se trouxer muleta nova ("Posso te retornar depois, sabia?") ou se for só um pedaço da tradução sem uma
-     palavra de conteúdo da ponta ("Ela quebrou." de "Ela quebrou meu celular.", "Evitada." de "Crise evitada."); aí o modelo tenta de novo, sabendo o que foi
+     palavra de conteúdo da ponta ("Ela quebrou." de "Ela quebrou meu celular.", "Evitada." de "Crise evitada."), ou se
+     tirar a negação ou trocar a pessoa ("Quero ir." de "Eu não quero ir.", "Sei que não direi isso." de "Você sabe que eu
+     não vou dizer isso."; é trava, a naturalidade não compensa; nas 80 curtas do Derry e do Superman recusa 5: a ruim
+     marcada e 4 reescritas que estavam boas); aí o modelo tenta de novo, sabendo o que foi
      recusado e sem etiqueta no fim ("sabia?", "né?"). Sem personagens, a forma dos dois gêneros
      ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
@@ -644,8 +654,11 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      avisar que naturalidade e emoção não foram conferidas (5.7). **Reprovada:** cada fala com problema grave ganha uma correção
      (outra semente da voz e, se o sentido não bate numa fala encurtada ou alongada, a tradução completa sem adaptar), a
      mídia é dublada de novo (as falas que não mudaram vêm do cache) e reavaliada; as correções das falas que já
-     passaram ficam. No máximo 3 tentativas (`--tentativas` 1 a 3), parando antes se a refeita não avançou (nem menos
-     falas graves nem nota geral 0,1 acima da melhor; na v22 do Malcolm a nota ficou em 8,71 / 8,73 / 8,72). Com
+     passaram ficam. A fala que segue reprovada ganha outra semente a cada tentativa (no Derry 10 min, graves 11 → 8 → 6
+     de 137, sem nenhuma aprovada virar reprovada; 75,5 min nas 3 tentativas). No
+     máximo 3 tentativas (`--tentativas` 1 a 3), parando antes se a refeita não avançou (nem menos falas graves, nem nota
+     geral 0,1 acima da melhor, nem alguma fala melhor que a melhor versão dela; na v22 do Malcolm a nota ficou em 8,71 /
+     8,73 / 8,72). Com
      `SementesPorFala` acima de 1, a semente vencedora de cada fala fica no cache e as refeitas não geram nem medem as
      outras de novo. Nenhuma liberada: a de menos falas graves vai para
      `.revisar` e o `.avaliacao.json` diz `"situacao": "precisaRevisao"` e o motivo. Medidor fora do ar ou
@@ -1264,7 +1277,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | Chave | Padrão | O que é |
 |---|---|---|
 | `Ligada` | `true` | Mede cada dublagem. Desligada, a dublagem sai sem notas e com `.revisar` no nome |
-| `Tentativas` | `3` | Tentativas automáticas, contando a primeira dublagem (de 1 a 3; mais que 3 vale 3); para antes se a refeita não tiver menos falas graves nem nota geral 0,1 acima da melhor |
+| `Tentativas` | `3` | Tentativas automáticas, contando a primeira dublagem (de 1 a 3; mais que 3 vale 3); para antes se a refeita não tiver menos falas graves, nem nota geral 0,1 acima da melhor, nem alguma fala melhor que a melhor versão dela |
 | `NotaMinima` | `8` | Nota mínima de emoção (na média e em cada fala) para a aprovação completa, quando há um modelo de emoção validado registrado. As outras notas não reprovam: a liberação é pelos problemas graves (`docs/modelos.md`) |
 | `AvaliadorUrl` | `http://localhost:8005` | Serviço do medidor (docker/avaliador: UTMOS e medidas do sinal) |
 | `ConteinerAvaliador` | `avaliador` | Contêiner do medidor, ligado só ao avaliar e desligado sem uso; vazio: a lib só chama |
