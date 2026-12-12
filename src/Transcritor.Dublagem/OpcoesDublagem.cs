@@ -135,6 +135,16 @@ public sealed class OpcoesDublagem
     public bool CurtaComMinimo { get; set; } = true;
 
     /// <summary>
+    /// Encurta escolhendo: em vez de uma versão só, o adaptador escreve outras 5 com as falas vizinhas à vista, as que
+    /// passam nas regras recebem uma nota de 1 a 5 no contexto e fica a de maior nota que mantém o sentido. Abaixo de
+    /// <see cref="NotaMinimaCurta"/> nenhuma entra e a completa fica. Experimental (docs/modelos.md).
+    /// </summary>
+    public bool EncurtarPeloContexto { get; set; }
+
+    /// <summary>Menor nota (1 a 5) que a versão curta precisa ter com <see cref="EncurtarPeloContexto"/>.</summary>
+    public double NotaMinimaCurta { get; set; } = 3.0;
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

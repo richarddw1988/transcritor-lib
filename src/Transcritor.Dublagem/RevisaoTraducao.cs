@@ -104,13 +104,25 @@ internal static partial class RevisaoTraducao
         return string.Join(' ', esta).Contains(string.Join(' ', seguinte), StringComparison.Ordinal);
     }
 
+    private static readonly HashSet<string> AbreviacoesConversa = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "vc", "vcs", "pq", "tb", "tbm", "td", "tds", "mt", "mto", "msm", "hj", "blz", "vlw", "qdo", "cmg", "ctg", "dps", "obg",
+    };
+
     /// <summary>
     /// Palavra abreviada no meio do texto: termina em ponto e a seguinte começa com minúscula ("Alim. a descartar", que
-    /// o modelo escreveu ao encurtar "alimentos sendo descartados" no Malcolm). A voz leria a abreviação como está.
+    /// o modelo escreveu ao encurtar "alimentos sendo descartados" no Malcolm), ou é abreviação de conversa escrita
+    /// ("Vc me precisa.", de "Você precisa de mim.", no Derry). A voz leria a abreviação como está.
     /// </summary>
     internal static bool TemAbreviacao(string texto)
     {
         var p = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (p.Any(x => x.Trim(',', '.', '!', '?', ';', ':', '"', '“', '”', '(', ')', '…') is var n
+            && n.Any(char.IsLower) && AbreviacoesConversa.Contains(n))) // "TB" e "MT", em maiúsculas, são sigla
+        {
+            return true;
+        }
+
         for (var i = 0; i + 1 < p.Length; i++)
         {
             if (p[i].Length >= 2 && p[i].EndsWith('.') && !p[i].EndsWith("..", StringComparison.Ordinal)

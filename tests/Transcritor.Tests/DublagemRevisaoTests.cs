@@ -1,9 +1,25 @@
 using Transcritor.Dublagem;
+using Transcritor.Traducao;
 
 namespace Transcritor.Tests;
 
 public sealed class DublagemRevisaoTests
 {
+    [Fact]
+    public void Nota_da_curta_e_a_media_pesada_pela_chance_de_cada_digito()
+    {
+        Assert.Equal(4.5, AdaptadorDublagemOllama.LerNota(new Dictionary<string, double> { ["5"] = Math.Log(0.3), ["4"] = Math.Log(0.3), ["Sim"] = 0 })!.Value, 6);
+        Assert.Null(AdaptadorDublagemOllama.LerNota(new Dictionary<string, double> { ["Sim"] = 0 }));
+    }
+
+    [Fact]
+    public void Versoes_curtas_saem_sem_vazia_repetida_nem_contagem()
+    {
+        Assert.Equal(["Precisa de mim.", "Cê precisa de mim."],
+            AdaptadorDublagemOllama.LerOpcoes("""{"curtas":["Precisa de mim. (15)","","Precisa de mim.","Cê precisa de mim."]}"""));
+        Assert.Empty(AdaptadorDublagemOllama.LerOpcoes("""{"curtas":["""));
+    }
+
     [Fact]
     public void Versao_curta_com_palavra_abreviada_e_recusada()
     {
@@ -11,6 +27,10 @@ public sealed class DublagemRevisaoTests
         Assert.True(RevisaoTraducao.TemAbreviacao("Alim. a descartar"));
         Assert.False(RevisaoTraducao.TemAbreviacao("Vão para quem precisa. Entendido?"));
         Assert.False(RevisaoTraducao.TemAbreviacao("Espera... não vai dar."));
+        Assert.True(RevisaoTraducao.TemAbreviacao("Vc me precisa."));
+        Assert.True(RevisaoTraducao.TemAbreviacao("Não sei, pq?"));
+        Assert.False(RevisaoTraducao.TemAbreviacao("O disco tem 2 TB."));
+        Assert.False(Dublador.AceitarCurta("You need me.", "Você precisa de mim.", "Vc me precisa.", 16));
         Assert.False(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Alim. a descartar"));
         Assert.True(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Comida no lixo"));
     }

@@ -98,6 +98,22 @@ public sealed class DublagemDubladorTests : IDisposable
 
         public List<PedidoEncurtar> Pedidos { get; } = [];
 
+        /// <summary>Versões com as vizinhas; nulo = o adaptador não faz (padrão da interface).</summary>
+        public Func<PedidoOpcoesCurtas, IReadOnlyList<string>>? Opcoes { get; init; }
+
+        public Func<PedidoNotaCurta, double?>? Nota { get; init; }
+
+        public List<PedidoOpcoesCurtas> PedidosOpcoes { get; } = [];
+
+        public Task<IReadOnlyList<string>> EncurtarOpcoesAsync(PedidoOpcoesCurtas pedido, CancellationToken cancellationToken)
+        {
+            PedidosOpcoes.Add(pedido);
+            return Task.FromResult(Opcoes?.Invoke(pedido) ?? []);
+        }
+
+        public Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken) =>
+            Task.FromResult(Nota?.Invoke(pedido));
+
         public List<PedidoAlongar> Alongamentos { get; } = [];
 
         public Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
@@ -920,6 +936,54 @@ public sealed class DublagemDubladorTests : IDisposable
         {
             Assert.Null(pedidos[1].MinimoCaracteres);
         }
+    }
+
+    [Theory]
+    [InlineData(4.0, 5.0, true, "Alguém precisa agir.")] // a de maior nota
+    [InlineData(5.0, 4.0, true, "Alguém devia agir já.")]
+    [InlineData(4.0, 5.0, false, "Alguém devia agir já.")] // a melhor perdeu o sentido: vale a seguinte
+    [InlineData(2.0, 2.9, true, null)] // nenhuma chega à nota mínima: fica a completa
+    public async Task Pelo_contexto_fica_a_curta_de_maior_nota_que_mantem_o_sentido(double notaDeSempre, double notaOutra, bool sentidoOutra, string? esperada)
+    {
+        const string longa = "Alguém tem que fazer alguma.";
+        const string deSempre = "Alguém devia agir já.";
+        const string outra = "Alguém precisa agir.";
+        var adaptador = new FakeAdaptador(_ => deSempre, sentido: p => p.Curta != outra || sentidoOutra)
+        {
+            Opcoes = _ => [outra, "Vc tem que agir já.", deSempre],
+            Nota = p => p.Curta == outra ? notaOutra : p.Curta == deSempre ? notaDeSempre : 5,
+        };
+        Dublador.Unidade Un(string original, string texto) => new([0], 0, 1, original, texto, null);
+        var tentativas = new List<string>();
+
+        var curta = await Dublador.EscolherCurtaAsync(
+            adaptador, [Un("Go.", "Vai."), Un("Somebody has to do something.", longa), Un("Done.", "Pronto.")], 1, 22, "en", "pt", 3.0,
+            tentativas, CancellationToken.None);
+
+        Assert.Equal(esperada, curta);
+        Assert.Contains("Vc tem que agir já. → regras", tentativas);
+        var pedido = Assert.Single(adaptador.PedidosOpcoes);
+        Assert.Equal([new FalaVizinha("Go.", "Vai.")], pedido.Antes);
+        Assert.Equal([new FalaVizinha("Done.", "Pronto.")], pedido.Depois);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Escolha_pelo_contexto_so_roda_com_a_opcao(bool ligada)
+    {
+        const string longa = "Alguém tem que fazer alguma.";
+        var adaptador = new FakeAdaptador(_ => "Alguém devia agir já.")
+        {
+            Opcoes = _ => ["Alguém precisa agir."],
+            Nota = p => p.Curta == "Alguém precisa agir." ? 5 : 4,
+        };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => (o.SilabasPorSegundoMaximas, o.EncurtarPeloContexto) = (4, ligada));
+
+        var r = await dublador.DublarAsync(Pedido(F(1, 2.5, "Somebody has to do something.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
+
+        Assert.Equal(ligada, adaptador.PedidosOpcoes.Count > 0);
+        Assert.Equal(ligada, r.Falas[0].Texto == "Alguém precisa agir.");
     }
 
     [Fact]

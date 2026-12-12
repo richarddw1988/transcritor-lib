@@ -243,3 +243,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   vem do literal dito com o tom: a tradução direta já a carrega. A única preferida com a intenção só trocou o registro
   ("Ah, não precisa levar tão a sério, não."). O juiz do sentido não pega ironia enfraquecida: para isso, só escuta.
   Se for mexer em ironia de novo, é na voz (tom, ênfase), não no texto.
+- **Curta mal escrita passa no juiz de sentido** (2026-12-11, Derry e Superman, 10 min): "Vc me precisa.", "Onde botão?" e
+  "Algumas coisas não podem usar." têm o sentido certo e saíram na dublagem. O `*.ajustes.json` mostra cada curta
+  tentada: leia as aceitas antes de mandar ouvir. A nota de contexto (`EncurtarPeloContexto`, desligada) resolve parte;
+  deixa passar sujeito trocado ("Sei que não direi isso.", de "Você sabe que..."). Para medir só o texto, sem dublar:
+  `dados/fala-curta/medir` (chama a escolha da própria lib nas falas já encurtadas, ~15 min de GPU).
+- Falas sobrepostas começam quase juntas: ao casar `ajustes.json` com `dublagem.json`, case pelo texto, não só pelo tempo.
