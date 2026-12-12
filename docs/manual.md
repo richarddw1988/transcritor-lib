@@ -570,7 +570,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      à completa, cabe no ritmo lento, uma palavra só... —, `tentativas` com o motivo de cada recusa e `razaoAlongada`).
      Toda fala que a lib tentou encurtar também entra (desde 2026-12-10): `razao` é o excesso (tempo ou sílabas por
      segundo, o maior), `decisao` encurtada, todas as curtas recusadas ou voltou à completa, `tentativas` com cada curta e
-     "aceita", "regras" ou "sentido mudou", e `razaoAlongada` a curta ÷ tempo.
+     "aceita", "regras" ou "sentido mudou", `razaoAlongada` a curta ÷ tempo e `gatilho` por que a fala foi mandada
+     encurtar (`motivo` "velocidade" ou "sílabas", `duracao` natural, `tempo` disponível, `aceleracao` e
+     `silabasPorSegundo` da completa).
      A versão curta também é
      recusada se trouxer muleta nova ("Posso te retornar depois, sabia?") ou se for só um pedaço da tradução sem uma
      palavra de conteúdo da ponta ("Ela quebrou." de "Ela quebrou meu celular.", "Evitada." de "Crise evitada."), ou se
