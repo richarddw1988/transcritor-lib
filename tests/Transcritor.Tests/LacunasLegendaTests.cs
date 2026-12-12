@@ -265,6 +265,53 @@ public sealed class LacunasLegendaTests
         Assert.Equal(62.45, corrigidas.Single(p => p.Texto == " Well,").Inicio);
     }
 
+    [Fact]
+    public void Nome_que_o_Whisper_nao_escreveu_entra_no_lugar_das_palavras_comuns()
+    {
+        // Derry (2026-12-12): "Mitig, what were those things?" saiu "Let me take. What were those things?".
+        var itens = LegendaSrt.Ler("""
+            1
+            00:04:26,000 --> 00:04:29,000
+            Mitig, what were those things?
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" Let", 266.2, 266.4, 0.9), new(" me", 266.4, 266.5, 1.0), new(" take.", 266.5, 266.9, 0.75), new(" What", 267.0, 267.2, 0.9),
+            new(" were", 267.2, 267.4, 0.9), new(" those", 267.4, 267.7, 0.9), new(" things?", 267.7, 268.1, 0.9),
+        };
+
+        var texto = string.Concat(LacunasLegenda.Corrigir(itens, palavras).Select(p => p.Texto));
+
+        Assert.StartsWith(" Mitig,", texto, StringComparison.Ordinal);
+        Assert.DoesNotContain("take", texto, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Frase_inventada_pelo_Whisper_na_musica_sai_e_palavra_repetida_nao_entra()
+    {
+        // Derry: "Transcription by CastingWords" logo depois de uma legenda que acaba 0,4 s depois do começo da frase.
+        var itens = LegendaSrt.Ler("""
+            1
+            00:05:27,000 --> 00:05:29,540
+            We should go.
+
+            2
+            00:05:40,000 --> 00:05:41,000
+            So what now?
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" We", 327.1, 327.3, 0.9), new(" should", 327.3, 327.6, 0.9), new(" go.", 327.6, 328.0, 0.9),
+            new(" Transcription", 329.16, 329.5, 0.25), new(" by", 329.5, 329.6, 0.95), new(" CastingWords", 329.6, 329.98, 0.92),
+            new(" So", 333.0, 333.2, 0.9), new(" what", 340.1, 340.3, 0.9), new(" now?", 340.3, 340.6, 0.9),
+        };
+
+        var texto = string.Concat(LacunasLegenda.Corrigir(itens, palavras).Select(p => p.Texto));
+
+        Assert.DoesNotContain("CastingWords", texto, StringComparison.Ordinal);
+        Assert.DoesNotContain("So So", texto, StringComparison.Ordinal);
+    }
+
     private static List<string> MontarTextos(IEnumerable<Palavra> palavras) =>
         [.. MontadorFrasesDe([new Palavra(" I'm", 140.57, 140.67, 0.9), new Palavra(" not", 140.67, 140.77, 0.9), new Palavra(" gonna", 140.77, 140.91, 0.9),
             new Palavra(" make", 140.91, 141.09, 0.9), new Palavra(" your", 141.09, 141.21, 0.9), .. palavras])];

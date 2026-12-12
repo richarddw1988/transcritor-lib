@@ -15,7 +15,7 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 7;
+    public const int Versao = 8;
 
     /// <summary>
     /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
@@ -305,12 +305,56 @@ internal static class LacunasLegenda
         }
 
         var saida = palavras.Cast<Palavra?>().ToArray();
+        TirarInventadas(palavras, ordenados, saida);
+        var ouvidas = new HashSet<string>(palavras.Select(p => string.Concat(Normalizar(p.Texto))), StringComparer.Ordinal);
         for (var b = 0; b < palavrasPorBloco.Count; b++)
         {
-            CorrigirBloco(palavras, palavrasPorBloco[b], legendaPorBloco[b], saida);
+            CorrigirBloco(palavras, palavrasPorBloco[b], legendaPorBloco[b], saida, ouvidas);
         }
 
         return [.. saida.OfType<Palavra>()];
+    }
+
+    /// <summary>
+    /// Frases que o Whisper inventa em trecho sem fala (música, silêncio), vindas das legendas de internet com que ele foi
+    /// treinado. No Derry (2026-12-12), "Transcription by CastingWords" saiu no meio da música e foi dublado.
+    /// </summary>
+    private static readonly string[][] Inventadas =
+    [
+        ["transcription", "by", "castingwords"],
+        ["thanks", "for", "watching"],
+        ["thank", "you", "for", "watching"],
+        ["please", "subscribe"],
+    ];
+
+    /// <summary>
+    /// Tira as frases de <see cref="Inventadas"/> que nenhuma legenda por perto (com <see cref="Folga"/>) diz: a frase é
+    /// do Whisper, não do filme.
+    /// </summary>
+    private static void TirarInventadas(IReadOnlyList<Palavra> palavras, List<ItemLegenda> itens, Palavra?[] saida)
+    {
+        var chaves = palavras.Select(p => string.Concat(Normalizar(p.Texto))).ToArray();
+        foreach (var frase in Inventadas)
+        {
+            for (var i = 0; i + frase.Length <= palavras.Count; i++)
+            {
+                if (!frase.Select((f, k) => chaves[i + k] == f).All(x => x))
+                {
+                    continue;
+                }
+
+                // Legenda vizinha que só encosta no começo (no Derry, a anterior acaba 0,4 s depois do começo da frase) não
+                // conta: só a legenda que diz a frase a salva.
+                var (de, ate) = (palavras[i].Inicio - Folga, palavras[i + frase.Length - 1].Fim + Folga);
+                if (!itens.Any(l => l.Inicio < ate && l.Fim > de && Normalizar(LegendaSrt.TextoFalado(l)).Contains(frase[^1], StringComparer.Ordinal)))
+                {
+                    for (var k = 0; k < frase.Length; k++)
+                    {
+                        saida[i + k] = null;
+                    }
+                }
+            }
+        }
     }
 
     private readonly record struct PalavraLegenda(string Texto, string Chave, int Item);
@@ -326,7 +370,8 @@ internal static class LacunasLegenda
         return b;
     }
 
-    private static void CorrigirBloco(IReadOnlyList<Palavra> palavras, List<int> indices, List<PalavraLegenda> legenda, Palavra?[] saida)
+    private static void CorrigirBloco(
+        IReadOnlyList<Palavra> palavras, List<int> indices, List<PalavraLegenda> legenda, Palavra?[] saida, HashSet<string> ouvidas)
     {
         if (indices.Count == 0 || legenda.Count == 0)
         {
@@ -390,7 +435,8 @@ internal static class LacunasLegenda
             else if (soWhisper.Count is > 0 and <= TrocaMaxima && soLegenda.Count is > 0 and <= TrocaMaxima
                 && (soLegenda.Count >= soWhisper.Count
                     || soWhisper.All(i => palavras[indices[i]].Confianca is < ConfiancaInventada)
-                    || Parecidas(string.Concat(soWhisper.Select(i => chaves[i])), string.Concat(soLegenda.Select(j => legenda[j].Chave)))))
+                    || Parecidas(string.Concat(soWhisper.Select(i => chaves[i])), string.Concat(soLegenda.Select(j => legenda[j].Chave)))
+                    || soLegenda.Any(j => NomeNaoOuvido(legenda[j], ouvidas))))
             {
                 // Cada palavra do Whisper fica com a sua fatia das palavras da legenda; com menos palavras na legenda,
                 // as primeiras ficam com uma cada e as que sobram saem ("want to" → "wanna", não "want wanna").
@@ -412,6 +458,24 @@ internal static class LacunasLegenda
         }
     }
 
+    /// <summary>Palavra mantida mais perto de <paramref name="i"/> na direção <paramref name="passo"/> (nula se não houver).</summary>
+    private static Palavra? Vizinha(Palavra?[] saida, int i, int passo)
+    {
+        for (var k = i + passo; k >= 0 && k < saida.Length; k += passo)
+        {
+            if (saida[k] is { } p)
+            {
+                return p;
+            }
+        }
+
+        return null;
+    }
+
+    private static string UltimaChave(string texto) => Normalizar(texto).LastOrDefault() ?? string.Empty;
+
+    private static string PrimeiraChave(string texto) => Normalizar(texto).FirstOrDefault() ?? string.Empty;
+
     /// <summary>
     /// Palavras que só a legenda tem continuam a palavra anterior (da mesma legenda, sem fim de sentença na legenda depois
     /// dela: "do that" + "thing.") ou abrem a seguinte (da mesma legenda: "No" + "problem").
@@ -420,6 +484,27 @@ internal static class LacunasLegenda
         IReadOnlyList<Palavra> palavras, List<int> indices, List<PalavraLegenda> legenda, Palavra?[] saida, List<int> soLegenda,
         int w0, int l0, int w1, int l1, int n)
     {
+        // A palavra que a legenda acrescenta e o Whisper disse logo antes (ou logo depois, em outro bloco) não entra de
+        // novo: no Derry (2026-12-12) saíam "So So what" e "to to survive".
+        var anteriorGlobal = w1 < n ? Vizinha(saida, indices[w1], -1) : null;
+        var seguinteGlobal = w0 >= 0 ? Vizinha(saida, indices[w0], +1) : null;
+        while (soLegenda.Count > 0 && anteriorGlobal is { } a && w1 < n && legenda[soLegenda[0]].Chave == UltimaChave(a.Texto)
+            && (w0 < 0 || indices[w1] - 1 != indices[w0]))
+        {
+            soLegenda = soLegenda.Skip(1).ToList();
+        }
+
+        while (soLegenda.Count > 0 && seguinteGlobal is { } d && w0 >= 0 && legenda[soLegenda[^1]].Chave == PrimeiraChave(d.Texto)
+            && (w1 >= n || indices[w0] + 1 != indices[w1]))
+        {
+            soLegenda = soLegenda.Take(soLegenda.Count - 1).ToList();
+        }
+
+        if (soLegenda.Count == 0)
+        {
+            return;
+        }
+
         var texto = string.Join(' ', soLegenda.Select(j => legenda[j].Texto));
         var continua = w0 >= 0 && soLegenda.All(j => legenda[j].Item == legenda[l0].Item) && !".?!".Contains(legenda[l0].Texto[^1], StringComparison.Ordinal);
         if (!continua && w1 < n && soLegenda.All(j => legenda[j].Item == legenda[l1].Item))
@@ -450,6 +535,14 @@ internal static class LacunasLegenda
             };
         }
     }
+
+    /// <summary>
+    /// Palavra da legenda com maiúscula que o Whisper não escreveu em nenhum ponto da transcrição: nome que ele não sabe
+    /// escrever e trocou por palavras comuns. No Derry (2026-12-12), "Mitig, what were those things?" saiu "Let me take.
+    /// What were those things?" (confiança 0,75 a 1,0), e a dublagem disse "Me deixa pegar".
+    /// </summary>
+    private static bool NomeNaoOuvido(PalavraLegenda p, HashSet<string> ouvidas) =>
+        p.Texto.Length > 1 && char.IsUpper(p.Texto[0]) && p.Chave.Length >= 3 && !ouvidas.Contains(p.Chave);
 
     /// <summary>Semelhança mínima de letras para a legenda trocar mais palavras do Whisper por menos ("want to" → "wanna": 0,5).</summary>
     public const double SemelhancaTroca = 0.5;
