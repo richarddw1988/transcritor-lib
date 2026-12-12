@@ -2924,6 +2924,9 @@ internal sealed partial class Dublador(
         }
     }
 
+    /// <summary>Menor tempo (s) que a última palavra da fala ganha depois do começo dela quando a energia fecha a boca antes.</summary>
+    internal const double UltimaPalavraMinima = 0.15;
+
     /// <summary>Até quanto depois do começo da 1ª palavra a subida da voz é procurada (segundos).</summary>
     internal const double ComecoSemSubida = 0.15;
 
@@ -2935,7 +2938,8 @@ internal sealed partial class Dublador(
     /// A régua é a dublagem profissional (Malcolm S01E01–04, 1.883 frases, dublagem brasileira contra o original): ela
     /// começa 0,18 s depois do começo da 1ª palavra do Whisper (22% a menos de 0,1 s dele) e 0,06 s depois da subida da
     /// energia (50% a menos de 0,1 s, 71% a menos de 0,2 s). A legenda profissional, que entra antes da fala para dar
-    /// tempo de ler, apontava o contrário.
+    /// tempo de ler, apontava o contrário. O fim nunca fica antes do começo da última palavra mais
+    /// <see cref="UltimaPalavraMinima"/>.
     /// </summary>
     internal static void AjustarPelaVoz(
         List<Unidade> unidades, BocaOriginal boca, bool comeco = true, bool fim = true, double atrasoComeco = 0)
@@ -2961,6 +2965,17 @@ internal sealed partial class Dublador(
             // ou um pouco depois do começo corrigido da 1ª palavra, o que for mais longe.
             var (subida, descida) = boca.Bordas(u.Inicio, u.Fim, Math.Max(u.Inicio + BocaOriginal.BuscaInicio, palavra + ComecoSemSubida));
             var novoFim = fim && descida is { } d ? Math.Min(proximo, d) : u.Fim;
+            if (fim && u.Palavras.Count > 1)
+            {
+                // A boca não fecha antes de a última palavra começar: no Derry (2026-12-12) a energia do canal central
+                // fechava cedo em falas curtas ("The two of us, then." de 0,78 s virava 0,27 s), a completa não cabia e
+                // era encurtada ou acelerada demais. Começo da última palavra pela mesma correção da primeira.
+                var ultima = u.Palavras[^1];
+                var inicioUltima = TempoFala.InicioPalavra(ultima);
+                novoFim = Math.Min(Math.Max(novoFim, inicioUltima + UltimaPalavraMinima), Math.Max(u.Fim, novoFim));
+                novoFim = Math.Min(novoFim, proximo);
+            }
+
             var novoInicio = u.Inicio;
             if (comeco)
             {

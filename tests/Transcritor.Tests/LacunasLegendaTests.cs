@@ -282,7 +282,7 @@ public sealed class LacunasLegendaTests
 
         var texto = string.Concat(LacunasLegenda.Corrigir(itens, palavras).Select(p => p.Texto));
 
-        Assert.StartsWith(" Mitig,", texto, StringComparison.Ordinal);
+        Assert.StartsWith(" Mitig, what were", texto, StringComparison.Ordinal);
         Assert.DoesNotContain("take", texto, StringComparison.Ordinal);
     }
 

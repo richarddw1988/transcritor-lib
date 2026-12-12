@@ -151,6 +151,23 @@ public sealed class DublagemBocaTests
     }
 
     [Fact]
+    public void Boca_nao_fecha_antes_da_ultima_palavra_comecar()
+    {
+        // Derry: "The two of us, then." (0,78 s); a energia do canal central cai 0,3 s depois do começo.
+        var palavras = new List<Palavra>
+        {
+            new(" The", 6.0, 6.12, 0.9), new(" two", 6.12, 6.3, 0.9), new(" of", 6.3, 6.38, 0.9), new(" us,", 6.38, 6.5, 0.9),
+            new(" then.", 6.5, 6.78, 0.9),
+        };
+        var unidades = new List<Dublador.Unidade> { new([0], 6.0, 6.78, "a", "a", null) { Palavras = palavras } };
+
+        Dublador.AjustarPelaVoz(unidades, Envelope((6.0, 6.3)), comeco: true, fim: true, atrasoComeco: 0.05);
+
+        Assert.True(unidades[0].Fim >= 6.5 + Dublador.UltimaPalavraMinima - 1e-9, $"fim {unidades[0].Fim}");
+        Assert.True(unidades[0].Fim <= 6.78 + 1e-9);
+    }
+
+    [Fact]
     public void Comeco_atrasado_do_reconhecimento_volta_para_onde_a_voz_abre()
     {
         // "I'm happy." no Malcolm: o Whisper marcou 92,22 s e a voz abre em 91,90 s.
