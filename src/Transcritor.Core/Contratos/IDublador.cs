@@ -236,6 +236,30 @@ public sealed record PedidoEncurtar(string Original, string Traducao, string Ori
     public int? MinimoCaracteres { get; init; }
 }
 
+/// <summary>Fala vizinha mandada como contexto: o original e o texto que vai ser dublado.</summary>
+public sealed record FalaVizinha(string Original, string Traducao);
+
+/// <summary>Pedido de várias versões curtas de uma fala, com as vizinhas, para a lib escolher (<see cref="PedidoNotaCurta"/>).</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Traducao">Tradução completa.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+/// <param name="MaximoCaracteres">Tamanho máximo de cada versão.</param>
+/// <param name="Antes">Falas anteriores, na ordem.</param>
+/// <param name="Depois">Falas seguintes, na ordem.</param>
+public sealed record PedidoOpcoesCurtas(
+    string Original, string Traducao, string Origem, string Destino, int MaximoCaracteres,
+    IReadOnlyList<FalaVizinha> Antes, IReadOnlyList<FalaVizinha> Depois);
+
+/// <summary>Pedido de nota de uma versão curta: alguém diria isso ali, com o sentido do original?</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Curta">Versão a avaliar.</param>
+/// <param name="Destino">Idioma da versão.</param>
+/// <param name="Antes">Falas anteriores, na ordem.</param>
+/// <param name="Depois">Falas seguintes, na ordem.</param>
+public sealed record PedidoNotaCurta(
+    string Original, string Curta, string Destino, IReadOnlyList<FalaVizinha> Antes, IReadOnlyList<FalaVizinha> Depois);
+
 /// <summary>Pedido para conferir se a versão curta de uma fala da dublagem diz o mesmo que o original.</summary>
 /// <param name="Original">Frase original.</param>
 /// <param name="Traducao">Tradução completa.</param>
@@ -311,6 +335,26 @@ public interface IAdaptadorDublagem
     string Identificador { get; }
 
     Task<string> EncurtarAsync(PedidoEncurtar pedido, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Várias versões curtas da fala, escritas com as vizinhas à vista. Vazio se não conseguiu ou se o adaptador não faz
+    /// isso (o padrão): a lib fica só com a de <see cref="EncurtarAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<string>> EncurtarOpcoesAsync(PedidoOpcoesCurtas pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    /// <summary>
+    /// Nota de 1 a 5 da versão curta no contexto (5 = o que se diria ali, com o sentido todo do original; 1 = escrita
+    /// errada ou outro sentido). Nula se não avaliou (o padrão).
+    /// </summary>
+    Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<double?>(null);
+    }
 
     /// <summary>
     /// A versão curta diz o mesmo que o original (mesma ação, mesmo sujeito, mesmo tipo de frase)? A lib recusa a curta

@@ -412,6 +412,9 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     {
         public List<PedidoDublagem> Pedidos { get; } = [];
 
+        /// <summary>Quantas falas cada dublagem devolve (uma por frase, de 3 em 3 s).</summary>
+        public int Frases { get; set; } = 2;
+
         public async Task<ResultadoDublagem> DublarAsync(PedidoDublagem pedido, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
         {
             Pedidos.Add(pedido);
@@ -424,7 +427,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
                 await File.WriteAllTextAsync(voz, "voz", cancellationToken);
             }
 
-            return new ResultadoDublagem(pedido.Saida!, pedido.Saida + ".dublagem.json", [Fala(0, 0, 2), Fala(1, 3, 5)]) { Voz = voz };
+            return new ResultadoDublagem(pedido.Saida!, pedido.Saida + ".dublagem.json", [.. Enumerable.Range(0, Frases).Select(i => Fala(i, 3 * i, (3 * i) + 2))]) { Voz = voz };
         }
     }
 
@@ -539,6 +542,37 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.Equal(2, interno.Pedidos.Count);
         Assert.Equal(SituacaoAvaliacao.PrecisaRevisao, r.Avaliacao!.Situacao);
         Assert.Equal(2, r.Avaliacao.GeralPorTentativa.Count);
+    }
+
+    [Fact]
+    public async Task Refeita_com_alguma_fala_melhor_tenta_a_terceira()
+    {
+        // 2ª tentativa: a fala 1 melhora e a 2 piora; no todo nada avança (mesmo número de graves), mas a 3ª vale a pena,
+        // e as duas ganham semente nova (a que piorou não volta à versão reprovada).
+        var avaliacao = new FakeAvaliacao(
+            _ => [Nota(9), Ruim(5), Ruim(6)],
+            _ => [Nota(9), Ruim(6), Ruim(4)],
+            _ => [Nota(9), Nota(9), Ruim(6)]);
+        var (dublador, interno, saida) = Criar(avaliacao);
+        interno.Frases = 3;
+
+        await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);
+
+        Assert.Equal(3, interno.Pedidos.Count);
+        Assert.All(interno.Pedidos[2].Correcoes!, c => Assert.Equal(3000, c.Semente));
+    }
+
+    [Fact]
+    public void Versao_da_fala_aprovada_ganha_e_entre_reprovadas_a_de_menos_problemas()
+    {
+        var aprovada = new VersaoFala(null, Nota(8.5), false, 1);
+        var reprovada = new VersaoFala(null, Ruim(9), true, 2);
+        Assert.True(AvaliacaoDublagem.FalaMelhor(aprovada, reprovada));
+        Assert.False(AvaliacaoDublagem.FalaMelhor(reprovada, aprovada));
+        var umProblema = new VersaoFala(null, Ruim(5) with { Problemas = ["a"] }, true, 1);
+        var doisProblemas = new VersaoFala(null, Ruim(7) with { Problemas = ["a", "b"] }, true, 2);
+        Assert.True(AvaliacaoDublagem.FalaMelhor(umProblema, doisProblemas));
+        Assert.False(AvaliacaoDublagem.FalaMelhor(umProblema, umProblema)); // empate não conta como melhora
     }
 
     [Fact]

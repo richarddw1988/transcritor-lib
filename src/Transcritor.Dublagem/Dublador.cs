@@ -2021,7 +2021,21 @@ internal sealed partial class Dublador(
 
         /// <summary>Voz alongada ÷ boca; nula sem alongada.</summary>
         public double? RazaoAlongada { get; init; }
+
+        /// <summary>Por que a fala foi mandada encurtar (nulo quando não foi).</summary>
+        public GatilhoEncurtar? Gatilho { get; init; }
     }
+
+    /// <summary>
+    /// Por que a completa foi mandada encurtar, para conferir depois sem refazer a conta (na escuta do Derry, 2026-12-12,
+    /// não dava para saber se foi a velocidade ou as sílabas por segundo).
+    /// </summary>
+    /// <param name="Motivo">"velocidade" (passa de <see cref="OpcoesDublagem.AceleracaoLimite"/>, ou da máxima na fala curta) ou "sílabas" (passa de <see cref="OpcoesDublagem.SilabasPorSegundoMaximas"/>).</param>
+    /// <param name="Duracao">Duração natural da voz da completa (s).</param>
+    /// <param name="Tempo">Tempo disponível (s).</param>
+    /// <param name="Aceleracao">Duração ÷ tempo.</param>
+    /// <param name="SilabasPorSegundo">Sílabas por segundo da completa encaixada.</param>
+    internal sealed record GatilhoEncurtar(string Motivo, double Duracao, double Tempo, double Aceleracao, double SilabasPorSegundo);
 
     /// <summary>Maior correção de volume de um personagem em relação ao filme (dB).</summary>
     internal const double VolumePersonagemMaximo = 6;
@@ -2183,11 +2197,18 @@ internal sealed partial class Dublador(
             // Fala curta (Kelly e a videochamada no Malcolm): na boca, sem passar de AceleracaoMaxima.
             var duracao = VozGerada.DuracaoAudivel(vozes[i]);
             var tempo = Curta(unidades[i]) ? Boca(unidades, i, duracaoTotal) : TempoSemEncurtar(unidades, i, duracaoTotal);
-            var excesso = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
-            excesso = Math.Max(excesso, ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas));
+            var porTempo = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
+            var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas);
+            var excesso = Math.Max(porTempo, porSilabas);
             if (excesso > 1)
             {
-                unidades[i] = unidades[i] with { Excesso = excesso };
+                unidades[i] = unidades[i] with
+                {
+                    Excesso = excesso,
+                    Gatilho = new GatilhoEncurtar(
+                        porTempo >= porSilabas ? "velocidade" : "sílabas", Math.Round(duracao, 3), Math.Round(tempo, 3),
+                        Math.Round(duracao / tempo, 3), Math.Round(CriterioAvaliacao.Silabas(unidades[i].Texto) / Math.Min(duracao, tempo), 2)),
+                };
                 lista.Add(i);
             }
         }
@@ -2418,6 +2439,20 @@ internal sealed partial class Dublador(
             var u = unidades[i];
             var maximo = Math.Max(10, (int)(u.Texto.Length / u.Excesso));
             var tentativas = new List<string>();
+            if (_opcoes.EncurtarPeloContexto)
+            {
+                var escolhida = await EscolherCurtaAsync(adaptador!, unidades, i, maximo, origem, destino, _opcoes.NotaMinimaCurta, tentativas, cancellationToken)
+                    .ConfigureAwait(false);
+                if (escolhida is not null)
+                {
+                    unidades[i] = u with { Texto = escolhida, Encurtada = true, Completa = u.Texto };
+                    aceitas.Add(i);
+                }
+
+                Registrar(escolhida is not null);
+                continue;
+            }
+
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
             curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
@@ -2440,13 +2475,18 @@ internal sealed partial class Dublador(
                 aceitas.Add(i);
             }
 
-            registro?.Add(i, new AdaptacaoAjuste(
-                Math.Round(u.Inicio, 3), Math.Round(u.Fim, 3), u.Texto, Math.Round(u.Excesso, 3), boa ? "encurtar pedido" : "todas as curtas recusadas")
-            {
-                Tentativas = tentativas,
-            });
+            Registrar(boa);
 
-            progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
+            void Registrar(bool aceita)
+            {
+                registro?.Add(i, new AdaptacaoAjuste(
+                    Math.Round(u.Inicio, 3), Math.Round(u.Fim, 3), u.Texto, Math.Round(u.Excesso, 3), aceita ? "encurtar pedido" : "todas as curtas recusadas")
+                {
+                    Tentativas = tentativas,
+                    Gatilho = u.Gatilho,
+                });
+                progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
+            }
 
             // As regras sem modelo primeiro; o modelo confere o sentido só da curta que passou nelas. No Malcolm (0:16),
             // "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?": mais curta, sem muleta, mas
@@ -2471,6 +2511,66 @@ internal sealed partial class Dublador(
         indices.AddRange(aceitas);
     }
 
+    /// <summary>Falas de cada lado que vão como contexto ao escolher a versão curta.</summary>
+    internal const int VizinhasCurta = 3;
+
+    /// <summary>
+    /// A melhor versão curta da fala (<see cref="OpcoesDublagem.EncurtarPeloContexto"/>), ou nula para ficar a completa. As
+    /// candidatas são a de sempre (<see cref="IAdaptadorDublagem.EncurtarAsync"/>) e as escritas com as vizinhas à vista,
+    /// estas só até <paramref name="maximo"/> caracteres. As regras vêm primeiro, depois a nota no contexto; o sentido é
+    /// conferido da maior nota para a menor e para na primeira que o mantém. Sem nota (adaptador que não avalia), a
+    /// candidata vale como <paramref name="notaMinima"/>, na ordem em que veio.
+    /// </summary>
+    internal static async Task<string?> EscolherCurtaAsync(
+        IAdaptadorDublagem adaptador, IReadOnlyList<Unidade> unidades, int i, int maximo, string origem, string destino,
+        double notaMinima, List<string> tentativas, CancellationToken cancellationToken)
+    {
+        var u = unidades[i];
+        var antes = Vizinhas(Math.Max(0, i - VizinhasCurta), i);
+        var depois = Vizinhas(i + 1, Math.Min(unidades.Count, i + 1 + VizinhasCurta));
+        var deSempre = await adaptador.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
+            .ConfigureAwait(false);
+        var outras = await adaptador.EncurtarOpcoesAsync(
+            new PedidoOpcoesCurtas(u.Original, u.Texto, origem, destino, maximo, antes, depois), cancellationToken).ConfigureAwait(false);
+
+        var candidatas = new List<(string Texto, double Nota)>();
+        foreach (var texto in outras.Where(o => o.Trim().Length <= maximo).Prepend(deSempre)
+            .Select(c => DivisaoFrase.ComLigacaoDoComeco(u.Texto, c).Trim()).Distinct(StringComparer.Ordinal))
+        {
+            if (!AceitarCurta(u.Original, u.Texto, texto, maximo))
+            {
+                tentativas.Add($"{texto} → regras");
+                continue;
+            }
+
+            var nota = await adaptador.NotaNoContextoAsync(new PedidoNotaCurta(u.Original, texto, destino, antes, depois), cancellationToken)
+                .ConfigureAwait(false) ?? notaMinima;
+            if (nota < notaMinima)
+            {
+                tentativas.Add(string.Create(CultureInfo.InvariantCulture, $"{texto} → nota {nota:0.0}"));
+                continue;
+            }
+
+            candidatas.Add((texto, nota));
+        }
+
+        foreach (var (texto, nota) in candidatas.OrderByDescending(c => c.Nota)) // ordenação estável: empate fica na ordem
+        {
+            var mesmo = await adaptador.MesmoSentidoAsync(new PedidoConferirCurta(u.Original, u.Texto, texto, origem, destino), cancellationToken)
+                .ConfigureAwait(false) != false;
+            tentativas.Add(string.Create(CultureInfo.InvariantCulture, $"{texto} → {(mesmo ? "aceita" : "sentido mudou")} (nota {nota:0.0})"));
+            if (mesmo)
+            {
+                return texto;
+            }
+        }
+
+        return null;
+
+        List<FalaVizinha> Vizinhas(int de, int ate) =>
+            [.. Enumerable.Range(de, Math.Max(0, ate - de)).Select(k => new FalaVizinha(unidades[k].Original, unidades[k].Texto))];
+    }
+
     /// <summary>
     /// Fração mínima do tamanho pedido que a versão curta precisa ter: o modelo encurta bem mais que o pedido ("Você quer
     /// saber como eu fiz isso?", máximo de 18 caracteres, virou "Como fiz?", com 9).
@@ -2481,7 +2581,9 @@ internal sealed partial class Dublador(
     /// A versão curta só entra se for mais curta (e não menos que <see cref="CurtaMinima"/> do tamanho pedido), sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
     /// abreviada que a completa não tinha, com todos os termos técnicos da completa, sem muleta nova ("Posso te retornar
     /// depois, sabia?", de "You know, I can call back later.") e sem cortar palavra de conteúdo de uma ponta da completa
-    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular.").
+    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular."), nem trocar negação
+    /// ou pessoa do discurso (<see cref="RevisaoTraducao.SentidoTrocado"/>: "Sei que não direi isso." de "Você sabe que eu
+    /// não vou dizer isso."). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -2492,7 +2594,8 @@ internal sealed partial class Dublador(
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
-        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0;
+        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
+        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0;
 
     /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, IReadOnlyList<float>> _vetoresReferencia = [];
@@ -3007,6 +3110,9 @@ internal sealed partial class Dublador(
 
         /// <summary>Quantas vezes a fala natural passa do tempo livre (preenchido antes de encurtar).</summary>
         public double Excesso { get; init; } = 1;
+
+        /// <summary>Por que foi mandada encurtar (vai para o ajustes.json).</summary>
+        public GatilhoEncurtar? Gatilho { get; init; }
 
         /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
         public string? Emocao { get; init; }

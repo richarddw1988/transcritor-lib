@@ -27,6 +27,10 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         {"type":"object","properties":{"curta":{"type":"string"}},"required":["curta"]}
         """).RootElement.Clone();
 
+    private static readonly JsonElement EsquemaOpcoes = JsonDocument.Parse("""
+        {"type":"object","properties":{"curtas":{"type":"array","items":{"type":"string"},"minItems":5,"maxItems":5}},"required":["curtas"]}
+        """).RootElement.Clone();
+
     private static readonly JsonElement EsquemaSentido = JsonDocument.Parse("""
         {"type":"object","properties":{"acao_original":{"type":"string"},"acao_curta":{"type":"string"},"acao_igual":{"type":"boolean"}},"required":["acao_original","acao_curta","acao_igual"]}
         """).RootElement.Clone();
@@ -82,6 +86,89 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             return pedido.Traducao;
         }
     }
+
+    public async Task<IReadOnlyList<string>> EncurtarOpcoesAsync(PedidoOpcoesCurtas pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var (idioma, pessoa) = Falantes(pedido.Destino);
+        var sistema =
+            $"You adapt a {idioma} translation for DUBBING: the new line must be spoken in less time, at most " +
+            $"{pedido.MaximoCaracteres} characters. Write 5 different versions. Each must keep the full meaning of the " +
+            "original (same subject, same action, same sentence type), fit the lines before and after, and be what " +
+            $"{pessoa} would really say aloud in that moment: complete words (never abbreviations), correct grammar. Remove " +
+            "only filler words, repetitions and redundant words; prefer shorter synonyms. Never drop or change names, " +
+            "numbers or technical terms. Answer only the JSON.";
+        var usuario = JsonSerializer.Serialize(
+            new
+            {
+                before = Vizinhas(pedido.Antes),
+                original = pedido.Original,
+                translation = pedido.Traducao,
+                after = Vizinhas(pedido.Depois),
+                max_characters = pedido.MaximoCaracteres,
+            }, Json);
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
+            EsquemaOpcoes,
+            maxTokens: 600,
+            cancellationToken).ConfigureAwait(false);
+        return LerOpcoes(resposta);
+    }
+
+    /// <summary>As versões da resposta, sem vazias, repetidas nem contagem no fim; vazio se a resposta não se lê.</summary>
+    internal static IReadOnlyList<string> LerOpcoes(string? resposta)
+    {
+        try
+        {
+            var curtas = JsonSerializer.Deserialize<RespostaOpcoes>(resposta ?? "{}", Json)?.Curtas ?? [];
+            return [.. curtas.Select(SemContagem).OfType<string>().Where(c => c.Length > 0).Distinct(StringComparer.Ordinal)];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    public async Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var (idioma, pessoa) = Falantes(pedido.Destino);
+        var sistema =
+            $"You review one line of a {idioma} dubbing script. Given the original line and the lines before and after, rate " +
+            $"the line from 1 to 5: 5 = exactly what {pessoa} would naturally say there, correct grammar, full meaning of the " +
+            "original, same subject; 3 = understandable but odd or missing something; 1 = broken grammar, abbreviation, or " +
+            "another meaning. Answer only the digit.";
+        var usuario = JsonSerializer.Serialize(
+            new { before = Vizinhas(pedido.Antes), original = pedido.Original, line = pedido.Curta, after = Vizinhas(pedido.Depois) }, Json);
+        return LerNota(await ollama.ChancesPrimeiroTokenAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", sistema), new MensagemChat("user", usuario)],
+            topo: 20,
+            cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Nota esperada: média dos dígitos 1 a 5 pesada pela chance de cada um; nula se nenhum apareceu.</summary>
+    internal static double? LerNota(IReadOnlyDictionary<string, double> logprobs)
+    {
+        double soma = 0, total = 0;
+        for (var nota = 1; nota <= 5; nota++)
+        {
+            if (logprobs.TryGetValue(nota.ToString(System.Globalization.CultureInfo.InvariantCulture), out var lp))
+            {
+                soma += nota * Math.Exp(lp);
+                total += Math.Exp(lp);
+            }
+        }
+
+        return total > 0 ? soma / total : null;
+    }
+
+    private static (string Idioma, string Pessoa) Falantes(string destino) =>
+        Idiomas.Normalizar(destino) == Idiomas.Portugues ? ("Brazilian Portuguese", "a Brazilian") : ("English", "an English speaker");
+
+    private static IEnumerable<object> Vizinhas(IReadOnlyList<FalaVizinha> falas) =>
+        falas.Select(f => new { original = f.Original, translation = f.Traducao });
 
     public async Task<bool?> MesmoSentidoAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
     {
@@ -425,6 +512,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         texto is null ? null : System.Text.RegularExpressions.Regex.Replace(texto, @"\s*[(\[]\d+(\s*(characters?|caracteres|chars?))?[)\]]\s*$", string.Empty).Trim();
 
     private sealed record Resposta(string? Curta);
+
+    private sealed record RespostaOpcoes(IReadOnlyList<string>? Curtas);
 
     private sealed record RespostaLonga(string? Longa);
 
