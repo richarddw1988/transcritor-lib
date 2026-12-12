@@ -573,7 +573,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      "aceita", "regras" ou "sentido mudou", e `razaoAlongada` a curta ÷ tempo.
      A versão curta também é
      recusada se trouxer muleta nova ("Posso te retornar depois, sabia?") ou se for só um pedaço da tradução sem uma
-     palavra de conteúdo da ponta ("Ela quebrou." de "Ela quebrou meu celular.", "Evitada." de "Crise evitada."); aí o modelo tenta de novo, sabendo o que foi
+     palavra de conteúdo da ponta ("Ela quebrou." de "Ela quebrou meu celular.", "Evitada." de "Crise evitada."), ou se
+     trocar negação ou pessoa ("Quero ir." de "Eu não quero ir.", "Sei que não direi isso." de "Você sabe que eu não vou
+     dizer isso."; é trava, a naturalidade não compensa); aí o modelo tenta de novo, sabendo o que foi
      recusado e sem etiqueta no fim ("sabia?", "né?"). Sem personagens, a forma dos dois gêneros
      ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.

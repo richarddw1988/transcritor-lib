@@ -2559,7 +2559,9 @@ internal sealed partial class Dublador(
     /// A versão curta só entra se for mais curta (e não menos que <see cref="CurtaMinima"/> do tamanho pedido), sem loop, sem número que a completa não tinha ("(71)" no fim), sem palavra
     /// abreviada que a completa não tinha, com todos os termos técnicos da completa, sem muleta nova ("Posso te retornar
     /// depois, sabia?", de "You know, I can call back later.") e sem cortar palavra de conteúdo de uma ponta da completa
-    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular.").
+    /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular."), nem trocar negação
+    /// ou pessoa do discurso (<see cref="RevisaoTraducao.SentidoTrocado"/>: "Sei que não direi isso." de "Você sabe que eu
+    /// não vou dizer isso."). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -2570,7 +2572,8 @@ internal sealed partial class Dublador(
         && (!RevisaoTraducao.TemAbreviacao(curta) || RevisaoTraducao.TemAbreviacao(completa))
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
-        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0;
+        && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
+        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0;
 
     /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, IReadOnlyList<float>> _vetoresReferencia = [];

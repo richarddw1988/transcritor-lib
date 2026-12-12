@@ -327,6 +327,84 @@ internal static partial class RevisaoTraducao
         return termos;
     }
 
+    /// <summary>Palavras que negam: a curta precisa negar se a completa nega, e não pode negar se a completa não nega.</summary>
+    private static readonly HashSet<string> Negacoes = new(StringComparer.Ordinal)
+    {
+        "não", "nao", "nunca", "jamais", "nem", "nada", "ninguém", "ninguem", "nenhum", "nenhuma", "nenhuns", "nenhumas",
+    };
+
+    /// <summary>
+    /// Pessoas do discurso que a versão curta precisa manter, pelas palavras que as marcam sem ambiguidade. Ficam de fora
+    /// a 1ª do singular e a 3ª ("Ela quebrou meu celular." → "Quebrou meu celular." é corte normal do português) e as
+    /// formas que servem a mais de uma pessoa ("seu", "lhe", "nos" de "em + os").
+    /// </summary>
+    private static readonly Dictionary<string, string> Pessoas = new(StringComparer.Ordinal)
+    {
+        ["você"] = "você", ["voce"] = "você", ["tu"] = "você", ["te"] = "você", ["ti"] = "você", ["contigo"] = "você",
+        ["teu"] = "você", ["tua"] = "você", ["teus"] = "você", ["tuas"] = "você", ["cê"] = "você",
+        ["vocês"] = "vocês", ["voces"] = "vocês", ["vós"] = "vocês",
+        ["nós"] = "nós", ["conosco"] = "nós", ["nosso"] = "nós", ["nossa"] = "nós", ["nossos"] = "nós", ["nossas"] = "nós",
+    };
+
+    private static readonly string[] PessoasDeDuas = ["a gente", "o senhor", "a senhora", "os senhores", "as senhoras"];
+
+    /// <summary>
+    /// Formas verbais comuns da 1ª pessoa do singular (sem "eu" escrito). Servem para ver se a curta passou a falar de
+    /// si o que a completa dizia de outra pessoa: "você sabe" → "sei".
+    /// </summary>
+    private static readonly HashSet<string> VerbosEu = new(StringComparer.Ordinal)
+    {
+        "sei", "sou", "estou", "tô", "vou", "tenho", "quero", "posso", "preciso", "faço", "digo", "acho", "gosto", "conheço",
+        "vejo", "devo", "odeio", "amo", "juro", "prometo", "entendo", "lembro", "falo", "penso", "espero", "fiz", "disse",
+        "fui", "tive", "quis", "pude", "vi", "consegui", "estive", "trouxe", "pus", "soube", "vim",
+    };
+
+    /// <summary>Quantas formas verbais da 1ª pessoa do singular o texto tem (lista acima e as terminadas em "-ei": "falei", "direi").</summary>
+    private static int ContarVerbosEu(string texto) =>
+        Palavras(texto).Count(p => VerbosEu.Contains(p) || (p.Length >= 5 && p.EndsWith("ei", StringComparison.Ordinal)));
+
+    private static HashSet<string> PessoasDe(string texto)
+    {
+        var palavras = Palavras(texto);
+        var pessoas = new HashSet<string>(palavras.Where(Pessoas.ContainsKey).Select(p => Pessoas[p]), StringComparer.Ordinal);
+        var junto = " " + string.Join(' ', palavras) + " ";
+        foreach (var duas in PessoasDeDuas.Where(d => junto.Contains(" " + d + " ", StringComparison.Ordinal)))
+        {
+            pessoas.Add(duas == "a gente" ? "nós" : duas.StartsWith("os ", StringComparison.Ordinal) || duas.StartsWith("as ", StringComparison.Ordinal) ? "vocês" : "você");
+        }
+
+        return pessoas;
+    }
+
+    /// <summary>
+    /// O que a versão curta trocou no sentido da completa, que nenhuma nota de naturalidade compensa: negação tirada ou
+    /// posta; pessoa do discurso (você, vocês, nós) posta; e pessoa tirada com a ação passada para quem fala ("Você sabe
+    /// que eu não vou dizer isso." → "Sei que não direi isso.", pedido do usuário, 2026-12-12). Vazia quando o sentido se
+    /// mantém.
+    /// </summary>
+    internal static IReadOnlyList<string> SentidoTrocado(string completa, string curta)
+    {
+        var problemas = new List<string>();
+        var negaCompleta = Palavras(completa).Any(Negacoes.Contains);
+        var negaCurta = Palavras(curta).Any(Negacoes.Contains);
+        if (negaCompleta != negaCurta)
+        {
+            problemas.Add(negaCompleta ? "tirou a negação" : "pôs negação");
+        }
+
+        var antes = PessoasDe(completa);
+        var depois = PessoasDe(curta);
+        // Tirar "você" escrito é normal ("Você quer saber como eu fiz isso?" → "Quer saber como fiz?"); só conta quando
+        // a curta passou a ter mais verbos na 1ª pessoa: a ação foi para quem fala ("Você sabe..." → "Sei...").
+        if (ContarVerbosEu(curta) > ContarVerbosEu(completa))
+        {
+            problemas.AddRange(antes.Except(depois).Select(p => $"tirou \"{p}\" e passou a ação para \"eu\""));
+        }
+
+        problemas.AddRange(depois.Except(antes).Select(p => $"pôs \"{p}\""));
+        return problemas;
+    }
+
     /// <summary>Termos de <see cref="TermosObrigatorios"/> que faltam na versão curta.</summary>
     internal static IReadOnlyList<string> TermosFaltando(string original, string traducao, string curta)
     {

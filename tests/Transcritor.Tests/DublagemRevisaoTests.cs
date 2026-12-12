@@ -56,6 +56,29 @@ public sealed class DublagemRevisaoTests
         Assert.True(Dublador.AceitarCurta(original, completa, curta));
     }
 
+    [Theory]
+    [InlineData("You know I'm not going to say that.", "Você sabe que eu não vou dizer isso.", "Sei que não direi isso.")]
+    [InlineData("I don't want to go.", "Eu não quero ir.", "Quero ir.")]
+    [InlineData("We did it.", "A gente conseguiu.", "Consegui.")]
+    [InlineData("I trust him.", "Eu confio nele.", "Não confio nele.")]
+    [InlineData("I told her.", "Eu contei para ela.", "Você contou para ela.")]
+    public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
+    {
+        Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
+        Assert.False(Dublador.AceitarCurta(original, completa, curta));
+    }
+
+    [Theory]
+    [InlineData("Eu não vou dizer isso.", "Não direi isso.")]
+    [InlineData("Você sabe que eu não vou.", "Cê sabe que não vou.")]
+    [InlineData("Nós vamos conseguir.", "A gente consegue.")]
+    [InlineData("Eu nunca disse isso.", "Não disse isso.")]
+    [InlineData("Ela quebrou meu celular.", "Quebrou meu celular.")]
+    [InlineData("O senhor está me ouvindo?", "Está me ouvindo?")]
+    [InlineData("Você quer saber como eu fiz isso?", "Quer saber como fiz?")]
+    public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
+        Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
+
     [Fact]
     public void Loop_da_traducao_e_apontado()
     {
