@@ -564,11 +564,14 @@ internal sealed class AvaliacaoDublagem(
     /// e, se o sentido não bate ou a voz não diz o texto numa fala encurtada ou alongada, a tradução completa sem adaptar.
     /// A emoção pedida não muda: sem modelo de emoção validado, a avaliação não sabe qual emoção pôr. As correções de
     /// tentativas anteriores das falas que agora passaram ficam, para a próxima tentativa repetir a interpretação
-    /// aprovada (a voz vem do cache). Fala sem medida não é refeita: outra voz não faz o medidor responder.
+    /// aprovada (a voz vem do cache). Fala sem medida não é refeita: outra voz não faz o medidor responder. Fala que
+    /// piorou em relação à melhor versão dela numa tentativa anterior (<paramref name="melhores"/>) volta àquela versão em
+    /// vez de ganhar outra semente: cada fala fica com o que já deu certo para ela, e a tentativa seguinte junta o melhor de
+    /// cada uma (pedido do usuário, 2026-12-12: a lib se corrigir sozinha).
     /// </summary>
     internal static IReadOnlyList<CorrecaoFala> Correcoes(
         IReadOnlyList<FalaDublada> falas, ResultadoAvaliacao avaliacao, IReadOnlyList<CorrecaoFala>? anteriores, int proximaTentativa,
-        double minima)
+        double minima, IReadOnlyDictionary<(int Frase, int Parte), VersaoFala>? melhores = null)
     {
         ArgumentNullException.ThrowIfNull(falas);
         ArgumentNullException.ThrowIfNull(avaliacao);
@@ -583,6 +586,15 @@ internal sealed class AvaliacaoDublagem(
 
             var n = a.Notas!;
             var anterior = lista.GetValueOrDefault((f.Frases[0], f.Parte));
+            if (melhores?.GetValueOrDefault((f.Frases[0], f.Parte)) is { } melhor && FalaMelhor(melhor, new VersaoFala(anterior, n, a.Reprovada, avaliacao.Tentativa)))
+            {
+                lista[(f.Frases[0], f.Parte)] = (melhor.Correcao ?? new CorrecaoFala(f.Frases[0], f.Parte)) with
+                {
+                    Motivo = $"piorou na tentativa {avaliacao.Tentativa}; volta à da tentativa {melhor.Tentativa}",
+                };
+                continue;
+            }
+
             lista[(f.Frases[0], f.Parte)] = new CorrecaoFala(f.Frases[0], f.Parte)
             {
                 Emocao = anterior?.Emocao,
@@ -593,6 +605,79 @@ internal sealed class AvaliacaoDublagem(
         }
 
         return [.. lista.Values.OrderBy(c => c.Frase).ThenBy(c => c.Parte)];
+    }
+
+    /// <summary>
+    /// A versão <paramref name="a"/> de uma fala é melhor que a <paramref name="b"/>: aprovada ganha de reprovada, medida de
+    /// sem medida, sem problema grave de com problema grave, menos problemas de mais e, empatadas, a de maior nota geral.
+    /// </summary>
+    internal static bool FalaMelhor(VersaoFala a, VersaoFala b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        if (a.Reprovada != b.Reprovada)
+        {
+            return !a.Reprovada;
+        }
+
+        if ((a.Notas is null) != (b.Notas is null))
+        {
+            return a.Notas is not null;
+        }
+
+        if (a.Notas is null || b.Notas is null)
+        {
+            return false;
+        }
+
+        if (a.Notas.ProblemaGrave != b.Notas.ProblemaGrave)
+        {
+            return !a.Notas.ProblemaGrave;
+        }
+
+        if (a.Notas.Problemas.Count != b.Notas.Problemas.Count)
+        {
+            return a.Notas.Problemas.Count < b.Notas.Problemas.Count;
+        }
+
+        return (a.Notas.Geral ?? double.MinValue) > (b.Notas.Geral ?? double.MinValue);
+    }
+
+    /// <summary>
+    /// Guarda, para cada fala, a melhor versão até agora (<see cref="FalaMelhor"/>), com a correção que a produziu.
+    /// Devolve quantas falas ficaram melhores que a melhor versão anterior delas.
+    /// </summary>
+    internal static int RegistrarMelhores(
+        Dictionary<(int Frase, int Parte), VersaoFala> melhores, IReadOnlyList<FalaDublada> falas, ResultadoAvaliacao avaliacao,
+        IReadOnlyList<CorrecaoFala>? usadas)
+    {
+        ArgumentNullException.ThrowIfNull(melhores);
+        ArgumentNullException.ThrowIfNull(falas);
+        ArgumentNullException.ThrowIfNull(avaliacao);
+        var porFala = (usadas ?? []).GroupBy(c => (c.Frase, c.Parte)).ToDictionary(g => g.Key, g => g.Last());
+        var melhoraram = 0;
+        foreach (var a in avaliacao.Falas)
+        {
+            var f = falas[a.Indice];
+            if (f.Frases.Count == 0)
+            {
+                continue;
+            }
+
+            var chave = (f.Frases[0], f.Parte);
+            var atual = new VersaoFala(porFala.GetValueOrDefault(chave), a.Notas, a.Reprovada, avaliacao.Tentativa);
+            if (!melhores.TryGetValue(chave, out var antes))
+            {
+                melhores[chave] = atual;
+            }
+            else if (FalaMelhor(atual, antes))
+            {
+                melhores[chave] = atual;
+                melhoraram++;
+            }
+        }
+
+        return melhoraram;
     }
 
     /// <summary>Semente da voz numa tentativa (a 1ª usa a de sempre; cada nova tentativa, outra).</summary>
@@ -608,3 +693,6 @@ internal sealed class AvaliacaoDublagem(
 
     private sealed record RespostaSentido(bool? Igual);
 }
+
+/// <summary>Uma versão de uma fala numa tentativa: a correção que a produziu (nula = a de sempre), as notas e se foi reprovada.</summary>
+internal sealed record VersaoFala(CorrecaoFala? Correcao, NotasFala? Notas, bool Reprovada, int Tentativa);
