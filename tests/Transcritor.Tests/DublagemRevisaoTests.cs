@@ -1,9 +1,25 @@
 using Transcritor.Dublagem;
+using Transcritor.Traducao;
 
 namespace Transcritor.Tests;
 
 public sealed class DublagemRevisaoTests
 {
+    [Fact]
+    public void Nota_da_curta_e_a_media_pesada_pela_chance_de_cada_digito()
+    {
+        Assert.Equal(4.5, AdaptadorDublagemOllama.LerNota(new Dictionary<string, double> { ["5"] = Math.Log(0.3), ["4"] = Math.Log(0.3), ["Sim"] = 0 })!.Value, 6);
+        Assert.Null(AdaptadorDublagemOllama.LerNota(new Dictionary<string, double> { ["Sim"] = 0 }));
+    }
+
+    [Fact]
+    public void Versoes_curtas_saem_sem_vazia_repetida_nem_contagem()
+    {
+        Assert.Equal(["Precisa de mim.", "Cê precisa de mim."],
+            AdaptadorDublagemOllama.LerOpcoes("""{"curtas":["Precisa de mim. (15)","","Precisa de mim.","Cê precisa de mim."]}"""));
+        Assert.Empty(AdaptadorDublagemOllama.LerOpcoes("""{"curtas":["""));
+    }
+
     [Fact]
     public void Versao_curta_com_palavra_abreviada_e_recusada()
     {
@@ -11,6 +27,10 @@ public sealed class DublagemRevisaoTests
         Assert.True(RevisaoTraducao.TemAbreviacao("Alim. a descartar"));
         Assert.False(RevisaoTraducao.TemAbreviacao("Vão para quem precisa. Entendido?"));
         Assert.False(RevisaoTraducao.TemAbreviacao("Espera... não vai dar."));
+        Assert.True(RevisaoTraducao.TemAbreviacao("Vc me precisa."));
+        Assert.True(RevisaoTraducao.TemAbreviacao("Não sei, pq?"));
+        Assert.False(RevisaoTraducao.TemAbreviacao("O disco tem 2 TB."));
+        Assert.False(Dublador.AceitarCurta("You need me.", "Você precisa de mim.", "Vc me precisa.", 16));
         Assert.False(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Alim. a descartar"));
         Assert.True(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Comida no lixo"));
     }
@@ -35,6 +55,31 @@ public sealed class DublagemRevisaoTests
         Assert.Empty(RevisaoTraducao.PontaCortada(completa, curta));
         Assert.True(Dublador.AceitarCurta(original, completa, curta));
     }
+
+    [Theory]
+    [InlineData("You know I'm not going to say that.", "Você sabe que eu não vou dizer isso.", "Sei que não direi isso.")]
+    [InlineData("I don't want to go.", "Eu não quero ir.", "Quero ir.")]
+    [InlineData("We did it.", "A gente conseguiu.", "Consegui.")]
+    [InlineData("I told her.", "Eu contei para ela.", "Você contou para ela.")]
+    public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
+    {
+        Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
+        Assert.False(Dublador.AceitarCurta(original, completa, curta));
+    }
+
+    [Theory]
+    [InlineData("Eu não vou dizer isso.", "Não direi isso.")]
+    [InlineData("Você sabe que eu não vou.", "Cê sabe que não vou.")]
+    [InlineData("Nós vamos conseguir.", "A gente consegue.")]
+    [InlineData("Eu nunca disse isso.", "Não disse isso.")]
+    [InlineData("Ela quebrou meu celular.", "Quebrou meu celular.")]
+    [InlineData("O senhor está me ouvindo?", "Está me ouvindo?")]
+    [InlineData("Você quer saber como eu fiz isso?", "Quer saber como fiz?")]
+    [InlineData("Você sabe do que eu tava falando?", "Sabe do que falei?")]
+    [InlineData("Tomara que a gente possa usar isso.", "Espero que possamos usar isso.")]
+    [InlineData("Isso foi fora do assunto.", "Não era pra falar isso.")]
+    public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
+        Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
 
     [Fact]
     public void Loop_da_traducao_e_apontado()

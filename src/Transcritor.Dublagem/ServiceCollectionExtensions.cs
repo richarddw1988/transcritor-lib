@@ -70,7 +70,8 @@ public static class ServiceCollectionExtensions
             sp.GetService<ISeparadorFundo>(),
             sp.GetService<IImpressaoVoz>(),
             sp.GetService<IConversorTimbre>(),
-            sp.GetService<IEstimadorAcustica>()),
+            sp.GetService<IEstimadorAcustica>(),
+            intencao: sp.GetService<IAnalisadorIntencao>()),
             sp.GetRequiredService<IOptions<OpcoesDublagem>>(),
             sp.GetService<IAvaliacaoDublagem>()));
         return services;

@@ -63,12 +63,42 @@ Barata, sem modelo: razão de tamanho fora de 0,5–2,0, n-gramas repetidos (loo
 Com modelo (opcional, a medir custo e acerto): "a tradução diz o mesmo que o original?" — sim/não + motivo.
 As falhas são traduzidas de novo, sem as frases vizinhas como contexto.
 
+Pergunta sem "?": o Whisper às vezes termina uma pergunta com ponto (Malcolm 0:21, "You've been stealing money from
+the church."; o ator sobe 6 semitons no fim) e a dublagem saía afirmação. Com legenda embutida no idioma falado, a
+frase que termina como uma frase da legenda com "?" vira pergunta antes de traduzir (`Dublador.PerguntasPelaLegenda`;
+nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo áudio ainda não serve
+(docs/treino.md, "Pergunta pelo áudio").
+
 ### 3. Encaixe no tempo sem acumular atraso
 
 - A voz é gerada com `duration` = tempo da fala natural ÷ aceleração necessária (nunca acima de `AceleracaoMaxima`).
 - Pode começar até 0,2 s antes e invadir a pausa seguinte; o atraso de uma frase **nunca passa** para as seguintes:
   se ainda não couber, a frase seguinte começa no seu horário e a anterior é acelerada até o limite duro
   (`AceleracaoLimite`, proposta 1,3×) e, por último, cortada no fim com fade (registrado no relatório).
+- Fala que caberia acelerando, mas passaria de `SilabasPorSegundoMaximas` (8 sílabas/s, o limite do juiz da voz) depois
+  do encaixe, também é encurtada (2026-12-10): o atropelo era a 1ª causa de reprovação do v17 nas 93 falas novas do
+  Thunderbolts. Nas falas atropeladas, o texto curto levou as vozes aprovadas de 5/30 para 22/30
+  (`dados/testes/traducao-janela/encurtar_medida.py`; 4 das 15 curtas caíram na conferência de sentido e ficaram inteiras).
+  Com a **tradução da própria lib** (dublagem de verdade, sem fundo, julgada fala a fala pela barreira;
+  `dados/testes/traducao-janela/lib/`): no trecho de 90 s do Malcolm, atropeladas 4 → 1, encurtadas 1 → 4, aprovadas
+  6 → 7 de 15; nas 15 falas atropeladas do Thunderbolts (recortes juntados, 36 falas para a lib), atropeladas só 6 → 5 e
+  aprovadas 17 → 18: a lib pediu mais curtas, mas 3 de 5 caíram nas regras (a curta abaixo de `CurtaMinima`, 60% do
+  tamanho pedido: "Portanto, você pode fazer alguma coisa a respeito agora." → "Então, pode agir agora.") e 2 no sentido.
+  O caso "right there" (th_2494) não chegou a ser medido: juntado aos vizinhos no recorte, a frase sumiu da tradução
+  ("…you almost killed all of us right there…" → "Tudo bem, então, cada um por si mesmo, é isso mesmo.").
+  A contagem "(67 characters)" que o modelo às vezes põe no fim da curta agora é tirada como a "(71)".
+  Isolada (sem grudar nas vizinhas), a th_2494 sai "You almost killed all of us right there." → "Você quase matou a gente
+  ali." (ênfase no fim, como o ator). Com `CurtaComMinimo` (a nova tentativa diz o mínimo de caracteres), as mesmas
+  falas do Thunderbolts: aprovadas 18 → 19, atropeladas 5 → 4, encurtadas 2 → 4; Malcolm 90 s igual (adotado).
+- Omissão na tradução (2026-12-10, `dados/testes/omissao/`): régua independente (qwen3:14b: falta conteúdo?, depois
+  "perda de informação" × redação) em pares inglês × português. Tradução do Mortal Kombat 2 inteiro (`--idioma en`,
+  750 frases): 32 marcadas como perda (4%); texto final das dublagens de 10 min do Malcolm e do Superman (310 falas):
+  29 (9%). Lendo amostras, a régua exagera: a maior parte é redação ou erro de tradução ("Are they magic fighting
+  pills?" → "pílulas para lutar contra magia"), e perda de informação de verdade fica em poucas por cento. A
+  conferência de sentido pega 10 de 32 e 8 de 29; perguntando também "deixou informação de fora?", 10 e 9, com 6+1
+  alarmes falsos em vez de 5+1 — não adotado. (A medida da tradução do Malcolm E01 foi descartada: sem `--idioma`, a
+  lib transcreveu a primeira faixa, a dublagem em português.) O "right there" que sumiu na th_2494 vinha do arquivo
+  de teste (recortes juntados), não da tradução da fala isolada.
 - Relatório por frase: aceleração, atraso, corte — para achar os pontos ruins sem ouvir 6 h.
 
 ### 4. Voz
@@ -111,7 +141,7 @@ falando". Regra do projeto: treinar um modelo que já usamos antes de baixar out
   código do pacote (`omnivoice.training`) para seguir uma etiqueta no fim da instrução: `portuguese accent, angry,
   shouting`. Etiquetas: emoção (neutral, happy, sad, angry, scared, surprised) e entrega (normal, shouting, whisper).
 - **Dados:** a faixa da dublagem brasileira dos títulos DUAL de `dados/videos`, sem a mídia de teste (Malcolm S01E01),
-  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treino-emocao`).
+  transcrita pela lib, voz separada do canal central e recortada por frase. Ficam locais (`dados/treinos/omnivoice/base-v1-v4`).
   Nunca `dados/gravacoes` (voz do usuário).
 - **Etiquetas:** `gemma3:12b` com o texto, 3 falas vizinhas de cada lado e o volume e o tom medidos como a lib mede
   (canal central a 8 kHz), relativos ao normal da voz; grito e sussurro só ficam se a medida confirmar
@@ -163,7 +193,8 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
    Cada medida fica em cache pelo áudio e pelo texto.
 3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10 (só informativas) e nos problemas graves: naturalidade, entonação e intensidade (comparadas com
    o ator, com folga para a diferença entre os idiomas: só perde nota a dublada que varia bem menos que ele), ritmo
-   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade e geral. Ênfase fica sem
+   (sílabas por segundo, aceleração do encaixe, pausa sobrando), sem monotonia, fidelidade (com a palavra ouvida com a
+   sílaba forte trocada como grave: a fala ganha outra semente na tentativa seguinte) e geral. Ênfase fica sem
    nota (não há medida validada). Variação de tom e de volume **não** vira nota de emoção.
 4. Liberada pelos defeitos medidos (escolha do usuário depois da calibração: o UTMOS não acompanhou o ouvido dele):
    nenhuma fala com problema grave, a fidelidade conferida em todas e nenhuma sem medida. A mídia vai para o nome
@@ -178,10 +209,30 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
    com o motivo.
 
 Problema grave: sentido trocado, voz que não diz o texto (chrF < 0,5), voz de mulher em fala de homem (ou o contrário),
-timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4× ou mais.
+timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4× ou mais; a voz que fala palavras da
+frase da amostra de referência que não estão no texto (o OmniVoice às vezes continua o texto da referência: "Os
+materiais do curso, você vai…"; `VazamentoReferencia`) e a última palavra do texto que o Whisper não ouviu no fim
+(`FimNaoOuvido`), desde 2026-12-07.
 
 Liberada quer dizer "nenhum defeito medido", não "soa natural" (calibração em docs/modelos.md, "Avaliação automática
 da dublagem").
+
+## Próximo passo: quem fala pelo vídeo (proposta, não aprovada)
+
+A impressão de voz (ECAPA) não decide quem fala em falas de menos de 1 s: no Malcolm, "Towel!" foi para um personagem
+que junta a Kelly, o Hal e outra menina, e falas de outras pessoas foram para a Kelly (números em
+[modelos.md](modelos.md), "Personagem e sentido pela cena"). A proposta é olhar o vídeo:
+
+1. Rostos de cada quadro (YuNet, OpenCV, MIT, < 1 MB), em 720p a cada 2 ou 3 quadros, com rastreamento por sobreposição
+   e corte de cena.
+2. Qual rosto está falando em cada fala (Light-ASD, MIT, ~1 M de parâmetros, mAP 94,1; ou LR-ASD, 94,45, licença a
+   conferir), pelo rosto recortado e o áudio.
+3. Os rostos agrupados por identidade (ex.: facenet-pytorch, MIT) viram os personagens; a voz de cada um continua vindo
+   da fala mais longa dele. Fala fora da tela ou de costas fica com a impressão de voz.
+
+Antes de adotar: medir num teste isolado no Malcolm S01E01 (falas certas por personagem contra o vídeo, VRAM e tempo) e
+registrar em modelos.md. Baixar os pesos precisa da aprovação do usuário. Treinar do zero não compensa; rótulos fracos
+dos títulos DUAL (boca em sincronia com a voz) servem para ajustar o modelo depois.
 
 ## Fora do escopo
 

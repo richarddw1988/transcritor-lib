@@ -2,7 +2,7 @@
 # Portas no host (todas presas a 127.0.0.1):
 #   Speaches        -> http://localhost:8000   (arquivo, REST compatível com OpenAI)
 #   WhisperLiveKit  -> ws://localhost:8001/asr (tempo real)
-#   Ollama          -> http://localhost:11434  (tradução)
+#   Ollama          -> http://localhost:11434  (tradução; compartilhado, compose próprio: docker/ollama/docker-compose.yml)
 #   Separador       -> http://localhost:8002   (voz separada da música e dos efeitos nos filmes; Demucs)
 #   Dublador        -> http://localhost:8003   (voz da dublagem: OmniVoice, clona a voz; ligado só ao dublar)
 #   Avaliador       -> http://localhost:8005   (ouve a dublagem e dá notas: Qwen2.5-Omni 7B em 4 bits; ligado só ao avaliar)
@@ -110,13 +110,15 @@ services:
     # OmniVoice (k2-fsa) + fine-tune pt-BR atrás de uma API HTTP pequena; ver docker/dublador. Parte da imagem do
     # separador (constrói o separador antes). Os pesos (~5,7 GB: base + pt-BR) são baixados no 1º pedido para o volume.
     # A lib liga o contêiner ao dublar e o desliga depois de ocioso (OpcoesDublagem.ConteinerDublador).
-    # DUBLADOR_LORA: adaptador de emoção (OpcoesDublagem.Emocao / dublar --emocao), treinado aqui, não baixado
+    # DUBLADOR_LORA: adaptador de voz (OpcoesDublagem.Emocao e CurvaAtor), treinado aqui, não baixado
     # (scripts/treino/emocao/README.md); sem a pasta no volume o serviço segue sem ele e tira as etiquetas da instrução.
+    # v17 desde 2026-12-10 (curva do ator em inglês; modelos/emocao-v17). Voltar ao v7: emocao/v7 aqui e
+    # CurvaAtor: false no appsettings.json (docs/modelos.md).
     build:
       context: ./docker/dublador
     image: transcritor/dublador:omnivoice-0.2.4
     environment:
-      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v4
+      DUBLADOR_LORA: /root/.cache/huggingface/emocao/v17
       # Conversor de timbre (OpcoesDublagem.ConverterTimbre, desligado por padrão): código e pesos do OpenVoice V2 copiados
       # para o volume (docs/manual.md, seção 3); sem a pasta, /timbre responde 501 e o resto funciona.
       DUBLADOR_OPENVOICE: /root/.cache/huggingface/openvoice
@@ -181,30 +183,6 @@ services:
               count: all
               capabilities: [gpu]
 
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:11434:11434"
-    environment:
-      OLLAMA_KEEP_ALIVE: "10m"
-      OLLAMA_CONTEXT_LENGTH: "8192"
-    volumes:
-      - ollama:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
 volumes:
   hf-cache-speaches:
   hf-cache-wlk:
@@ -216,4 +194,3 @@ volumes:
     name: transcritor-avaliador-cache
   sincronia-pesos:
     name: transcritor-sincronia-pesos
-  ollama:

@@ -102,3 +102,72 @@
   verbo ("Que que você tá olhando?" → "O que você vê?"). Antes de mandar ouvir uma rodada com emoção, compare no relatório
   as falas `encurtada` com as da rodada sem emoção e leia as que mudaram de texto: troca de sentido na curta aparece
   como defeito da dublagem com emoção, embora seja do encurtamento.
+- v7 (2026-12-02): 41 títulos dublados novos (29,4 h) somados aos 9 antigos deram 4.066 pares (v5: 1.238); o ganho na
+  bancada foi pequeno (pergunta −1,2 st, afirmação −2,7, risada com voz 0,70; timbre 0,657 contra 0,680 do v5) e o
+  sussurro seguiu sem efeito: 559 falas etiquetadas "whisper" viraram só 31 pares (falta referência neutra da mesma
+  voz). Mais horas de comédia e ação só trazem raiva e alegria; para sussurro e medo, escolha terror, suspense e drama.
+  Escuta: Lois melhor, risada 1:39 boa, 1:22 não; adotado pelo usuário no lugar do v4. Resíduo por fala (`residuo.py`):
+  11,7% das falas acima de −10 dB (Origem E02, Se Beber 3, Quarteto, Mortal Kombat 2); proposto cortar no v8.
+- **v8 (2026-12-03):** filmes de terror com pouca fala (Um Lugar Silencioso, Dia Um) quase não dão pares: 504 falas,
+  25 com emoção depois dos cortes; para sussurro, procure drama/suspense com muito diálogo baixo e limpo. Risadas pelo
+  áudio EN (detectores v4+v5) rendem 1–30 por título (comédias de cinema: Quase Irmãos 27, Se Beber 9–16) e o filtro de
+  mesmo som nas duas faixas tira pouco (claque das séries quase não passa pelo Demucs). Escolha o passo pela bancada:
+  o último (2400) inverteu pergunta e afirmação. Para dublar com outro adaptador, use cache novo sem os WAV (a chave da
+  voz não tem o adaptador). Na cadeia, `grep falhou` no log pega falhas de rodadas antigas: conte só as novas. O ffprobe
+  em .mp4 devolve "6," (campo vazio no fim): leia só o número.
+- **v9 (2026-12-04):** risada do ator em inglês como alvo (82, com referência neutra dele) não deu ar nem forma: no
+  nível do v8 1800 e com menos sementes sopradas. Poucas contra ~4 mil falas; meça a forma (`pulsos_risada.py`) das
+  risadas que entram antes de treinar. A imagem do dublador não tem ffmpeg: extraia o canal EN no Windows (FLAC 44,1
+  kHz) e leia por trecho. Faixa EN estéreo (Quase Irmãos, Origem, Um Lugar Silencioso): `pan=FC` dá silêncio; confira
+  os canais antes. A referência neutra pela ECAPA da voz dublada a 0,6 deixou metade sem referência; 0,5 serviu.
+  Treino longo: o Windows pode reiniciar à noite e o Docker Desktop voltar com o disco no padrão (C:); ver
+  `CustomWslDistroDir` em `%APPDATA%\Docker\settings-store.json` (o nosso: F:\Docker\wsl).
+- Teste direto no dublador (bancada própria, scripts de rodada): o pedido precisa de `"modelo": "edwixx/omnivoice-brpt-v15"`;
+  sem ele o servidor usa o `k2-fsa/OmniVoice` puro e o adaptador não carrega (lora.json pede o modelo pt-BR). Sinal:
+  braços com adaptadores diferentes dando números idênticos (2026-12-06, perdeu uma bancada inteira).
+- v11 (marcas de tom/ênfase por palavra no texto): o modelo aprende pouco a obedecer (r 0,38 → 0,46 na bancada, v10 0,42).
+  A espera longa de treino deve acordar a cada ≤45 min: o Remote Control encerra a sessão parada há 60 min.
+- v12 (curva contínua por um codificador): módulo novo junto do LoRA salvo pelo `lora.parametros` (nome `lora_curva.`);
+  começando de um adaptador antigo, o `--inicial` não exige os pesos dele; última camada em zero e lr próprio (1e-3) ou
+  ele não sai do lugar. Confira a norma dos pesos dele no 1º passo salvo (no v12: 0 → 1,9 em 500 passos). A perda de
+  avaliação oscila ±0,2 entre medições (113 pares, máscara sorteada): não decida por ela. Teste a geração com o
+  codificador em CPU com pesos aleatórios antes do treino longo (pega erro do servidor sem gastar GPU).
+- **Auditoria do "não ouço emoção" (2026-12-07, antes do v13):**
+  - a curva do treino precisa ser relativa à **referência do par** (`treinar.py --tons`). O "normal" de `prosodia.py`
+    (mediana das falas de voz parecida pela ECAPA) junta falas com a mesma emoção e apaga a subida: nos gritos/raiva,
+    0,01 st acima do "normal", contra 1,04 st (p75 3,7) acima da referência neutra; e o volume da curva era relativo à
+    própria fala. A dublagem manda a curva do ator relativa ao normal dele: o modelo nunca tinha visto isso;
+  - ampliar a curva na geração (1,5×, 2×) abre a faixa mas quebra a voz (estalos, picote; 0 de 8 sementes no 8:12b):
+    o modelo só obedece dentro do que treinou;
+  - referência emotiva da mesma voz não mudou a subida (0,80 contra 0,67 st, 6 falas) e CFG 3 não ajudou (0,11 st):
+    não vale trocar a referência da lib por isso; adaptador ligado × desligado: 0,67 × 0,48 st, faixa 7,2 × 6,1 st;
+  - dentro da fala, a faixa de tom do treino BR é a mesma em raiva e neutra (7,5 × 7,4 st): a emoção da dublagem BR
+    aparece no nível (tom/volume da fala), não na faixa; o ator EN do Malcolm tem 8,3 st;
+  - a perda do OmniVoice é a média por camada de código (`OmniVoice.forward`); dá para pesar quadros (o v13 usa
+    `--peso-enfase 1`: peso 2 onde a curva sai ±3 st ou +4 dB) calculando a perda no `forward_com_curva`;
+  - pausa e duração de palavra pelos tempos do Whisper não servem (ele estica a palavra sobre o silêncio): meça pela
+    energia; na voz separada o chão fica a −25/−35 dB do pico, use 18 dB abaixo da mediana da fala.
+
+## "Não ouço emoção" — o que o treino errava (2026-12-07, medido na v37 e nos rótulos do treino)
+- v37 (182 falas, tom relativo ao normal do personagem): nos 28 gritos o original sobe +4,8 st e a dublada +0,3 st;
+  nas 45 falas com emoção sem grito nem o ator muda o tom (−0,1 st). Meça sempre "o grito sobe?" antes de adotar.
+- A referência do treino (fala neutra REAL do dublador) não é a da lib (amostra sintética desenhada lendo a frase fixa
+  `Dublador.AmostraVoz`, a mesma para todas as falas do personagem). Bancadas e páginas com referência real medem um
+  cenário melhor que o da lib: ponha sempre um braço com a referência da lib.
+- Nos alvos BR, raiva/tristeza/alegria "normal" quase não mudam tom e volume (+0,6 / −0,7 / +1,8 st; ~0 dB); só o
+  grito muda (+6,6 st). Essas emoções estão na qualidade da voz (tensão, ar, rouquidão) e no ritmo: a curva sem
+  qualidade de voz não dá ao adaptador como aprendê-las.
+- Rótulo do treino vem do áudio (emotion2vec); o da lib, do gemma lendo o texto. Concordância não medida.
+
+- **Reforço de volume sintético (v16, 2026-12-09):** subir 5–8 dB numa palavra do alvo (áudio retokenizado + curva) faz o
+  modelo seguir o volume da curva na bancada (destaque certo 0,48 → 0,60), mas com a curva do ator em fala alta a voz
+  satura e estala (juiz 16 de 40 contra 29 do v15; 4:18a 0 de 8 mesmo com a curva a 0,7 ou no passo 1000). Antes de
+  repetir: limite o ganho total da fala (normalizar o pico, não só o RMS, no `reforco_volume.py`), reforce também
+  palavras para baixo (−dB), e rode as 5 falas do ator pelo juiz já no passo 500, não só a bancada.
+- A bancada usa a curva da própria profissional; as falas do ator usam a curva EN levada ao PT. Ganho numa não garante
+  na outra: meça sempre as duas antes de treinar mais.
+- Saturação da 4:18a no v16 (2026-12-09, medida nos WAV finais): a fala já é a mais alta do conjunto (RMS −19 dBFS contra
+  −23,5 das outras; pico −2,7 dBFS no v14/v15). O v16 sobe o pico para 0 dBFS (0,3‰ das amostras cortadas; passo 1000:
+  0,03‰) e também levanta os picos de 8m12b (−4,8 → −2,8) e 4m18b. A curva do ator na 4:18a não é mais extrema que a
+  das outras (volume p95 10,9 dB, máx. 13,3; 8m12b: 11,5 e 13,4): quem satura é o modelo, somando o reforço de +5–8 dB
+  do treino a uma fala já alta. Próximo reforço: limitar o ganho para o pico do alvo ficar abaixo de −3 dBFS.

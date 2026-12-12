@@ -1,11 +1,11 @@
 """Vozes para o treino do estimador de acústica (Fase 1): recortes de 1 a 4 s, mono, 24 kHz, float16.
 
-uso: python scripts/treino/acustica/dados.py --saida PASTA --cache PASTA_CACHE_OMNIVOICE --treino-emocao dados/treino-emocao
+uso: python scripts/treino/acustica/dados.py --saida PASTA --cache PASTA_CACHE_OMNIVOICE --treino-emocao dados/treinos/omnivoice/base-v1-v4
 
 Duas fontes, as duas sem rótulo de canal:
   - vozes secas do cache do OmniVoice (transcritor-dublagem-cache/**.wav, 24 kHz): o canal "zero" (sem sala nem aparelho);
-  - falas da dublagem profissional brasileira (canal central a 44,1 kHz em dados/treino-emocao/central, cortado pelas
-    frases da transcrição em dados/treino-emocao/midias), para a variedade de vozes e de timbres de quem fala.
+  - falas da dublagem profissional brasileira (canal central a 44,1 kHz em dados/treinos/omnivoice/base-v1-v4/central, cortado pelas
+    frases da transcrição em dados/treinos/omnivoice/base-v1-v4/midias), para a variedade de vozes e de timbres de quem fala.
 Fora de qualquer treino: Malcolm S01E01 (validação), Welcome to Derry e Superman (teste final). Truque de Mestre 3 e
 10% das vozes do cache ficam separados como teste sintético retido.
 

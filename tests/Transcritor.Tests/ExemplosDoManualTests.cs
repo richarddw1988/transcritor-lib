@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Transcritor.Arquivo;
 using Transcritor.Captura;
 using Transcritor.Core;
+using Transcritor.Core.Atuacao;
 using Transcritor.Core.Contratos;
 using Transcritor.Core.Modelos;
 using Transcritor.Dicionario;
@@ -42,6 +43,44 @@ public class ExemplosDoManualTests
         Assert.NotNull(sp.GetRequiredService<IDublador>());
         Assert.NotNull(sp.GetRequiredService<IAvaliacaoDublagem>());
         Assert.NotNull(sp.GetRequiredService<IMedidorVoz>());
+    }
+
+    // Só precisa compilar (seção 5.8, mapa de atuação).
+    internal static void MapaAtuacao(IReadOnlyList<double?> tons, IReadOnlyList<double> niveis)
+    {
+        // quadros de 40 ms: tom em semitons absolutos (12·log2 Hz; null sem voz) e nível em dBFS, medidos fora (Praat, librosa)
+        var quadros = new QuadrosVoz(tons, niveis);
+        PalavraTempo[] palavras = [new("eu", 0.0, 0.3), new("falei", 0.3, 0.8), new("não", 1.2, 2.0)]; // relativos à fala
+        AtuacaoFala a = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(TomSemitons: 90, NivelDb: -30));
+        Console.WriteLine($"{a.Instrucoes.TextoEnfase} | {a.Interpretacao.Comportamento} ({a.Interpretacao.ConfiancaComportamento:F2})");
+    }
+
+    // Só precisa compilar (seção 5.8, intenção pragmática).
+    internal static void IntencaoAtuacao(QuadrosVoz quadros, PalavraTempo[] palavras, IReadOnlyDictionary<string, double> emocoes)
+    {
+        var pistas = new PistasIntencaoTexto(ChanceNaoLiteral: 0.8, Sugerida: IntencaoPragmatica.Sarcasmo, ValenciaLiteral: 0.9);
+        AtuacaoFala comIntencao = MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), emocoes, pistas);
+        Console.WriteLine($"{comIntencao.Intencao.Tipo} ({comIntencao.Intencao.Nivel}): {string.Join("; ", comIntencao.Intencao.Pistas)}");
+        var comTrechos = comIntencao with
+        {
+            Trechos = [new TrechoAtuacao("eu falei", 0, 1, 0.0, 0.8) { Emocoes = new Dictionary<string, int> { ["raiva"] = 3 }, ExpressaoVocal = ["Voz elevada"], Intensidade = 3 }],
+        };
+        Console.WriteLine(comTrechos.Trechos.Count);
+    }
+
+    // Só precisa compilar (seção 5.8, intenção pelo texto com o gemma3-intencao).
+    internal static async Task<AtuacaoFala> IntencaoPeloTexto(
+        IServiceProvider sp, ResultadoTranscricao transcricao, int i, QuadrosVoz quadros, PalavraTempo[] palavras, CancellationToken ct)
+    {
+        var analisador = sp.GetRequiredService<IAnalisadorIntencao>();
+        IntencaoTexto texto = await analisador.AnalisarAsync(PedidoIntencao.DasFrases(transcricao.Frases, i), ct);
+        Console.WriteLine($"{texto.Tipo} {texto.ChanceNaoLiteral:F2} ({texto.Confianca})");
+        if (analisador is IDescarregavel d)
+        {
+            await d.DescarregarAsync(ct); // tira o modelo da GPU antes do dublador
+        }
+
+        return MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(90, -30), pistasTexto: texto.Pistas);
     }
 
     // Só precisa compilar (seção 5.7, app que toca a dublagem).
@@ -156,7 +195,7 @@ public class ExemplosDoManualTests
     // Seção 5.4.
     internal static async Task Dicionario(CancellationToken ct)
     {
-        using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario.db");
+        using var dicionario = DicionarioSqlite.Abrir(@"dados\dicionario\dicionario.db");
         IReadOnlyList<Verbete> sentidos = dicionario.Procurar("gave", origem: "en", destino: "pt");
         foreach (var v in sentidos)
         {
@@ -167,8 +206,8 @@ public class ExemplosDoManualTests
         Console.WriteLine($"{dicionario.TemHomofonos} {string.Join(", ", homofonos)} {dicionario.PosicaoFrequencia("nibbled", "en")}");
 
         ResumoImportacao resumo = await ImportadorWiktionary.ImportarAsync(
-            @"dados\kaikki-en.jsonl.gz", @"dados\kaikki-pt.jsonl.gz", @"dados\dicionario.db",
-            new ListasFrequencia(@"dados\en_50k.txt", @"dados\pt_br_50k.txt"), cancellationToken: ct);
+            @"dados\dicionario\kaikki-en.jsonl.gz", @"dados\dicionario\kaikki-pt.jsonl.gz", @"dados\dicionario\dicionario.db",
+            new ListasFrequencia(@"dados\dicionario\en_50k.txt", @"dados\dicionario\pt_br_50k.txt"), cancellationToken: ct);
         Console.WriteLine($"{resumo.TamanhoBytes} {resumo.Homofonos}");
     }
 

@@ -7,18 +7,19 @@
       1. Confere os pré-requisitos: .NET 10, Docker com GPU NVIDIA, ffmpeg/ffprobe, espaço do Docker e memória do WSL.
       2. Constrói as imagens do Speaches (a oficial 0.8.3 com uma correção), do WhisperLiveKit (não há imagem
          publicada), do separador de voz (Demucs, para filmes) e da voz da dublagem (OmniVoice) e sobe os serviços do
-         docker-compose.yml.
-      3. Espera cada serviço responder. No fim, deixa Speaches, Ollama, separador, dublador e WhisperLiveKit parados: a lib
-         liga cada um quando for usá-lo e o desliga depois de 5 min sem uso.
+         docker-compose.yml; o Ollama sobe pelo compose dele (docker/ollama/docker-compose.yml, projeto "ollama"),
+         compartilhado com outros programas da máquina, e fica no ar.
+      3. Espera cada serviço responder. No fim, deixa Speaches, separador, dublador e WhisperLiveKit parados: a lib
+         liga cada um quando for usá-lo e o desliga depois de 5 min sem uso. O Ollama fica no ar, sem modelo na GPU.
       4. Baixa os modelos que faltam: Whisper no Speaches, os modelos de tradução no Ollama (e o da correção, com
          -ComCorrecao), o do separador de voz (~320 MB) e os da dublagem (OmniVoice + fine-tune pt-BR, ~5,7 GB, e o
          gemma3:12b que encurta a tradução; -SemDublagem pula) e o UTMOS do medidor da dublagem (~400 MB, github.com;
          -SemAvaliador ou -SemDublagem pula).
       5. Compila a solução e roda "transcritor servicos" para confirmar tudo.
       6. Baixa o Wiktionary (kaikki.org, ~600 MB) e as listas de frequência (~1,3 MB) e gera o dicionário local em
-         dados/ (-SemDicionario pula).
+         dados/dicionario/ (-SemDicionario pula).
       7. Converte para ONNX, dentro de um contêiner Docker, os dois BERT dos homófonos e da conferência da correção
-         (dados/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
+         (dados/modelos/bert, ~1 GB; não precisa de Python nesta máquina; -SemHomofonos pula).
 
     Primeira vez: baixa ~53 GB (imagens + modelos + dicionário + BERT; ~61 GB com -ComCorrecao, ~51 GB com
     -SemDicionario -SemHomofonos; o separador de voz soma ~3 GB, -SemSeparadorVoz pula; a dublagem soma ~9 GB de pesos
@@ -72,12 +73,12 @@
 
 .PARAMETER SemDicionario
     Não baixa os dumps do Wiktionary (kaikki.org, ~600 MB, CC BY-SA) nem as listas de frequência do FrequencyWords
-    (en_50k.txt e pt_br_50k.txt, ~0,6 MB cada, CC BY-SA) e não gera dados/dicionario.db (dicionário inglês ↔ português
+    (en_50k.txt e pt_br_50k.txt, ~0,6 MB cada, CC BY-SA) e não gera dados/dicionario/dicionario.db (dicionário inglês ↔ português
     local, ~60 MB); só informa se ele existe. Sem o dicionário, os homófonos não rodam e a correção perde as sugestões
     de palavras parecidas.
 
 .PARAMETER SemHomofonos
-    Não gera dados/bert (~1 GB: google-bert/bert-base-cased e neuralmind/bert-base-portuguese-cased do huggingface.co,
+    Não gera dados/modelos/bert (~1 GB: google-bert/bert-base-cased e neuralmind/bert-base-portuguese-cased do huggingface.co,
     convertidos para ONNX num contêiner python:3.12-slim por scripts/exportar-bert.py; baixa ~1,3 GB na 1ª vez, entre
     imagem, PyTorch e modelos); só informa se existem. Sem eles, nem os homófonos (CorrigirHomofonos) nem a correção
     pelo modelo rodam (ela é conferida pelo BERT; Transcritor:Traducao:ConferirCorrecaoComBert).
@@ -94,7 +95,7 @@ param(
     [switch] $SoConferir,
     [switch] $SemTempoReal,
     [string] $ModeloTranscricao = 'Systran/faster-whisper-large-v3',
-    [string] $ModeloFrases = 'translategemma:12b',
+    [string] $ModeloFrases = 'hy-mt3:7b',
     [string] $ModeloFrasesTempoReal = 'translategemma:4b',
     [string] $ModeloPalavras = 'gemma3:4b',
     [switch] $ComAnaliseDeSentido,
@@ -225,7 +226,7 @@ if ($problemas.Count -gt 0 -and -not $SoConferir) {
 }
 
 # ---------------------------------------------------------------------------
-$servicos = @('speaches', 'ollama')
+$servicos = @('speaches')
 if (-not $SemTempoReal) { $servicos += 'whisperlivekit' }
 if (-not $SemSeparadorVoz) { $servicos += 'separador' }
 
@@ -302,13 +303,23 @@ if (-not $SoConferir -and $dockerOk) {
     Rodar-Programa { docker compose up -d @servicos }
     if ($LASTEXITCODE -ne 0) { Escrever-Falha 'docker compose up falhou (veja o log acima).'; exit 1 }
     Escrever-Ok "Contêineres no ar: $($servicos -join ', ')"
+
+    # Ollama compartilhado (projeto compose "ollama"): um contêiner "ollama" de antes, do projeto "transcritor", ocupa o nome.
+    $rotulosOllama = & docker inspect -f '{{json .Config.Labels}}' ollama 2>$null
+    if ($LASTEXITCODE -eq 0 -and "$rotulosOllama" -match '"com\.docker\.compose\.project":"transcritor"') {
+        Escrever-Falha 'O contêiner ollama ainda é o antigo, do projeto transcritor: rode "docker rm -f ollama" (os modelos ficam na pasta D:\Projetos\ollama\models) e este script de novo.'
+        exit 1
+    }
+    Rodar-Programa { docker compose -f (Join-Path $raiz 'docker/ollama/docker-compose.yml') up -d }
+    if ($LASTEXITCODE -ne 0) { Escrever-Falha 'Não consegui subir o Ollama (docker/ollama/docker-compose.yml; veja o log acima).'; exit 1 }
+    Escrever-Ok 'Ollama no ar (compartilhado, projeto ollama)'
 }
 
 # ---------------------------------------------------------------------------
 Escrever-Etapa '3. Serviços respondendo'
-# Speaches, Ollama e separador ficam parados até a lib precisar deles (GerenciadorConteineres liga na hora do uso e
+# Speaches e separador ficam parados até a lib precisar deles (GerenciadorConteineres liga na hora do uso e
 # desliga depois de 5 min sem uso): para conferir, liga os que estiverem parados e os para de novo no fim.
-$gerenciados = @('speaches', 'ollama')
+$gerenciados = @('speaches')
 if (-not $SemSeparadorVoz) { $gerenciados += 'separador' }
 $ligados = @()
 if ($dockerOk) {
@@ -318,6 +329,8 @@ if ($dockerOk) {
             if ($LASTEXITCODE -eq 0) { $ligados += $c }
         }
     }
+    # O Ollama é compartilhado e fica no ar: parado, liga e deixa ligado.
+    if ((& docker inspect -f '{{.State.Running}}' ollama 2>$null) -eq 'false') { $null = & docker start ollama 2>$null }
     if ($ligados) { Escrever-Ok "Ligados para conferir: $($ligados -join ', ')" }
 }
 $espera = if ($SoConferir -and -not $ligados) { 0 } else { 10 }
@@ -415,16 +428,16 @@ if (-not $SemDublagem -and $dockerOk -and (& docker images -q 'transcritor/dubla
         if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: pesos do OmniVoice baixados' }
         else { Escrever-Falha 'Não consegui baixar os pesos do OmniVoice.' }
     }
-    # Adaptador de emoção v4 (dublar --emocao; 40 MB, treinado aqui): vem no repositório (modelos/emocao-v4) e é copiado
+    # Adaptador de voz v17 (curva do ator e emoção; 41 MB, treinado aqui): vem no repositório (modelos/emocao-v17) e é copiado
     # para o volume, na pasta que o DUBLADOR_LORA do docker-compose.yml aponta, quando não está lá.
-    $null = & docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 -c 'test -f /root/.cache/huggingface/emocao/v4/lora.safetensors' 2>$null
-    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de emoção v4' }
-    elseif ($SoConferir) { Escrever-Falha 'Dublagem sem o adaptador de emoção v4 no volume (rode o script sem -SoConferir).' }
+    $null = & docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface transcritor/dublador:omnivoice-0.2.4 -c 'test -f /root/.cache/huggingface/emocao/v17/lora.safetensors' 2>$null
+    if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de voz v17' }
+    elseif ($SoConferir) { Escrever-Falha 'Dublagem sem o adaptador de voz v17 no volume (rode o script sem -SoConferir).' }
     else {
-        $origem = Join-Path $raiz 'modelos\emocao-v4'
-        Rodar-Programa { docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface -v "${origem}:/origem:ro" transcritor/dublador:omnivoice-0.2.4 -c 'mkdir -p /root/.cache/huggingface/emocao/v4 && cp /origem/lora.safetensors /origem/lora.json /root/.cache/huggingface/emocao/v4/' }
-        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de emoção v4 copiado para o volume' }
-        else { Escrever-Falha 'Não consegui copiar o adaptador de emoção (modelos\emocao-v4) para o volume do dublador.' }
+        $origem = Join-Path $raiz 'modelos\emocao-v17'
+        Rodar-Programa { docker run --rm --entrypoint sh -v transcritor-dublador-hf:/root/.cache/huggingface -v "${origem}:/origem:ro" transcritor/dublador:omnivoice-0.2.4 -c 'mkdir -p /root/.cache/huggingface/emocao/v17 && cp /origem/lora.safetensors /origem/lora.json /root/.cache/huggingface/emocao/v17/' }
+        if ($LASTEXITCODE -eq 0) { Escrever-Ok 'Dublagem: adaptador de voz v17 copiado para o volume' }
+        else { Escrever-Falha 'Não consegui copiar o adaptador de voz (modelos\emocao-v17) para o volume do dublador.' }
     }
 }
 
@@ -456,7 +469,15 @@ if ($ollamaNoAr) {
         elseif ($SoConferir) { Escrever-Falha "Ollama sem o modelo $modelo" }
         else {
             Write-Host "  Baixando $modelo no Ollama..."
-            Rodar-Programa { docker exec ollama ollama pull $modelo }
+            if ($modelo -eq 'hy-mt3:7b') {
+                # Não está na biblioteca do Ollama: vem do Hugging Face (GGUF da Tencent, Q4_K_M, 5,15 GB; o template de
+                # conversa vem no próprio arquivo) e ganha o nome curto que a lib usa.
+                $origemHy = 'hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M'
+                Rodar-Programa { docker exec ollama ollama pull $origemHy }
+                if ($LASTEXITCODE -eq 0) { Rodar-Programa { docker exec ollama ollama cp $origemHy $modelo } }
+                if ($LASTEXITCODE -eq 0) { $null = & docker exec ollama ollama rm $origemHy 2>$null; $global:LASTEXITCODE = 0 }
+            }
+            else { Rodar-Programa { docker exec ollama ollama pull $modelo } }
             if ($LASTEXITCODE -eq 0) { Escrever-Ok "Ollama: $modelo baixado" }
             else { Escrever-Falha "Não consegui baixar $modelo no Ollama." }
         }
@@ -498,7 +519,7 @@ if (-not $SoConferir -and $problemas.Count -eq 0) {
 # ---------------------------------------------------------------------------
 # Dicionário local: usado pela correção e pelos homófonos; -SemDicionario pula.
 Escrever-Etapa '6. Dicionário inglês-português'
-$pastaDados = Join-Path $raiz 'dados'
+$pastaDados = Join-Path $raiz 'dados/dicionario'
 $banco = Join-Path $pastaDados 'dicionario.db'
 $arquivosDicionario = @(
     @{ Nome = 'kaikki-en.jsonl.gz'; Url = 'https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz' },
@@ -555,7 +576,7 @@ else {
 # ---------------------------------------------------------------------------
 # Modelos BERT dos homófonos e da conferência da correção: convertidos para ONNX num contêiner, sem Python aqui.
 Escrever-Etapa '7. BERT dos homófonos e da correção'
-$pastaBert = Join-Path $pastaDados 'bert'
+$pastaBert = Join-Path $raiz 'dados/modelos/bert'
 $faltamBert = @('en', 'pt' | Where-Object {
         -not (Test-Path (Join-Path $pastaBert "$_\model.onnx")) -or -not (Test-Path (Join-Path $pastaBert "$_\vocab.txt")) })
 if ($faltamBert.Count -eq 0) {
@@ -593,7 +614,7 @@ if ($dockerOk) {
 Write-Host ''
 if ($problemas.Count -eq 0) {
     Write-Host 'Ambiente pronto.' -ForegroundColor Green
-    if ($ModeloTranscricao -ne 'Systran/faster-whisper-large-v3' -or $ModeloFrases -ne 'translategemma:12b' -or $ModeloFrasesTempoReal -ne 'translategemma:4b' -or $ModeloPalavras -ne 'gemma3:4b') {
+    if ($ModeloTranscricao -ne 'Systran/faster-whisper-large-v3' -or $ModeloFrases -ne 'hy-mt3:7b' -or $ModeloFrasesTempoReal -ne 'translategemma:4b' -or $ModeloPalavras -ne 'gemma3:4b') {
         Write-Host 'Lembre de pôr os mesmos modelos em src/Transcritor.Cli/appsettings.json (ou na configuração do seu app).' -ForegroundColor Yellow
     }
     Write-Host 'Teste:  dotnet run --project src/Transcritor.Cli -- arquivo C:\caminho\video.mp4 --saida Ambos'

@@ -348,12 +348,16 @@ internal static class DivisaoFrase
             return curta;
         }
 
-        // Maiúscula que o modelo pôs no começo sai, se a palavra vem em minúscula na completa (não é nome).
+        // Maiúscula que o modelo pôs no começo sai ("e Culpe o governo…" no Thunderbolts), a não ser que a palavra venha
+        // com maiúscula também na completa (nome: "pra Dewey ver…").
         var inicio = t.Split(' ', 2)[0];
+        var nome = completa.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)
+            .Any(p => p.Trim(Pontuacao).Equals(inicio.Trim(Pontuacao), StringComparison.Ordinal));
         var minuscula = char.ToLowerInvariant(inicio[0]) + inicio[1..];
-        var naCompleta = completa.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(minuscula, StringComparer.Ordinal);
-        return $"{primeira} {(naCompleta ? minuscula + t[inicio.Length..] : t)}";
+        return $"{primeira} {(nome ? t : minuscula + t[inicio.Length..])}";
     }
+
+    private static readonly char[] Pontuacao = ['.', ',', '!', '?', ';', ':', '"', '…'];
 
     private static bool Corte(Palavra palavra, Palavra seguinte) =>
         palavra.Texto.TrimEnd().EndsWith(',') || palavra.Texto.TrimEnd().EndsWith(';') || palavra.Texto.TrimEnd().EndsWith(':')

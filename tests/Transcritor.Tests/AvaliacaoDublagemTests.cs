@@ -123,6 +123,66 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Fact]
+    public void Palavra_com_a_silaba_forte_trocada_e_grave_mesmo_com_o_chrF_alto()
+    {
+        // Malcolm, v34, 3:05: o Whisper ouviu "delegácia" (o usuário, "deledegácia"); o chrF dava fidelidade 10.
+        const string texto = "Sou o único filho de vocês que não tem um registro na delegacia.";
+        const string ouvido = "Sou o único filho de vocês que não tem um registro na delegácia.";
+        var m = Boa(ouvido) with { Concordancia = CriterioAvaliacao.Concordancia(ouvido, texto) };
+
+        var n = CriterioAvaliacao.Notas(Fala(59, 184.01, 186.38, "I'm your only kid without a file at the police station.", texto), m, null);
+
+        Assert.True(m.Concordancia >= CriterioAvaliacao.ConcordanciaDez);
+        Assert.True(n.ProblemaGrave);
+        Assert.Equal(CriterioAvaliacao.AcentoTrocadoNota, n.Fidelidade);
+        Assert.Contains(n.Problemas, p => p.Contains("\"delegácia\"", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Ele está aqui.", "Ele esta aqui.")]            // palavra curta: o acento muda a palavra
+    [InlineData("Você tá olhando o quê?", "O que você está olhando?")]
+    [InlineData("A secretaria fechou.", "A secretaria fechou.")]
+    public void Acento_trocado_nao_pega_palavra_curta_nem_texto_igual(string ouvido, string texto) =>
+        Assert.Null(CriterioAvaliacao.AcentoTrocado(ouvido, texto));
+
+    [Fact]
+    public void Texto_da_amostra_de_referencia_falado_na_voz_e_grave()
+    {
+        // Testes da entonação (2026-12-06, v39, 0:33): o OmniVoice falou o fim da frase da amostra antes da fala.
+        const string texto = "Você vai mesmo colocar a sua mão dentro da mamãe e tirar esse bebê de dentro dela.";
+        const string ouvido = "Os materiais do curso, você vai mesmo colocar a sua mão dentro da mãe e tirar esse bebê de dentro dela.";
+        var m = Boa(ouvido) with { Concordancia = CriterioAvaliacao.Concordancia(ouvido, texto) };
+
+        var n = CriterioAvaliacao.Notas(Fala(1, 33.29, 37.67, "You're really gonna put your hand inside mom?", texto), m, null);
+
+        Assert.True(m.Concordancia >= CriterioAvaliacao.ConcordanciaGrave); // o chrF sozinho não reprovava
+        Assert.True(n.ProblemaGrave);
+        Assert.Contains(n.Problemas, p => p.Contains("amostra de referência", StringComparison.Ordinal) && p.Contains("materiais curso", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Do curso, você vai mesmo colocar a sua mão dentro da mamãe.", "Você vai mesmo colocar a sua mão dentro da mamãe.", "curso")]
+    [InlineData("Opcionais do curso. E agora, desta vez, eu quero decidir como a gente comemora.", "E agora, desta vez, eu quero decidir como a gente comemora.", "opcionais curso")]
+    [InlineData("É adquirir os materiais opcionais do plasma.", "A TV da vovó era plasma.", "adquirir materiais opcionais")]
+    public void Vazamento_da_amostra_aparece_nas_bordas_ou_em_varias_palavras(string ouvido, string texto, string esperadas) =>
+        Assert.Equal(esperadas, string.Join(' ', CriterioAvaliacao.VazamentoReferencia(ouvido, texto)));
+
+    [Theory]
+    [InlineData("A melhor forma de fazer isso é com calma.", "A melhor forma de fazer isso é com calma.")] // palavra da amostra que está no texto
+    [InlineData("Eu acho que essa forma de falar é estranha demais para mim.", "Eu acho que esse jeito de falar é estranho demais para mim.")] // uma só, no meio
+    public void Palavra_da_amostra_que_esta_no_texto_ou_sozinha_no_meio_nao_e_vazamento(string ouvido, string texto) =>
+        Assert.Empty(CriterioAvaliacao.VazamentoReferencia(ouvido, texto));
+
+    [Theory]
+    [InlineData("Ela comprou essa televisão em 2015, tá louco", "Ela comprou essa televisão em 2015, tá louco!", null)]
+    [InlineData("Isso deveria ter sido feito do lado de fora e longe do", "Isso deveria ter sido feito do lado de fora e longe do ventilador.", "ventilador")]
+    [InlineData("Eu vou pra casa.", "Eu vou pra casa agora.", "agora")]
+    [InlineData("Eles foram para lá.", "Eles foram pra lá.", null)] // "lá" curta demais para conferir
+    [InlineData("Eu falei com a Annette.", "Eu falei com o Annete.", null)] // nome próprio
+    public void Fim_nao_ouvido(string ouvido, string texto, string? esperada) =>
+        Assert.Equal(esperada, CriterioAvaliacao.FimNaoOuvido(ouvido, texto));
+
+    [Fact]
     public void Voz_de_mulher_em_fala_de_homem_e_timbre_que_muda_sao_graves()
     {
         var genero = CriterioAvaliacao.Notas(Fala(0, 0, 1.5), Boa() with { MulherDublada = 0.9, MulherOriginal = 0.05 }, null);
@@ -352,6 +412,9 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     {
         public List<PedidoDublagem> Pedidos { get; } = [];
 
+        /// <summary>Quantas falas cada dublagem devolve (uma por frase, de 3 em 3 s).</summary>
+        public int Frases { get; set; } = 2;
+
         public async Task<ResultadoDublagem> DublarAsync(PedidoDublagem pedido, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
         {
             Pedidos.Add(pedido);
@@ -364,7 +427,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
                 await File.WriteAllTextAsync(voz, "voz", cancellationToken);
             }
 
-            return new ResultadoDublagem(pedido.Saida!, pedido.Saida + ".dublagem.json", [Fala(0, 0, 2), Fala(1, 3, 5)]) { Voz = voz };
+            return new ResultadoDublagem(pedido.Saida!, pedido.Saida + ".dublagem.json", [.. Enumerable.Range(0, Frases).Select(i => Fala(i, 3 * i, (3 * i) + 2))]) { Voz = voz };
         }
     }
 
@@ -479,6 +542,37 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.Equal(2, interno.Pedidos.Count);
         Assert.Equal(SituacaoAvaliacao.PrecisaRevisao, r.Avaliacao!.Situacao);
         Assert.Equal(2, r.Avaliacao.GeralPorTentativa.Count);
+    }
+
+    [Fact]
+    public async Task Refeita_com_alguma_fala_melhor_tenta_a_terceira()
+    {
+        // 2ª tentativa: a fala 1 melhora e a 2 piora; no todo nada avança (mesmo número de graves), mas a 3ª vale a pena,
+        // e as duas ganham semente nova (a que piorou não volta à versão reprovada).
+        var avaliacao = new FakeAvaliacao(
+            _ => [Nota(9), Ruim(5), Ruim(6)],
+            _ => [Nota(9), Ruim(6), Ruim(4)],
+            _ => [Nota(9), Nota(9), Ruim(6)]);
+        var (dublador, interno, saida) = Criar(avaliacao);
+        interno.Frases = 3;
+
+        await dublador.DublarAsync(Pedido(saida), null, CancellationToken.None);
+
+        Assert.Equal(3, interno.Pedidos.Count);
+        Assert.All(interno.Pedidos[2].Correcoes!, c => Assert.Equal(3000, c.Semente));
+    }
+
+    [Fact]
+    public void Versao_da_fala_aprovada_ganha_e_entre_reprovadas_a_de_menos_problemas()
+    {
+        var aprovada = new VersaoFala(null, Nota(8.5), false, 1);
+        var reprovada = new VersaoFala(null, Ruim(9), true, 2);
+        Assert.True(AvaliacaoDublagem.FalaMelhor(aprovada, reprovada));
+        Assert.False(AvaliacaoDublagem.FalaMelhor(reprovada, aprovada));
+        var umProblema = new VersaoFala(null, Ruim(5) with { Problemas = ["a"] }, true, 1);
+        var doisProblemas = new VersaoFala(null, Ruim(7) with { Problemas = ["a", "b"] }, true, 2);
+        Assert.True(AvaliacaoDublagem.FalaMelhor(umProblema, doisProblemas));
+        Assert.False(AvaliacaoDublagem.FalaMelhor(umProblema, umProblema)); // empate não conta como melhora
     }
 
     [Fact]

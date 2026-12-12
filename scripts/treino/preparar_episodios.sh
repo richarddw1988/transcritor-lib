@@ -9,7 +9,7 @@ docker start separador >/dev/null
 until curl -s localhost:8002/health >/dev/null; do sleep 2; done
 for f in "$@"; do
   nome=$(basename "$f"); nome="${nome%.*}"; o="$D/$nome"; mkdir -p "$o"
-  si=$(ffprobe -v error -select_streams s -show_entries stream=index:stream_tags=title,language -of csv=p=0 "$f" | grep -n 'SDH' | head -1 | cut -d: -f1)
+  si=$(ffprobe -v error -select_streams s -show_entries stream=index:stream_tags=title,language -of csv=p=0 "$f" | grep -n 'eng' | grep 'SDH' | head -1 | cut -d: -f1)  # SDH em inglês (o Derry tem SDH em português antes)
   [ -z "$si" ] && si=$(ffprobe -v error -select_streams s -show_entries stream_tags=language -of csv=p=0 "$f" | grep -n 'eng' | head -1 | cut -d: -f1)
   [ -z "$si" ] && { echo "$nome: sem legenda em inglês, pulado"; continue; }
   ffmpeg -v error -y -i "$f" -map 0:s:$((si-1)) "$o/en-sdh.srt"

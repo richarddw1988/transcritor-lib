@@ -104,13 +104,25 @@ internal static partial class RevisaoTraducao
         return string.Join(' ', esta).Contains(string.Join(' ', seguinte), StringComparison.Ordinal);
     }
 
+    private static readonly HashSet<string> AbreviacoesConversa = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "vc", "vcs", "pq", "tb", "tbm", "td", "tds", "mt", "mto", "msm", "hj", "blz", "vlw", "qdo", "cmg", "ctg", "dps", "obg",
+    };
+
     /// <summary>
     /// Palavra abreviada no meio do texto: termina em ponto e a seguinte começa com minúscula ("Alim. a descartar", que
-    /// o modelo escreveu ao encurtar "alimentos sendo descartados" no Malcolm). A voz leria a abreviação como está.
+    /// o modelo escreveu ao encurtar "alimentos sendo descartados" no Malcolm), ou é abreviação de conversa escrita
+    /// ("Vc me precisa.", de "Você precisa de mim.", no Derry). A voz leria a abreviação como está.
     /// </summary>
     internal static bool TemAbreviacao(string texto)
     {
         var p = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (p.Any(x => x.Trim(',', '.', '!', '?', ';', ':', '"', '“', '”', '(', ')', '…') is var n
+            && n.Any(char.IsLower) && AbreviacoesConversa.Contains(n))) // "TB" e "MT", em maiúsculas, são sigla
+        {
+            return true;
+        }
+
         for (var i = 0; i + 1 < p.Length; i++)
         {
             if (p[i].Length >= 2 && p[i].EndsWith('.') && !p[i].EndsWith("..", StringComparison.Ordinal)
@@ -152,12 +164,20 @@ internal static partial class RevisaoTraducao
         return semAcento.Length > 5 ? semAcento[..5] : semAcento;
     }
 
-    /// <summary>Palavras de conteúdo da tradução que sumiram na versão nova.</summary>
+    /// <summary>
+    /// Palavras de conteúdo da tradução que sumiram na versão nova. A raiz de uma contida no começo da raiz da outra conta
+    /// como a mesma palavra: o mesmo verbo em outro tempo ("pode" e "poderá"). No Malcolm (v35, 2:54), o alongamento de
+    /// "Ele não pode vir com a gente, tem dever de casa." foi recusado duas vezes só por "poderá", e a voz da Kelly
+    /// acabou 0,76 s antes da boca.
+    /// </summary>
     internal static IReadOnlyList<string> ConteudoFaltando(string traducao, string nova)
     {
-        var nas = new HashSet<string>(Palavras(nova).Where(p => p.Length >= 4).Select(Raiz), StringComparer.Ordinal);
-        return Palavras(traducao).Where(p => p.Length >= 4 && !nas.Contains(Raiz(p))).ToList();
+        var nas = Palavras(nova).Where(p => p.Length >= 4).Select(Raiz).ToList();
+        return Palavras(traducao).Where(p => p.Length >= 4 && !nas.Any(r => MesmaRaiz(r, Raiz(p)))).ToList();
     }
+
+    private static bool MesmaRaiz(string a, string b) =>
+        a.StartsWith(b, StringComparison.Ordinal) || b.StartsWith(a, StringComparison.Ordinal);
 
     /// <summary>
     /// Muletas que soam estranhas acrescentadas pelo alongamento: no Malcolm, "Eles realmente querem vir, né?" (de "Do...
@@ -167,7 +187,16 @@ internal static partial class RevisaoTraducao
     private static readonly HashSet<string> MuletasEstranhas = new(StringComparer.Ordinal)
     {
         "né", "ne", "viu", "aí", "hein", "realmente", "sabe", "sabia", "right", "huh", "really",
+        // Alongando a v35 com os exemplos de recusa, o gemma passou a pôr "Ele disse, sim, ...", "duraram, veja, seis
+        // meses" e "certamente vai correr".
+        "sim", "veja", "certamente",
     };
+
+    /// <summary>
+    /// Muletas de mais de uma palavra que o alongamento põe ("..., eu sei, tem dever de casa.", "É eu, de fato.", "atrás do
+    /// meu perfume, pode ser.", "...grandiosos, sem igual."; v35, 4 versões por pedido).
+    /// </summary>
+    private static readonly string[] MuletasDeDuas = ["eu sei", "por favor", "de fato", "pode ser", "sem igual", "sem dúvida"];
 
     /// <summary>
     /// Pergunta de confirmação ou reforço no fim, que soa como o "né": "Isso é para exibir, não é mesmo?" (de "Is this
@@ -201,6 +230,9 @@ internal static partial class RevisaoTraducao
             }
         }
 
+        static int Vezes(string texto, string q) =>
+            System.Text.RegularExpressions.Regex.Count(" " + string.Join(' ', Palavras(texto).Select(p => p.Trim('.', ',', '!', '?'))) + " ", " " + q + " ");
+        lista.AddRange(MuletasDeDuas.Where(q => Vezes(nova, q) > Vezes(traducao, q)));
         return lista;
     }
 
@@ -293,6 +325,124 @@ internal static partial class RevisaoTraducao
         }
 
         return termos;
+    }
+
+    /// <summary>Palavras que negam: a curta precisa negar se a completa nega, e não pode negar se a completa não nega.</summary>
+    private static readonly HashSet<string> Negacoes = new(StringComparer.Ordinal)
+    {
+        "não", "nao", "nunca", "jamais", "nem", "nada", "ninguém", "ninguem", "nenhum", "nenhuma", "nenhuns", "nenhumas",
+    };
+
+    /// <summary>
+    /// Pessoas do discurso que a versão curta precisa manter, pelas palavras que as marcam sem ambiguidade. Ficam de fora
+    /// a 1ª do singular e a 3ª ("Ela quebrou meu celular." → "Quebrou meu celular." é corte normal do português) e as
+    /// formas que servem a mais de uma pessoa ("seu", "lhe", "nos" de "em + os").
+    /// </summary>
+    private static readonly Dictionary<string, string> Pessoas = new(StringComparer.Ordinal)
+    {
+        ["você"] = "você", ["voce"] = "você", ["tu"] = "você", ["te"] = "você", ["ti"] = "você", ["contigo"] = "você",
+        ["teu"] = "você", ["tua"] = "você", ["teus"] = "você", ["tuas"] = "você", ["cê"] = "você",
+        ["vocês"] = "vocês", ["voces"] = "vocês", ["vós"] = "vocês",
+        ["nós"] = "nós", ["conosco"] = "nós", ["nosso"] = "nós", ["nossa"] = "nós", ["nossos"] = "nós", ["nossas"] = "nós",
+    };
+
+    private static readonly string[] PessoasDeDuas = ["a gente", "o senhor", "a senhora", "os senhores", "as senhoras"];
+
+    /// <summary>
+    /// Formas verbais comuns da 1ª pessoa do singular (sem "eu" escrito). Servem para ver se a curta passou a falar de
+    /// si o que a completa dizia de outra pessoa: "você sabe" → "sei".
+    /// </summary>
+    private static readonly HashSet<string> VerbosEu = new(StringComparer.Ordinal)
+    {
+        "sei", "sou", "estou", "tô", "vou", "tenho", "quero", "posso", "preciso", "faço", "digo", "acho", "gosto", "conheço",
+        "vejo", "devo", "odeio", "amo", "juro", "prometo", "entendo", "lembro", "falo", "penso", "espero", "fiz", "disse",
+        "fui", "tive", "quis", "pude", "vi", "consegui", "estive", "trouxe", "pus", "soube", "vim",
+    };
+
+    private static bool VerboEu(string p) => VerbosEu.Contains(p) || (p.Length >= 5 && p.EndsWith("ei", StringComparison.Ordinal));
+
+    /// <summary>Palavras que podem ficar entre o "eu" e o verbo ("eu não vou", "eu já te disse").</summary>
+    private static readonly HashSet<string> EntreEuEVerbo = new(StringComparer.Ordinal) { "já", "também", "só", "ainda", "te", "me", "lhe", "o", "a", "se" };
+
+    /// <summary>
+    /// Quantas vezes o texto fala na 1ª pessoa do singular: formas verbais da lista acima e terminadas em "-ei" ("falei",
+    /// "direi"), mais cada "eu" cujo verbo não está na lista ("eu tava falando"), para "eu vou" não contar duas vezes.
+    /// </summary>
+    private static int ContarVerbosEu(string texto)
+    {
+        var palavras = Palavras(texto);
+        var n = 0;
+        for (var i = 0; i < palavras.Count; i++)
+        {
+            if (VerboEu(palavras[i]))
+            {
+                n++;
+            }
+            else if (palavras[i] == "eu")
+            {
+                var j = i + 1;
+                while (j < palavras.Count && (Negacoes.Contains(palavras[j]) || EntreEuEVerbo.Contains(palavras[j])))
+                {
+                    j++;
+                }
+
+                if (j >= palavras.Count || !VerboEu(palavras[j]))
+                {
+                    n++;
+                }
+            }
+        }
+
+        return n;
+    }
+
+    private static HashSet<string> PessoasDe(string texto)
+    {
+        var palavras = Palavras(texto);
+        var pessoas = new HashSet<string>(palavras.Where(Pessoas.ContainsKey).Select(p => Pessoas[p]), StringComparer.Ordinal);
+        if (palavras.Any(p => p.Length >= 5 && (p.EndsWith("amos", StringComparison.Ordinal) || p.EndsWith("emos", StringComparison.Ordinal) || p.EndsWith("imos", StringComparison.Ordinal))))
+        {
+            pessoas.Add("nós"); // verbo na 1ª do plural ("encontremos") mantém o "a gente"
+        }
+
+        var junto = " " + string.Join(' ', palavras) + " ";
+        foreach (var duas in PessoasDeDuas.Where(d => junto.Contains(" " + d + " ", StringComparison.Ordinal)))
+        {
+            pessoas.Add(duas == "a gente" ? "nós" : duas.StartsWith("os ", StringComparison.Ordinal) || duas.StartsWith("as ", StringComparison.Ordinal) ? "vocês" : "você");
+        }
+
+        return pessoas;
+    }
+
+    /// <summary>
+    /// O que a versão curta trocou no sentido da completa, que nenhuma nota de naturalidade compensa: negação tirada;
+    /// pessoa do discurso (você, vocês, nós) posta; e pessoa tirada com a ação passada para quem fala ("Você sabe
+    /// que eu não vou dizer isso." → "Sei que não direi isso.", pedido do usuário, 2026-12-12). Vazia quando o sentido se
+    /// mantém.
+    /// </summary>
+    internal static IReadOnlyList<string> SentidoTrocado(string completa, string curta)
+    {
+        var problemas = new List<string>();
+        var negaCompleta = Palavras(completa).Any(Negacoes.Contains);
+        var negaCurta = Palavras(curta).Any(Negacoes.Contains);
+        // Só a negação tirada: nas 80 curtas do Derry e do Superman, pôr negação só reescreveu ("Isso foi fora do
+        // assunto." → "Não era pra falar isso.").
+        if (negaCompleta && !negaCurta)
+        {
+            problemas.Add("tirou a negação");
+        }
+
+        var antes = PessoasDe(completa);
+        var depois = PessoasDe(curta);
+        // Tirar "você" escrito é normal ("Você quer saber como eu fiz isso?" → "Quer saber como fiz?"); só conta quando
+        // a curta passou a ter mais verbos na 1ª pessoa: a ação foi para quem fala ("Você sabe..." → "Sei...").
+        if (ContarVerbosEu(curta) > ContarVerbosEu(completa))
+        {
+            problemas.AddRange(antes.Except(depois).Select(p => $"tirou \"{p}\" e passou a ação para \"eu\""));
+        }
+
+        problemas.AddRange(depois.Except(antes).Select(p => $"pôs \"{p}\""));
+        return problemas;
     }
 
     /// <summary>Termos de <see cref="TermosObrigatorios"/> que faltam na versão curta.</summary>

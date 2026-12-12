@@ -4,7 +4,7 @@ using Transcritor.Traducao.Correcoes;
 
 namespace Transcritor.Tests;
 
-/// <summary>Só roda com os modelos convertidos em dados/bert (gerados por scripts/preparar-ambiente.ps1); senão, é pulado.</summary>
+/// <summary>Só roda com os modelos convertidos em dados/modelos/bert (gerados por scripts/preparar-ambiente.ps1); senão, é pulado.</summary>
 public sealed class FactComBertAttribute : FactAttribute
 {
     public FactComBertAttribute()
@@ -19,8 +19,8 @@ public sealed class FactComBertAttribute : FactAttribute
 
 public sealed class EscolhedorHomofonosBertTests : IDisposable
 {
-    /// <summary>dados/bert na raiz do repositório (o teste roda em tests/Transcritor.Tests/bin/...).</summary>
-    internal static readonly string Pasta = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "dados", "bert"));
+    /// <summary>dados/modelos/bert na raiz do repositório (o teste roda em tests/Transcritor.Tests/bin/...).</summary>
+    internal static readonly string Pasta = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "dados", "modelos", "bert"));
 
     private readonly EscolhedorHomofonosBert _bert = new(Options.Create(new OpcoesTraducao { PastaModelosHomofonos = Pasta }));
 

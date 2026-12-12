@@ -11,7 +11,7 @@ namespace Transcritor.Traducao;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Registra <see cref="ITradutor"/>, <see cref="IAnalisadorSentido"/> e <see cref="ICorretorTranscricao"/> (Ollama) e o cache de palavras em disco.</summary>
+    /// <summary>Registra <see cref="ITradutor"/>, <see cref="IAnalisadorSentido"/>, <see cref="IAnalisadorIntencao"/> e <see cref="ICorretorTranscricao"/> (Ollama) e o cache de palavras em disco.</summary>
     public static IServiceCollection AddTranscritorTraducao(this IServiceCollection services, Action<OpcoesTraducao>? configurar = null)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -42,6 +42,10 @@ public static class ServiceCollectionExtensions
         services.TryAddTransient<Analise.AnalisadorOllama>();
         services.TryAddTransient<IAnalisadorSentido>(sp => sp.GetRequiredService<Analise.AnalisadorOllama>());
         services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<Analise.AnalisadorOllama>());
+
+        services.TryAddTransient<Analise.AnalisadorIntencaoOllama>();
+        services.TryAddTransient<IAnalisadorIntencao>(sp => sp.GetRequiredService<Analise.AnalisadorIntencaoOllama>());
+        services.AddTransient<IServicoVerificavel>(sp => sp.GetRequiredService<Analise.AnalisadorIntencaoOllama>());
 
         services.TryAddTransient<AdaptadorDublagemOllama>();
         services.TryAddTransient<IAdaptadorDublagem>(sp => sp.GetRequiredService<AdaptadorDublagemOllama>());

@@ -225,6 +225,10 @@ public sealed class DublagemBocaTests
     [InlineData("pra integrar os softwares de gestão.", "Integrar os softwares.", "pra integrar os softwares.")]
     [InlineData("pra Dewey ver isso agora.", "Dewey ver isso.", "pra Dewey ver isso.")]
     [InlineData("pra integrar os softwares.", "pra integrar softwares.", "pra integrar softwares.")]
+    // Thunderbolts (2026-12-10): a curta emendada vinha "e Culpe o governo…" e "que Sem jeito.".
+    [InlineData("e que devemos culpar o governo dos EUA por sua investigação?", "Culpe o governo dos EUA pela investigação.", "e culpe o governo dos EUA pela investigação.")]
+    [InlineData("que isso", "Sem jeito.", "que sem jeito.")]
+    [InlineData("e o Bob disse que não.", "Bob negou.", "e Bob negou.")]
     [InlineData("Você sabe que posso retornar a ligação mais tarde.", "Posso te ligar depois.", "Posso te ligar depois.")]
     public void A_versao_curta_mantem_a_ligacao_do_comeco(string completa, string curta, string esperado) =>
         Assert.Equal(esperado, DivisaoFrase.ComLigacaoDoComeco(completa, curta));

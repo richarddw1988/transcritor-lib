@@ -1,6 +1,6 @@
 ---
 name: treinar-voz-emocao
-description: Treinar (ou retreinar) o adaptador de emoção da voz da dublagem da transcritor-lib — LoRA do OmniVoice pt-BR com as falas da dublagem brasileira dos títulos DUAL de dados/videos, etiquetadas pelo gemma3:12b — e decidir se adota. Use quando o usuário reclamar que a voz dublada "não tem expressão", "parece só lendo", grito/choro/sussurro sem emoção, pedir para treinar, ajustar ou medir a emoção da voz, acrescentar filmes ao treino, mudar as etiquetas de emoção, ou mexer em scripts/treino/emocao, docker/dublador/lora.py ou OpcoesDublagem.Emocao.
+description: Treinar (ou retreinar) o adaptador de emoção da voz da dublagem da transcritor-lib — LoRA do OmniVoice pt-BR com as falas da dublagem brasileira dos títulos DUAL de dados/videos, etiquetadas pelo gemma3:12b — e decidir se adota. Use quando o usuário reclamar que a voz dublada "não tem expressão", "parece só lendo", grito/choro/sussurro sem emoção, pedir para treinar, ajustar ou medir a emoção da voz, acrescentar filmes ao treino, mudar as etiquetas de emoção, ou mexer em scripts/treino/emocao, docker/dublador/lora.py, docker/dublador/curva.py ou OpcoesDublagem.Emocao — inclusive o adaptador que recebe a curva/ritmo do ator (v12, v13; a parte de prosódia e o juiz ficam na skill transferir-prosodia).
 ---
 
 # Treino de emoção da voz (OmniVoice + LoRA)
@@ -15,7 +15,7 @@ assim e como decidir.
   baixado. Se faltar algo (pacote, modelo), peça permissão com nome, origem e tamanho.
 - **Caber em 12 GB** junto com o resto, e a GPU só quando ninguém mais estiver usando: siga a skill `gpu-compartilhada`.
 - **Nunca** use `dados/gravacoes` (voz do usuário) nem como dado nem como referência de voz.
-- Dados e adaptadores ficam em `dados/treino-emocao/` (fora do Git). Só scripts, docs e números vão para o commit.
+- Dados e adaptadores ficam em `dados/treinos/omnivoice/<versão>/` (índice em `dados/treinos/LEIAME.md`) (fora do Git). Só scripts, docs e números vão para o commit.
 - Não escreva número que não mediu: "não medido".
 
 ## O fluxo
@@ -36,7 +36,10 @@ assim e como decidir.
 4. **Servidor** — copie `passo-N/` para o volume `transcritor-dublador-hf` (`/root/.cache/huggingface/emocao/vN`),
    `DUBLADOR_LORA` no compose, imagem com `lora.py`. Modo `emocao` (padrão): o adaptador só liga nas falas com
    etiqueta; as neutras saem iguais a antes.
-5. **Bancada** (`bancada.py`) com os passos salvos (`--guardar`) contra a versão sem adaptador: timbre (ECAPA com a
+5. **Bancada** — toda voz gerada para número passa por `juiz.bancada` (skill `transferir-prosodia`) e a média é só das
+   aprovadas; `bancada_atuacao.py` (11 tipos, fora do treino) e `bancada_prosodia.py`/`auditoria_emocao.py` já fazem.
+   O `bancada.py` roda no contêiner com os passos salvos (`--guardar`) contra a versão sem adaptador; julgue as vozes
+   que ele grava com `gerar_com_juiz.py` (braço só de juiz) antes de concluir. Timbre (ECAPA com a
    amostra) não pode cair; tom das falas com etiqueta menos o das neutras deve ir na direção da emoção (raiva e
    alegria acima, tristeza abaixo). O emotion2vec na voz gerada quase não acha emoção: não decida por ele.
 6. **Medir antes de adotar** (skill `avaliar-dublagem`, mesmos 10 min do Malcolm S01E01, `dublar ... --emocao`
@@ -56,5 +59,6 @@ assim e como decidir.
 
 ## Ao terminar
 
-Avise a sessão que esperava a GPU ("GPU livre"), apague de `dados/treino-emocao/lora/` os passos que não vão ser usados
+Limpe (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. Cada rodada fica em `dados\treino\emocao-vN`.
+Avise a sessão que esperava a GPU ("GPU livre"), apague de `dados/treinos/omnivoice/<versão>/lora/` os passos que não vão ser usados
 e acrescente em `references/licoes.md` o que pouparia tempo na próxima vez.

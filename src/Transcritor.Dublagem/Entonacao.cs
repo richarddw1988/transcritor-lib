@@ -1,3 +1,5 @@
+using Transcritor.Core.Contratos;
+
 namespace Transcritor.Dublagem;
 
 /// <summary>
@@ -17,6 +19,134 @@ internal static class Entonacao
     /// </summary>
     internal static double? Tom(ReadOnlySpan<short> amostras, int taxa)
     {
+        var tons = TonsPorPasso(amostras, taxa).Select(t => t.Tom).ToList();
+        if (tons.Count < 10)
+        {
+            return null;
+        }
+
+        tons.Sort();
+        return tons[tons.Count / 2];
+    }
+
+    /// <summary>
+    /// Tom (semitons acima de 1 Hz; nulo sem voz) e nível (dB) por quadro de 40 ms, 25 por segundo, como
+    /// scripts/treino/emocao/curvas.py mede a curva do ator para o adaptador: o tom do quadro é a mediana dos quadros de
+    /// 10 ms vozeados dentro dele, e salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta.
+    /// </summary>
+    internal static QuadrosVoz Quadros(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var n = (int)(amostras.Length / (double)taxa * QuadrosVoz.PorSegundo);
+        var dobrados = Dobrados(TonsPorPasso(amostras, taxa));
+        var tom = new double?[n];
+        var nivel = new double[n];
+        var q = taxa / QuadrosVoz.PorSegundo;
+        for (var k = 0; k < n; k++)
+        {
+            var dentro = dobrados.Where(t => t.Tempo >= k / (double)QuadrosVoz.PorSegundo && t.Tempo < (k + 1) / (double)QuadrosVoz.PorSegundo)
+                .Select(t => t.Tom).Order().ToList();
+            tom[k] = dentro.Count == 0 ? null : Math.Round(dentro.Count % 2 == 1 ? dentro[dentro.Count / 2] : (dentro[(dentro.Count / 2) - 1] + dentro[dentro.Count / 2]) / 2, 2);
+            double soma = 0;
+            for (var i = k * q; i < (k + 1) * q; i++)
+            {
+                soma += amostras[i] / 32768.0 * (amostras[i] / 32768.0);
+            }
+
+            nivel[k] = 20 * Math.Log10(Math.Sqrt(soma / q) + 1e-9);
+        }
+
+        return new QuadrosVoz(tom, nivel);
+    }
+
+    /// <summary>
+    /// Qualidade da voz por quadro de 40 ms, nula nos quadros sem tom: as três medidas de
+    /// scripts/treino/emocao/qualidade.py (o adaptador v18 as recebe relativas ao normal do personagem), com as contas da
+    /// lib: <c>incl</c> = dB da banda de 1 a 4 kHz menos a de 60 Hz a 1 kHz (esforço: sobe com voz tensa ou gritada, desce
+    /// com voz soprosa); <c>hnr</c> = 10·log10(r/(1−r)) da autocorrelação normalizada r no período (desce com ar,
+    /// rouquidão, choro); <c>trem</c> = |tom − tom suavizado em 70 ms| (sobe com voz trêmula). Por quadro, a mediana dos
+    /// quadros de 10 ms dentro dele.
+    /// </summary>
+    internal static QualidadeVoz Qualidade(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var n = (int)(amostras.Length / (double)taxa * QuadrosVoz.PorSegundo);
+        var tons = Dobrados(TonsPorPasso(amostras, taxa));
+        var passos = tons.Count;
+        var tremores = new double[passos];
+        for (var i = 0; i < passos; i++)
+        {
+            // Suavizado: média dos quadros de 10 ms vozeados a até 30 ms (7 quadros de 10 ms, como o SUAVE_TREM).
+            var perto = tons.Where(t => Math.Abs(t.Tempo - tons[i].Tempo) <= 0.0305).Select(t => t.Tom).ToList();
+            tremores[i] = Math.Abs(tons[i].Tom - perto.Average());
+        }
+
+        var incl = new double?[n];
+        var hnr = new double?[n];
+        var trem = new double?[n];
+        var q = taxa / QuadrosVoz.PorSegundo;
+        for (var k = 0; k < n; k++)
+        {
+            var dentro = Enumerable.Range(0, passos)
+                .Where(i => tons[i].Tempo >= k / (double)QuadrosVoz.PorSegundo && tons[i].Tempo < (k + 1) / (double)QuadrosVoz.PorSegundo).ToList();
+            if (dentro.Count == 0)
+            {
+                continue;
+            }
+
+            hnr[k] = Math.Round(Mediana(dentro.Select(i => 10 * Math.Log10(Math.Min(tons[i].R, 0.9999) / (1 - Math.Min(tons[i].R, 0.9999))))), 2);
+            trem[k] = Math.Round(Mediana(dentro.Select(i => tremores[i])), 2);
+            incl[k] = Inclinacao(amostras.Slice(k * q, q), taxa);
+        }
+
+        return new QualidadeVoz(incl, hnr, trem);
+    }
+
+    /// <summary>dB da banda de 1 a 4 kHz menos a de 60 Hz a 1 kHz num quadro (janela de Hann).</summary>
+    private static double Inclinacao(ReadOnlySpan<short> quadro, int taxa)
+    {
+        var n = quadro.Length;
+        double baixa = 0, alta = 0;
+        for (var b = 1; b <= n / 2; b++)
+        {
+            var f = b * taxa / (double)n;
+            if (f <= 60 || f > 4000)
+            {
+                continue;
+            }
+
+            double re = 0, im = 0;
+            for (var i = 0; i < n; i++)
+            {
+                var v = quadro[i] / 32768.0 * (0.5 - (0.5 * Math.Cos(2 * Math.PI * i / (n - 1))));
+                re += v * Math.Cos(2 * Math.PI * b * i / n);
+                im -= v * Math.Sin(2 * Math.PI * b * i / n);
+            }
+
+            if (f <= 1000)
+            {
+                baixa += (re * re) + (im * im);
+            }
+            else
+            {
+                alta += (re * re) + (im * im);
+            }
+        }
+
+        return Math.Round((10 * Math.Log10(alta + 1e-12)) - (10 * Math.Log10(baixa + 1e-12)), 2);
+    }
+
+    /// <summary>Salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta (como curvas.py).</summary>
+    private static List<(double Tempo, double Tom, double R)> Dobrados(List<(double Tempo, double Tom, double R)> tons)
+    {
+        var mediana = tons.Count > 0 ? tons.Select(t => t.Tom).Order().ElementAt(tons.Count / 2) : 0;
+        return [.. tons.Select(t => (t.Tempo, Math.Abs(t.Tom - mediana) > 9 ? t.Tom - (12 * Math.Round((t.Tom - mediana) / 12)) : t.Tom, t.R))];
+    }
+
+    /// <summary>
+    /// Tom (semitons acima de 1 Hz) de cada quadro vozeado de 40 ms a cada 10 ms, com o tempo do meio dele (s) e a
+    /// autocorrelação normalizada no período (0 a 1).
+    /// </summary>
+    private static List<(double Tempo, double Tom, double R)> TonsPorPasso(ReadOnlySpan<short> amostras, int taxa)
+    {
         var passo = Math.Max(1, (int)Math.Round(taxa / (double)Taxa));
         var x = new double[amostras.Length / passo];
         for (var i = 0; i < x.Length; i++)
@@ -34,7 +164,7 @@ internal static class Entonacao
         var quadro = (int)(0.04 * sr);
         var salto = (int)(0.01 * sr);
         var (menor, maior) = ((int)(sr / 450), (int)(sr / 70));
-        var tons = new List<double>();
+        var tons = new List<(double Tempo, double Tom, double R)>();
         for (var i = 0; i + quadro <= x.Length; i += salto)
         {
             var media = 0.0;
@@ -72,17 +202,21 @@ internal static class Entonacao
 
             if (lag > 0 && melhor / ac0 > 0.5)
             {
-                tons.Add(12 * Math.Log2(sr / lag));
+                // R para o HNR: normalizado pela energia das duas partes que se sobrepõem (como o Praat), senão o
+                // atraso encurta a soma e até um seno puro dá r ≈ (quadro − atraso)/quadro.
+                double e1 = 0, e2 = 0;
+                for (var k = 0; k + lag < quadro; k++)
+                {
+                    e1 += (x[i + k] - media) * (x[i + k] - media);
+                    e2 += (x[i + k + lag] - media) * (x[i + k + lag] - media);
+                }
+
+                var r = Math.Min(melhor / Math.Sqrt(Math.Max(e1 * e2, 1e-12)), 0.999999);
+                tons.Add(((i + (quadro / 2.0)) / sr, 12 * Math.Log2(sr / lag), r));
             }
         }
 
-        if (tons.Count < 10)
-        {
-            return null;
-        }
-
-        tons.Sort();
-        return tons[tons.Count / 2];
+        return tons;
     }
 
     /// <summary>
@@ -125,5 +259,18 @@ internal static class Entonacao
     {
         var v = valores.Order().ToList();
         return v.Count % 2 == 1 ? v[v.Count / 2] : (v[(v.Count / 2) - 1] + v[v.Count / 2]) / 2;
+    }
+}
+
+/// <summary>Qualidade da voz por quadro de 40 ms (<see cref="Entonacao.Qualidade"/>); nulo nos quadros sem tom.</summary>
+internal sealed record QualidadeVoz(double?[] Incl, double?[] Hnr, double?[] Trem)
+{
+    /// <summary>Mediana de cada medida nos quadros com voz (nula sem nenhum): o "med" de qualidade.py.</summary>
+    public (double? Incl, double? Hnr, double? Trem) Medianas => (Med(Incl), Med(Hnr), Med(Trem));
+
+    private static double? Med(double?[] v)
+    {
+        var c = v.OfType<double>().Order().ToList();
+        return c.Count == 0 ? null : c.Count % 2 == 1 ? c[c.Count / 2] : (c[(c.Count / 2) - 1] + c[c.Count / 2]) / 2;
     }
 }

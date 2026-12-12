@@ -1,0 +1,264 @@
+{
+  "r": 16,
+  "alpha": 32,
+  "alvos": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "modelo": "edwixx/omnivoice-brpt-v15",
+  "passos": 500,
+  "sotaque": "portuguese accent",
+  "resumo": {
+    "titulos": {
+      "capitao_america": {
+        "falas": 946,
+        "com_emocao": 138,
+        "neutras": 165,
+        "sem_fim_em_silencio": 316,
+        "sons": 12
+      },
+      "derry_e00": {
+        "falas": 163,
+        "com_emocao": 23,
+        "neutras": 37,
+        "sem_fim_em_silencio": 18,
+        "sons": 1
+      },
+      "lugar_silencioso": {
+        "falas": 28,
+        "com_emocao": 0,
+        "neutras": 0,
+        "sem_fim_em_silencio": 0,
+        "sons": 0
+      },
+      "lugar_silencioso_dia_um": {
+        "falas": 113,
+        "com_emocao": 4,
+        "neutras": 11,
+        "sem_fim_em_silencio": 8,
+        "sons": 0
+      },
+      "malcolm_e02": {
+        "falas": 317,
+        "com_emocao": 28,
+        "neutras": 35,
+        "sem_fim_em_silencio": 65,
+        "sons": 4
+      },
+      "malcolm_e03": {
+        "falas": 349,
+        "com_emocao": 54,
+        "neutras": 58,
+        "sem_fim_em_silencio": 86,
+        "sons": 3
+      },
+      "malcolm_e04": {
+        "falas": 378,
+        "com_emocao": 39,
+        "neutras": 29,
+        "sem_fim_em_silencio": 85,
+        "sons": 4
+      },
+      "mortal_kombat2": {
+        "falas": 580,
+        "com_emocao": 47,
+        "neutras": 73,
+        "sem_fim_em_silencio": 151,
+        "sons": 3
+      },
+      "origem_s04e02": {
+        "falas": 270,
+        "com_emocao": 5,
+        "neutras": 10,
+        "sem_fim_em_silencio": 18,
+        "sons": 0
+      },
+      "origem_s04e04": {
+        "falas": 331,
+        "com_emocao": 60,
+        "neutras": 54,
+        "sem_fim_em_silencio": 56,
+        "sons": 2
+      },
+      "quando_o_ceu": {
+        "falas": 1086,
+        "com_emocao": 244,
+        "neutras": 254,
+        "sem_fim_em_silencio": 208,
+        "sons": 5
+      },
+      "se_beber_1": {
+        "falas": 1059,
+        "com_emocao": 96,
+        "neutras": 141,
+        "sem_fim_em_silencio": 191,
+        "sons": 8
+      },
+      "se_beber_2": {
+        "falas": 975,
+        "com_emocao": 75,
+        "neutras": 106,
+        "sem_fim_em_silencio": 167,
+        "sons": 6
+      },
+      "se_beber_3": {
+        "falas": 782,
+        "com_emocao": 58,
+        "neutras": 74,
+        "sem_fim_em_silencio": 96,
+        "sons": 8
+      },
+      "silent_hill_regresso": {
+        "falas": 363,
+        "com_emocao": 31,
+        "neutras": 39,
+        "sem_fim_em_silencio": 32,
+        "sons": 5
+      },
+      "superman": {
+        "falas": 919,
+        "com_emocao": 78,
+        "neutras": 135,
+        "sem_fim_em_silencio": 185,
+        "sons": 1
+      },
+      "truque_de_mestre3": {
+        "falas": 1137,
+        "com_emocao": 98,
+        "neutras": 203,
+        "sem_fim_em_silencio": 346,
+        "sons": 2
+      }
+    },
+    "instrucoes": {
+      "portuguese accent, sad": 273,
+      "portuguese accent, angry, shouting": 89,
+      "portuguese accent, happy": 166,
+      "portuguese accent, angry": 132,
+      "portuguese accent, surprised": 180,
+      "portuguese accent, happy, shouting": 27,
+      "portuguese accent, scared": 40,
+      "portuguese accent, surprised, shouting": 56,
+      "portuguese accent, shouting": 67,
+      "portuguese accent, whisper": 34,
+      "[laughter]": 150,
+      "portuguese accent, sad, whisper": 8,
+      "portuguese accent, scared, whisper": 2,
+      "portuguese accent, surprised, whisper": 2,
+      "portuguese accent, scared, shouting": 3,
+      "portuguese accent, happy, whisper": 1,
+      "portuguese accent": 1424
+    },
+    "rotulos": "texto",
+    "por_classe": 2000,
+    "raivas_fracas": 148,
+    "raivas_fortes": 568,
+    "com_curva": 9440,
+    "residuo_fora": {
+      "capitao_america": 161,
+      "derry_e00": 20,
+      "lugar_silencioso": 8,
+      "lugar_silencioso_dia_um": 33,
+      "malcolm_e02": 9,
+      "malcolm_e03": 8,
+      "malcolm_e04": 12,
+      "mortal_kombat2": 78,
+      "origem_s04e02": 88,
+      "origem_s04e04": 46,
+      "quando_o_ceu": 38,
+      "se_beber_1": 59,
+      "se_beber_2": 159,
+      "se_beber_3": 293,
+      "silent_hill_regresso": 35,
+      "superman": 96,
+      "truque_de_mestre3": 51
+    },
+    "pico_fora": 9,
+    "excluidos": [
+      "himym_s08e01",
+      "himym_s08e02",
+      "himym_s08e03",
+      "himym_s08e04",
+      "himym_s08e05",
+      "himym_s08e06",
+      "himym_s08e07",
+      "himym_s08e08",
+      "himym_s08e09",
+      "himym_s08e10",
+      "himym_s08e11",
+      "himym_s08e12",
+      "himym_s08e13",
+      "himym_s08e14",
+      "himym_s08e15",
+      "himym_s08e16",
+      "himym_s08e17",
+      "himym_s08e18",
+      "himym_s08e19",
+      "himym_s08e20",
+      "himym_s08e21",
+      "himym_s08e22",
+      "himym_s08e23",
+      "himym_s08e24",
+      "quarteto_fantastico",
+      "quase_irmaos",
+      "sorveteiro",
+      "spider_noir_s01e01",
+      "spider_noir_s01e02",
+      "spider_noir_s01e03",
+      "spider_noir_s01e04",
+      "spider_noir_s01e05",
+      "spider_noir_s01e06",
+      "spider_noir_s01e07",
+      "spider_noir_s01e08",
+      "thunderbolts_TESTE"
+    ],
+    "reforcos": {
+      "perguntas_sobem": 0,
+      "sussurros": 0,
+      "sussurros_falsos": 0,
+      "pares_reforcados": 44,
+      "repetir": 2
+    }
+  },
+  "rotulos": "texto",
+  "sem_condicao": 0.1,
+  "lr": 0.0001,
+  "tokens_lote": 6000,
+  "acumular": 2,
+  "excluidos": [
+    "sorveteiro",
+    "thunderbolts_TESTE"
+  ],
+  "neutras": 4.0,
+  "sons": true,
+  "repetir_sons": 1,
+  "inicial": "/v17/lora/passo-1000",
+  "reforcos": false,
+  "repetir_reforco": 2,
+  "raiva_forte": [
+    3.0,
+    2.0
+  ],
+  "prosodia": false,
+  "sem_marca": 0.2,
+  "curvas": true,
+  "sem_curva": 0.2,
+  "deformar": 0.15,
+  "lr_curva": 0.001,
+  "ritmo": true,
+  "so_pausa": true,
+  "sem_ritmo": 0.2,
+  "tons": false,
+  "peso_enfase": 2.0,
+  "volume": false,
+  "fracao_volume": 0.5,
+  "peso_volume": 3.0,
+  "entradas_curva": 10,
+  "qualidade": true,
+  "sem_qualidade": 0.2
+}

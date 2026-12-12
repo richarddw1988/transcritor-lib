@@ -17,12 +17,21 @@ API (porta 8003):
                                      happy, sad, angry, scared, surprised; entrega: shouting, whisper)
                          lora        liga (true) ou desliga (false) o adaptador de emoção neste pedido; sem o campo,
                                      segue DUBLADOR_LORA_MODO
-                         semente     semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
+                         curva       só com adaptador treinado com curvas (v12): {"st": [...], "db": [...]}, tom (st acima
+                                     do normal da voz; null sem voz) e volume (dB em relação à média; null em silêncio)
+                                     do ator por quadro de 40 ms; é esticada para a duração da fala (curva.py)
+                                     v13: também "prog" (fração das letras já faladas, 0 a 1) e "pausa" (1 =
+                                     silêncio no meio) por quadro, do ator em inglês: o ritmo por palavra e as pausas
+                                     v14: também "incl", "hnr" e "trem" (qualidade da voz do ator relativa ao normal
+                                     dele, scripts/treino/emocao/qualidade.py)
+                         guia        força do CFG (padrão 2,0); só para medir
+                         semente    semente aleatória (padrão 0): o mesmo pedido gera sempre o mesmo áudio
                        Resposta: WAV PCM 16 bits, 24 kHz, mono.
   POST /impressao   -> corpo: WAV com a fala de uma pessoa (qualquer taxa). Resposta JSON:
                          vetor  impressão da voz (ECAPA, 192 números, normalizada): falas da mesma pessoa ficam perto
                          f0     tom mediano em Hz (pYIN, 60-500 Hz) ou null sem trecho vozeado
                          genero probabilidades {"mulher", "homem", "crianca"} (audeering wav2vec2 age-gender, 24 camadas)
+                         homem_calibrado  P(homem) calibrada nas marcas do usuário (genero/calibracao.json); some sem o arquivo
                          idade  idade estimada em anos
                          faixa_tom  semitons entre os percentis 10 e 90 do tom (a melodia) ou null com menos de 5 quadros
   POST /timbre      -> corpo JSON: voz (WAV em base64), referencia (WAV em base64, 3-10 s da voz cujo timbre se quer),
@@ -40,7 +49,8 @@ Os modelos são carregados no primeiro pedido e ficam na GPU até /descarregar. 
 
 Adaptador de emoção (LoRA, opcional): DUBLADOR_LORA = pasta com lora.json e lora.safetensors (de
 scripts/treino/emocao/treinar.py). Vale só para o modelo com que foi treinado. DUBLADOR_LORA_MODO: "emocao" (padrão:
-liga só quando a instrução traz uma emoção ou entrega), "sempre" (liga em todo pedido com referência) ou "nunca".
+liga só quando a instrução traz uma emoção ou entrega, ou o texto é a risada "[laughter]" que a lib gera no lugar da do
+ator, ou o pedido traz marcas de prosódia ou "curva"), "sempre" (liga em todo pedido com referência) ou "nunca".
 
 Conversor de timbre (opcional): DUBLADOR_OPENVOICE = pasta com o código do OpenVoice (subpasta src, com o pacote
 openvoice) e o conversor V2 (subpasta ckpt, com config.json e checkpoint.pth), copiada para o volume; não é baixado aqui.
@@ -72,6 +82,8 @@ POR_LETRA = 0.03  # segundos por letra ou número do texto: menos que isso tamb�
 LORA = os.environ.get("DUBLADOR_LORA", "")
 LORA_MODO = os.environ.get("DUBLADOR_LORA_MODO", "emocao")
 EMOCOES = {"neutral", "happy", "sad", "angry", "scared", "surprised"}
+# Marcas de tom e ênfase por palavra do adaptador v11 (scripts/treino/emocao/prosodia.py): "preço^+2", "*quarto*".
+MARCAS_PROSODIA = re.compile(r"\^[+-]\d|\*[^*\s]+\*")
 ENTREGAS = {"shouting", "whisper"}  # "whisper" também é da biblioteca, mas a ordem fica a do treino
 
 _trava = threading.Lock()
@@ -205,12 +217,32 @@ def _carregar_idade():
 
             def forward(self, entrada):
                 h = self.wav2vec2(entrada)[0].mean(dim=1)
-                return self.age(h), torch.softmax(self.gender(h), dim=1)
+                return self.age(h), torch.softmax(self.gender(h), dim=1), h
 
         pasta = snapshot_download(IDADE_GENERO, allow_patterns=["*.json", "*.safetensors", "*.txt"])
         dispositivo = "cuda:0" if torch.cuda.is_available() else "cpu"
         _idade = (Wav2Vec2Processor.from_pretrained(pasta), IdadeGenero.from_pretrained(pasta).to(dispositivo).eval(), dispositivo)
     return _idade
+
+
+GENERO_CALIBRADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "genero", "calibracao.json")
+_calibracao = None
+
+
+def _homem_calibrado(h) -> float | None:
+    """P(homem) da calibração (scripts/treino/genero/exportar.py: regressão logística no embedding médio de 1024 do
+    modelo da audeering, treinada nas marcas do usuário; 92 → 93,4% nos títulos de fora, Malcolm E01 91 → 95,5%).
+    Nulo sem o arquivo (imagem antiga)."""
+    global _calibracao
+    if _calibracao is None:
+        if not os.path.exists(GENERO_CALIBRADO):
+            return None
+        with open(GENERO_CALIBRADO, encoding="utf-8") as arq:
+            c = json.load(arq)
+        _calibracao = tuple(np.asarray(c[k], dtype=np.float64) for k in ("media", "escala", "coef")) + (float(c["intercepto"]),)
+    media, escala, coef, b = _calibracao
+    z = float(((np.asarray(h, dtype=np.float64) - media) / escala) @ coef + b)
+    return 1.0 / (1.0 + np.exp(-z))
 
 
 def impressao(wav_bytes: bytes) -> dict:
@@ -225,8 +257,9 @@ def impressao(wav_bytes: bytes) -> dict:
         vetor = modelo.encode_batch(torch.from_numpy(mono)[None]).squeeze().cpu().numpy()
         processador, idade_genero, dispositivo = _carregar_idade()
         entrada = processador(mono, sampling_rate=16000)["input_values"][0]
-        idade, genero = idade_genero(torch.from_numpy(np.asarray(entrada, dtype=np.float32)).to(dispositivo)[None])
+        idade, genero, oculto = idade_genero(torch.from_numpy(np.asarray(entrada, dtype=np.float32)).to(dispositivo)[None])
         genero = genero[0].cpu().numpy()
+        homem_calibrado = _homem_calibrado(oculto[0].float().cpu().numpy())
     vetor = vetor / (np.linalg.norm(vetor) + 1e-9)
     f0, vozeado, _ = librosa.pyin(mono, fmin=60, fmax=500, sr=16000, frame_length=1024)
     f0 = f0[vozeado & ~np.isnan(f0)] if f0 is not None else np.array([])
@@ -235,6 +268,9 @@ def impressao(wav_bytes: bytes) -> dict:
         "f0": round(float(np.median(f0)), 1) if len(f0) else None,
         "genero": {"mulher": round(float(genero[0]), 4), "homem": round(float(genero[1]), 4), "crianca": round(float(genero[2]), 4)},
         "idade": round(float(idade[0, 0]) * 100, 1),
+        # P(homem) calibrada nas marcas do usuário (sem o arquivo da calibração, fica de fora); a lib usa com
+        # OpcoesDublagem.GeneroCalibrado.
+        **({"homem_calibrado": round(homem_calibrado, 4)} if homem_calibrado is not None else {}),
         # Melodia da fala: semitons entre os percentis 10 e 90 do tom (com 5 quadros vozeados ou mais).
         "faixa_tom": round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 2) if len(f0) >= 5 else None,
     }
@@ -374,6 +410,8 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
         args["speed"] = float(pedido["velocidade"])
     if pedido.get("instrucao"):
         args["instruct"] = pedido["instrucao"]
+    if pedido.get("guia"):  # força do CFG (padrão do OmniVoice 2,0); só para medir, a lib não manda
+        args["guidance_scale"] = float(pedido["guia"])
 
     with _trava, torch.no_grad(), tempfile.TemporaryDirectory() as pasta:
         if pedido.get("referencia"):
@@ -394,8 +432,26 @@ def falar(pedido: dict) -> tuple[bytes, dict]:
             elif LORA_MODO == "sempre":
                 usar_lora = bool(pedido.get("referencia"))
             elif LORA_MODO == "emocao":
-                usar_lora = _com_emocao(pedido.get("instrucao"))
+                usar_lora = (_com_emocao(pedido.get("instrucao")) or "[laughter]" in texto
+                             or bool(MARCAS_PROSODIA.search(texto)) or bool(pedido.get("curva")))
             lora.ligar(modelo, usar_lora)
+        if hasattr(modelo, "_curva_geracao"):
+            # Adaptador v12: curva do ator por quadro de 40 ms ({"st": [...], "db": [...]}, ver curva.py), esticada
+            # para o tamanho do alvo dentro do modelo.
+            import curva
+
+            c = pedido.get("curva") if usar_lora else None
+            if pedido.get("curva"):
+                # Para conferir que a lib manda a curva do ator: quadros e colunas preenchidas, por fala.
+                bruta = pedido["curva"]
+                cheias = [k for k in ("st", "db", "prog", "pausa", "incl", "hnr", "trem", "emo")
+                          if any(v not in (None, 0, 0.0) for v in (bruta.get(k) or []))]
+                print(f"curva: {len(bruta.get('st') or [])} quadros, colunas {','.join(cheias) or 'nenhuma'}"
+                      f"{'' if usar_lora else ' (adaptador desligado: ignorada)'}", flush=True)
+            modelo._curva_geracao = (torch.from_numpy(curva.quadros(c["st"], c["db"], len(c["st"]),
+                                                                    prog=c.get("prog"), pausa=c.get("pausa"), qual=c,
+                                                                    emo=c.get("emo")))
+                                     if c and len(c.get("st") or []) >= 3 else None)
         if not usar_lora and args.get("instruct"):
             # Sem o adaptador (não instalado ou desligado no pedido), as etiquetas que só ele conhece saem da instrução;
             # "whisper" fica, porque a biblioteca já o entende.

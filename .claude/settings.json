@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/skills/transferir-prosodia/scripts/checar_scripts.py\" --gancho",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

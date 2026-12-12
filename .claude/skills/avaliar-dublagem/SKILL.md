@@ -1,6 +1,6 @@
 ---
 name: avaliar-dublagem
-description: Rodada de melhoria da dublagem da transcritor-lib (comando `dublar`, projeto Transcritor.Dublagem) com régua medida. Use sempre que o usuário ouvir um trecho dublado e listar problemas por tempo ("0:19 trocou a voz", "1:06 fica mudo", "voz de microfone", "não soou natural", "melhorou muito, mas…"), pedir para dublar ou redublar a mídia de teste, comparar com a dublagem profissional ou com a legenda, medir furos, sincronia, gênero das vozes, volume, timbre ou naturalidade da tradução, ou mexer em qualquer coisa de Transcritor.Dublagem que mude o que se ouve — mesmo que ele não fale em "avaliar".
+description: Rodada de melhoria da dublagem da transcritor-lib (comando `dublar`, projeto Transcritor.Dublagem) com régua medida. Use sempre que o usuário ouvir um trecho dublado e listar problemas por tempo ("0:19 trocou a voz", "1:06 fica mudo", "voz de microfone", "não soou natural", "melhorou muito, mas…"), pedir para dublar ou redublar a mídia de teste, comparar com a dublagem profissional ou com a legenda, medir furos, sincronia, gênero das vozes, volume, timbre ou naturalidade da tradução (inclusive testar outra instrução/LLM de adaptação: gênero de quem fala e de quem ouve, ênfase, sílabas por trecho), ou mexer em qualquer coisa de Transcritor.Dublagem que mude o que se ouve — mesmo que ele não fale em "avaliar".
 ---
 
 # Rodada de avaliação da dublagem
@@ -68,6 +68,7 @@ python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --mid
 python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia M.mkv --faixa 0 --nome profissional (uma vez)
 python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia AVAL/M.vN.pt.mkv --nome vN
 python .claude/skills/avaliar-dublagem/scripts/medir.py --pasta AVAL --transcricao M.mkv.transcricao.json vANTES=AVAL/M.vA.pt.mkv vN=AVAL/M.vN.pt.mkv
+.venv-medidas\Scripts\python .claude/skills/avaliar-dublagem/scripts/voz_praat.py AVAL/voz_vN.wav 33.3 36.0   (um trecho)
 ```
 
 O que cada régua diz (e o que não diz):
@@ -85,6 +86,7 @@ O que cada régua diz (e o que não diz):
 | fundo nas falas (dB) | quanto o fundo (mistura menos voz) cai nas palavras contra o da original | profissional −1,9; muito abaixo = "a música some e os personagens só conversam" |
 | voz acima do fundo (dB) | voz separada menos fundo, nas palavras | original 15, profissional 17; 30 = "como se estivesse sendo gravado no microfone" |
 | cauda da voz (dB) | nível 20/50/100/150 ms depois do fim de cada fala na voz separada  | original −16/−23/−29/−29; voz seca cai 5 dB mais rápido = "microfone" |
+| sopro e aspereza (`voz_praat.py`: HNR, jitter, shimmer, vozeado; para uma análise completa de um trecho — curva de tom e intensidade, pausas, roteiro de escuta e de correção do TTS — veja a skill `voice-performance-lab`) | quanto ar e ruído há na voz de um trecho, sem confundir com volume | use na voz separada; risadas do Malcolm E01: ator HNR 3,5 dB × v7 9,2 × v8 1800 6,0 (a geração ri "limpo" demais); ambiente `.venv-medidas` na raiz |
 
 Avaliação automática (`dublar` já roda; para uma versão gravada: `transcritor avaliar-dublagem M.mkv AVAL/M.vN.pt.mkv`):
 medidas locais (UTMOS, faixa de tom e de intensidade contra o ator, ritmo e pausas, gênero e timbre, transcrição contra o
@@ -97,7 +99,18 @@ o `.revisar` se o arquivo não aparecer. A liberação é pelos problemas graves
 Gênero e personagem: confira no vídeo (`quadros.py`) as falas em dúvida e conte certas/erradas por personagem; o modelo
 de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
 
+**Tradução/adaptação** (trocar a instrução ou o LLM da adaptação, passar ao LLM o que foi medido no ator):
+`scripts/traducao_medida.py` compara a versão nova com a da lib nas mesmas falas — ênfase preservada (e a posição dela
+contra o inglês), erro de gênero de quem ouve, sílabas por segundo contra o ator, sílabas por trecho entre pausas e
+fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuação. O "guia" do LLM (equivalente a uma skill para ele) são pares reais inglês → dublagem profissional de um episódio fora do teste (`scripts/exemplos_adaptacao.py`), passados como exemplos com `--exemplos`; só entra na lib se os números melhorarem e o usuário ouvir. Gemma é uma tarefa de GPU: siga
+`gpu-compartilhada` e descarregue com keep_alive 0 no fim.
+
 ## 6. Entregar
+
+- **Nunca mande página de escuta sem o juiz aprovar** (skill `transferir-prosodia`, `scripts/juiz.py`: transcrição
+  palavra a palavra contra o texto, gênero, estalos, voz falhada, atropelo): o `montar_pagina.py` se recusa sem o
+  relatório. Conte os estalos e confira o texto ouvido antes de qualquer envio. Scripts que chamam o dublador por fora
+  da lib mandam `"modelo": "edwixx/omnivoice-brpt-v15"` e a referência com o texto que ela diz de verdade.
 
 - Trecho para ouvir (3 min, 720p):
   `ffmpeg -v error -y -i AVAL/M.vN.pt.mkv -t 180 -map 0:v:0 -map 0:a:0 -vf scale=-2:720 -c:v libx264 -preset medium -crf 27 -c:a aac -b:a 128k AVAL/trecho.vN.720p.mkv`
@@ -108,7 +121,13 @@ de idade e gênero **não** é régua (erra adultos de voz clara e gritos).
 - Commit em português, com os números no corpo. Push só se o usuário pedir.
 - Responda ponto a ponto do que o usuário apontou (o que mudou, o que não deu e por quê), com os números da tabela.
 
-## 7. Atualizar esta skill
+## 7. Limpar
+
+Ao fim de cada rodada (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. As versões dubladas ficam em
+`dados\dublagens\versoes\<versão>` e o cache de vozes em `dados\dublagens\cache`; quando o usuário decidir uma
+escuta, proponha apagar os `.mkv` das versões descartadas (os `.json` ficam).
+
+## 8. Atualizar esta skill
 
 Ao fim de cada rodada, se aprendeu algo que pouparia tempo na próxima (armadilha, régua nova, script que teve de
 escrever à mão), acrescente em `references/licoes.md` ou nos scripts e faça o commit junto.

@@ -131,6 +131,24 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Naturalidade: meça a faixa de tom por fala contra o ator e a profissional (v23: 5,9 contra 8,2 e 9,7 st); volume e
   pausas já batem.
 
+- Fala curta (< 1 s) para o personagem mais parecido da cena (2026-11-30, simulado com `POST /impressao` em cada fala,
+  sem dublar): 10 mudariam, 2 certas, 4 erradas. A impressão de voz não decide quem fala em fala curta; o caminho
+  proposto é o vídeo (rosto que mexe a boca, docs/dublagem.md).
+- Traduzir de novo com o `gemma3:12b` (com as vizinhas, avisando do erro, ou com o quadro da cena): não acerta
+  "thin out" (pelos das costas do Hal) nem "Beneath me" sempre, e estraga falas boas ("I'm not afraid of you" → "Eu
+  não vou ceder pra você"). Teste o pedido direto no Ollama (script curto com `/api/chat`) antes de mexer na lib.
+- O "whisper" do OmniVoice com a voz clonada quase não sussurra (fração vozeada 0,88 → 0,81; sussurro real < 0,3) e o
+  ganho de intensidade devolve o volume normal: o sussurro pela medida (v30) mexe pouco no que se ouve.
+
+- Compare de ouvido com trechos montados como a lib mistura (`F:\Projeto\transcritor-lib\dados\dublagens\versoes\v30\variantes.py`: fundo
+  separado + `voz_guardada.wav` + sala por `afir` + o abaixamento do fundo), sem dublar de novo; case o "atual" com a
+  versão real pelas bandas antes (o filtro de timbre do filme e o ganho da voz não ficam gravados). Foi assim que o
+  usuário escolheu a sala sem reflexões (v30) e a risada convertida.
+- A régua da cauda (20–150 ms) não mede as reflexões curtas: tirá-las mudou o que o usuário ouviu e quase não mudou a
+  régua (v31).
+- O que fica do original fora das falas (risada, grito) sai com o timbre do ator: perto da voz dublada, "não bate com a
+  voz". Ache pelo SDH ("[chuckles]") e pela voz separada fora das falas.
+
 ## Ainda em aberto (atualize quando resolver)
 
 - Mesma pessoa em vários personagens (v22): Hal falando x gritando/cantando e Kelly em 3. Medido na v23 (2026-11-29):
@@ -138,8 +156,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   gritando parece 20 anos mais novo); diálogo e mesma cena não separam. Pelo áudio não dá. Agora quem ouve aponta:
   `--mesmo-personagem 5:48=0:07`. Falta pista automática fora do áudio (rosto/boca, legenda). Quem fala na videochamada com a
   família não é o Malcolm (o usuário corrigiu um diagnóstico pelos quadros): confirme quem é com ele antes de juntar.
-- Kelly: "Okay, let's tidy up." é quase sussurrada (F0 62 Hz, semelhança −0,07 com ela): o ECAPA não acha.
-  "Towel!" tem travessão na legenda (outra pessoa?) e semelhança 0,07 com ela: confirme quem fala ouvindo.
+- Kelly: "Okay, let's tidy up." é sussurrada (16,6 dB abaixo do normal dela); "Towel!" é dela (conferido no
+  vídeo, 2026-11-30), mas foi para um grupo de 3 pessoas; "All right ×3" e a fala de 9:59 foram para ela sem ser dela.
+  Proposta: quem fala pelo vídeo (YuNet + Light-ASD + agrupamento de rostos).
+- 2:01 "thin out" → "entender": tradução errada que nem o `gemma3:12b` com a imagem acerta ("emagrecer").
 - Emoção além do tom (grito, choro): treino do OmniVoice com etiquetas (skill `treinar-voz-emocao`).
 - Piadas que dependem da imagem ("thin out" → "ficar ralos"; "Under growth" → "Virilhão" na profissional): o usuário
   ouviu "Em desenvolvimento" (2:11) como fala sem ligação com a anterior; a pausa é a mesma do original.
@@ -154,3 +174,86 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - Volume da voz: v15 30,5 dB acima do fundo ("microfone"), v17 20,7 ("perdeu a emoção"), v18 25,0 (escuta pendente).
 - "Oportunidade" ouvida como "oportunidae" (0:52, 1,14×): o Whisper ouve inteiro; sem causa medida.
 - Resto da voz em inglês sob a música: com a limpeza só onde o fundo é resto (limiar 30 dB), confira de ouvido.
+- Escuta dos trechos do adaptador v7 (2026-12-02, Malcolm E01): Lois (2:01) melhorou; risada de 1:39 boa, de 1:22 não.
+  A risada boa e o original têm pouca voz com tom (16–27%); a ruim, 69% ("cantada") e curta (0,51 s contra ~0,9 s do
+  original, que começa em 81,8 s: a janela veio do vão entre falas, 82,5–83,2). Meça a risada no original (duração,
+  "ha", parte com tom) antes de gerar; a escolha da semente pelo ECAPA não serve para risada (−0,1 a 0,08).
+- Risada gerada (2026-12-02, 9 risadas do Malcolm E01): escolher a semente pela distância à risada do ator
+  (duração ativa, "ha", parte com tom) baixou a distância média de 1,53 para 0,92. O OmniVoice entrega a risada mais curta
+  que a duração pedida (~metade ativa): compare a duração ativa, não a do arquivo. Ponha a risada onde o ator ri
+  (trecho medido na voz separada fora das palavras), não no vão entre as falas. Escuta dos .v7b (1:22 e 1:39): "as
+  risadas ficaram ótimas"; foi para a lib como comportamento geral da emoção (sem opção). Ligada em 2026-12-03 com
+  o detector v4 e v5 juntos (limiar 0,7): na escuta, confira o gemido de 0:19 do Malcolm, o falso que sobra.
+- Depois de `docker compose build dublador`, recrie o contêiner (`docker compose up --no-start --force-recreate dublador`):
+  a lib só dá `docker start` e roda a imagem velha (v33: risadas sem o adaptador). Na v33b (adaptador ligado) a risada
+  clonada da amostra do personagem saiu "cantada" (67–90% com tom, ator 19–54%); clonando a fala dublada do personagem
+  mais perto (v33c) baixou um pouco (1:22 81→71%, 1:39 90→58%), ainda longe dos .v7b aprovados (36–48%).
+- Risada "cantada" (2026-12-03): a causa é a voz da referência, não a lib. Com a fala da trilha da v31 o OmniVoice
+  sopra (5 de 16 sementes); com a voz da lib de hoje, 0 de 16, e nem as opções da v31 (v33e), nem a conversão de timbre,
+  nem escolher outra fala resolvem. Para reproduzir um teste aprovado, guarde a referência dele (não só o texto e a
+  semente) e mude uma coisa por vez; meça o "ha" do mesmo jeito nos dois lados (bordas com zeros contam um a mais).
+- Detector de risada: meça como a lib usa (só os sons de voz fora das falas), não varrendo o filme; o falso que custa é
+  gemido, grito e fala não transcrita (outra língua) virarem risada. Confira o `ajustes.json` (`risadas`) antes de mandar
+  ouvir: cada risada com probabilidade, medidas da do ator e da escolhida.
+- "Toalha" / 2:37 (2026-12-02): na legenda SDH, "Towel! Towel! Towel!" é em 2:32–2:34 e em 2:37,4 vem "[Lois] Okay,
+  let's tidy up", com barbeador, a −42 a −50 dB (vizinhas −25) e 42% com tom: fala de longe. A lib marcou "whisper"
+  (só pelo volume), deu ao falante 1 (o mesmo do "Hey Dewey") e montou um "Toalha!" só (os três "Towel!" da
+  transcrição ficaram espremidos em 0,7 s). Antes de culpar a tradução, confira na SDH e na voz separada quem fala,
+  quando e a que distância; sussurro se confirma pela parte com tom (<35%), não pelo volume.
+- Escuta da v34 (2026-12-04), diagnóstico só com arquivos (sem GPU), réguas rápidas que bastaram:
+  - **Pergunta sem "?"** (0:21 "You've been stealing money from the church"): o Whisper pôs ponto; a legenda tem "?" e
+    o tom do ator sobe +6 st no fim (a profissional sobe também); a dublada cai −2 st. A lib não olha o tom do original
+    para pontuar. Meça o contorno (autocorrelação a 16 kHz, mediana dos últimos 0,5 s menos o resto) na voz separada.
+  - **Mudo**: procure silêncio digital (≤ −90 dB em janelas de 50 ms) na faixa dublada inteira: na v34 há 7 trechos
+    (ex.: 176,85–177,45 s, a fala dublada acabou 0,6 s antes do ator e o fundo da cena calma foi a zero). O buraco de
+    0:33 não é zero (−47 dB): a voz original some a partir de ~33,0 s e a dublada só entra em 33,29.
+  - **Grito sem emoção** (0:33, 3:46): a etiqueta estava certa (angry, shouting); o tom gerado ficou −11 st (mulher,
+    186 contra 362 Hz) e −5 st (Malcolm) abaixo do ator. Confira `avaliacao.json` (`medidas.dublada/original.tomMedianaHz`)
+    antes de culpar a etiqueta.
+  - **Timbre trocado em fala curta com emoção** (4:18 "Tá louca!", 0,7 s, angry): 216 Hz contra ~138 do mesmo
+    personagem, UTMOS 1,87. E o "louca" veio do falante anterior ter saído com voz feminina (menino de 245 Hz, 4:12).
+  - **Palavra deformada** ("delegácia", 3:05): o Whisper da faixa dublada já ouve errado (`medidas.transcrito`), mas a
+    nota de fidelidade dá 10: a conferência por palavra não pega troca de acento.
+- **v35 (2026-12-04), alongamento:** o `ajustes.json` (`adaptacoes`) diz por que cada fala que acaba antes da boca
+  não foi alongada; leia antes de mexer. Medir o pedido ao gemma não precisa dublar: um teste temporário chamando
+  `AdaptadorDublagemOllama.AlongarAsync` + `Dublador.AceitarLonga` nas falas do registro (temperatura 0, ~3 min).
+  Citar as muletas proibidas no pedido fez o gemma usá-las mais; pedir 4 versões e ficar com a que passa subiu de 13
+  para 23 das 29, mas ~10 soavam erradas ("Você andou a roubar", "É eu, de fato", "ele afirmou que disse") e o gemma
+  como juiz de naturalidade cortou demais (8 de 29). Ficou 1 versão: 14 de 29.
+- **Página com a voz crua engana no volume e na sala** (2026-12-07, página cega v42): as vozes saídas do dublador estão
+  todas perto de −25 dB e secas; a do ator varia de −25 a −31 dB na cena e tem a sala. Onde o ator falava mais baixo
+  (4:18a/b, 8:12b) a v12/v14 ficaram 3–6 dB acima e o usuário ouviu "som aberto, não parece voz do ambiente, da mesma
+  altura do vídeo". Na lib isso é feito pelo `GanhoIntensidade` e pela `SalaNaVoz`: página que compara voz para decidir
+  tem de tocar a voz com o ganho e a sala da lib (ou a faixa dublada), não o WAV cru.
+- **Pausa do ator é parte da naturalidade** (mesma página): na 8:12b o ator para 0,92 s a 79% da fala; v12 e v14 não
+  param e soaram "neutras"; a v37, que para, foi a escolhida mesmo cortada. Na 0:33 o ator fecha com três micro-pausas
+  (0,12–0,14 s) e a v14 não. Na 3:46 o ator começa no nível do resto (+0,5 dB) e as geradas começam 5,8 dB acima
+  ("começa baixo, a C está elevada demais").
+- **Com a mixagem da lib, o "aberto" sumiu e sobrou o tempo** (2026-12-07, página cega_mix: mesmas vozes da v42 com
+  ganho pela intensidade do ator e sala, `pagina-escuta-cega/scripts/mixar_como_lib.py`): na 4:18a/b o usuário passou de
+  "muito aberto" para "excelente"; o "aberto" ficou só na 3:46 (começo ~6 dB acima do ator). As queixas que restaram são
+  todas de tempo: pausa breve que o ator faz e a voz não ("Dexter com ela, | e dava", "simplesmente | acontecendo
+  comigo", fim da 0:33), duração de sílabas/palavras e ênfase em palavras ("pelos pretos bem escuros"). Use sempre
+  `mixar_como_lib.py` (ou a faixa dublada) para montar página; o próximo gargalo é pausa e ênfase por palavra, não timbre.
+
+- **Ironia na tradução (2026-12-09): não reescreva a fala irônica.** Com a intenção do `gemma3-intencao` no pedido do
+  jeito falado, 34 de 55 falas irônicas mudaram e o juiz do sentido aceitou quase todas, mas na leitura cega o usuário
+  preferiu a tradução sem a intenção em 9 de 10 ("Thanks for dragging me here." → "Valeu a pena me arrastar pra cá."
+  inverteu; "this floor was fine" → "não tá nada mal" enfraqueceu; "that little weirdo" → "bicho esquisito"). A ironia
+  vem do literal dito com o tom: a tradução direta já a carrega. A única preferida com a intenção só trocou o registro
+  ("Ah, não precisa levar tão a sério, não."). O juiz do sentido não pega ironia enfraquecida: para isso, só escuta.
+  Se for mexer em ironia de novo, é na voz (tom, ênfase), não no texto.
+- **Curta mal escrita passa no juiz de sentido** (2026-12-11, Derry e Superman, 10 min): "Vc me precisa.", "Onde botão?" e
+  "Algumas coisas não podem usar." têm o sentido certo e saíram na dublagem. O `*.ajustes.json` mostra cada curta
+  tentada: leia as aceitas antes de mandar ouvir. A nota de contexto (`EncurtarPeloContexto`, desligada) resolve parte;
+  deixa passar sujeito trocado ("Sei que não direi isso.", de "Você sabe que..."). Para medir só o texto, sem dublar:
+  `dados/fala-curta/medir` (chama a escolha da própria lib nas falas já encurtadas, ~15 min de GPU).
+- Falas sobrepostas começam quase juntas: ao casar `ajustes.json` com `dublagem.json`, case pelo texto, não só pelo tempo.
+- **Escuta do Derry (2026-12-12): nenhuma das versões atende em 14 de 14.** Queixas: sem emoção (13), texto errado (8 ou mais),
+  voz fechada (5). Encurtar estraga tradução certa: ele pediu "nós vamos embora" e "pelagem negra como a meia-noite", que a
+  tradução direta já trazia. Antes de melhorar a curta, veja se a completa cabe acelerada. Sussurro no original ("You need
+  me.", "One by one.") saiu como fala normal; a etiqueta de "You need me." era "angry, shouting". "Mitig, what were those
+  things?" perdeu o nome na transcrição. A "voz fechada" não aparece no espectro até 7,5 kHz da voz separada (a lib fica a
+  1 dB da profissional no brilho do Derry): falta achar a medida.
+- Página de escuta: o visualizador do aplicativo não toca `<audio>` com `data:`; use Web Audio (`dados/fala-curta/pagina.py`)
+  e mande também um MP4. Ponha a dublagem profissional como referência: ele pede.

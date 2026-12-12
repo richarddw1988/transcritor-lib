@@ -18,8 +18,11 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
 
     public string NomeServico => Nome;
 
-    /// <summary>Muda quando o áudio que o servidor devolve muda (2: sem a borda e o fade de 0,1 s), para não usar o cache velho.</summary>
-    public string Identificador => "omnivoice-" + _opcoes.Modelo + "-2";
+    /// <summary>
+    /// Muda quando o áudio que o servidor devolve muda (2: sem a borda e o fade de 0,1 s; 3: adaptador v17 no lugar do v7,
+    /// 2026-12-10), para não usar o cache velho.
+    /// </summary>
+    public string Identificador => "omnivoice-" + _opcoes.Modelo + "-3";
 
     private Uri Base => http.BaseAddress ?? _opcoes.DubladorUrl;
 
@@ -34,7 +37,10 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             pedido.Duracao is { } d ? Math.Round(d, 3) : null,
             _opcoes.Modelo,
             pedido.Instrucao,
-            pedido.Semente);
+            pedido.Semente,
+            pedido.Curva is { } c
+                ? new CorpoCurva(c.Tom, c.Volume, c.Progresso.Count > 0 ? c.Progresso : null, [.. c.Pausa.Select(p => p ? 1 : 0)], c.Esforco, c.Hnr, c.Tremor)
+                : null);
         // Corpo com tamanho conhecido: o servidor (http.server do Python) lê pelo Content-Length e não entende chunked,
         // que é como o PostAsJsonAsync manda.
         using var conteudo = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(corpo));
@@ -102,7 +108,21 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         [property: JsonPropertyName("duracao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Duracao,
         [property: JsonPropertyName("modelo")] string Modelo,
         [property: JsonPropertyName("instrucao"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Instrucao,
-        [property: JsonPropertyName("semente"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Semente);
+        [property: JsonPropertyName("semente"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Semente,
+        [property: JsonPropertyName("curva"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CorpoCurva? Curva);
+
+    /// <summary>
+    /// O campo "curva" do servidor (docker/dublador/curva.py): "st", "db", "prog" (opcional), "pausa" e a qualidade da voz
+    /// "incl", "hnr" e "trem" (opcionais, v18).
+    /// </summary>
+    private sealed record CorpoCurva(
+        [property: JsonPropertyName("st")] IReadOnlyList<double?> Tom,
+        [property: JsonPropertyName("db")] IReadOnlyList<double?> Volume,
+        [property: JsonPropertyName("prog"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double>? Progresso,
+        [property: JsonPropertyName("pausa")] IReadOnlyList<int> Pausa,
+        [property: JsonPropertyName("incl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Esforco,
+        [property: JsonPropertyName("hnr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Hnr,
+        [property: JsonPropertyName("trem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Tremor);
 
     public async Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
     {
@@ -121,7 +141,10 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             ?? throw new TranscritorException($"O {Nome} em {Base} devolveu uma impressão vazia.");
         return new ImpressaoVoz(r.Vetor ?? [], r.F0)
         {
-            Genero = r.Genero is { } g ? new GeneroVoz(g.Mulher, g.Homem, g.Crianca) : null,
+            Genero = r.Genero is not { } g ? null
+                : _opcoes.GeneroCalibrado && r.HomemCalibrado is { } h
+                    ? new GeneroVoz((1 - h) * (1 - g.Crianca), h * (1 - g.Crianca), g.Crianca) // a calibração só separa homem de mulher
+                    : new GeneroVoz(g.Mulher, g.Homem, g.Crianca),
             Idade = r.Idade,
             FaixaTom = r.FaixaTom,
         };
@@ -186,7 +209,8 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         [property: JsonPropertyName("f0")] double? F0,
         [property: JsonPropertyName("genero")] RespostaGenero? Genero = null,
         [property: JsonPropertyName("idade")] double? Idade = null,
-        [property: JsonPropertyName("faixa_tom")] double? FaixaTom = null);
+        [property: JsonPropertyName("faixa_tom")] double? FaixaTom = null,
+        [property: JsonPropertyName("homem_calibrado")] double? HomemCalibrado = null);
 
     private sealed record RespostaGenero(
         [property: JsonPropertyName("mulher")] double Mulher,

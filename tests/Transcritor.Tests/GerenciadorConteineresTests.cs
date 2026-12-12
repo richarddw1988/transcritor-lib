@@ -144,7 +144,7 @@ public sealed class GerenciadorConteineresTests : IDisposable
     [Fact]
     public async Task Nao_desliga_o_que_outro_programa_esta_usando_ou_usou_ha_pouco()
     {
-        var docker = new DockerFalso(noAr: true);
+        var docker = new DockerFalso(noAr: false);
         await using var gerenciador = Criar(docker, ocioso: TimeSpan.FromMilliseconds(50));
         var usoOutro = _pasta.Arquivo($"speaches.{OutroPid}.uso", "");
 
@@ -171,7 +171,7 @@ public sealed class GerenciadorConteineresTests : IDisposable
     [Fact]
     public async Task Marca_de_programa_que_morreu_nao_segura_o_conteiner()
     {
-        var docker = new DockerFalso(noAr: true);
+        var docker = new DockerFalso(noAr: false);
         await using var gerenciador = Criar(docker, ocioso: TimeSpan.FromMilliseconds(50));
         var morto = _pasta.Arquivo("speaches.123456.uso", "");
 
@@ -183,6 +183,49 @@ public sealed class GerenciadorConteineresTests : IDisposable
         Assert.False(docker.NoAr);
         Assert.False(File.Exists(morto));
     }
+
+    [Fact]
+    public async Task Conteiner_que_ja_estava_no_ar_nao_e_desligado()
+    {
+        var docker = new DockerFalso(noAr: true); // ligado à mão ou por outro programa antes da lib
+        var gerenciador = Criar(docker, ocioso: TimeSpan.FromMilliseconds(50));
+        await using (await gerenciador.UsarAsync(Nome, Pronto(docker), null, CancellationToken.None))
+        {
+        }
+
+        await Task.Delay(200);
+        await gerenciador.DisposeAsync();
+        Assert.True(docker.NoAr);
+        Assert.Equal(0, docker.Quantos("stop"));
+    }
+
+    [Fact]
+    public async Task Conteiner_que_a_lib_ligou_e_desligado_mesmo_por_outro_programa_da_lib()
+    {
+        var docker = new DockerFalso(noAr: false);
+        var primeiro = Criar(docker, ajustar: o => o.DesligarAposOcioso = null);
+        await using (await primeiro.UsarAsync(Nome, Pronto(docker), null, CancellationToken.None))
+        {
+        }
+
+        await primeiro.DisposeAsync();
+        Assert.True(docker.NoAr);
+
+        // Outro programa que usa a lib encontra no ar o que a lib ligou: a marca diz que é dela, então ele desliga.
+        var segundo = Criar(docker);
+        await using (await segundo.UsarAsync(Nome, Pronto(docker), null, CancellationToken.None))
+        {
+        }
+
+        await segundo.DisposeAsync();
+        Assert.False(docker.NoAr);
+        Assert.Equal(1, docker.Quantos("start"));
+        Assert.Empty(Directory.GetFiles(_pasta.Caminho, "*.ligado"));
+    }
+
+    [Fact]
+    public void Ollama_fica_fora_do_liga_e_desliga_por_padrao() =>
+        Assert.Equal("", new Transcritor.Traducao.OpcoesTraducao().ConteinerOllama);
 
     [Fact]
     public async Task Ao_descartar_desliga_na_hora_o_que_esperava_o_tempo_ocioso()

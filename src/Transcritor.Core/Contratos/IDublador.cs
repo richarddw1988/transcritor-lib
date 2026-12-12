@@ -120,6 +120,16 @@ public sealed record FalaDublada(
     /// da fala original (<c>OpcoesDublagem.Emocao</c>); nula = neutra ou sem etiqueta.
     /// </summary>
     public string? Emocao { get; init; }
+
+    /// <summary>
+    /// Intenção lida no texto da fala original com a conversa em volta (<see cref="IAnalisadorIntencao"/>), quando a
+    /// intenção está ligada (<c>OpcoesTraducao.AnalisarIntencao</c>); nula sem ela. Só a não literal (ironia, sarcasmo,
+    /// deboche, provocação) vai ao pedido do jeito falado.
+    /// </summary>
+    public IntencaoPragmatica? Intencao { get; init; }
+
+    /// <summary>Chance de a fala original não ser literal (1 − chance de sincero), com a intenção ligada; nula sem ela.</summary>
+    public double? ChanceNaoLiteral { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>
@@ -155,7 +165,14 @@ public interface IDublador
 /// <param name="Semente">Semente aleatória (vozes diferentes para a mesma instrução); nulo = a do serviço (0).</param>
 public sealed record PedidoVoz(
     string Texto, string Idioma, byte[]? Referencia, string? TextoReferencia, double? Duracao, string? Instrucao = null,
-    int? Semente = null);
+    int? Semente = null)
+{
+    /// <summary>
+    /// Curva do ator original (tom, volume e pausas por quadro de 40 ms) para o adaptador treinado com ela (v17); nula =
+    /// sem curva. O progresso vazio não é mandado.
+    /// </summary>
+    public CurvaAtuacao? Curva { get; init; }
+}
 
 /// <summary>Impressão da voz de uma fala, para saber quem fala.</summary>
 /// <param name="Vetor">Vetor normalizado: falas da mesma pessoa têm produto escalar alto.</param>
@@ -212,7 +229,36 @@ public sealed record PedidoEncurtar(string Original, string Traducao, string Ori
     /// tenta de novo sem repetir o problema.
     /// </summary>
     public string? Recusada { get; init; }
+
+    /// <summary>
+    /// Tamanho mínimo da nova versão (caracteres), quando a recusada saiu curta demais; nulo sem mínimo.
+    /// </summary>
+    public int? MinimoCaracteres { get; init; }
 }
+
+/// <summary>Fala vizinha mandada como contexto: o original e o texto que vai ser dublado.</summary>
+public sealed record FalaVizinha(string Original, string Traducao);
+
+/// <summary>Pedido de várias versões curtas de uma fala, com as vizinhas, para a lib escolher (<see cref="PedidoNotaCurta"/>).</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Traducao">Tradução completa.</param>
+/// <param name="Origem">Idioma do original.</param>
+/// <param name="Destino">Idioma da tradução.</param>
+/// <param name="MaximoCaracteres">Tamanho máximo de cada versão.</param>
+/// <param name="Antes">Falas anteriores, na ordem.</param>
+/// <param name="Depois">Falas seguintes, na ordem.</param>
+public sealed record PedidoOpcoesCurtas(
+    string Original, string Traducao, string Origem, string Destino, int MaximoCaracteres,
+    IReadOnlyList<FalaVizinha> Antes, IReadOnlyList<FalaVizinha> Depois);
+
+/// <summary>Pedido de nota de uma versão curta: alguém diria isso ali, com o sentido do original?</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Curta">Versão a avaliar.</param>
+/// <param name="Destino">Idioma da versão.</param>
+/// <param name="Antes">Falas anteriores, na ordem.</param>
+/// <param name="Depois">Falas seguintes, na ordem.</param>
+public sealed record PedidoNotaCurta(
+    string Original, string Curta, string Destino, IReadOnlyList<FalaVizinha> Antes, IReadOnlyList<FalaVizinha> Depois);
 
 /// <summary>Pedido para conferir se a versão curta de uma fala da dublagem diz o mesmo que o original.</summary>
 /// <param name="Original">Frase original.</param>
@@ -246,7 +292,13 @@ public sealed record PedidoDividir(IReadOnlyList<string> PartesOriginal, string 
 /// <param name="Traducoes">Tradução de cada fala, na mesma ordem.</param>
 /// <param name="Origem">Idioma do original.</param>
 /// <param name="Destino">Idioma da tradução.</param>
-public sealed record PedidoFalado(IReadOnlyList<string> Originais, IReadOnlyList<string> Traducoes, string Origem, string Destino);
+/// <param name="Intencoes">
+/// Intenção não literal de cada fala (ironia, sarcasmo, deboche, provocação), na mesma ordem; nulo no item literal ou
+/// indeterminado, e a lista nula quando a intenção está desligada. A fala com intenção pode mudar mais para manter o tom.
+/// </param>
+public sealed record PedidoFalado(
+    IReadOnlyList<string> Originais, IReadOnlyList<string> Traducoes, string Origem, string Destino,
+    IReadOnlyList<IntencaoTexto?>? Intencoes = null);
 
 /// <summary>Uma fala para etiquetar a emoção: o texto e como o ator a disse, em relação ao normal dele.</summary>
 /// <param name="Texto">Texto da fala (a tradução que vai ser falada).</param>
@@ -283,6 +335,26 @@ public interface IAdaptadorDublagem
     string Identificador { get; }
 
     Task<string> EncurtarAsync(PedidoEncurtar pedido, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Várias versões curtas da fala, escritas com as vizinhas à vista. Vazio se não conseguiu ou se o adaptador não faz
+    /// isso (o padrão): a lib fica só com a de <see cref="EncurtarAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<string>> EncurtarOpcoesAsync(PedidoOpcoesCurtas pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    /// <summary>
+    /// Nota de 1 a 5 da versão curta no contexto (5 = o que se diria ali, com o sentido todo do original; 1 = escrita
+    /// errada ou outro sentido). Nula se não avaliou (o padrão).
+    /// </summary>
+    Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<double?>(null);
+    }
 
     /// <summary>
     /// A versão curta diz o mesmo que o original (mesma ação, mesmo sujeito, mesmo tipo de frase)? A lib recusa a curta

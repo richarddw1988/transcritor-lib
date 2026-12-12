@@ -1,0 +1,21 @@
+# gemma3-intencao: gemma3 12B com o LoRA da intenção juntado (scripts/treino/gemma3/juntar.py), Q4_K_M como o gemma3:12b.
+# Template igual ao do gemma3 no Hugging Face (o do treino): o sistema entra no 1º turno do usuário, seguido de linha em
+# branco; o template do gemma3:12b do Ollama põe o sistema num turno separado.
+FROM /tmp/gemma3-intencao-q4_k_m.gguf
+TEMPLATE """{{- $sys := "" }}{{- range .Messages }}{{ if eq .Role "system" }}{{ $sys = .Content }}{{ end }}{{ end }}
+{{- $first := true }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 }}
+{{- if eq .Role "user" }}<start_of_turn>user
+{{ if $first }}{{ if $sys }}{{ $sys }}
+
+{{ end }}{{ $first = false }}{{ end }}{{ .Content }}<end_of_turn>
+{{ if $last }}<start_of_turn>model
+{{ end }}
+{{- else if eq .Role "assistant" }}<start_of_turn>model
+{{ .Content }}{{ if not $last }}<end_of_turn>
+{{ end }}
+{{- end }}
+{{- end }}"""
+PARAMETER stop <end_of_turn>
+PARAMETER temperature 0

@@ -30,6 +30,10 @@ na nota "Linked sessions" e em `list_sessions {"linked": true}`.
   então prefira o aviso dela ao "ficou livre por 2 min".
 - **Ocupada por você mesmo** (contêiner que ficou ligado): a lib liga e desliga os serviços sozinha; fora dela, deixe
   um serviço de GPU por vez (`docker stop` no seu, nunca no que outra sessão está usando).
+- **Ollama** (desde 2026-12-03): é compartilhado com outros programas da máquina (ia-english), compose próprio
+  (`docker/ollama/docker-compose.yml`, projeto `ollama`) e fica sempre no ar. Nunca dê `docker stop ollama`: para liberar
+  a GPU, tire o modelo (`curl.exe http://localhost:11434/api/generate -d '{"model":"<modelo>","keep_alive":0}'`,
+  ou `transcritor liberar-gpu`); sem modelo carregado ele não ocupa a placa.
 
 ## Enquanto usa
 
@@ -42,3 +46,6 @@ na nota "Linked sessions" e em `list_sessions {"linked": true}`.
 
 Desligue o que você ligou fora da lib e avise as sessões que estavam esperando ("GPU livre: ... parados, X MiB em
 uso"). Uma sessão que prometeu não usar a GPU até o seu aviso fica parada sem ele.
+
+Depois, a limpeza (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. `docker rm` nos contêineres de teste que você
+criou (bancada, treino, medida); os serviços do compose ficam.

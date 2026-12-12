@@ -1,0 +1,129 @@
+using System.Text.RegularExpressions;
+using Transcritor.Core.Atuacao;
+using Transcritor.Core.Contratos;
+
+namespace Transcritor.Dublagem;
+
+/// <summary>
+/// Curva do ator original para o adaptador de voz treinado com ela (v17, <see cref="OpcoesDublagem.CurvaAtor"/>): tom
+/// acima do normal do personagem e volume relativo à média da fala, por quadro de 40 ms, e as pausas do ator levadas
+/// para o texto traduzido. É o que os testes do v17 mandavam (skill transferir-prosodia, gerar_com_juiz.py com
+/// "curva" e "pausa"): sem o progresso quadro a quadro, que picotou o v13.
+/// </summary>
+internal static partial class CurvaAtor
+{
+    /// <summary>
+    /// Mede a curva da fala original (<paramref name="amostras"/>, só a fala) com as palavras dela (tempos relativos ao
+    /// começo). Nula com menos de 3 quadros ou menos de 5 com tom.
+    /// </summary>
+    internal static CurvaAtuacao? Medir(ReadOnlySpan<short> amostras, int taxa, IReadOnlyList<PalavraTempo> palavras, double tomNormal)
+    {
+        var quadros = Entonacao.Quadros(amostras, taxa);
+        if (quadros.TomSemitons.Count < 3 || quadros.TomSemitons.Count(t => t is not null) < 5)
+        {
+            return null;
+        }
+
+        return MapaDeAtuacao.Construir(quadros, palavras, new NormalPersonagem(tomNormal, 0)).Instrucoes.Curva;
+    }
+
+    /// <summary>
+    /// A curva com a qualidade da voz da fala (<paramref name="qualidade"/>) relativa ao normal do personagem
+    /// (<paramref name="normal"/>, medianas das falas dele), como o treino do v18 (qualidade_en.py e treinar.py
+    /// --qualidade). Medida que falta no normal fica nula.
+    /// </summary>
+    internal static CurvaAtuacao ComQualidade(CurvaAtuacao curva, QualidadeVoz qualidade, (double? Incl, double? Hnr, double? Trem) normal)
+    {
+        ArgumentNullException.ThrowIfNull(curva);
+        ArgumentNullException.ThrowIfNull(qualidade);
+        static IReadOnlyList<double?> Relativa(double?[] v, double? med) =>
+            [.. v.Select(x => x is { } y && med is { } m ? Math.Round(y - m, 2) : (double?)null)];
+        return curva with
+        {
+            Esforco = Relativa(qualidade.Incl, normal.Incl),
+            Hnr = Relativa(qualidade.Hnr, normal.Hnr),
+            Tremor = Relativa(qualidade.Trem, normal.Trem),
+        };
+    }
+
+    /// <summary>
+    /// A curva do ator pronta para a fala traduzida <paramref name="texto"/>: sem o progresso e com cada pausa do ator
+    /// no limite de palavra do texto cuja fração de letras já faladas fica mais perto da do ator naquele ponto
+    /// (pontuação no fim da palavra conta 0,05 a favor); a fala é tomada como letras por igual nos quadros sem pausa.
+    /// Mesma conta de <c>pausas_no_pt</c> (gerar_com_juiz.py).
+    /// </summary>
+    internal static CurvaAtuacao ParaTexto(CurvaAtuacao ator, string texto)
+    {
+        ArgumentNullException.ThrowIfNull(ator);
+        ArgumentNullException.ThrowIfNull(texto);
+        return ator with { Progresso = [], Pausa = PausasNoTexto(ator.Progresso, ator.Pausa, texto) };
+    }
+
+    /// <summary>As pausas do ator (linha do tempo dele) nos limites de palavra do texto traduzido.</summary>
+    internal static IReadOnlyList<bool> PausasNoTexto(IReadOnlyList<double> progresso, IReadOnlyList<bool> pausa, string texto)
+    {
+        var n = pausa.Count;
+        if (progresso.Count != n || !pausa.Any(p => p))
+        {
+            return pausa;
+        }
+
+        var corridas = new List<(double Fracao, int Quadros)>();
+        for (var k = 0; k < n;)
+        {
+            if (!pausa[k])
+            {
+                k++;
+                continue;
+            }
+
+            var j = k;
+            while (j < n && pausa[j])
+            {
+                j++;
+            }
+
+            corridas.Add((k > 0 ? progresso[k - 1] : 0, j - k));
+            k = j;
+        }
+
+        var palavras = texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var letras = palavras.Select(p => Math.Max(1, Letra().Count(p))).ToArray();
+        var total = (double)letras.Sum();
+        var limites = new List<(double Fracao, bool Pontuacao)>();
+        var acumulado = 0;
+        for (var m = 0; m < palavras.Length - 1; m++)
+        {
+            acumulado += letras[m];
+            limites.Add((acumulado / total, ",.;:?!".Contains(palavras[m][^1], StringComparison.Ordinal)));
+        }
+
+        var fala = n - corridas.Sum(c => c.Quadros);
+        var novas = new List<(double Fracao, int Quadros)>();
+        foreach (var (f, d) in corridas)
+        {
+            if (limites.Count == 0 || f <= 0.03 || f >= 0.97)
+            {
+                continue;
+            }
+
+            novas.Add((limites.MinBy(l => Math.Abs(l.Fracao - f) - (l.Pontuacao ? 0.05 : 0)).Fracao, d));
+        }
+
+        var saida = new List<bool>(n);
+        var feito = 0;
+        foreach (var (fb, d) in novas.Order())
+        {
+            var alvo = (int)Math.Round(fb * fala);
+            saida.AddRange(Enumerable.Repeat(false, Math.Max(0, alvo - feito)));
+            saida.AddRange(Enumerable.Repeat(true, d));
+            feito = Math.Max(feito, alvo);
+        }
+
+        saida.AddRange(Enumerable.Repeat(false, Math.Max(0, n - saida.Count)));
+        return saida.Take(n).ToList();
+    }
+
+    [GeneratedRegex(@"\w")]
+    private static partial Regex Letra();
+}

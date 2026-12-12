@@ -37,6 +37,7 @@ public sealed class TradutorOllamaTests : IDisposable
         {
             OllamaUrl = new Uri("http://ollama.test:11434"),
             CaminhoCachePalavras = Path.Combine(_pasta.Caminho, "palavras.json"),
+            ModeloFrases = "translategemma:12b", // os testes do formato TranslateGemma; o Hy-MT tem os seus
         };
         ajustar?.Invoke(o);
         var opcoes = Microsoft.Extensions.Options.Options.Create(o);
@@ -178,6 +179,51 @@ public sealed class TradutorOllamaTests : IDisposable
         Assert.Equal("system", mensagens[0].Papel);
         Assert.Contains("\"antes\":[\"We are tired.\"]", mensagens[1].Conteudo, StringComparison.Ordinal);
         Assert.Contains("\"frase\":\"Let's call it a day.\"", mensagens[1].Conteudo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Padrao_das_frases_do_arquivo_e_o_hy_mt3_e_o_tempo_real_continua_translategemma()
+    {
+        var o = new OpcoesTraducao();
+        Assert.Equal("hy-mt3:7b", o.ModeloFrases);
+        Assert.Equal("translategemma:4b", o.ModeloFrasesTempoReal);
+    }
+
+    [Fact]
+    public async Task HyMt_recebe_vizinhas_como_background_e_responde_texto()
+    {
+        var (tradutor, http) = Criar((_, _) => RespostaChat("\"Tudo bem.\"\n"), o => { o.ModeloFrases = "hy-mt3:7b"; o.FrasesAntes = 1; o.FrasesDepois = 1; });
+
+        var r = await tradutor.TraduzirFrasesAsync(["Hi.", "All right.", "Bye."], "en", "pt", null, CancellationToken.None);
+
+        Assert.Equal("Tudo bem.", r[1]);
+        var (modelo, mensagens, temFormato) = LerPedido(http.Recebidas[1].Corpo);
+        Assert.Equal("hy-mt3:7b", modelo);
+        Assert.False(temFormato);
+        var (papel, texto) = Assert.Single(mensagens);
+        Assert.Equal("user", papel);
+        Assert.Equal(
+            "[Background Information]\nHi.\nBye.\n\nPlease translate only the following text into Brazilian Portuguese, taking the " +
+            "provided background information into consideration. Translate exactly what the source text says, even if it is " +
+            "incomplete; do not complete it with the background information.\n\n[Source Text]\nAll right.", texto);
+    }
+
+    [Fact]
+    public async Task HyMt_sem_vizinhas_usa_o_pedido_simples_com_o_glossario()
+    {
+        var (tradutor, http) = Criar((_, _) => RespostaChat("Oi, Valentina."), o =>
+        {
+            o.ModeloFrases = "hy-mt3:7b";
+            o.Glossario.Add(new EntradaGlossario { Origem = "en", Termo = "Val", Traducao = "Valentina" });
+        });
+
+        var r = await tradutor.TraduzirFrasesAsync(["Hi, Val."], "en", "pt", null, CancellationToken.None);
+
+        Assert.Equal("Oi, Valentina.", r[0]);
+        var texto = Assert.Single(LerPedido(Assert.Single(http.Recebidas).Corpo).Mensagens).Conteudo;
+        Assert.StartsWith("Translate the following segment into Brazilian Portuguese, without additional explanation.", texto, StringComparison.Ordinal);
+        Assert.Contains("\"Val\" = \"Valentina\"", texto, StringComparison.Ordinal);
+        Assert.EndsWith("\n\nHi, Val.", texto, StringComparison.Ordinal);
     }
 
     [Fact]

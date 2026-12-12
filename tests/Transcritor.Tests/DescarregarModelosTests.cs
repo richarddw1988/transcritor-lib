@@ -152,7 +152,7 @@ public sealed class DescarregarModelosTests : IDisposable
         var (requisicao, corpo) = Assert.Single(handler.Recebidas);
         Assert.Equal("/api/generate", requisicao.RequestUri!.AbsolutePath);
         using var json = JsonDocument.Parse(corpo);
-        Assert.Equal("translategemma:12b", json.RootElement.GetProperty("model").GetString());
+        Assert.Equal("hy-mt3:7b", json.RootElement.GetProperty("model").GetString());
         Assert.Equal(0, json.RootElement.GetProperty("keep_alive").GetInt32());
 
         var fora = new FakeHttpHandler((_, _) => throw new HttpRequestException("recusado"));

@@ -10,9 +10,10 @@ RUN pip install omnivoice==0.2.1 transformers==5.3.0
 RUN pip install speechbrain==1.1.2
 
 WORKDIR /app
-COPY servidor.py lora.py ./
+COPY servidor.py lora.py curva.py ./
 # Estimador de acústica v1 (scripts/treino/acustica): pesos (4,9 MB) e o código do modelo, para POST /acustica em CPU.
 COPY acustica/ ./acustica/
+COPY genero/ ./genero/
 
 EXPOSE 8003
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \

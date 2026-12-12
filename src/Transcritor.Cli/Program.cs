@@ -194,9 +194,9 @@ var optComFundo = new Option<bool>("--com-fundo")
 };
 var optEmocao = new Option<bool>("--emocao")
 {
-    Description = "Etiqueta a emoção de cada fala (raiva, tristeza, grito, sussurro...) e pede à voz (precisa do adaptador de emoção no dublador). Experimental.",
+    Description = "Etiqueta a emoção de cada fala (raiva, tristeza, grito, sussurro...) e pede à voz (precisa do adaptador de emoção no dublador). Já é o padrão; liga quando a configuração desliga.",
 };
-var optSemEmocao = new Option<bool>("--sem-emocao") { Description = "Toda fala com a instrução de voz de sempre, sem etiqueta de emoção." };
+var optSemEmocao = new Option<bool>("--sem-emocao") { Description = "Desliga a emoção: toda fala com a instrução de voz de sempre, sem etiqueta (ligada por padrão)." };
 var optSemEncurtar = new Option<bool>("--sem-encurtar") { Description = "Não reescreve mais curta a tradução que não cabe (só acelera e corta)." };
 var optMesmoPersonagem = new Option<string[]>("--mesmo-personagem")
 {
@@ -479,6 +479,63 @@ cmdLegenda.SetAction(async (resultado, ct) => await Executar(async () =>
     Console.WriteLine($"{itens.Count} legendas: {saida}");
     return 0;
 }));
+
+// ---- intencao --------------------------------------------------------------
+var argJsonIntencao = new Argument<string>("json") { Description = "JSON da transcrição (.transcricao.json), em inglês." };
+var optSaidaIntencao = new Option<string?>("--saida") { Description = "Arquivo de saída (padrão: ao lado do JSON, .intencao.json)." };
+var cmdIntencao = new Command(
+    "intencao",
+    "Lê a intenção de cada frase pelo texto e pela conversa em volta (sincero, ironia, sarcasmo, deboche, provocação) com o "
+    + "ModeloIntencao do Ollama (gemma3-intencao) e grava o .intencao.json. Roda mesmo com AnalisarIntencao desligada.")
+{
+    argJsonIntencao, optSaidaIntencao,
+};
+cmdIntencao.SetAction(async (resultado, ct) =>
+{
+    using var sp = CriarServicos(null);
+    return await Executar(async () =>
+    {
+        var json = resultado.GetValue(argJsonIntencao)!;
+        var transcricao = await JsonTranscricao.LerAsync(json, ct);
+        var saida = resultado.GetValue(optSaidaIntencao)
+            ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(json))!, Path.GetFileName(json).Replace(".transcricao.json", string.Empty, StringComparison.OrdinalIgnoreCase) + ".intencao.json");
+        var analisador = sp.GetRequiredService<IAnalisadorIntencao>();
+        var contexto = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OpcoesTraducao>>().Value.ContextoIntencaoSegundos;
+        var falas = new List<object>();
+        var naoLiterais = 0;
+        var relogio = Stopwatch.StartNew();
+        try
+        {
+            for (var i = 0; i < transcricao.Frases.Count; i++)
+            {
+                var f = transcricao.Frases[i];
+                var r = await analisador.AnalisarAsync(PedidoIntencao.DasFrases(transcricao.Frases, i, contexto), ct);
+                falas.Add(new
+                {
+                    frase = i, inicio = f.Inicio, fim = f.Fim, texto = f.Texto, tipo = r.Tipo.ToString(), chanceNaoLiteral = r.ChanceNaoLiteral,
+                    confianca = r.Confianca.ToString(), chances = r.Chances.ToDictionary(c => c.Key.ToString(), c => c.Value),
+                });
+                if (r.Tipo is not (IntencaoPragmatica.Literal or IntencaoPragmatica.Indeterminado))
+                {
+                    naoLiterais++;
+                    Console.WriteLine($"{f.Inicio,8:F1}s {r.Tipo,-11} {r.ChanceNaoLiteral:F2}  {f.Texto}");
+                }
+            }
+        }
+        finally
+        {
+            if (analisador is IDescarregavel d)
+            {
+                await d.DescarregarAsync(CancellationToken.None);
+            }
+        }
+
+        var conteudo = new { modelo = analisador.Identificador, segundos = Math.Round(relogio.Elapsed.TotalSeconds, 1), falas };
+        await File.WriteAllTextAsync(saida, System.Text.Json.JsonSerializer.Serialize(conteudo, JsonCli.Indentado), new UTF8Encoding(false), ct);
+        Console.WriteLine($"{transcricao.Frases.Count} frases, {naoLiterais} não literais, {relogio.Elapsed.TotalSeconds:F0} s: {saida}");
+        return 0;
+    });
+});
 
 // ---- servicos --------------------------------------------------------------
 var cmdServicos = new Command("servicos", "Verifica ffmpeg, Speaches, Ollama (com os modelos), WhisperLiveKit, separador e dublador.");
@@ -782,27 +839,27 @@ cmdAvaliarPalavras.SetAction(async (resultado, ct) =>
 var optBanco = new Option<FileInfo>("--banco")
 {
     Description = "SQLite do dicionário.",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario.db")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "dicionario.db")),
 };
 var optIngles = new Option<FileInfo>("--ingles")
 {
     Description = "Dump do Wiktionary com os verbetes em inglês (kaikki.org, .jsonl ou .jsonl.gz).",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "kaikki-en.jsonl.gz")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "kaikki-en.jsonl.gz")),
 };
 var optPortugues = new Option<FileInfo>("--portugues")
 {
     Description = "Dump do Wiktionary com os verbetes em português (kaikki.org, .jsonl ou .jsonl.gz).",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "kaikki-pt.jsonl.gz")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "kaikki-pt.jsonl.gz")),
 };
 var optFreqIngles = new Option<FileInfo>("--frequencia-ingles")
 {
     Description = "Lista de frequência do inglês (FrequencyWords en_50k.txt). Sem as duas listas, a dica de palavras raras fica desligada.",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "en_50k.txt")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "en_50k.txt")),
 };
 var optFreqPortugues = new Option<FileInfo>("--frequencia-portugues")
 {
     Description = "Lista de frequência do português (FrequencyWords pt_br_50k.txt).",
-    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "pt_br_50k.txt")),
+    DefaultValueFactory = _ => new FileInfo(Path.Combine("dados", "dicionario", "pt_br_50k.txt")),
 };
 var cmdImportar = new Command("importar", "Gera o SQLite do dicionário inglês ↔ português a partir dos dumps do Wiktionary.")
 {
@@ -1137,7 +1194,7 @@ cmdAvaliarHomofonos.SetAction(async (resultado, ct) => await Executar(async () =
 
 var raiz = new RootCommand("Cli de teste da Transcritor lib.")
 {
-    cmdArquivo, cmdDublar, cmdAvaliarDublagem, cmdLegenda, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
+    cmdArquivo, cmdDublar, cmdAvaliarDublagem, cmdLegenda, cmdIntencao, cmdTraduzir, cmdPalavra, cmdMicrofone, cmdSistema, cmdSimular, cmdCaptura, cmdServicos, cmdLiberarGpu, cmdDicionario, cmdAvaliarPalavras, cmdAvaliarFala,
     cmdAvaliarHomofonos,
 };
 return await raiz.Parse(args).InvokeAsync();
@@ -1404,4 +1461,14 @@ internal sealed class ProgressoConsole : IProgress<ProgressoProcessamento>
         var detalhe = value.Detalhe is null ? string.Empty : $" ({value.Detalhe})";
         Console.Write($"\r{arquivo}{value.Etapa,-18}{percentual}{detalhe}");
     }
+}
+
+/// <summary>Opções de JSON do Cli, criadas uma vez (CA1869).</summary>
+internal static class JsonCli
+{
+    /// <summary>Indentado e com acentos legíveis.</summary>
+    internal static readonly System.Text.Json.JsonSerializerOptions Indentado = new()
+    {
+        WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 }
