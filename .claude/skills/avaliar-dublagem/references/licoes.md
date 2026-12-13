@@ -281,6 +281,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   com a profissional sussurrada: no sussurro a semelhança cai até na mesma pessoa.
 - **Escolheu o melhor de vários ajustes na mesma bancada? Confirme em sementes novas** (`"semente_inicial"` no
   `gerar_com_juiz.py`): o sussurro ganhou de 37 a 32 na rodada da escolha e perdeu de 35 a 39 na confirmação.
+- **UTMOS não julga sussurro:** até a profissional sussurrada leva 1,37 (2,59 na fala normal dela). "Voz pouco natural" numa
+  fala sussurrada, e a queda do "geral" por isso, não são defeito; meça sempre a profissional na mesma régua.
 - **`localhost` no Windows custa ~2 s por pedido** em Python (tenta IPv6 antes): use `127.0.0.1`.
 - **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
   de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.

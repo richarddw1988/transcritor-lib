@@ -22,7 +22,7 @@ internal static class Sussurro
 
     /// <summary>
     /// De-ênfase na saída: menor que a pré-ênfase, porque o sussurro tem menos grave que a voz. Com 0,6 sobrava agudo e a
-    /// voz gerada saía com estalos (saltos entre amostras) em 8 de 12 falas do Thunderbolts.
+    /// voz gerada saía com estalos (saltos entre amostras) em 8 de 12 tentativas do Thunderbolts.
     /// </summary>
     private const double DeEnfase = 0.8;
 
