@@ -100,6 +100,29 @@ public sealed class DublagemEmocaoTests
     }
 
     [Theory]
+    [InlineData("shouting", -1.0, 5.0, 0.05, "whisper")] // Derry, "By one.": o texto pedia grito e o ator sussurra
+    [InlineData("shouting", 9.8, -1.3, 0.58, "normal")] // só alto, sem subir o tom
+    [InlineData("normal", 5.0, 11.3, 0.83, "shouting")] // Thunderbolts, "I am not your Omnichka!"
+    [InlineData("whisper", -4.0, 2.2, 0.79, "normal")] // baixo, mas com a voz inteira
+    [InlineData("whisper", null, null, null, "normal")]
+    public void Entrega_do_ator_vem_da_voz_dele_e_a_emocao_do_texto(string doTexto, double? volume, double? tom, double? comTom, string esperada) =>
+        Assert.Equal(
+            new EmocaoFala("angry", esperada),
+            EmocaoFalas.EntregaDoAtor(new EmocaoFala("angry", doTexto), new FalaParaEmocao("x", volume, tom, 1), comTom));
+
+    [Fact]
+    public void Fala_sussurrada_tem_pouca_fracao_com_tom()
+    {
+        var acaso = new Random(1);
+        var voz = Enumerable.Range(0, 16000).Select(i => (short)(8000 * Math.Sin(2 * Math.PI * 150 * i / 16000))).ToArray();
+        var sopro = Enumerable.Range(0, 16000).Select(_ => (short)acaso.Next(-3000, 3000)).ToArray();
+
+        Assert.True(Entonacao.FracaoComTom(voz, 16000) > 0.9);
+        Assert.True(Entonacao.FracaoComTom(sopro, 16000) < 0.1);
+        Assert.Null(Entonacao.FracaoComTom(new short[500], 16000));
+    }
+
+    [Theory]
     [InlineData("SUSSURRO_MAX_DB", EmocaoFalas.SussurroMaximoDb)]
     [InlineData("GRITO_MIN_DB", EmocaoFalas.GritoMinimoDb)]
     [InlineData("GRITO_MIN_TOM", EmocaoFalas.GritoMinimoTom)]

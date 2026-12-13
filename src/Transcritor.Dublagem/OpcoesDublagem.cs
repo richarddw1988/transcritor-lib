@@ -357,6 +357,14 @@ public sealed class OpcoesDublagem
     public bool Emocao { get; set; } = true;
 
     /// <summary>
+    /// Com <see cref="Emocao"/>, a entrega da etiqueta (grito, sussurro ou normal) vem da voz do ator no áudio original, e
+    /// não do modelo de texto: sussurro se a voz quase não tem tom, grito se está mais alta e mais aguda que o normal do
+    /// personagem. O tipo de emoção continua o do modelo de texto. Em teste: o adaptador v17
+    /// quase não muda a voz com essa parte da etiqueta (docs/modelos.md).
+    /// </summary>
+    public bool EntregaDoAtor { get; set; }
+
+    /// <summary>
     /// Manda ao dublador a curva do ator original em cada fala clonada: tom acima do normal do personagem e volume
     /// relativo à média da fala, por quadro de 40 ms, e as pausas do ator levadas para o texto traduzido. Só o adaptador
     /// treinado com a curva do ator em inglês a usa (v17, padrão desde 2026-12-10: escolhido em 6 de 15 falas na escuta

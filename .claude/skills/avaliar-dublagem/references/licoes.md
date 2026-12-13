@@ -273,6 +273,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Emoção do ator pelo áudio** (2026-12-13): a classe do emotion2vec não serve nem relativa ao personagem; a intensidade e o
   sussurro (fração com tom do Praat abaixo de 0,3) servem. Confira pela medida antes de chamar uma fala de sussurro: "You need
   me." parecia e não é.
+- **O v17 ignora "whisper" e "shouting" na etiqueta** (2026-12-13): acertar a etiqueta não muda a voz. O que faz sussurrar é
+  a referência já sussurrada (`"ref_lib": "whisper"` no `gerar_com_juiz.py`). Antes de trocar a fonte de uma etiqueta, meça se
+  a voz obedece a ela.
 - **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
   de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.
 - **IA que ouve áudio, de fora, não escolhe como o usuário** (2026-12-12, 104 pares já marcados): 17 e 21 de 57 pares com

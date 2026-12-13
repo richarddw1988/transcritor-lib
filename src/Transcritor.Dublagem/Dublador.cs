@@ -507,21 +507,35 @@ internal sealed partial class Dublador(
     {
         var niveis = await NiveisOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
         var tons = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
+        var comTom = _opcoes.EntregaDoAtor
+            ? await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.FracaoComTom, cancellationToken).ConfigureAwait(false)
+            : null;
         var medidas = EmocaoFalas.Medidas(
             unidades.Select(u => u.Texto).ToList(), niveis, tons, unidades.Select(u => u.Fim - u.Inicio).ToList(),
             rotulos ?? new int[unidades.Count]);
         foreach (var (inicio, pedido) in EmocaoFalas.Pedidos(medidas))
         {
             var etiquetas = await adaptador!.EmocoesAsync(pedido, cancellationToken).ConfigureAwait(false);
-            for (var k = 0; etiquetas is not null && k < etiquetas.Count && k < pedido.Falas.Count; k++)
+            for (var k = 0; k < pedido.Falas.Count; k++)
             {
-                unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(EmocaoFalas.ConferirEntrega(etiquetas[k], pedido.Falas[k])) };
+                var etiqueta = k < etiquetas?.Count ? etiquetas[k] : null;
+                var emocao = comTom is null
+                    ? EmocaoFalas.ConferirEntrega(etiqueta, pedido.Falas[k])
+                    : EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], comTom[inicio + k]);
+                unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(emocao) };
             }
         }
     }
 
     /// <summary>Tom (<see cref="Entonacao.Tom"/>) de cada fala no PCM da original.</summary>
-    private static async Task<double?[]> TonsOriginaisAsync(string pcmOriginal, List<Unidade> unidades, CancellationToken cancellationToken)
+    private static Task<double?[]> TonsOriginaisAsync(string pcmOriginal, List<Unidade> unidades, CancellationToken cancellationToken) =>
+        MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.Tom, cancellationToken);
+
+    private delegate double? MedidaVoz(ReadOnlySpan<short> amostras, int taxa);
+
+    /// <summary>Uma medida da voz de cada fala no PCM da original; nula na fala fora do áudio.</summary>
+    private static async Task<double?[]> MedirOriginaisAsync(
+        string pcmOriginal, List<Unidade> unidades, MedidaVoz medir, CancellationToken cancellationToken)
     {
         var originais = new double?[unidades.Count];
         await using (var arquivo = File.OpenRead(pcmOriginal))
@@ -540,7 +554,7 @@ internal sealed partial class Dublador(
                 await arquivo.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
                 var amostras = new short[bytes.Length / 2];
                 Buffer.BlockCopy(bytes, 0, amostras, 0, amostras.Length * 2);
-                originais[i] = Entonacao.Tom(amostras, TaxaOriginal);
+                originais[i] = medir(amostras, TaxaOriginal);
             }
         }
 

@@ -30,6 +30,37 @@ internal static class Entonacao
     }
 
     /// <summary>
+    /// Fração (0 a 1) da fala que tem tom: dos quadros de 10 ms a até 20 dB do mais forte, quantos são vozeados. Sussurro
+    /// não vibra as cordas vocais e fica perto de 0; fala normal passa de 0,6. Nula com menos de 10 quadros fortes.
+    /// </summary>
+    internal static double? FracaoComTom(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var salto = taxa / 100;
+        var janela = taxa / 25;
+        var niveis = new List<double>();
+        for (var i = 0; i + janela <= amostras.Length; i += salto)
+        {
+            double soma = 0;
+            foreach (var a in amostras.Slice(i, janela))
+            {
+                soma += a / 32768.0 * (a / 32768.0);
+            }
+
+            niveis.Add(10 * Math.Log10((soma / janela) + 1e-12));
+        }
+
+        if (niveis.Count == 0)
+        {
+            return null;
+        }
+
+        var corte = niveis.Max() - 20;
+        var comTom = TonsPorPasso(amostras, taxa).Select(t => (int)Math.Round((t.Tempo - 0.02) * 100)).ToHashSet();
+        var fortes = Enumerable.Range(0, niveis.Count).Where(i => niveis[i] >= corte).ToList();
+        return fortes.Count < 10 ? null : fortes.Count(comTom.Contains) / (double)fortes.Count;
+    }
+
+    /// <summary>
     /// Tom (semitons acima de 1 Hz; nulo sem voz) e nível (dB) por quadro de 40 ms, 25 por segundo, como
     /// scripts/treino/emocao/curvas.py mede a curva do ator para o adaptador: o tom do quadro é a mediana dos quadros de
     /// 10 ms vozeados dentro dele, e salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta.

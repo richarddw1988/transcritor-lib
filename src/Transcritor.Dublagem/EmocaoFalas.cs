@@ -53,6 +53,24 @@ internal static class EmocaoFalas
         return confirmada ? emocao : emocao with { Entrega = "normal" };
     }
 
+    /// <summary>Sussurro lido da voz do ator: fração com tom (<see cref="Entonacao.FracaoComTom"/>) abaixo disto.</summary>
+    internal const double SussurroMaximoComTom = 0.2;
+
+    /// <summary>
+    /// A entrega como o ator a fez, sem perguntar ao texto (<see cref="OpcoesDublagem.EntregaDoAtor"/>): sussurro se a voz
+    /// quase não tem tom; grito se está ao mesmo tempo mais alta (<see cref="GritoMinimoDb"/>) e mais aguda
+    /// (<see cref="GritoMinimoTom"/>) que o normal do personagem; senão normal. A emoção continua a do modelo de texto. No
+    /// Derry e no Superman (10 min cada), o sussurro acerta 26 de 33 marcadas, e onde ela marca grito a ativação da voz na
+    /// dublagem profissional é 0,80, contra 0,72 onde o texto marcava (docs/modelos.md).
+    /// </summary>
+    internal static EmocaoFala EntregaDoAtor(EmocaoFala? emocao, FalaParaEmocao medida, double? comTom) =>
+        (emocao ?? new EmocaoFala("neutral", "normal")) with
+        {
+            Entrega = comTom < SussurroMaximoComTom ? "whisper"
+                : medida.VolumeDb >= GritoMinimoDb && medida.TomSemitons >= GritoMinimoTom ? "shouting"
+                : "normal",
+        };
+
     /// <summary>
     /// Volume e tom de cada fala em relação à mediana do personagem (ou da mídia, se ele tem poucas falas medidas) e
     /// ritmo (letras do texto por segundo de boca) em relação à mediana da mídia.
