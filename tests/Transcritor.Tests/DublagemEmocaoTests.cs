@@ -6,6 +6,15 @@ namespace Transcritor.Tests;
 
 public sealed class DublagemEmocaoTests
 {
+    [Theory]
+    [InlineData(5.0, 6.5, "shouting")]
+    [InlineData(14.4, null, "shouting")]
+    [InlineData(14.1, 0.0, "shouting")]
+    [InlineData(4.9, 0.5, "normal")]
+    [InlineData(null, 8.0, "normal")]
+    public void Grito_do_ator_vem_da_medida(double? volume, double? tom, string entrega) =>
+        Assert.Equal(entrega, EmocaoFalas.EntregaDoAtor(null, new FalaParaEmocao("Corre!", volume, tom, 1), false).Entrega);
+
     [Fact]
     public void Volume_e_tom_sao_relativos_ao_personagem_e_o_ritmo_a_midia()
     {
@@ -97,6 +106,70 @@ public sealed class DublagemEmocaoTests
         var e = EmocaoFalas.ConferirEntrega(new EmocaoFala("angry", entrega), new FalaParaEmocao("x", volume, tom, 1));
 
         Assert.Equal(new EmocaoFala("angry", esperada), e);
+    }
+
+    [Theory]
+    [InlineData("shouting", -1.0, 5.0, true, "whisper")] // Derry, "By one.": o texto pedia grito e o ator sussurra
+    [InlineData("shouting", 9.8, -1.3, false, "normal")] // só alto, sem subir o tom
+    [InlineData("normal", 5.0, 11.3, false, "shouting")] // Thunderbolts, "I am not your Omnichka!"
+    [InlineData("whisper", -4.0, 2.2, false, "normal")] // baixo, mas com a voz inteira
+    [InlineData("whisper", null, null, false, "normal")]
+    public void Entrega_do_ator_vem_da_voz_dele_e_a_emocao_do_texto(string doTexto, double? volume, double? tom, bool sussurra, string esperada) =>
+        Assert.Equal(
+            new EmocaoFala("angry", esperada),
+            EmocaoFalas.EntregaDoAtor(new EmocaoFala("angry", doTexto), new FalaParaEmocao("x", volume, tom, 1), sussurra));
+
+    [Theory]
+    [InlineData(0.24, 14.0, 1.1, true)] // Derry, "that has the endless fear.": algum tom e muito mais ar que o normal dela
+    [InlineData(0.15, 0.0, 1.1, false)] // pouco tom, mas com o grave de sempre: voz rouca, não sussurro
+    [InlineData(0.93, 1.0, 1.1, false)] // Derry, "You need me.": a voz inteira
+    [InlineData(0.02, -3.0, 1.1, true)] // sem tom nenhum, de quem sussurra quase sempre
+    [InlineData(0.02, null, 1.1, true)]
+    [InlineData(null, 20.0, 1.1, false)]
+    [InlineData(0.22, 14.0, 0.5, false)] // Derry, "Guys!": chamado curto, com o limite afrouxado pelo ar
+    [InlineData(0.0, 5.0, 0.3, true)] // curta, mas sem tom nenhum
+    public void Sussurro_do_ator_tem_pouco_tom_para_o_ar_que_a_voz_tem(double? comTom, double? ar, double duracao, bool esperado) =>
+        Assert.Equal(esperado, EmocaoFalas.Sussurra(comTom, ar, duracao));
+
+    [Fact]
+    public void Voz_de_sopro_tem_mais_ar_que_a_voz_com_tom()
+    {
+        var acaso = new Random(1);
+        var voz = Enumerable.Range(0, 8000).Select(i => (short)(8000 * Math.Sin(2 * Math.PI * 150 * i / 8000))).ToArray();
+        var sopro = Enumerable.Range(0, 8000).Select(_ => (short)acaso.Next(-3000, 3000)).ToArray();
+
+        Assert.True(Entonacao.Ar(sopro, 8000) > Entonacao.Ar(voz, 8000) + 20);
+        Assert.Null(Entonacao.Ar(new short[500], 8000));
+    }
+
+    [Fact]
+    public void Medida_relativa_usa_o_normal_do_personagem_ou_o_da_midia_com_poucas_falas() =>
+        Assert.Equal([-2, -1, 0, 0, 1, 2, null, 9], EmocaoFalas.AcimaDoNormal([1, 2, 3, 3, 4, 5, null, 12], [0, 0, 0, 0, 0, 0, 0, 1]));
+
+    [Fact]
+    public void Fala_sussurrada_tem_pouca_fracao_com_tom()
+    {
+        var acaso = new Random(1);
+        var voz = Enumerable.Range(0, 16000).Select(i => (short)(8000 * Math.Sin(2 * Math.PI * 150 * i / 16000))).ToArray();
+        var sopro = Enumerable.Range(0, 16000).Select(_ => (short)acaso.Next(-3000, 3000)).ToArray();
+
+        Assert.True(Entonacao.FracaoComTom(voz, 16000) > 0.9);
+        Assert.True(Entonacao.FracaoComTom(sopro, 16000) < 0.1);
+        Assert.Null(Entonacao.FracaoComTom(new short[500], 16000));
+    }
+
+    [Fact]
+    public void Fracao_vibrando_pega_a_voz_grave_que_a_fracao_com_tom_perde()
+    {
+        // Pulsos a 80 Hz com sopro por cima: o período cabe só três vezes no quadro e a autocorrelação sem correção encolhe.
+        var acaso = new Random(1);
+        var grave = Enumerable.Range(0, 24000).Select(i => (short)((6000 * Math.Sin(2 * Math.PI * 80 * i / 24000)) + acaso.Next(-9000, 9000))).ToArray();
+        var sopro = Enumerable.Range(0, 24000).Select(_ => (short)acaso.Next(-3000, 3000)).ToArray();
+
+        Assert.True(Entonacao.FracaoVibrando(grave, 24000) > 0.8);
+        Assert.True(Entonacao.FracaoComTom(grave, 24000) < 0.5);
+        Assert.True(Entonacao.FracaoVibrando(sopro, 24000) < 0.1);
+        Assert.Null(Entonacao.FracaoVibrando(new short[500], 24000));
     }
 
     [Theory]

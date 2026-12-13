@@ -228,7 +228,8 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   diz (até 3 palavras; o tempo é o do Whisper e `ouvida` guarda o que ele ouviu): "problem" → "No problem", "instal" →
   "install"; palavra que só o Whisper tem sai se a confiança dele for abaixo de 0,3 ("You" antes de "Well,"), e várias
   viram menos só se soarem parecido com a legenda ("want to" → "wanna") ou se a legenda tiver um nome com maiúscula que
-  o Whisper não escreveu em lugar nenhum ("Let me take." → "Mitig," no Derry). Frases que o Whisper inventa na música
+  o Whisper não escreveu em lugar nenhum ("Let me take." → "Mitig," no Derry; a palavra seguinte fica com a minúscula
+  da legenda, "Mitig, what were…"). Frases que o Whisper inventa na música
   ("Transcription by CastingWords", "Thanks for watching") saem quando a legenda por perto não as diz, e a palavra que a
   legenda acrescenta não entra de novo se o Whisper acabou de dizê-la ("So So what"), a não ser que a dele esteja
   solta, mais de 1,5 s antes da fala: aí sai a dele e fica a da legenda, no tempo certo ("Hey," 3 s adiantado). Legenda de imagem (PGS, VobSub)
@@ -497,7 +498,14 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      literais, e só se o juiz do sentido aceitar (as literais ficam como no pedido de sempre). Medido em 48 cenas do
      Malcolm: 34 de 55 falas irônicas mudaram, nenhuma literal; mas na leitura cega o usuário achou a ironia mais clara
      **sem** a intenção em 9 de 10 falas (a reescrita mudava o sentido), por isso fica desligada (`docs/modelos.md`). O
-     relatório traz `intencao` e `chanceNaoLiteral` de cada fala.
+     relatório traz `intencao` e `chanceNaoLiteral` de cada fala. Com `RevisarNaturalidade` (ligada por
+     padrão, só português), o `gemma3:12b` ainda compara o jeito falado com a tradução, nas duas ordens, e a tradução volta
+     quando ganha com folga ("Mitig, que era aquelas coisas?" → "Mitig, o que eram aquelas coisas?"); depois reescreve cada
+     fala mexendo o mínimo ("Nós os dois, então." → "Nós dois, então."), e a reescrita só entra se não passar do tamanho do
+     original ou da tradução (o maior), passar nas mesmas regras, ganhar da atual na comparação, mantiver o sentido e não
+     perder uma ideia ("Um por um." → "Por um." é recusada). A mesma trava vale para a fala encurtada: se a curta deixa de
+     dizer uma ação, coisa ou quantidade ("desmembrar"), a lib pede outra dizendo o que faltou, e sem nenhuma boa fica a completa. Cada
+     troca e cada recusa fica no `ajustes.json` (`naturais`: `inicio`, `de`, `para`, `decisao`).
   2. **Voz** (serviço `dublador`, OmniVoice com o fine-tune pt-BR). **Filme 5.1/7.1 (vários personagens):** as falas
      são separadas por quem fala pela impressão da voz (ECAPA, no canal central; o gênero de cada personagem, e se é
      criança, vem do modelo de idade e gênero da audeering, também no serviço `dublador`) e cada personagem ganha uma voz criada
@@ -533,7 +541,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      `--texto-voz`) clona outro, e `--voz-por-frase` clona cada fala do próprio trecho original (filmes com vários
      falantes, sem saber quem fala).
   3. **Frases longas em partes**: toda frase é cortada primeiro onde a boca para (item 4); a parte que ainda passa de
-     6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do original, cada uma começando onde a parte começa no original (o `gemma3:12b` corta a tradução nos mesmos pontos;
+     6 s é dublada em partes de ~3 s, cortadas nas vírgulas e pausas do original, cada uma começando onde a parte começa no original (a tradução é cortada na pontuação correspondente ou, sem ela, pelo `gemma3:12b` nos mesmos pontos;
      se ele mudar alguma palavra, ou der a uma parte texto demais ou de menos para o tempo de boca dela, a lib reparte
      a tradução entre as partes na proporção do tempo de cada uma). Sem isso a voz segue o próprio ritmo e, no 1º
      minuto do curso, a 1ª frase (10 s) terminou 1,4 s antes do original. Frase de mais de 6 s cuja tradução saiu com
@@ -544,7 +552,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      legenda entra um pouco antes da fala); onde a boca para no meio da frase (pausa de 0,3 s ou mais na energia do áudio original), a fala é
      dividida ali e cada parte entra no seu tempo (pausa de menos de 1 s no meio da oração, sem pontuação antes, só
      divide se a fala inteira passar de 6 s, e aí sem silêncio entre as partes: cada parte gerada sozinha termina com
-     entonação de fim de frase e soava como palavra comida) (o `gemma3:12b` corta a tradução nas mesmas palavras, e a
+     entonação de fim de frase e soava como palavra comida) (a tradução é cortada na pontuação que corresponde à do
+     original, se houver uma perto do mesmo ponto da frase; senão o `gemma3:12b` a corta nas mesmas palavras, e a
      palavra de ligação que ficar no fim de uma parte, como "pra" ou "de", passa para o começo da seguinte); a frase de
      mais de 6 s sem pontuação nem pausa é cortada entre palavras, em pedaços de ~3 s. A voz gerada perde o silêncio das pontas e começa junto com a
      boca; a pausa que ela faz no meio da fala (depois de ponto ou vírgula) fica com no máximo 0,15 s (`PausaMaxima`),
@@ -973,7 +982,7 @@ Console.WriteLine(d.Midia); // C:\videos\curso.dublado.pt.mp4
   `Ganho` é o ajuste de volume para seguir a intensidade da original (dB); `Tom`, o deslocamento do tom para seguir a entonação dela (semitons); `Voz` é o gênero da voz do personagem
   ("female" ou "male"); `Alongada`, se a tradução foi reescrita mais longa para durar o tempo da boca; `Emocao`, a
   etiqueta de emoção que foi na instrução da voz ("angry, shouting", "sad"; nula se neutra ou sem `Emocao` ligada).
-- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `PedidoFalado.Intencoes` traz a intenção não literal das falas quando ela está ligada; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`; `MesmoSentidoAsync` confere se a versão curta diz o mesmo que o original, e a curta com `false` é recusada como as outras — a implementação padrão devolve nulo, sem conferir),
+- As partes podem ser trocadas: `IVozDublagem` (texto → WAV), `IAdaptadorDublagem` (encurtar, alongar e dividir a tradução e passá-la para o jeito falado; `AlongarAsync` e `FalarAsync` têm implementação padrão que não mexe; `PedidoFalado.Intencoes` traz a intenção não literal das falas quando ela está ligada; `EmocoesAsync`, a que etiqueta a emoção das falas, tem implementação padrão que devolve nulo, sem etiquetas; quando a lib recusa uma versão curta, pede de novo com ela em `PedidoEncurtar.Recusada`; `MesmoSentidoAsync` confere se a versão curta diz o mesmo que o original, e a curta com `false` é recusada como as outras; `PerdeuIdeiaAsync` dá a chance de a versão nova ter perdido uma ideia, e a recusada volta no pedido seguinte com as palavras que faltaram em `PedidoEncurtar.Perdidas` — a implementação padrão das duas devolve nulo, sem conferir; `NaturalizarAsync` e `PreferirAsync`, usadas com `RevisarNaturalidade`, também têm implementação padrão que devolve nulo, e aí nada muda),
   `ISeparadorFundo` (fundo sem a voz). Registre a sua antes de `AddTranscritorDublagem`.
 - Precisa de `AddTranscritorArquivo` (ffmpeg e separador) e, para traduzir e encurtar, de `AddTranscritorTraducao`.
 - O `IDublador` registrado passa pela avaliação automática (4.10, item 8): `ResultadoDublagem.Avaliacao` traz a
@@ -1125,7 +1134,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 |---|---|---|
 | `OllamaUrl` | `http://localhost:11434` | Ollama |
 | `ConteinerOllama` | vazio | Contêiner do Ollama que a lib liga na 1ª tradução, correção ou análise e desliga sem uso (`Transcritor:Conteineres`). Vazio (padrão desde 2026-12-03): o Ollama é compartilhado (`docker/ollama/docker-compose.yml`) ou roda fora do docker, e a lib só chama a API e tira o modelo da GPU (`keep_alive` 0) |
-| `ModeloFrases` | `hy-mt3:7b` | Frases do arquivo e da dublagem (desde 2026-12-11; `translategemma:12b` para voltar ao anterior; cada família tem seu pedido) |
+| `ModeloFrases` | `hy-mt3:7b` | Frases do arquivo e da dublagem (desde 2026-12-11; `translategemma:12b` para voltar ao anterior; cada família tem seu pedido; com o Hy-MT, a fala de 1 ou 2 palavras que volta igual ao original e não é nome é pedida de novo, marcada no diálogo) |
 | `ModeloFrasesTempoReal` | `translategemma:4b` | Frases no tempo real e comando `traduzir` (vazio = `ModeloFrases`) |
 | `ModeloPalavras` | `gemma3:4b` | Palavra solta |
 | `CaminhoDicionario` | nulo (no Cli: `dados/dicionario/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
@@ -1214,7 +1223,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `InstrucaoVoz` | nulo | Atributos da voz `Desenhada` no formato do OmniVoice (gênero, idade, tom, sotaque); nulo = `male` (para pt; `male, portuguese accent` com `SotaqueNaInstrucao` ou `Emocao`) ou `male, american accent` (para en) |
 | `DividirFrasesAcima` | `6` | Frase mais longa que isto (s) é dublada em partes cortadas nas vírgulas e pausas do original; `0` não divide |
 | `DividirNasPausas` | `0.3` | Pausa da boca (s, na energia do áudio original) que divide a fala em partes, mesmo em frase curta; `0` não divide |
-| `AjustarFimPelaVoz` | `true` | Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha) |
+| `AjustarFimPelaVoz` | `true` | Ajusta só o fim de cada fala pela energia da voz no áudio original (onde a boca fecha), nunca antes do começo da última palavra mais 0,15 s (no Derry a energia fechava "The two of us, then." em 0,27 s) |
 | `AjustarPelaVoz` | `true` | Põe o começo de cada fala onde a voz abre no áudio original (subida da energia, até 0,4 s do começo da 1ª palavra); é onde a dublagem profissional começa |
 | `AtrasoComeco` | `0.05` | Quanto a voz dublada começa depois de a voz original abrir (s); a dublagem profissional começa 0,06 s depois |
 | `TamanhoParte` | `3` | Tamanho buscado de cada parte (s); nenhuma fica com menos de 1,5 s |
@@ -1226,6 +1235,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `CurtaComMinimo` | `true` | Quando a versão curta sai curta demais (abaixo de 60% do tamanho pedido) e é recusada, a nova tentativa diz ao modelo o tamanho mínimo. Nas falas atropeladas do Thunderbolts: aprovadas 18 → 19 de 36, encurtadas 2 → 4; Malcolm 90 s igual |
 | `EncurtarPeloContexto` | `false` | Experimental: ao encurtar, pede mais 5 versões com as 3 falas vizinhas de cada lado, passa todas pelas regras, dá nota de 1 a 5 a cada uma no contexto e fica com a de maior nota que mantém o sentido. Medição em [modelos.md](modelos.md) |
 | `NotaMinimaCurta` | `3.0` | Com `EncurtarPeloContexto`, a menor nota aceita; se nenhuma versão chega a ela, fica a tradução completa |
+| `RevisarNaturalidade` | `true` | Só português: a tradução volta quando o jeito falado ficou pior que ela, e cada fala é reescrita mexendo o mínimo se a reescrita ganhar da atual, mantiver o sentido e não perder uma ideia. Cerca de 1,3 s a mais por fala só na reescrita. Medição em [modelos.md](modelos.md) |
 | `SilabasPorSegundoMaximas` | `8.0` | Sílabas por segundo que a fala pode ter depois do encaixe; acima disso a tradução é encurtada (pelo modelo, com a conferência de sentido) mesmo cabendo até `AceleracaoLimite`, e a curta só fica se a completa sairia atropelada. `null` desliga. Nas falas do Thunderbolts em que o v17 saía atropelado (15, 2 sementes; 11 encurtadas com o sentido conferido): vozes aprovadas pelo juiz 5/30 → 22/30, atropeladas 24 → 2, fim abrupto 8 → 4 |
 | `FalaCurta` | `null` | Fala com boca original até isto (s) é encurtada quando não cabe na boca a `AceleracaoMaxima`, em vez de acelerar até `AceleracaoLimite` e passar da boca. No Malcolm, a Kelly e o homem da videochamada (falas de 0,3–0,8 s, aceleradas no teto) soavam sem expressão. Efeito não medido; em teste |
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
@@ -1238,7 +1248,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `VolumeOriginal` | `0` | Volume do original sob a dublagem quando o fundo não é separado (acima de 0 a voz original fica audível) |
 | `ReduzirFundoNasPalavras` | `20` | Quanto o fundo separado abaixa (dB) durante cada palavra do original, com 0,1 s de margem antes e 0,15 s depois: some o resto da voz original que o Demucs deixa. Com `ManterSomSemFala`, só onde o fundo fica mais de 30 dB abaixo da voz original (quase só resto dela); onde há música, ela fica. `0` desliga |
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
-| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz. Com `Emocao`, a risada achada pelo detector sai do fundo e volta gerada na voz dublada (seção 4, item 7) |
+| `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois; com legenda embutida no idioma falado, desde a entrada da legenda da fala, até 1,5 s antes da 1ª palavra) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz. Com `Emocao`, a risada achada pelo detector sai do fundo e volta gerada na voz dublada (seção 4, item 7) |
 | `ManterCanto` | `true` | Com `ManterSomSemFala` e a legenda embutida (`UsarLegenda`), a frase com metade ou mais do tempo dentro de legenda de canto (linha com ♪ ou #) não é dublada e fica a voz original, como na dublagem profissional (no Malcolm, o Hal cantando era traduzido) |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
 | `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, com o agudo da cauda amortecido acima de 4 kHz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
@@ -1256,6 +1266,8 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `ProporcaoTom` | `0.6` | Fração do tom da fala original, em relação ao normal do personagem, que a dublada segue (a profissional do Malcolm segue com 0,62) |
 | `DeslocamentoTomMaximo` | `4` | Maior deslocamento de tom de uma fala (semitons) |
 | `Emocao` | `true` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
+| `EntregaDoAtor` | `false` | Em teste. Com `Emocao`, grito e sussurro da etiqueta vêm da voz do ator (sussurro: pouca vibração para o ar que a voz tem, a mesma medida do `SussurroDoAtor`; grito: 1,5 dB e 4 semitons acima do normal do personagem, ou 10 dB acima mesmo sem o tom), e não do `gemma3:12b`; o tipo de emoção continua o dele. Medida: a voz do adaptador v17 quase não muda com isso. Ver [modelos.md](modelos.md) |
+| `SussurroDoAtor` | `false` | Em teste. Com `Emocao`, a fala que o ator sussurra no áudio original (pouca vibração para o ar que a voz tem acima do normal do personagem; fala baixa com a voz inteira não conta, e a de menos de 0,8 s só conta sem tom nenhum) sai sussurrada. A referência clonada é a amostra do próprio personagem com a vibração trocada por ar, seguida da mesma frase sussurrada no timbre dela; precisa do conversor de timbre no `dublador` (`DUBLADOR_OPENVOICE`). Entre as `SementesPorFala` fica a que menos vibra e, se nenhuma sussurra, a lib tenta de novo com uma referência de mais ar. As outras falas não mudam. Ver [modelos.md](modelos.md) |
 | `CurvaAtor` | `true` | Manda ao `dublador`, em cada fala clonada, a curva do ator original (tom, volume e pausas por quadro de 40 ms; 4.10, item 7). Só o adaptador v17 (padrão desde 2026-12-10) a usa; com o v7 no serviço, ponha `false` (senão ele liga em toda fala clonada). Para conferir: `docker logs dublador` mostra por fala `curva: N quadros, colunas st,db,...` (as colunas que vieram preenchidas) |
 | `QualidadeAtor` | `false` | Com `CurvaAtor`, manda também a qualidade da voz do ator por quadro (esforço, ar/HNR e tremor, relativos ao normal do personagem). Só para um adaptador treinado com essas colunas (v18, em teste); o v17 as ignora |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |

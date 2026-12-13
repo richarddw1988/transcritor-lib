@@ -14,6 +14,24 @@ namespace Transcritor.Tests;
 
 public sealed class DublagemDubladorTests : IDisposable
 {
+    [Theory]
+    [InlineData("Provavelmente só pássaros.", "Serão só pássaros.", true)]
+    [InlineData("Espantar eles?", "Assustá-los?", true)]
+    [InlineData("a única coisa que podia pará-lo.", "a que podia detê-lo.", true)]
+    [InlineData("Então, o que é que ele quer?", "O que ele quer?", false)]
+    [InlineData("Você acha que ele vem?", "Será que ele vem?", false)]
+    [InlineData("Eu vou no próximo verão, tá?", "Vou no próximo verão.", false)]
+    public void Curta_com_jeito_de_texto_escrito_e_recusada(string completa, string curta, bool escrita) =>
+        Assert.Equal(escrita, RevisaoTraducao.FormaEscritaNova(completa, curta));
+
+    [Theory]
+    [InlineData("You're gonna drag a bear back yourself?", true, false, "Vai arrastar um urso sozinha?")]
+    [InlineData("You're gonna drag a bear back yourself?", false, true, "Vai arrastar um urso sozinho?")]
+    [InlineData("I dragged it back myself.", false, true, "Vai arrastar um urso sozinha?")]
+    [InlineData("He did it alone.", true, true, "Vai arrastar um urso sozinho?")]
+    public void Sozinho_concorda_com_quem_o_original_aponta(string original, bool ouvinte, bool falante, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.Sozinha(original, "Vai arrastar um urso sozinho?", ouvinte, falante));
+
     private readonly PastaTemporaria _pasta = new();
 
     public void Dispose() => _pasta.Dispose();
@@ -114,6 +132,19 @@ public sealed class DublagemDubladorTests : IDisposable
         public Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken) =>
             Task.FromResult(Nota?.Invoke(pedido));
 
+        public Func<PedidoNatural, string?>? Natural { get; init; }
+
+        public Func<PedidoPreferir, double?>? Preferir { get; init; }
+
+        public Task<string?> NaturalizarAsync(PedidoNatural pedido, CancellationToken cancellationToken) => Task.FromResult(Natural?.Invoke(pedido));
+
+        /// <summary>Chance de a versão nova ter perdido uma ideia; nulo = não conferiu (padrão da interface).</summary>
+        public Func<PedidoConferirCurta, double?>? Perdeu { get; init; }
+
+        public Task<double?> PerdeuIdeiaAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken) => Task.FromResult(Perdeu?.Invoke(pedido));
+
+        public Task<double?> PreferirAsync(PedidoPreferir pedido, CancellationToken cancellationToken) => Task.FromResult(Preferir?.Invoke(pedido));
+
         public List<PedidoAlongar> Alongamentos { get; } = [];
 
         public Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
@@ -150,13 +181,13 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Frase_longa_e_dublada_em_partes_no_tempo_de_cada_parte()
     {
-        // 16 palavras = 7,9 s, vírgula depois da 7ª (3,4 s): duas partes.
-        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro pedaço da frase,", "e o segundo pedaço dela."]);
+        // 16 palavras = 7,9 s, vírgula depois da 7ª (3,4 s): duas partes. A tradução não tem vírgula ali: o modelo corta.
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro pedaço da frase", "e o segundo pedaço dela."]);
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
         var divisao = Assert.Single(adaptador.Divisoes);
@@ -175,26 +206,26 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
         // As palavras são as da tradução (não as que o modelo inventou), cortadas perto da proporção 3,4 s : 4,4 s.
-        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Primeiro pedaço", "da frase e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
     }
 
     [Fact]
     public async Task Divisao_desproporcional_ao_tempo_de_boca_e_refeita()
     {
         // O modelo deu quase tudo à 2ª parte; a 1ª (3,4 s de 7,9 s) ficaria muda no fim.
-        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase, e o segundo pedaço dela."]);
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase e o segundo pedaço dela."]);
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
-        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Primeiro pedaço", "da frase e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
     }
 
     [Fact]
@@ -460,7 +491,8 @@ public sealed class DublagemDubladorTests : IDisposable
         }
     }
 
-    private Dublador DubladorComImpressao(IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false)
+    private Dublador DubladorComImpressao(
+        IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false, IConversorTimbre? conversorTimbre = null)
     {
         var executor = new FakeExecutorProcesso((_, args, _) =>
         {
@@ -474,10 +506,129 @@ public sealed class DublagemDubladorTests : IDisposable
                 PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = sementes,
                 MelodiaDoAtor = melodia,
             }),
-            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao, conversorTimbre: conversorTimbre);
     }
 
     /// <summary>Impressão falsa: todas com o mesmo timbre; faixa de tom 2 st na semente padrão, 9 na 1 e 5 na 2.</summary>
+    private sealed class VozAnotada : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "anotada";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(Wav(1));
+        }
+    }
+
+    /// <summary>Amostra normal de mulher; a sussurrada só volta a soar de mulher com a 2ª subida de formantes.</summary>
+    private sealed class ImpressaoDeMulher(byte[] normal) : IImpressaoVoz
+    {
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
+        {
+            var mulher = wav.SequenceEqual(normal) || wav.SequenceEqual(Sussurro.DaVoz(normal, Sussurro.Subidas[1]));
+            return Task.FromResult(new ImpressaoVoz([1, 0], null) { Genero = mulher ? new(0.9, 0.1, 0) : new(0.1, 0.9, 0) });
+        }
+    }
+
+    [Fact]
+    public async Task Fala_que_o_ator_sussurra_clona_a_amostra_do_personagem_sussurrada_e_as_outras_a_normal()
+    {
+        var normal = Wav(2);
+        var voz = new VozAnotada();
+        var dublador = DubladorComImpressao(voz, new ImpressaoDeMulher(normal), sementes: 1);
+        var referencia = new Dublador.Referencia(normal, "Amostra.");
+        List<Dublador.Unidade> unidades =
+        [
+            new([0], 0, 2, "Run.", "Corre, anda.", null), new([1], 3, 5, "By one.", "Por apenas um.", null) { Sussurrada = true },
+        ];
+
+        await dublador.GerarNaturaisAsync(unidades, _ => referencia, new byte[2][], "pt", null, 0, CancellationToken.None);
+
+        Assert.Equal(normal, voz.Pedidos.First(p => p.Texto == "Corre, anda.").Referencia);
+        Assert.Equal(Sussurro.DaVoz(normal, Sussurro.Subidas[1]), voz.Pedidos.First(p => p.Texto == "Por apenas um.").Referencia);
+    }
+
+    [Fact]
+    public async Task Com_conversor_de_timbre_a_referencia_sussurrada_leva_tambem_a_interpretacao_no_timbre_do_personagem()
+    {
+        var normal = Wav(2);
+        var propria = Sussurro.DaVoz(normal, Sussurro.Subidas[1]);
+        var voz = new VozAnotada();
+        var conversor = new TimbreAnotado(Wav(3));
+        var dublador = DubladorComImpressao(voz, new ImpressaoDeMulher(normal), sementes: 1, conversorTimbre: conversor);
+        List<Dublador.Unidade> unidades =
+        [
+            new([0], 0, 2, "By one.", "Por apenas um.", null) { Sussurrada = true, Emocao = "whisper", CurvaAtor = null },
+        ];
+
+        await dublador.GerarNaturaisAsync(
+            unidades, _ => new Dublador.Referencia(normal, "Amostra.", "portuguese accent"), new byte[1][], "pt", null, 0, CancellationToken.None);
+
+        Assert.Equal("female, portuguese accent, whisper", voz.Pedidos[0].Instrucao); // a voz desenhada, sem clonar
+        Assert.Null(voz.Pedidos[0].Referencia);
+        Assert.Equal(propria, conversor.Referencia);
+        var fala = voz.Pedidos.First(p => p.Texto == "Por apenas um.");
+        Assert.Equal(Sussurro.ComInterpretacao(propria, Wav(3)), fala.Referencia);
+        Assert.Equal("Amostra. " + Dublador.AmostraVoz("pt"), fala.TextoReferencia);
+        Assert.Equal("portuguese accent, whisper", fala.Instrucao);
+        Assert.Null(fala.Curva);
+    }
+
+    [Theory]
+    [InlineData(0, 2, 1)] // a 2ª semente da principal sussurra: fica ela, sem gastar a reserva
+    [InlineData(1, 4, 3)] // a principal vibra nas duas: tenta a reserva e fica a melhor dela
+    public async Task Fala_que_devia_sussurrar_e_vibra_ganha_outra_semente_e_depois_a_referencia_com_mais_ar(int caso, int pedidos, int escolhida)
+    {
+        byte[][] geradas = caso == 0 ? [Vibrando(1), Soprada(2)] : [Vibrando(1), Vibrando(2), Vibrando(3), Soprada(4)];
+        var voz = new VozEmFila(geradas);
+        var dublador = DubladorComImpressao(voz, new ImpressaoMelodia(), sementes: 2);
+        Dublador.Referencia principal = new(Wav(1), "Amostra."), reserva = new(Wav(2), "Amostra.");
+
+        var wav = await dublador.FalarSussurradaAsync(
+            "Um por um.", "pt", new Dublador.Sussurradas(principal, reserva, null), "whisper", null, CancellationToken.None);
+
+        Assert.Equal(pedidos, voz.Pedidos.Count);
+        Assert.Equal(VozGerada.Amostras(VozGerada.Aparar(geradas[escolhida])).Amostras, VozGerada.Amostras(wav).Amostras);
+        Assert.All(voz.Pedidos.Take(2), p => Assert.Equal(principal.Wav, p.Referencia));
+        Assert.All(voz.Pedidos.Skip(2), p => Assert.Equal(reserva.Wav, p.Referencia));
+    }
+
+    private static byte[] Vibrando(int semente) =>
+        VozGerada.Escrever([.. Enumerable.Range(0, 24000).Select(i => (short)(6000 * Math.Sin(2 * Math.PI * (120 + (10 * semente)) * i / 24000)))], 24000);
+
+    private static byte[] Soprada(int semente)
+    {
+        var acaso = new Random(semente);
+        return VozGerada.Escrever([.. Enumerable.Range(0, 24000).Select(_ => (short)acaso.Next(-4000, 4000))], 24000);
+    }
+
+    private sealed class VozEmFila(byte[][] falas) : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "fila";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(falas[Pedidos.Count - 1]);
+        }
+    }
+
+    private sealed class TimbreAnotado(byte[] saida) : IConversorTimbre
+    {
+        public byte[]? Referencia { get; private set; }
+
+        public Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken)
+        {
+            Referencia = referencia;
+            return Task.FromResult(saida);
+        }
+    }
+
     private sealed class ImpressaoMelodia : IImpressaoVoz
     {
         public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken) =>
@@ -965,6 +1116,105 @@ public sealed class DublagemDubladorTests : IDisposable
         var pedido = Assert.Single(adaptador.PedidosOpcoes);
         Assert.Equal([new FalaVizinha("Go.", "Vai.")], pedido.Antes);
         Assert.Equal([new FalaVizinha("Done.", "Pronto.")], pedido.Depois);
+    }
+
+    [Theory]
+    [InlineData(0.98, "Vai desmembrar e arrastar o urso?")] // Derry, 0:07: pede outra dizendo o que faltou
+    [InlineData(0.5, "Vai mesmo arrastar um urso sozinho?")] // o modelo não confirma: fica a curta
+    [InlineData(null, "Vai mesmo arrastar um urso sozinho?")] // não conferiu
+    public async Task Curta_que_perde_uma_ideia_da_fala_e_pedida_de_novo_com_o_que_faltou(double? chance, string esperada)
+    {
+        const string completa = "Vai desmembrar e arrastar um urso de volta sozinho?";
+        const string semAcao = "Vai mesmo arrastar um urso sozinho?";
+        var adaptador = new FakeAdaptador(p => p.Perdidas is null ? semAcao : "Vai desmembrar e arrastar o urso?")
+        {
+            Nota = _ => 4,
+            Perdeu = p => p.Curta == semAcao ? chance : 0,
+        };
+        Dublador.Unidade un = new([0], 0, 1, "You gonna butcher and haul a bear back all by yourself?", completa, null);
+
+        var curta = await Dublador.EscolherCurtaAsync(adaptador, [un], 0, 40, "en", "pt", 3.0, [], CancellationToken.None);
+
+        Assert.Equal(esperada, curta);
+        if (chance is 0.98)
+        {
+            Assert.Equal(semAcao, adaptador.Pedidos[1].Recusada);
+            Assert.Equal(["desmembrar", "volta"], adaptador.Pedidos[1].Perdidas);
+        }
+    }
+
+    [Fact]
+    public async Task Curta_que_perde_uma_ideia_nas_duas_vezes_deixa_a_completa()
+    {
+        var adaptador = new FakeAdaptador(_ => "Vai mesmo arrastar um urso sozinho?") { Nota = _ => 4, Perdeu = _ => 1 };
+        Dublador.Unidade un = new([0], 0, 1, "You gonna butcher and haul a bear back all by yourself?", "Vai desmembrar e arrastar um urso de volta sozinho?", null);
+
+        Assert.Null(await Dublador.EscolherCurtaAsync(adaptador, [un], 0, 40, "en", "pt", 3.0, [], CancellationToken.None));
+        Assert.Equal(2, adaptador.Pedidos.Count);
+    }
+
+    [Fact]
+    public async Task Reescrita_que_tira_uma_das_palavras_repetidas_e_recusada()
+    {
+        // Derry, 6:31: "Um por um." virou "Por um." e depois "Por apenas um."
+        var adaptador = new FakeAdaptador(p => p.Traducao, sentido: _ => true) { Natural = _ => "Por um.", Preferir = _ => 1, Perdeu = _ => 0.999 };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.RevisarNaturalidade = true);
+        List<Dublador.Unidade> unidades = [new([0], 0, 1, "One by one.", "Um por um.", null)];
+
+        await dublador.NaturalizarAsync(unidades, "en", "pt", [], CancellationToken.None);
+
+        Assert.Equal("Um por um.", unidades[0].Texto);
+    }
+
+    [Theory]
+    [InlineData(1.0, true, "Nós dois, então.")] // Derry, 0:16
+    [InlineData(0.5, true, "Nós os dois, então.")] // as duas valem o mesmo: fica a atual
+    [InlineData(1.0, false, "Nós os dois, então.")] // a reescrita perdeu o sentido
+    public async Task Fala_pouco_natural_e_reescrita_se_ganha_da_atual_e_mantem_o_sentido(double preferida, bool sentido, string esperada)
+    {
+        var adaptador = new FakeAdaptador(p => p.Traducao, sentido: _ => sentido)
+        {
+            Natural = p => p.Texto == "Nós os dois, então." ? "Nós dois, então." : p.Texto,
+            Preferir = _ => preferida,
+        };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.RevisarNaturalidade = true);
+        List<Dublador.Unidade> unidades = [new([0], 0, 1, "Fine.", "Tudo bem.", null), new([1], 2, 3, "The two of us, then.", "Nós os dois, então.", null)];
+
+        await dublador.NaturalizarAsync(unidades, "en", "pt", [], CancellationToken.None);
+
+        Assert.Equal(["Tudo bem.", esperada], unidades.Select(u => u.Texto));
+    }
+
+    [Theory]
+    [InlineData(true, 0.0, "Mitig, o que eram aquelas coisas?")] // Derry, 4:27
+    [InlineData(true, 0.5, "Mitig, que era aquelas coisas?")]
+    [InlineData(false, 0.0, "Mitig, que era aquelas coisas?")]
+    public async Task Jeito_falado_pior_que_a_traducao_volta_atras(bool ligada, double preferida, string esperada)
+    {
+        var adaptador = new FakeAdaptador(p => p.Traducao, falar: _ => ["Mitig, que era aquelas coisas?"]) { Preferir = _ => preferida };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.RevisarNaturalidade = ligada);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.5, "Mitig, what were those things?", "Mitig, o que eram aquelas coisas?")), null, CancellationToken.None);
+
+        Assert.Equal(esperada, string.Join(' ', r.Falas.Select(f => f.Texto)));
+    }
+
+    [Theory]
+    [InlineData("The two of us, then.", "Nós os dois, então.", "Nós dois, então.", true)]
+    [InlineData("I'm a medicine woman No, you're not.", "Sou uma mulher-médica. Não, você não é.", "Sou uma curandeira. Não, você não é.", true)]
+    [InlineData("Our village needs meat.", "Nossa aldeia precisa de carne.", "A gente precisa de carne, viu.", false)] // muleta nova
+    [InlineData("It's not safe.", "Não é seguro.", "Perigoso demais.", false)] // maior que o original e sem a negação
+    [InlineData("Maneese, go home.", "Maneese, vai pra casa.", "Vai pra casa.", false)] // perdeu o nome
+    public void Reescrita_natural_passa_pelas_regras(string original, string traducao, string nova, bool aceita) =>
+        Assert.Equal(aceita, Dublador.AceitarNatural(original, traducao, nova));
+
+    [Fact]
+    public void Chance_da_versao_a_sai_dos_logprobs()
+    {
+        Assert.Equal(0.75, Transcritor.Traducao.AdaptadorDublagemOllama.LerChanceA(
+            new Dictionary<string, double> { ["A"] = Math.Log(0.6), ["B"] = Math.Log(0.2), ["Nenhuma"] = Math.Log(0.2) })!.Value, 6);
+        Assert.Null(Transcritor.Traducao.AdaptadorDublagemOllama.LerChanceA(new Dictionary<string, double> { ["x"] = 0 }));
     }
 
     [Theory]

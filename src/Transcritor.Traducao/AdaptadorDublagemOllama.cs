@@ -61,7 +61,10 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             : $" A previous answer was rejected: \"{pedido.Recusada}\". Never add a tag or question at the end (né?, sabia?, " +
               "viu?, certo?, right?, you know?), keep every idea of the translation and keep its verbs (do not change what " +
               "is done, seen or asked)." +
-              (pedido.MinimoCaracteres is { } minimo ? $" It was too short: the new line must have at least {minimo} characters." : string.Empty);
+              (pedido.MinimoCaracteres is { } minimo ? $" It was too short: the new line must have at least {minimo} characters." : string.Empty) +
+              (pedido.Perdidas is { Count: > 0 } perdidas
+                  ? $" It lost what these words of the translation say: {string.Join(", ", perdidas)}. Say all of it, or a short synonym of each."
+                  : string.Empty);
         var sistema =
             $"You adapt a {idioma} translation for DUBBING: the new line must be spoken in less time, so it must have at most " +
             $"{pedido.MaximoCaracteres} characters. Keep the full meaning of the original. Remove only filler words (so, okay, " +
@@ -148,6 +151,82 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
             cancellationToken).ConfigureAwait(false));
     }
 
+    internal const string InstrucaoNaturalizar =
+        "Você é diretor de dublagem no Brasil. A fala (line) soa pouco natural em português do Brasil. Reescreva-a como um ator brasileiro diria em voz alta, " +
+        "MEXENDO O MÍNIMO: troque só o que é construção de Portugal, forma só de texto escrito ou tradução ao pé da letra, e conserte concordância, palavra faltando " +
+        "ou palavra sobrando; mantenha todas as outras palavras e a ordem. Mesmo sentido do original em inglês, em no máximo max_characters. Sem gíria, sem muleta " +
+        "(né, viu, sabe, cara), sem informação nova e sem tirar nome nem ideia. Se não há nada disso para consertar, devolva a fala igual. Responda só o JSON.";
+
+    internal const string InstrucaoPreferir =
+        "Você é diretor de dublagem no Brasil. Para a fala original em inglês há duas versões, A e B, com o mesmo sentido. Qual delas um brasileiro diria " +
+        "naturalmente em voz alta, numa conversa de hoje? Perde a versão com construção de Portugal, jeito de texto escrito, tradução ao pé da letra, concordância " +
+        "errada ou palavra faltando. Responda só com A ou B.";
+
+    private static readonly JsonElement EsquemaNatural = JsonDocument.Parse("""
+        {"type":"object","properties":{"fala":{"type":"string"}},"required":["fala"]}
+        """).RootElement.Clone();
+
+    public async Task<string?> NaturalizarAsync(PedidoNatural pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (Idiomas.Normalizar(pedido.Destino) != Idiomas.Portugues)
+        {
+            return null;
+        }
+
+        var usuario = JsonSerializer.Serialize(
+            new
+            {
+                before = Vizinhas(pedido.Antes), original = pedido.Original, line = pedido.Texto, after = Vizinhas(pedido.Depois),
+                max_characters = pedido.MaximoCaracteres,
+            }, Json);
+        var resposta = await ollama.ConversarAsync(
+            _opcoes.ModeloDublagem,
+            [new MensagemChat("system", InstrucaoNaturalizar), new MensagemChat("user", usuario)],
+            EsquemaNatural,
+            maxTokens: 400,
+            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return SemContagem(JsonSerializer.Deserialize<RespostaNatural>(resposta, Json)?.Fala);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<double?> PreferirAsync(PedidoPreferir pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (Idiomas.Normalizar(pedido.Destino) != Idiomas.Portugues)
+        {
+            return null;
+        }
+
+        // Nas duas ordens: o modelo tende a uma das letras, e a média tira essa tendência (versões equivalentes dão 0,5).
+        var novaPrimeiro = await ChanceAAsync(pedido.Nova, pedido.Atual).ConfigureAwait(false);
+        var atualPrimeiro = await ChanceAAsync(pedido.Atual, pedido.Nova).ConfigureAwait(false);
+        return novaPrimeiro is { } n && atualPrimeiro is { } a ? (n + 1 - a) / 2 : null;
+
+        async Task<double?> ChanceAAsync(string versaoA, string versaoB) => LerChanceA(await ollama.ChancesPrimeiroTokenAsync(
+            _opcoes.ModeloDublagem,
+            [
+                new MensagemChat("system", InstrucaoPreferir),
+                new MensagemChat("user", JsonSerializer.Serialize(new { original = pedido.Original, A = versaoA, B = versaoB }, Json)),
+            ],
+            topo: 20,
+            cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Chance da letra A contra a B no primeiro token; nula se nenhuma apareceu.</summary>
+    internal static double? LerChanceA(IReadOnlyDictionary<string, double> logprobs)
+    {
+        double Chance(string letra) => logprobs.TryGetValue(letra, out var lp) ? Math.Exp(lp) : 0;
+        var (a, b) = (Chance("A"), Chance("B"));
+        return a + b > 0 ? a / (a + b) : null;
+    }
+
     /// <summary>Nota esperada: média dos dígitos 1 a 5 pesada pela chance de cada um; nula se nenhum apareceu.</summary>
     internal static double? LerNota(IReadOnlyDictionary<string, double> logprobs)
     {
@@ -203,6 +282,37 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Medido com o gemma3:12b em 251 pares rotulados antes (docs/modelos.md), junto com as palavras que somem
+    /// (<c>RevisaoTraducao.IdeiasPerdidas</c>): pega 21 das 33 ruins e recusa 9 das 178 boas. Perguntar em português, ou
+    /// por cada palavra que sumiu, separou pior.
+    /// </summary>
+    internal const string InstrucaoPerdeuIdeia =
+        "You check a shortened dubbing line in Brazilian Portuguese. Does 'new' lose or change any action, object, person, quantity, place or comparison " +
+        "that 'full' says? Synonyms, another tense, dropped pronouns, articles, fillers or emphasis are fine. Answer only Yes or No.";
+
+    public async Task<double?> PerdeuIdeiaAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (Idiomas.Normalizar(pedido.Destino) != Idiomas.Portugues)
+        {
+            return null;
+        }
+
+        var chances = await ollama.ChancesPrimeiroTokenAsync(
+            _opcoes.ModeloDublagem,
+            [
+                new MensagemChat("system", InstrucaoPerdeuIdeia),
+                new MensagemChat("user", JsonSerializer.Serialize(new { original = pedido.Original, full = pedido.Traducao, @new = pedido.Curta }, Json)),
+            ],
+            topo: 20,
+            cancellationToken).ConfigureAwait(false);
+        double Soma(params string[] respostas) =>
+            chances.Where(c => respostas.Contains(c.Key, StringComparer.OrdinalIgnoreCase)).Sum(c => Math.Exp(c.Value));
+        var (sim, nao) = (Soma("yes", "sim"), Soma("no", "não"));
+        return sim + nao > 0 ? sim / (sim + nao) : null;
     }
 
     public async Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
@@ -514,6 +624,8 @@ internal sealed class AdaptadorDublagemOllama(ClienteOllama ollama, IOptions<Opc
     private sealed record Resposta(string? Curta);
 
     private sealed record RespostaOpcoes(IReadOnlyList<string>? Curtas);
+
+    private sealed record RespostaNatural(string? Fala);
 
     private sealed record RespostaLonga(string? Longa);
 

@@ -88,6 +88,59 @@ internal sealed class BocaOriginal
         return Bordas(inicio, fim, limiar.Value, inicioMaximo ?? (inicio + BuscaInicio));
     }
 
+    /// <summary>Quanto o som achado antes da palavra passa do que há nela para a palavra contar como marcada no silêncio (dB).</summary>
+    internal const double SomForaDaPalavra = 15;
+
+    /// <summary>Até quanto antes da palavra marcada no silêncio o som dela é procurado (segundos).</summary>
+    internal const double BuscaPalavraSolta = 1;
+
+    /// <summary>Menor distância (segundos) entre a fala anterior e o som procurado.</summary>
+    internal const double DistanciaDaAnterior = 0.15;
+
+    /// <summary>
+    /// Onde está o som da fala curta que o Whisper marcou no silêncio: o trecho mais forte até
+    /// <see cref="BuscaPalavraSolta"/> antes dela, sem encostar na fala anterior, quando ele passa do que há na fala em
+    /// <see cref="SomForaDaPalavra"/>. Nulo quando a fala tem som. No Derry (2026-12-13) "Nope." soa em 472,2 s (a legenda
+    /// entra em 471,97 s) e foi marcado em 472,85 s, sobre silêncio.
+    /// </summary>
+    internal (double Inicio, double Fim)? SomAntes(double inicio, double fim, double fimAnterior)
+    {
+        const int margem = 5;
+        var a = Q(inicio) - margem;
+        var b = Math.Min(_db.Length - 1, Q(fim) + margem);
+        var de = Math.Max(0, Math.Max(Q(fimAnterior + DistanciaDaAnterior), Q(inicio - BuscaPalavraSolta)));
+        if (a <= de || a > b)
+        {
+            return null;
+        }
+
+        var pico = de;
+        for (var q = de; q < a; q++)
+        {
+            pico = _db[q] > _db[pico] ? q : pico;
+        }
+
+        if (_db[a..(b + 1)].Max() > _db[pico] - SomForaDaPalavra)
+        {
+            return null;
+        }
+
+        // Do pico para os lados, enquanto a voz não some por mais de alguns quadros.
+        var limiar = _db[pico] - Queda;
+        int Borda(int passo, int limite)
+        {
+            var ultimo = pico;
+            for (var q = pico; q != limite && Math.Abs(q - ultimo) <= Inativos; q += passo)
+            {
+                ultimo = _db[q] >= limiar ? q : ultimo;
+            }
+
+            return ultimo;
+        }
+
+        return (Borda(-1, de - 1) / (double)Quadros, (Borda(1, a) + 1) / (double)Quadros);
+    }
+
     /// <summary>Há áudio nesse trecho para procurar a voz? (Falso além do fim do áudio ou em trecho curto demais.)</summary>
     internal bool TemAudio(double inicio, double fim) => Limiar(inicio, fim) is not null;
 

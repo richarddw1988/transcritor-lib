@@ -5,6 +5,44 @@ namespace Transcritor.Tests;
 
 public sealed class DublagemBocaTests
 {
+    [Fact]
+    public void Fala_curta_marcada_no_silencio_vai_para_o_som_dela()
+    {
+        var db = Enumerable.Repeat(-55f, 500).ToArray();
+        Array.Fill(db, -18f, 216, 20);
+        Array.Fill(db, -20f, 400, 30);
+        var frases = new List<Frase>
+        {
+            new(2.85, 3.10, "Nope.", "Não.", [new("Nope.", 2.85, 3.10)]),
+            new(4.00, 4.30, "Sit.", null, [new("Sit.", 4.00, 4.30)]),
+        };
+
+        var saida = Dublador.NoSomDelas(frases, new BocaOriginal(db));
+
+        Assert.Equal((2.16, 2.36), (saida[0].Inicio, saida[0].Fim));
+        Assert.Equal((2.16, 2.36), (saida[0].Palavras[0].Inicio, saida[0].Palavras[0].Fim));
+        Assert.Equal(frases[1], saida[1]);
+
+        // O som que é da fala anterior não serve.
+        frases[0] = frases[0] with { Inicio = 2.1, Fim = 2.4 };
+        frases[1] = new(2.85, 3.10, "Nope.", null, [new("Nope.", 2.85, 3.10)]);
+        Assert.Equal(2.85, Dublador.NoSomDelas(frases, new BocaOriginal(db))[1].Inicio);
+    }
+
+    [Fact]
+    public void Legenda_diz_onde_a_fala_comeca_para_o_fundo()
+    {
+        Frase F(double a, double b, string t) => new(a, b, t, null, [new(t, a, b)]);
+        var frases = new[] { F(10, 10.4, "before"), F(14.52, 14.77, "Guys!"), F(15.15, 15.40, "Guys!"), F(20, 20.5, "Fine.") };
+        Core.Legendas.ItemLegenda[] legenda =
+        [
+            new(1, 13.477, 15.729, ["- (BONES SNAPPING)", "- Guys! Guys!"]),
+            new(2, 19.95, 21, ["Fine."]),
+        ];
+
+        Assert.Equal([(13.477, 14.52)], Dublador.ComecosPelaLegenda(frases, legenda));
+    }
+
     /// <summary>Envelope de 10 s: −60 dB de fundo e −20 dB nos trechos de voz dados (segundos).</summary>
     private static BocaOriginal Envelope(params (double De, double Ate)[] voz)
     {
@@ -151,6 +189,23 @@ public sealed class DublagemBocaTests
     }
 
     [Fact]
+    public void Boca_nao_fecha_antes_da_ultima_palavra_comecar()
+    {
+        // Derry: "The two of us, then." (0,78 s); a energia do canal central cai 0,3 s depois do começo.
+        var palavras = new List<Palavra>
+        {
+            new(" The", 6.0, 6.12, 0.9), new(" two", 6.12, 6.3, 0.9), new(" of", 6.3, 6.38, 0.9), new(" us,", 6.38, 6.5, 0.9),
+            new(" then.", 6.5, 6.78, 0.9),
+        };
+        var unidades = new List<Dublador.Unidade> { new([0], 6.0, 6.78, "a", "a", null) { Palavras = palavras } };
+
+        Dublador.AjustarPelaVoz(unidades, Envelope((6.0, 6.3)), comeco: true, fim: true, atrasoComeco: 0.05);
+
+        Assert.True(unidades[0].Fim >= 6.5 + Dublador.UltimaPalavraMinima - 1e-9, $"fim {unidades[0].Fim}");
+        Assert.True(unidades[0].Fim <= 6.78 + 1e-9);
+    }
+
+    [Fact]
     public void Comeco_atrasado_do_reconhecimento_volta_para_onde_a_voz_abre()
     {
         // "I'm happy." no Malcolm: o Whisper marcou 92,22 s e a voz abre em 91,90 s.
@@ -189,6 +244,21 @@ public sealed class DublagemBocaTests
         Assert.True(DivisaoFrase.Proporcionada(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], [3.5, 4.4]));
         Assert.Null(DivisaoFrase.Proporcional("Sim.", tempos)); // menos palavras que partes
     }
+
+    [Theory]
+    // Derry, 4:27: o ator para depois do nome, e a repartição pelo tempo dava "Mitig, que era | aquelas coisas?".
+    [InlineData("Mitig,|what were those things?", "Mitig, o que eram aquelas coisas?", "Mitig,|o que eram aquelas coisas?")]
+    // Malcolm e Superman: "…mais paciente, menos | irritadiço…", "…fora do assunto | antes, não depois."
+    [InlineData("I've become more patient,|less angry, way more mature.", "Eu me tornei mais paciente, menos irritadiço e muito mais maduro.",
+        "Eu me tornei mais paciente,|menos irritadiço e muito mais maduro.")]
+    [InlineData("You have to say off the record beforehand,|not afterward.", "Tem que falar fora do assunto antes, não depois.",
+        "Tem que falar fora do assunto antes,|não depois.")]
+    // Sem vírgula na mesma altura da tradução, ou corte do original sem pontuação: quem reparte é o modelo, como antes.
+    [InlineData("It's the biggest dreams,|that has the endless fear.", "São os maiores sonhos que têm o medo sem fim.", null)]
+    [InlineData("Antlers of sharpened bone pierced|the men through their heads.", "Chifres de osso, afiados, perfuraram os homens.", null)]
+    [InlineData("Well,|I was never going to tell you about it.", "Eu nunca ia te contar isso, sabe.", null)]
+    public void Traducao_e_cortada_na_pontuacao_que_corresponde_a_do_original(string original, string traducao, string? partes) =>
+        Assert.Equal(partes?.Split('|'), DivisaoFrase.NaPontuacao(original.Split('|'), traducao));
 
     [Fact]
     public void Pausa_curta_ou_perto_da_ponta_nao_divide()

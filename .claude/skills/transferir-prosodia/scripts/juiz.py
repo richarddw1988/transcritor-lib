@@ -36,8 +36,8 @@ import wave
 
 import numpy as np
 
-SPEACHES = "http://localhost:8000"
-DUBLADOR = "http://localhost:8003"
+SPEACHES = "http://127.0.0.1:8000"
+DUBLADOR = "http://127.0.0.1:8003"
 MODELO_WHISPER = "Systran/faster-whisper-large-v3"
 SALTO, MAX_SALTOS = 0.3, 25  # grito tem frente de onda íngreme; o PSOLA e o fim picotado passam de 60
 MAX_SILABAS_S = 8.0  # fala corrida em PT fica em 5-7

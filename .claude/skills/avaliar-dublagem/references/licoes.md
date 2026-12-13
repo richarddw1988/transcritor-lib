@@ -257,3 +257,69 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   1 dB da profissional no brilho do Derry): falta achar a medida.
 - Página de escuta: o visualizador do aplicativo não toca `<audio>` com `data:`; use Web Audio (`dados/fala-curta/pagina.py`)
   e mande também um MP4. Ponha a dublagem profissional como referência: ele pede.
+- **Frase partida no meio: olhe quem estragou antes de culpar a tradução** (2026-12-12). "Mitig, que era | aquelas coisas?" e
+  "Então, que é que ele quer?" saíram certas do tradutor; o jeito falado as piorou e o corte por tempo caiu no meio da
+  oração. Dos 32 cortes do Derry, Superman e Malcolm, 11 quebravam uma oração; cortar na pontuação correspondente baixou o
+  Derry de 5 para 1.
+- **Nota de LLM não serve de corte; comparação em pares serve** (2026-12-12): a mesma fala foi de 2,0 a 3,5 só por tirar os
+  espaços do JSON. Meça com o pedido byte a byte igual ao da lib (o C# manda compacto), de preferência pela própria lib.
+- **Texto melhor não baixa o "fim abrupto"** (Derry v4, 2026-12-12): com 21 falas reescritas, o juiz deixou 5 dos 14 trechos sem
+  problema, como na v3 (3 melhoraram, 3 pioraram). Os textos de 08, 09 e 13 ficaram certos; fim e velocidade são outra causa.
+  A revisão em 3 tentativas levou 98 min contra 67. O `julgar.py` fora da lib precisa do `.venv-medidas` (parselmouth) e de
+  `avaliar-dublagem/scripts` no `PYTHONPATH` (`voz_praat`).
+- **O juiz de sentido aceita curta que perde uma ação** (2026-12-13): "Vai mesmo arrastar um urso sozinho?" passou sem o
+  "desmembrar". Nem palavras sumidas nem a pergunta ao gemma servem sozinhas; as duas juntas sim (`IdeiasPerdidasAsync`). Ao
+  medir uma trava, valide em pares que não entraram na escolha dela. O `*.ajustes.json` diz "perdeu …" nas recusadas.
+- **Emoção do ator pelo áudio** (2026-12-13): a classe do emotion2vec não serve nem relativa ao personagem; a intensidade e o
+  sussurro (fração com tom do Praat abaixo de 0,3) servem. Confira pela medida antes de chamar uma fala de sussurro: "You need
+  me." parecia e não é.
+- **O v17 ignora "whisper" e "shouting" na etiqueta** (2026-12-13): acertar a etiqueta não muda a voz. O que faz sussurrar é
+  a referência já sussurrada (`"ref_lib": "whisper"` no `gerar_com_juiz.py`). Antes de trocar a fonte de uma etiqueta, meça se
+  a voz obedece a ela.
+- **Referência sussurrada: a desenhada com "whisper" é outra pessoa** (2026-12-13; ECAPA 0,14 contra 0,38 da profissional, e a
+  escuta disse "mais velha"). Use a amostra do próprio personagem com a vibração trocada por ar (`Sussurro`). Compare sempre
+  com a profissional sussurrada: no sussurro a semelhança cai até na mesma pessoa.
+- **Escolheu o melhor de vários ajustes na mesma bancada? Confirme em sementes novas** (`"semente_inicial"` no
+  `gerar_com_juiz.py`): o sussurro ganhou de 37 a 32 na rodada da escolha e perdeu de 35 a 39 na confirmação.
+- **UTMOS não julga sussurro:** até a profissional sussurrada leva 1,37 (2,59 na fala normal dela). "Voz pouco natural" numa
+  fala sussurrada, e a queda do "geral" por isso, não são defeito; meça sempre a profissional na mesma régua.
+- **`localhost` no Windows custa ~2 s por pedido** em Python (tenta IPv6 antes): use `127.0.0.1`.
+- **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
+  de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.
+- **IA que ouve áudio, de fora, não escolhe como o usuário** (2026-12-12, 104 pares já marcados): 17 e 21 de 57 pares com
+  vencedor em duas rodadas (acaso 17), firme consigo mesma (87 de 104) e com viés para a letra B (76% na página grande).
+  Ela ouve defeito real (um "Se" e um "E" a mais no início, que o Whisper também ouviu), mas o usuário às vezes prefere
+  essa voz. Prova pronta para outra IA: `dados/testes/regua/pagina_grande_ia` (`montar.py`, `conferir.py`).
+- **Sussurro: confira de onde vem o rótulo antes de calibrar** (2026-12-13). As "33 falas sussurradas marcadas" eram as que a
+  própria regra marcou. Rótulo independente já existe no disco: as legendas para surdos marcam "(whispering)" (74 falas
+  aproveitáveis em How I Met Your Mother). A escuta por IA disse "o ator sussurra" em 6 de 6 trechos, sem nenhum trecho de
+  controle: inclua falas que o ator não sussurra. Três delas têm 89 a 93% de vibração e volume normal.
+- **Sussurro gerado: o texto conta.** Fala curta quase só de sons vozeados ("Um por um.") vibra com qualquer semente da mesma
+  referência; aí se troca a referência (a de mais ar), não a semente.
+- **Escuta por IA: use o molde [prompt-escuta-ia.md](prompt-escuta-ia.md)** (dicas que o usuário passou em 2026-12-13). Na tabela
+  vai só o texto-alvo, nunca o que cada versão diz (a IA copia a tabela em vez de ouvir); 5 a 15 trechos, ~5 min de áudio;
+  o que se ouve (ar ou vibração, palavras, segundo do defeito) antes de `melhor`, que é o último campo; desempate escrito
+  (sopro sem rouquidão > crepitação > voz plena, só onde o ator sussurra); voz normal do personagem e início exato de cada
+  versão; `Igual` e `null` sem punição. Misture falas que o ator sussurra e que não sussurra, como controle.
+- **Ritmo do sussurro:** a mesma lista sugere no máximo 6 a 7 sílabas por segundo na fala sussurrada. Não medido na lib (o
+  limite geral da rodada do Derry é 8,5): meça na dublagem profissional sussurrada antes de mudar.
+- **Derry v7 (sussurro ligado, 2026-12-13):** nas 21 falas que o ator sussurra, a vibração mediana da voz gerada caiu de 44%
+  para 25% pelo Praat (ator 5%, profissional 24%); as graves subiram de 7 para 12 porque 5 sussurradas levaram "timbre diferente" (semelhança 0,25 a 0,43). A régua
+  de timbre compara com a voz normal e cai no sussurro até na mesma pessoa (profissional 0,38): decida de ouvido, não por ela.
+- **"Estalos" do juiz em fala sussurrada é falso positivo:** a regra conta diferenças > 0,3 entre amostras, e o chiado do sopro
+  tem muitas (69 a 148, espalhadas por 40 a 71 ms, no máximo 14 vezes a vizinhança; nenhuma isolada).
+- **Pacote v5 x v7 com os 14 trechos de sempre mede pouco quando só o sussurro muda:** a fala avaliada é outra em 4 (06, 07,
+  10 e 12); nos demais é a mesma voz e vale como controle de `Igual`. Escolha os trechos pelas falas que mudaram.
+- **Meça o sussurro gerado pelo Praat, não só por `FracaoComTom`:** a conta da lib (8 kHz) deu 10% onde o Praat deu 25%, e 18%
+  em "o medo sem fim." onde ele deu 50%. A escolha da semente passou
+  a usar `FracaoVibrando`, que erra o Praat em 0,047 (a antiga, 0,136).
+- **Peça a mesma escuta à IA duas vezes:** no pacote de 15 sussurros ela repetiu o `melhor` em 8 e o `som` em 19 de 30, inverteu
+  o trecho 02 e chamou de "idênticos" pares com 10 dB de diferença de ar. Só use o que sai igual nas duas.
+- **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
+  ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela:
+  abaixo de 0,8 s só conta a falta de tom.
+- **Inglês ouvido antes da voz dublada:** confira primeiro o tempo da palavra contra a legenda. O Whisper marca a palavra solta até
+  1 s tarde, e fora das falas a lib devolve o original inteiro; no Derry não era resto do separador.
+- **Grito que sai calmo ("Guys!"):** o ator grita a ~590 Hz (o normal dele é 230) e 5 dB acima; a lib mede a subida (o tom dela só vai
+  até 450 Hz), mas o modelo de etiquetas não marcou "shouting". "Run!" tinha a etiqueta e saiu a 102 Hz: falta testar o gerador.
+- **Texto estranho na fala encurtada:** a revisão de naturalidade roda antes do encurtamento; olhe `adaptacoes` no ajustes.json.
