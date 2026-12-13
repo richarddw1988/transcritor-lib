@@ -263,6 +263,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   Derry de 5 para 1.
 - **Nota de LLM não serve de corte; comparação em pares serve** (2026-12-12): a mesma fala foi de 2,0 a 3,5 só por tirar os
   espaços do JSON. Meça com o pedido byte a byte igual ao da lib (o C# manda compacto), de preferência pela própria lib.
+- **Texto melhor não baixa o "fim abrupto"** (Derry v4, 2026-12-12): com 21 falas reescritas, o juiz deixou 5 dos 14 trechos sem
+  problema, como na v3 (3 melhoraram, 3 pioraram). Os textos de 08, 09 e 13 ficaram certos; fim e velocidade são outra causa.
+  A revisão em 3 tentativas levou 98 min contra 67. O `julgar.py` fora da lib precisa do `.venv-medidas` (parselmouth) e de
+  `avaliar-dublagem/scripts` no `PYTHONPATH` (`voz_praat`).
 - **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
   de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.
 - **IA que ouve áudio, de fora, não escolhe como o usuário** (2026-12-12, 104 pares já marcados): 17 e 21 de 57 pares com
