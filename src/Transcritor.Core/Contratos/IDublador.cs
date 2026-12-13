@@ -260,6 +260,23 @@ public sealed record PedidoOpcoesCurtas(
 public sealed record PedidoNotaCurta(
     string Original, string Curta, string Destino, IReadOnlyList<FalaVizinha> Antes, IReadOnlyList<FalaVizinha> Depois);
 
+/// <summary>Pedido para reescrever uma fala da dublagem como se diria em voz alta, mexendo o mínimo.</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Texto">A fala traduzida.</param>
+/// <param name="Destino">Idioma da fala.</param>
+/// <param name="MaximoCaracteres">Tamanho máximo da reescrita.</param>
+/// <param name="Antes">Falas anteriores, na ordem.</param>
+/// <param name="Depois">Falas seguintes, na ordem.</param>
+public sealed record PedidoNatural(
+    string Original, string Texto, string Destino, int MaximoCaracteres, IReadOnlyList<FalaVizinha> Antes, IReadOnlyList<FalaVizinha> Depois);
+
+/// <summary>Pedido para escolher, entre duas versões da mesma fala, a que se diria em voz alta.</summary>
+/// <param name="Original">Frase original.</param>
+/// <param name="Nova">Versão nova.</param>
+/// <param name="Atual">Versão que está na dublagem.</param>
+/// <param name="Destino">Idioma das versões.</param>
+public sealed record PedidoPreferir(string Original, string Nova, string Atual, string Destino);
+
 /// <summary>Pedido para conferir se a versão curta de uma fala da dublagem diz o mesmo que o original.</summary>
 /// <param name="Original">Frase original.</param>
 /// <param name="Traducao">Tradução completa.</param>
@@ -351,6 +368,23 @@ public interface IAdaptadorDublagem
     /// errada ou outro sentido). Nula se não avaliou (o padrão).
     /// </summary>
     Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<double?>(null);
+    }
+
+    /// <summary>A fala reescrita como se diria em voz alta, mexendo o mínimo. Nula se não conseguiu ou não faz (o padrão).</summary>
+    Task<string?> NaturalizarAsync(PedidoNatural pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<string?>(null);
+    }
+
+    /// <summary>
+    /// Chance (0 a 1) de a versão nova ser a que se diria em voz alta, e não a atual; 0,5 = tanto faz. Nula se não
+    /// comparou (o padrão).
+    /// </summary>
+    Task<double?> PreferirAsync(PedidoPreferir pedido, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         return Task.FromResult<double?>(null);

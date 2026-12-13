@@ -207,6 +207,21 @@ public sealed class DublagemBocaTests
         Assert.Null(DivisaoFrase.Proporcional("Sim.", tempos)); // menos palavras que partes
     }
 
+    [Theory]
+    // Derry, 4:27: o ator para depois do nome, e a repartição pelo tempo dava "Mitig, que era | aquelas coisas?".
+    [InlineData("Mitig,|what were those things?", "Mitig, o que eram aquelas coisas?", "Mitig,|o que eram aquelas coisas?")]
+    // Malcolm e Superman: "…mais paciente, menos | irritadiço…", "…fora do assunto | antes, não depois."
+    [InlineData("I've become more patient,|less angry, way more mature.", "Eu me tornei mais paciente, menos irritadiço e muito mais maduro.",
+        "Eu me tornei mais paciente,|menos irritadiço e muito mais maduro.")]
+    [InlineData("You have to say off the record beforehand,|not afterward.", "Tem que falar fora do assunto antes, não depois.",
+        "Tem que falar fora do assunto antes,|não depois.")]
+    // Sem vírgula na mesma altura da tradução, ou corte do original sem pontuação: quem reparte é o modelo, como antes.
+    [InlineData("It's the biggest dreams,|that has the endless fear.", "São os maiores sonhos que têm o medo sem fim.", null)]
+    [InlineData("Antlers of sharpened bone pierced|the men through their heads.", "Chifres de osso, afiados, perfuraram os homens.", null)]
+    [InlineData("Well,|I was never going to tell you about it.", "Eu nunca ia te contar isso, sabe.", null)]
+    public void Traducao_e_cortada_na_pontuacao_que_corresponde_a_do_original(string original, string traducao, string? partes) =>
+        Assert.Equal(partes?.Split('|'), DivisaoFrase.NaPontuacao(original.Split('|'), traducao));
+
     [Fact]
     public void Pausa_curta_ou_perto_da_ponta_nao_divide()
     {

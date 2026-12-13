@@ -114,6 +114,14 @@ public sealed class DublagemDubladorTests : IDisposable
         public Task<double?> NotaNoContextoAsync(PedidoNotaCurta pedido, CancellationToken cancellationToken) =>
             Task.FromResult(Nota?.Invoke(pedido));
 
+        public Func<PedidoNatural, string?>? Natural { get; init; }
+
+        public Func<PedidoPreferir, double?>? Preferir { get; init; }
+
+        public Task<string?> NaturalizarAsync(PedidoNatural pedido, CancellationToken cancellationToken) => Task.FromResult(Natural?.Invoke(pedido));
+
+        public Task<double?> PreferirAsync(PedidoPreferir pedido, CancellationToken cancellationToken) => Task.FromResult(Preferir?.Invoke(pedido));
+
         public List<PedidoAlongar> Alongamentos { get; } = [];
 
         public Task<string> AlongarAsync(PedidoAlongar pedido, CancellationToken cancellationToken)
@@ -150,13 +158,13 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Frase_longa_e_dublada_em_partes_no_tempo_de_cada_parte()
     {
-        // 16 palavras = 7,9 s, vírgula depois da 7ª (3,4 s): duas partes.
-        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro pedaço da frase,", "e o segundo pedaço dela."]);
+        // 16 palavras = 7,9 s, vírgula depois da 7ª (3,4 s): duas partes. A tradução não tem vírgula ali: o modelo corta.
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro pedaço da frase", "e o segundo pedaço dela."]);
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
         var divisao = Assert.Single(adaptador.Divisoes);
@@ -175,26 +183,26 @@ public sealed class DublagemDubladorTests : IDisposable
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
         // As palavras são as da tradução (não as que o modelo inventou), cortadas perto da proporção 3,4 s : 4,4 s.
-        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Primeiro pedaço", "da frase e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
     }
 
     [Fact]
     public async Task Divisao_desproporcional_ao_tempo_de_boca_e_refeita()
     {
         // O modelo deu quase tudo à 2ª parte; a 1ª (3,4 s de 7,9 s) ficaria muda no fim.
-        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase, e o segundo pedaço dela."]);
+        var adaptador = new FakeAdaptador(p => p.Traducao, _ => ["Primeiro", "pedaço da frase e o segundo pedaço dela."]);
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(
             Pedido(Longa(10, "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen",
-                "Primeiro pedaço da frase, e o segundo pedaço dela.", 6)),
+                "Primeiro pedaço da frase e o segundo pedaço dela.", 6)),
             null, CancellationToken.None);
 
-        Assert.Equal(["Primeiro pedaço da frase,", "e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Primeiro pedaço", "da frase e o segundo pedaço dela."], r.Falas.Select(f => f.Texto));
     }
 
     [Fact]
@@ -965,6 +973,57 @@ public sealed class DublagemDubladorTests : IDisposable
         var pedido = Assert.Single(adaptador.PedidosOpcoes);
         Assert.Equal([new FalaVizinha("Go.", "Vai.")], pedido.Antes);
         Assert.Equal([new FalaVizinha("Done.", "Pronto.")], pedido.Depois);
+    }
+
+    [Theory]
+    [InlineData(1.0, true, "Nós dois, então.")] // Derry, 0:16
+    [InlineData(0.5, true, "Nós os dois, então.")] // as duas valem o mesmo: fica a atual
+    [InlineData(1.0, false, "Nós os dois, então.")] // a reescrita perdeu o sentido
+    public async Task Fala_pouco_natural_e_reescrita_se_ganha_da_atual_e_mantem_o_sentido(double preferida, bool sentido, string esperada)
+    {
+        var adaptador = new FakeAdaptador(p => p.Traducao, sentido: _ => sentido)
+        {
+            Natural = p => p.Texto == "Nós os dois, então." ? "Nós dois, então." : p.Texto,
+            Preferir = _ => preferida,
+        };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.RevisarNaturalidade = true);
+        List<Dublador.Unidade> unidades = [new([0], 0, 1, "Fine.", "Tudo bem.", null), new([1], 2, 3, "The two of us, then.", "Nós os dois, então.", null)];
+
+        await dublador.NaturalizarAsync(unidades, "en", "pt", [], CancellationToken.None);
+
+        Assert.Equal(["Tudo bem.", esperada], unidades.Select(u => u.Texto));
+    }
+
+    [Theory]
+    [InlineData(true, 0.0, "Mitig, o que eram aquelas coisas?")] // Derry, 4:27
+    [InlineData(true, 0.5, "Mitig, que era aquelas coisas?")]
+    [InlineData(false, 0.0, "Mitig, que era aquelas coisas?")]
+    public async Task Jeito_falado_pior_que_a_traducao_volta_atras(bool ligada, double preferida, string esperada)
+    {
+        var adaptador = new FakeAdaptador(p => p.Traducao, falar: _ => ["Mitig, que era aquelas coisas?"]) { Preferir = _ => preferida };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.RevisarNaturalidade = ligada);
+
+        var r = await dublador.DublarAsync(
+            Pedido(F(1, 3.5, "Mitig, what were those things?", "Mitig, o que eram aquelas coisas?")), null, CancellationToken.None);
+
+        Assert.Equal(esperada, string.Join(' ', r.Falas.Select(f => f.Texto)));
+    }
+
+    [Theory]
+    [InlineData("The two of us, then.", "Nós os dois, então.", "Nós dois, então.", true)]
+    [InlineData("I'm a medicine woman No, you're not.", "Sou uma mulher-médica. Não, você não é.", "Sou uma curandeira. Não, você não é.", true)]
+    [InlineData("Our village needs meat.", "Nossa aldeia precisa de carne.", "A gente precisa de carne, viu.", false)] // muleta nova
+    [InlineData("It's not safe.", "Não é seguro.", "Perigoso demais.", false)] // maior que o original e sem a negação
+    [InlineData("Maneese, go home.", "Maneese, vai pra casa.", "Vai pra casa.", false)] // perdeu o nome
+    public void Reescrita_natural_passa_pelas_regras(string original, string traducao, string nova, bool aceita) =>
+        Assert.Equal(aceita, Dublador.AceitarNatural(original, traducao, nova));
+
+    [Fact]
+    public void Chance_da_versao_a_sai_dos_logprobs()
+    {
+        Assert.Equal(0.75, Transcritor.Traducao.AdaptadorDublagemOllama.LerChanceA(
+            new Dictionary<string, double> { ["A"] = Math.Log(0.6), ["B"] = Math.Log(0.2), ["Nenhuma"] = Math.Log(0.2) })!.Value, 6);
+        Assert.Null(Transcritor.Traducao.AdaptadorDublagemOllama.LerChanceA(new Dictionary<string, double> { ["x"] = 0 }));
     }
 
     [Theory]

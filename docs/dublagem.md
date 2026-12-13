@@ -111,7 +111,8 @@ nos 10 min de teste só essa muda). Sem legenda fica como antes: o detector pelo
 ### 4b. Frases longas em partes
 
 Frase com mais de 6 s é dublada em partes de ~3 s, cortadas nas vírgulas, fins de oração e pausas de 0,3 s+ do
-original (nenhuma parte com menos de 1,5 s); o `gemma3:12b` corta a tradução nos mesmos pontos e a divisão só vale se
+original (nenhuma parte com menos de 1,5 s); a tradução é cortada na pontuação que corresponde à do original, se houver
+uma perto do mesmo ponto da frase; senão o `gemma3:12b` a corta nos mesmos pontos, e a divisão só vale se
 usar as mesmas palavras, na mesma ordem.
 
 ### 5. Fundo e mixagem

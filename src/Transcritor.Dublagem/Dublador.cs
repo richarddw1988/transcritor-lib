@@ -91,7 +91,9 @@ internal sealed partial class Dublador(
                 : [];
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             await IntencoesAsync(unidades, falado, cancellationToken).ConfigureAwait(false);
-            await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken).ConfigureAwait(false);
+            var naturais = new List<NaturalAjuste>();
+            await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken, naturais).ConfigureAwait(false);
+            await NaturalizarAsync(unidades, falado, destino, naturais, cancellationToken).ConfigureAwait(false);
             var pcm = Path.Combine(pasta, "original.pcm");
             await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
             BocaOriginal boca;
@@ -400,6 +402,7 @@ internal sealed partial class Dublador(
                         {
                             Risadas = risadas.Count > 0 ? [.. risadas.Select(r => r.Ajuste)] : null,
                             Adaptacoes = adaptacoes.Count > 0 ? [.. adaptacoes.Values] : null,
+                            Naturais = naturais.Count > 0 ? [.. naturais.OrderBy(n => n.Inicio)] : null,
                         },
                         Json),
                     cancellationToken).ConfigureAwait(false);
@@ -722,8 +725,9 @@ internal sealed partial class Dublador(
     /// Passa a tradução de cada cena para o jeito falado (<see cref="OpcoesDublagem.Coloquial"/>); cada fala só muda se
     /// passar em <see cref="AceitarFalada"/>.
     /// </summary>
-    private async Task ColoquialAsync(
-        List<Unidade> unidades, string origem, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken)
+    internal async Task ColoquialAsync(
+        List<Unidade> unidades, string origem, string destino, IProgress<ProgressoProcessamento>? progresso, CancellationToken cancellationToken,
+        List<NaturalAjuste>? naturais = null)
     {
         if (!_opcoes.Coloquial || adaptador is null || destino != Idiomas.Portugues)
         {
@@ -767,12 +771,98 @@ internal sealed partial class Dublador(
 
             for (var k = 0; k < cena.Count; k++)
             {
-                unidades[cena[k]] = unidades[cena[k]] with { Texto = finais[k] };
+                // O jeito falado às vezes quebra o que estava certo ("Mitig, o que eram aquelas coisas?" → "Mitig, que era
+                // aquelas coisas?"): se a tradução ganha dele na comparação, ela volta. A fala com intenção fica.
+                var u = unidades[cena[k]];
+                if (_opcoes.RevisarNaturalidade && finais[k] != u.Texto && !NaoLiteral(u.Intencao)
+                    && await adaptador.PreferirAsync(new PedidoPreferir(u.Original, finais[k], u.Texto, destino), cancellationToken).ConfigureAwait(false)
+                        < 1 - PreferenciaClara)
+                {
+                    naturais?.Add(new NaturalAjuste(Math.Round(u.Inicio, 3), finais[k], u.Texto, "voltou à tradução"));
+                    finais[k] = u.Texto;
+                }
+
+                unidades[cena[k]] = u with { Texto = finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
         }
     }
+
+    /// <summary>Chance a partir da qual uma versão ganha da outra nas duas ordens da comparação (equivalentes dão 0,5).</summary>
+    internal const double PreferenciaClara = 0.9;
+
+    /// <summary>
+    /// Reescreve a fala completa que não soa como um brasileiro falaria (<see cref="OpcoesDublagem.RevisarNaturalidade"/>):
+    /// reescrita mínima, com as vizinhas à vista → regras (<see cref="AceitarNatural"/>) → ganha da atual na comparação →
+    /// mesmo sentido. Sem nota para escolher as falas: a nota do modelo muda só com os espaços do pedido. Medido em 135 falas (docs/modelos.md): "Nós os dois, então." → "Nós dois, então.",
+    /// "Então, que é que ele quer?" → "Então, o que ele quer?".
+    /// </summary>
+    internal async Task NaturalizarAsync(
+        List<Unidade> unidades, string origem, string destino, List<NaturalAjuste> naturais, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.RevisarNaturalidade || adaptador is null || destino != Idiomas.Portugues)
+        {
+            return;
+        }
+
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var u = unidades[i];
+            if (NaoLiteral(u.Intencao) || RevisaoTraducao.Palavras(u.Texto).Count < 2)
+            {
+                continue;
+            }
+
+            List<FalaVizinha> Vizinhas(int de, int ate) =>
+                [.. Enumerable.Range(de, Math.Max(0, ate - de)).Select(k => new FalaVizinha(unidades[k].Original, unidades[k].Texto))];
+            var pedido = new PedidoNatural(
+                u.Original, u.Texto, destino, MaximoNatural(u.Original, u.Texto), Vizinhas(Math.Max(0, i - VizinhasCurta), i),
+                Vizinhas(i + 1, Math.Min(unidades.Count, i + 1 + VizinhasCurta)));
+            if (await adaptador.NaturalizarAsync(pedido, cancellationToken).ConfigureAwait(false) is not { } resposta)
+            {
+                continue;
+            }
+
+            var nova = AjustarFalada(u.Texto, RevisaoTraducao.ParaFala(resposta));
+            if (nova == u.Texto.Trim())
+            {
+                continue;
+            }
+
+            var decisao = !AceitarNatural(u.Original, u.Texto, nova) ? "regras"
+                : await adaptador.PreferirAsync(new PedidoPreferir(u.Original, nova, u.Texto, destino), cancellationToken).ConfigureAwait(false)
+                    is not > PreferenciaClara ? "não ganhou da atual"
+                : await adaptador.MesmoSentidoAsync(new PedidoConferirCurta(u.Original, u.Texto, nova, origem, destino), cancellationToken)
+                    .ConfigureAwait(false) == false ? "sentido mudou"
+                : "reescrita";
+            naturais.Add(new NaturalAjuste(Math.Round(u.Inicio, 3), u.Texto, nova, decisao));
+            if (decisao == "reescrita")
+            {
+                unidades[i] = u with { Texto = nova };
+            }
+        }
+    }
+
+    /// <summary>Tamanho máximo da reescrita natural: o da tradução ou o do original, o que for maior (tem de caber na boca).</summary>
+    internal static int MaximoNatural(string original, string traducao) => Math.Max(original.Trim().Length, traducao.Trim().Length);
+
+    /// <summary>
+    /// A reescrita natural só entra se couber em <see cref="MaximoNatural"/>, sem loop, número novo, nota entre parênteses,
+    /// abreviação ou muleta nova, com os nomes e termos da tradução e sem trocar negação ou pessoa.
+    /// </summary>
+    internal static bool AceitarNatural(string original, string traducao, string nova) =>
+        !string.IsNullOrWhiteSpace(nova)
+        && nova.Trim().Length <= MaximoNatural(original, traducao)
+        && nova.Trim().Length >= FaladaMinima * traducao.Trim().Length
+        && RevisaoTraducao.MuletasNovas(traducao, nova).Count == 0
+        && !RevisaoTraducao.TemNumeroNovo(traducao, nova)
+        && !RevisaoTraducao.TemRepeticao(nova)
+        && !RevisaoTraducao.TemAbreviacao(nova)
+        && !NotaNova(traducao, nova)
+        && RevisaoTraducao.TermosFaltando(original, traducao, nova).Count == 0
+        && RevisaoTraducao.SentidoTrocado(traducao, nova).Count == 0
+        && RevisaoTraducao.Problema(original, nova, null) is not RevisaoTraducao.RespostaModelo;
 
     /// <summary>
     /// Acertos na fala do jeito falado: "pra a"/"pra o" viram "pra"/"pro" (o modelo escreveu "tocar pra a realeza"), e o
@@ -1598,13 +1688,15 @@ internal sealed partial class Dublador(
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round(++feitas * 100.0 / longas, 1)));
             var originais = partes.Select(p => string.Join(' ', u.Palavras.Skip(p.De).Take(p.Ate - p.De + 1).Select(w => w.Texto.Trim())))
                 .ToList();
-            var traduzidas = await adaptador.DividirAsync(new PedidoDividir(originais, u.Texto, origem, destino), cancellationToken)
+            // Corte na pontuação do original vai na pontuação da tradução, sem modelo; sem ela, o modelo escolhe onde cortar.
+            var naPontuacao = DivisaoFrase.NaPontuacao(originais, u.Texto);
+            var traduzidas = naPontuacao ?? await adaptador.DividirAsync(new PedidoDividir(originais, u.Texto, origem, destino), cancellationToken)
                 .ConfigureAwait(false);
             // O modelo reescreveu em vez de cortar, ou deu a uma parte texto demais ou de menos para o tempo de boca
             // dela: a tradução é repartida na proporção do tempo de cada parte.
             var tempos = partes.Select(p => Math.Max(0.2, (p.Fim ?? u.Palavras[p.Ate].Fim) - (p.Inicio ?? u.Palavras[p.De].Inicio))).ToList();
-            if (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas)
-                || !DivisaoFrase.Proporcionada(traduzidas, tempos))
+            if (naPontuacao is null && (traduzidas is null || traduzidas.Count != partes.Count || !DivisaoFrase.MesmasPalavras(u.Texto, traduzidas)
+                || !DivisaoFrase.Proporcionada(traduzidas, tempos)))
             {
                 traduzidas = DivisaoFrase.Proporcional(u.Texto, tempos);
             }
@@ -2007,7 +2099,13 @@ internal sealed partial class Dublador(
 
         /// <summary>Falas cuja voz acaba antes da boca e o que o alongamento decidiu em cada uma; nulo sem nenhuma.</summary>
         public List<AdaptacaoAjuste>? Adaptacoes { get; init; }
+
+        /// <summary>O que a revisão de naturalidade mudou ou tentou (<see cref="OpcoesDublagem.RevisarNaturalidade"/>); nulo sem nada.</summary>
+        public List<NaturalAjuste>? Naturais { get; init; }
     }
+
+    /// <summary>Fala que a revisão de naturalidade olhou de perto: o texto de antes, o proposto e o que foi decidido.</summary>
+    internal sealed record NaturalAjuste(double Inicio, string De, string Para, string Decisao);
 
     /// <summary>
     /// Fala cuja voz natural acaba antes da boca (<c>ajustes.json</c>): a razão voz ÷ boca, o que o alongamento decidiu e
