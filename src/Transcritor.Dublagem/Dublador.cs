@@ -523,7 +523,8 @@ internal sealed partial class Dublador(
             for (var k = 0; k < pedido.Falas.Count; k++)
             {
                 var etiqueta = k < etiquetas?.Count ? etiquetas[k] : null;
-                var sussurra = comTom is not null && EmocaoFalas.Sussurra(comTom[inicio + k], ar![inicio + k]);
+                var sussurra = comTom is not null && EmocaoFalas.Sussurra(
+                    comTom[inicio + k], ar![inicio + k], unidades[inicio + k].Fim - unidades[inicio + k].Inicio);
                 var emocao = _opcoes.EntregaDoAtor
                     ? EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], sussurra)
                     : EmocaoFalas.ConferirEntrega(etiqueta, pedido.Falas[k]);
@@ -2859,10 +2860,11 @@ internal sealed partial class Dublador(
     private const double ForcaTimbreSussurro = 0.3;
 
     /// <summary>
-    /// Maior fração com tom (<see cref="Entonacao.FracaoComTom"/>) da fala gerada que conta como sussurro. Na bancada do
-    /// Derry, as ouvidas como sussurro tinham até 0,18, e a que a escuta reprovou, 0,63.
+    /// Maior fração vibrando (<see cref="Entonacao.FracaoVibrando"/>) da fala gerada que conta como sussurro. A dublagem
+    /// profissional do Derry fica em 0,24 (mediana das falas que o ator sussurra); as geradas que a escuta não ouviu como
+    /// sussurro passavam de 0,3 em boa parte.
     /// </summary>
-    internal const double SussurroGeradoMaximo = 0.35;
+    internal const double SussurroGeradoMaximo = 0.3;
 
     /// <summary>
     /// A fala sussurrada: <see cref="OpcoesDublagem.SementesPorFala"/> sementes com a referência principal e fica a que menos
@@ -2887,7 +2889,7 @@ internal sealed partial class Dublador(
                 var (amostras, taxa) = VozGerada.Amostras(wav);
                 var trocou = sussurro.Feminina is { } feminina && impressao is not null
                     && (await impressao.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Genero is { } g && (g.Mulher > g.Homem) != feminina;
-                var n = (Entonacao.FracaoComTom(amostras, taxa) ?? 1) + (trocou ? 1 : 0);
+                var n = (Entonacao.FracaoVibrando(amostras, taxa) ?? 1) + (trocou ? 1 : 0);
                 if (n < nota)
                 {
                     (melhor, nota) = (wav, n);

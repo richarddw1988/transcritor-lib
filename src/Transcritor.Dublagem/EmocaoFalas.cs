@@ -60,13 +60,21 @@ internal static class EmocaoFalas
     internal const double SussurroArPorTom = 30;
 
     /// <summary>
+    /// Na fala mais curta que isto (s) o ar não afrouxa o limite, só vale a falta de tom (<see cref="SussurroSemTom"/>): em
+    /// meio segundo a medida muda com a janela, e "Guys!", um chamado, saiu sussurrado na dublagem do Derry. Nas falas
+    /// comuns dessa duração em How I Met Your Mother, a marcação por engano cai de 8,4% para 2,4%; nenhuma das 74
+    /// sussurradas é tão curta.
+    /// </summary>
+    internal const double SussurroDuracaoMinima = 0.8;
+
+    /// <summary>
     /// O ator sussurra: pouca fração com tom (<see cref="Entonacao.FracaoComTom"/>) para o ar que a voz tem acima do normal
     /// do personagem. Calibrada em falas que a legenda para surdos de How I Met Your Mother marca "(whispering)", contra as
     /// outras dos mesmos 84 episódios: acha 54 de 74 e marca 3,8% das outras; só a fração abaixo de 0,2 achava 49 e marcava
     /// 4,5%. HNR e volume não somam nada (docs/modelos.md).
     /// </summary>
-    internal static bool Sussurra(double? comTom, double? arRelativo) =>
-        comTom < Math.Max((arRelativo ?? 0) / SussurroArPorTom, SussurroSemTom);
+    internal static bool Sussurra(double? comTom, double? arRelativo, double duracao) =>
+        comTom < (duracao < SussurroDuracaoMinima ? SussurroSemTom : Math.Max((arRelativo ?? 0) / SussurroArPorTom, SussurroSemTom));
 
     /// <summary>
     /// A entrega como o ator a fez, sem perguntar ao texto (<see cref="OpcoesDublagem.EntregaDoAtor"/>): sussurro pela

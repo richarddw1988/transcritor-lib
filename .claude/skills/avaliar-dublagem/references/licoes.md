@@ -311,8 +311,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Pacote v5 x v7 com os 14 trechos de sempre mede pouco quando só o sussurro muda:** a fala avaliada é outra em 4 (06, 07,
   10 e 12); nos demais é a mesma voz e vale como controle de `Igual`. Escolha os trechos pelas falas que mudaram.
 - **Meça o sussurro gerado pelo Praat, não só por `FracaoComTom`:** a conta da lib (8 kHz) deu 10% onde o Praat deu 25%, e 18%
-  em "o medo sem fim." onde ele deu 50%. A escolha da semente usa a conta da lib e por isso aceita tomada que ainda vibra.
+  em "o medo sem fim." onde ele deu 50%. A escolha da semente passou
+  a usar `FracaoVibrando`, que erra o Praat em 0,047 (a antiga, 0,136).
 - **Peça a mesma escuta à IA duas vezes:** no pacote de 15 sussurros ela repetiu o `melhor` em 8 e o `som` em 19 de 30, inverteu
   o trecho 02 e chamou de "idênticos" pares com 10 dB de diferença de ar. Só use o que sai igual nas duas.
 - **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
-  ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela.
+  ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela:
+  abaixo de 0,8 s só conta a falta de tom.
