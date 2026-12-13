@@ -507,7 +507,7 @@ internal sealed partial class Dublador(
     {
         var niveis = await NiveisOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
         var tons = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
-        var comTom = _opcoes.EntregaDoAtor
+        var comTom = _opcoes.EntregaDoAtor || _opcoes.SussurroDoAtor
             ? await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.FracaoComTom, cancellationToken).ConfigureAwait(false)
             : null;
         var medidas = EmocaoFalas.Medidas(
@@ -519,10 +519,16 @@ internal sealed partial class Dublador(
             for (var k = 0; k < pedido.Falas.Count; k++)
             {
                 var etiqueta = k < etiquetas?.Count ? etiquetas[k] : null;
-                var emocao = comTom is null
-                    ? EmocaoFalas.ConferirEntrega(etiqueta, pedido.Falas[k])
-                    : EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], comTom[inicio + k]);
-                unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(emocao) };
+                var emocao = _opcoes.EntregaDoAtor
+                    ? EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], comTom![inicio + k])
+                    : EmocaoFalas.ConferirEntrega(etiqueta, pedido.Falas[k]);
+                var sussurrada = _opcoes.SussurroDoAtor && comTom![inicio + k] < EmocaoFalas.SussurroMaximoComTom;
+                if (sussurrada)
+                {
+                    emocao = (emocao ?? new EmocaoFala("neutral", "normal")) with { Entrega = "whisper" };
+                }
+
+                unidades[inicio + k] = unidades[inicio + k] with { Emocao = EmocaoFalas.Etiqueta(emocao), Sussurrada = sussurrada };
             }
         }
     }
@@ -2274,7 +2280,7 @@ internal sealed partial class Dublador(
             ?? frases.Where(f => f.Fim - f.Inicio is >= 2 and <= 10).OrderByDescending(f => f.Fim - f.Inicio).FirstOrDefault();
     }
 
-    private async Task GerarNaturaisAsync(
+    internal async Task GerarNaturaisAsync(
         List<Unidade> unidades, Func<int, Referencia?> referencias, byte[][] vozes, string destino,
         IProgress<ProgressoProcessamento>? progresso, int passada, CancellationToken cancellationToken, IReadOnlyList<int>? so = null)
     {
@@ -2283,6 +2289,12 @@ internal sealed partial class Dublador(
         {
             var i = indices[n];
             var referencia = referencias(i);
+            if (unidades[i].Sussurrada && referencia is { Wav.Length: > 0 } normal)
+            {
+                // O ator sussurra: a mesma voz, sussurrando (o adaptador não obedece à etiqueta "whisper").
+                referencia = await SussurradaAsync(normal, cancellationToken).ConfigureAwait(false);
+            }
+
             // A emoção só acompanha a fala clonada: o adaptador foi treinado com uma referência da mesma voz.
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
                 ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
@@ -2763,6 +2775,40 @@ internal sealed partial class Dublador(
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
         && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
         && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0;
+
+    /// <summary>Referência sussurrada (<see cref="Sussurro"/>) de cada referência normal, feita uma vez.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, Referencia> _sussurradas = [];
+
+    /// <summary>
+    /// A referência sussurrada, com a menor subida de formantes (<see cref="Sussurro.Subidas"/>) em que o gênero da voz
+    /// continua o da amostra normal; se nenhuma serve, sem subida, que é a mais parecida com a pessoa.
+    /// </summary>
+    private async Task<Referencia> SussurradaAsync(Referencia normal, CancellationToken cancellationToken)
+    {
+        if (_sussurradas.TryGetValue(normal, out var pronta))
+        {
+            return pronta;
+        }
+
+        var escolhida = normal with { Wav = Sussurro.DaVoz(normal.Wav) };
+        if (impressao is not null
+            && (await impressao.ImpressaoAsync(normal.Wav, cancellationToken).ConfigureAwait(false)).Genero is { } certo)
+        {
+            foreach (var subida in Sussurro.Subidas)
+            {
+                var wav = Sussurro.DaVoz(normal.Wav, subida);
+                if ((await impressao.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Genero is { } g
+                    && (g.Mulher > g.Homem) == (certo.Mulher > certo.Homem))
+                {
+                    escolhida = normal with { Wav = wav };
+                    break;
+                }
+            }
+        }
+
+        _sussurradas.AddOrUpdate(normal, escolhida);
+        return escolhida;
+    }
 
     /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, IReadOnlyList<float>> _vetoresReferencia = [];
@@ -3298,6 +3344,9 @@ internal sealed partial class Dublador(
 
         /// <summary>Etiqueta de emoção para a instrução da voz ("angry, shouting"); nula = neutra.</summary>
         public string? Emocao { get; init; }
+
+        /// <summary>O ator sussurra esta fala (<see cref="OpcoesDublagem.SussurroDoAtor"/>).</summary>
+        public bool Sussurrada { get; init; }
 
         /// <summary>Intenção lida no texto original (<see cref="IntencoesAsync"/>); nula com a intenção desligada.</summary>
         public IntencaoTexto? Intencao { get; init; }

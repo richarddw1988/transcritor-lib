@@ -491,6 +491,47 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     /// <summary>Impressão falsa: todas com o mesmo timbre; faixa de tom 2 st na semente padrão, 9 na 1 e 5 na 2.</summary>
+    private sealed class VozAnotada : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "anotada";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(Wav(1));
+        }
+    }
+
+    /// <summary>Amostra normal de mulher; a sussurrada só volta a soar de mulher com a 2ª subida de formantes.</summary>
+    private sealed class ImpressaoDeMulher(byte[] normal) : IImpressaoVoz
+    {
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
+        {
+            var mulher = wav.SequenceEqual(normal) || wav.SequenceEqual(Sussurro.DaVoz(normal, Sussurro.Subidas[1]));
+            return Task.FromResult(new ImpressaoVoz([1, 0], null) { Genero = mulher ? new(0.9, 0.1, 0) : new(0.1, 0.9, 0) });
+        }
+    }
+
+    [Fact]
+    public async Task Fala_que_o_ator_sussurra_clona_a_amostra_do_personagem_sussurrada_e_as_outras_a_normal()
+    {
+        var normal = Wav(2);
+        var voz = new VozAnotada();
+        var dublador = DubladorComImpressao(voz, new ImpressaoDeMulher(normal), sementes: 1);
+        var referencia = new Dublador.Referencia(normal, "Amostra.");
+        List<Dublador.Unidade> unidades =
+        [
+            new([0], 0, 2, "Run.", "Corre, anda.", null), new([1], 3, 5, "By one.", "Por apenas um.", null) { Sussurrada = true },
+        ];
+
+        await dublador.GerarNaturaisAsync(unidades, _ => referencia, new byte[2][], "pt", null, 0, CancellationToken.None);
+
+        Assert.Equal(normal, voz.Pedidos.First(p => p.Texto == "Corre, anda.").Referencia);
+        Assert.Equal(Sussurro.DaVoz(normal, Sussurro.Subidas[1]), voz.Pedidos.First(p => p.Texto == "Por apenas um.").Referencia);
+    }
+
     private sealed class ImpressaoMelodia : IImpressaoVoz
     {
         public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken) =>
