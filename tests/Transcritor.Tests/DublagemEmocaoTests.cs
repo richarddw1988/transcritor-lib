@@ -100,15 +100,40 @@ public sealed class DublagemEmocaoTests
     }
 
     [Theory]
-    [InlineData("shouting", -1.0, 5.0, 0.05, "whisper")] // Derry, "By one.": o texto pedia grito e o ator sussurra
-    [InlineData("shouting", 9.8, -1.3, 0.58, "normal")] // só alto, sem subir o tom
-    [InlineData("normal", 5.0, 11.3, 0.83, "shouting")] // Thunderbolts, "I am not your Omnichka!"
-    [InlineData("whisper", -4.0, 2.2, 0.79, "normal")] // baixo, mas com a voz inteira
-    [InlineData("whisper", null, null, null, "normal")]
-    public void Entrega_do_ator_vem_da_voz_dele_e_a_emocao_do_texto(string doTexto, double? volume, double? tom, double? comTom, string esperada) =>
+    [InlineData("shouting", -1.0, 5.0, true, "whisper")] // Derry, "By one.": o texto pedia grito e o ator sussurra
+    [InlineData("shouting", 9.8, -1.3, false, "normal")] // só alto, sem subir o tom
+    [InlineData("normal", 5.0, 11.3, false, "shouting")] // Thunderbolts, "I am not your Omnichka!"
+    [InlineData("whisper", -4.0, 2.2, false, "normal")] // baixo, mas com a voz inteira
+    [InlineData("whisper", null, null, false, "normal")]
+    public void Entrega_do_ator_vem_da_voz_dele_e_a_emocao_do_texto(string doTexto, double? volume, double? tom, bool sussurra, string esperada) =>
         Assert.Equal(
             new EmocaoFala("angry", esperada),
-            EmocaoFalas.EntregaDoAtor(new EmocaoFala("angry", doTexto), new FalaParaEmocao("x", volume, tom, 1), comTom));
+            EmocaoFalas.EntregaDoAtor(new EmocaoFala("angry", doTexto), new FalaParaEmocao("x", volume, tom, 1), sussurra));
+
+    [Theory]
+    [InlineData(0.24, 14.0, true)] // Derry, "that has the endless fear.": algum tom e muito mais ar que o normal dela
+    [InlineData(0.15, 0.0, false)] // pouco tom, mas com o grave de sempre: voz rouca, não sussurro
+    [InlineData(0.93, 1.0, false)] // Derry, "You need me.": a voz inteira
+    [InlineData(0.02, -3.0, true)] // sem tom nenhum, de quem sussurra quase sempre
+    [InlineData(0.02, null, true)]
+    [InlineData(null, 20.0, false)]
+    public void Sussurro_do_ator_tem_pouco_tom_para_o_ar_que_a_voz_tem(double? comTom, double? ar, bool esperado) =>
+        Assert.Equal(esperado, EmocaoFalas.Sussurra(comTom, ar));
+
+    [Fact]
+    public void Voz_de_sopro_tem_mais_ar_que_a_voz_com_tom()
+    {
+        var acaso = new Random(1);
+        var voz = Enumerable.Range(0, 8000).Select(i => (short)(8000 * Math.Sin(2 * Math.PI * 150 * i / 8000))).ToArray();
+        var sopro = Enumerable.Range(0, 8000).Select(_ => (short)acaso.Next(-3000, 3000)).ToArray();
+
+        Assert.True(Entonacao.Ar(sopro, 8000) > Entonacao.Ar(voz, 8000) + 20);
+        Assert.Null(Entonacao.Ar(new short[500], 8000));
+    }
+
+    [Fact]
+    public void Medida_relativa_usa_o_normal_do_personagem_ou_o_da_midia_com_poucas_falas() =>
+        Assert.Equal([-2, -1, 0, 0, 1, 2, null, 9], EmocaoFalas.AcimaDoNormal([1, 2, 3, 3, 4, 5, null, 12], [0, 0, 0, 0, 0, 0, 0, 1]));
 
     [Fact]
     public void Fala_sussurrada_tem_pouca_fracao_com_tom()

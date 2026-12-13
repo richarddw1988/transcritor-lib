@@ -290,3 +290,9 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   vencedor em duas rodadas (acaso 17), firme consigo mesma (87 de 104) e com viés para a letra B (76% na página grande).
   Ela ouve defeito real (um "Se" e um "E" a mais no início, que o Whisper também ouviu), mas o usuário às vezes prefere
   essa voz. Prova pronta para outra IA: `dados/testes/regua/pagina_grande_ia` (`montar.py`, `conferir.py`).
+- **Sussurro: confira de onde vem o rótulo antes de calibrar** (2026-12-13). As "33 falas sussurradas marcadas" eram as que a
+  própria regra marcou. Rótulo independente já existe no disco: as legendas para surdos marcam "(whispering)" (74 falas
+  aproveitáveis em How I Met Your Mother). A escuta por IA disse "o ator sussurra" em 6 de 6 trechos, sem nenhum trecho de
+  controle: inclua falas que o ator não sussurra. Três delas têm 89 a 93% de vibração e volume normal.
+- **Sussurro gerado: o texto conta.** Fala curta quase só de sons vozeados ("Um por um.") vibra com qualquer semente da mesma
+  referência; aí se troca a referência (a de mais ar), não a semente.

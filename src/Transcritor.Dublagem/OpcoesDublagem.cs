@@ -358,15 +358,17 @@ public sealed class OpcoesDublagem
 
     /// <summary>
     /// Com <see cref="Emocao"/>, a entrega da etiqueta (grito, sussurro ou normal) vem da voz do ator no áudio original, e
-    /// não do modelo de texto: sussurro se a voz quase não tem tom, grito se está mais alta e mais aguda que o normal do
+    /// não do modelo de texto: sussurro se a voz tem pouco tom para o ar que leva, grito se está mais alta e mais aguda que o normal do
     /// personagem. O tipo de emoção continua o do modelo de texto. Em teste: o adaptador v17
     /// quase não muda a voz com essa parte da etiqueta (docs/modelos.md).
     /// </summary>
     public bool EntregaDoAtor { get; set; }
 
     /// <summary>
-    /// Com <see cref="Emocao"/>, a fala que o ator sussurra no áudio original (a voz quase não tem tom) sai sussurrada: a
-    /// referência dela é a amostra do próprio personagem com a vibração trocada por ar. As outras falas não mudam.
+    /// Com <see cref="Emocao"/>, a fala que o ator sussurra no áudio original (pouco tom para o ar que a voz leva) sai
+    /// sussurrada: a referência dela é a amostra do próprio personagem com a vibração trocada por ar, seguida da mesma frase
+    /// sussurrada no timbre dela (pede o conversor de timbre do dublador). Entre as sementes fica a que menos vibra; se
+    /// nenhuma sussurra, tenta com uma referência de mais ar. As outras falas não mudam.
     /// </summary>
     public bool SussurroDoAtor { get; set; }
 

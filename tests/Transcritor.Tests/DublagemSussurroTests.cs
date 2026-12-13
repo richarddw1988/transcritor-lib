@@ -65,5 +65,35 @@ public sealed class DublagemSussurroTests
     }
 
     [Fact]
+    public void Referencia_completa_e_a_sussurrada_uma_pausa_e_a_interpretacao_no_mesmo_nivel()
+    {
+        var sussurrada = Sussurro.DaVoz(VozGerada.Escrever(Vogal(24000, 2), 24000));
+        var (a, _) = VozGerada.Amostras(sussurrada);
+        var alta = VozGerada.Escrever([.. Vogal(12000, 1).Select(v => (short)(v * 2))], 12000); // outra taxa e mais alta
+
+        var (completa, taxa) = VozGerada.Amostras(Sussurro.ComInterpretacao(sussurrada, alta));
+
+        Assert.Equal(24000, taxa);
+        Assert.Equal(a.Length + 6000 + 24000, completa.Length);
+        Assert.Equal(a, completa[..a.Length]);
+        Assert.All(completa[a.Length..(a.Length + 6000)], v => Assert.Equal(0, v));
+        Assert.Equal(Rms(a), Rms(completa[(a.Length + 6000)..]), 0.02 * Rms(a));
+    }
+
+    [Fact]
+    public void Referencia_com_mais_ar_mantem_o_nivel_e_levanta_o_agudo()
+    {
+        var sussurrada = Sussurro.DaVoz(VozGerada.Escrever(Vogal(24000, 2), 24000));
+        var (a, _) = VozGerada.Amostras(sussurrada);
+
+        var (ar, _) = VozGerada.Amostras(Sussurro.ComMaisAr(sussurrada));
+
+        Assert.Equal(Rms(a), Rms(ar), 0.02 * Rms(a));
+        Assert.True(Energia(ar, 24000, 3000) - Energia(ar, 24000, 700) > Energia(a, 24000, 3000) - Energia(a, 24000, 700) + 1);
+    }
+
+    private static double Rms(short[] x) => Math.Sqrt(x.Average(v => (double)v * v));
+
+    [Fact]
     public void Silencio_continua_silencio() => Assert.All(Sussurro.Converter(new short[24000], 24000), v => Assert.Equal(0, v));
 }

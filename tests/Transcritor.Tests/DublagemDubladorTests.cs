@@ -473,7 +473,8 @@ public sealed class DublagemDubladorTests : IDisposable
         }
     }
 
-    private Dublador DubladorComImpressao(IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false)
+    private Dublador DubladorComImpressao(
+        IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false, IConversorTimbre? conversorTimbre = null)
     {
         var executor = new FakeExecutorProcesso((_, args, _) =>
         {
@@ -487,7 +488,7 @@ public sealed class DublagemDubladorTests : IDisposable
                 PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = sementes,
                 MelodiaDoAtor = melodia,
             }),
-            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao);
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao, conversorTimbre: conversorTimbre);
     }
 
     /// <summary>Impressão falsa: todas com o mesmo timbre; faixa de tom 2 st na semente padrão, 9 na 1 e 5 na 2.</summary>
@@ -530,6 +531,84 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(normal, voz.Pedidos.First(p => p.Texto == "Corre, anda.").Referencia);
         Assert.Equal(Sussurro.DaVoz(normal, Sussurro.Subidas[1]), voz.Pedidos.First(p => p.Texto == "Por apenas um.").Referencia);
+    }
+
+    [Fact]
+    public async Task Com_conversor_de_timbre_a_referencia_sussurrada_leva_tambem_a_interpretacao_no_timbre_do_personagem()
+    {
+        var normal = Wav(2);
+        var propria = Sussurro.DaVoz(normal, Sussurro.Subidas[1]);
+        var voz = new VozAnotada();
+        var conversor = new TimbreAnotado(Wav(3));
+        var dublador = DubladorComImpressao(voz, new ImpressaoDeMulher(normal), sementes: 1, conversorTimbre: conversor);
+        List<Dublador.Unidade> unidades =
+        [
+            new([0], 0, 2, "By one.", "Por apenas um.", null) { Sussurrada = true, Emocao = "whisper", CurvaAtor = null },
+        ];
+
+        await dublador.GerarNaturaisAsync(
+            unidades, _ => new Dublador.Referencia(normal, "Amostra.", "portuguese accent"), new byte[1][], "pt", null, 0, CancellationToken.None);
+
+        Assert.Equal("female, portuguese accent, whisper", voz.Pedidos[0].Instrucao); // a voz desenhada, sem clonar
+        Assert.Null(voz.Pedidos[0].Referencia);
+        Assert.Equal(propria, conversor.Referencia);
+        var fala = voz.Pedidos.First(p => p.Texto == "Por apenas um.");
+        Assert.Equal(Sussurro.ComInterpretacao(propria, Wav(3)), fala.Referencia);
+        Assert.Equal("Amostra. " + Dublador.AmostraVoz("pt"), fala.TextoReferencia);
+        Assert.Equal("portuguese accent, whisper", fala.Instrucao);
+        Assert.Null(fala.Curva);
+    }
+
+    [Theory]
+    [InlineData(0, 2, 1)] // a 2ª semente da principal sussurra: fica ela, sem gastar a reserva
+    [InlineData(1, 4, 3)] // a principal vibra nas duas: tenta a reserva e fica a melhor dela
+    public async Task Fala_que_devia_sussurrar_e_vibra_ganha_outra_semente_e_depois_a_referencia_com_mais_ar(int caso, int pedidos, int escolhida)
+    {
+        byte[][] geradas = caso == 0 ? [Vibrando(1), Soprada(2)] : [Vibrando(1), Vibrando(2), Vibrando(3), Soprada(4)];
+        var voz = new VozEmFila(geradas);
+        var dublador = DubladorComImpressao(voz, new ImpressaoMelodia(), sementes: 2);
+        Dublador.Referencia principal = new(Wav(1), "Amostra."), reserva = new(Wav(2), "Amostra.");
+
+        var wav = await dublador.FalarSussurradaAsync(
+            "Um por um.", "pt", new Dublador.Sussurradas(principal, reserva, null), "whisper", null, CancellationToken.None);
+
+        Assert.Equal(pedidos, voz.Pedidos.Count);
+        Assert.Equal(VozGerada.Amostras(VozGerada.Aparar(geradas[escolhida])).Amostras, VozGerada.Amostras(wav).Amostras);
+        Assert.All(voz.Pedidos.Take(2), p => Assert.Equal(principal.Wav, p.Referencia));
+        Assert.All(voz.Pedidos.Skip(2), p => Assert.Equal(reserva.Wav, p.Referencia));
+    }
+
+    private static byte[] Vibrando(int semente) =>
+        VozGerada.Escrever([.. Enumerable.Range(0, 24000).Select(i => (short)(6000 * Math.Sin(2 * Math.PI * (120 + (10 * semente)) * i / 24000)))], 24000);
+
+    private static byte[] Soprada(int semente)
+    {
+        var acaso = new Random(semente);
+        return VozGerada.Escrever([.. Enumerable.Range(0, 24000).Select(_ => (short)acaso.Next(-4000, 4000))], 24000);
+    }
+
+    private sealed class VozEmFila(byte[][] falas) : IVozDublagem
+    {
+        public List<PedidoVoz> Pedidos { get; } = [];
+
+        public string Identificador => "fila";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Pedidos.Add(pedido);
+            return Task.FromResult(falas[Pedidos.Count - 1]);
+        }
+    }
+
+    private sealed class TimbreAnotado(byte[] saida) : IConversorTimbre
+    {
+        public byte[]? Referencia { get; private set; }
+
+        public Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken)
+        {
+            Referencia = referencia;
+            return Task.FromResult(saida);
+        }
     }
 
     private sealed class ImpressaoMelodia : IImpressaoVoz

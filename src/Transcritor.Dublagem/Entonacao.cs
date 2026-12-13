@@ -61,6 +61,45 @@ internal static class Entonacao
     }
 
     /// <summary>
+    /// Ar da voz: dB da banda de 2 a 4 kHz menos a de 80 Hz a 1 kHz, mediana dos quadros de 40 ms a até 20 dB do mais
+    /// forte. Sobe no sussurro, que perde o grave das cordas vocais e fica com o sopro; só vale comparado com o normal da
+    /// mesma pessoa. Nulo com menos de 10 quadros.
+    /// </summary>
+    internal static double? Ar(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var salto = taxa / 100;
+        var janela = taxa / 25;
+        var niveis = new List<double>();
+        for (var i = 0; i + janela <= amostras.Length; i += salto)
+        {
+            double soma = 0;
+            foreach (var a in amostras.Slice(i, janela))
+            {
+                soma += a / 32768.0 * (a / 32768.0);
+            }
+
+            niveis.Add(10 * Math.Log10((soma / janela) + 1e-12));
+        }
+
+        if (niveis.Count < 10)
+        {
+            return null;
+        }
+
+        var corte = niveis.Max() - 20;
+        var ar = new List<double>();
+        for (var i = 0; i < niveis.Count; i++)
+        {
+            if (niveis[i] >= corte)
+            {
+                ar.Add(Bandas(amostras.Slice(i * salto, janela), taxa, 80, 1000, 2000, 4000));
+            }
+        }
+
+        return Mediana(ar);
+    }
+
+    /// <summary>
     /// Tom (semitons acima de 1 Hz; nulo sem voz) e nível (dB) por quadro de 40 ms, 25 por segundo, como
     /// scripts/treino/emocao/curvas.py mede a curva do ator para o adaptador: o tom do quadro é a mediana dos quadros de
     /// 10 ms vozeados dentro dele, e salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta.
@@ -132,14 +171,30 @@ internal static class Entonacao
     }
 
     /// <summary>dB da banda de 1 a 4 kHz menos a de 60 Hz a 1 kHz num quadro (janela de Hann).</summary>
-    private static double Inclinacao(ReadOnlySpan<short> quadro, int taxa)
+    private static double Inclinacao(ReadOnlySpan<short> quadro, int taxa) => Math.Round(Bandas(quadro, taxa, 60, 1000, 1000, 4000), 2);
+
+    /// <summary>
+    /// dB da banda de <paramref name="altaDe"/> a <paramref name="altaAte"/> menos a de <paramref name="baixaDe"/> a
+    /// <paramref name="baixaAte"/> (Hz, sem o limite de baixo e com o de cima) num quadro, com janela de Hann.
+    /// </summary>
+    private static double Bandas(ReadOnlySpan<short> quadro, int taxa, double baixaDe, double baixaAte, double altaDe, double altaAte)
     {
         var n = quadro.Length;
         double baixa = 0, alta = 0;
+        var cos = new double[n];
+        var sen = new double[n];
+        var x = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            (sen[i], cos[i]) = Math.SinCos(2 * Math.PI * i / n);
+            x[i] = quadro[i] / 32768.0 * (0.5 - (0.5 * Math.Cos(2 * Math.PI * i / (n - 1))));
+        }
+
         for (var b = 1; b <= n / 2; b++)
         {
             var f = b * taxa / (double)n;
-            if (f <= 60 || f > 4000)
+            var grave = f > baixaDe && f <= baixaAte;
+            if (!grave && (f <= altaDe || f > altaAte))
             {
                 continue;
             }
@@ -147,12 +202,12 @@ internal static class Entonacao
             double re = 0, im = 0;
             for (var i = 0; i < n; i++)
             {
-                var v = quadro[i] / 32768.0 * (0.5 - (0.5 * Math.Cos(2 * Math.PI * i / (n - 1))));
-                re += v * Math.Cos(2 * Math.PI * b * i / n);
-                im -= v * Math.Sin(2 * Math.PI * b * i / n);
+                var fase = b * i % n;
+                re += x[i] * cos[fase];
+                im -= x[i] * sen[fase];
             }
 
-            if (f <= 1000)
+            if (grave)
             {
                 baixa += (re * re) + (im * im);
             }
@@ -162,7 +217,7 @@ internal static class Entonacao
             }
         }
 
-        return Math.Round((10 * Math.Log10(alta + 1e-12)) - (10 * Math.Log10(baixa + 1e-12)), 2);
+        return (10 * Math.Log10(alta + 1e-12)) - (10 * Math.Log10(baixa + 1e-12));
     }
 
     /// <summary>Salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta (como curvas.py).</summary>
