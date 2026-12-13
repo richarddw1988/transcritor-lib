@@ -610,6 +610,10 @@ entre a chance dos dígitos 1–6 e a do Mistral. 1463 falas de Malcolm E01–E0
 | **gemma3 + LoRA passo 331** | 0,78 | **0,91** | **12/16, 2** | 1,6 |
 | gemma3 + LoRA passo 220 | 0,77 | 0,92 | 12/16, 2 | 1,6 |
 
+**2026-12-13:** o usuário descartou as 40 marcas de 2026-12-07; a coluna delas fica só como histórico e a régua passa a
+ser o MUStARD++ (onde o `gemma3-intencao` faz 0,786 e o Mistral 0,861). Rótulos novos para um v2: ver a linha da API
+da NVIDIA em [modelos.md](modelos.md).
+
 **Resultado:** nas marcas do usuário (mesma série do treino, falas de fora) o LoRA passa o Mistral, com menos sinceras
 marcadas por engano; no MUStARD++ (Big Bang, Friends…) sobe de 0,68 para 0,78 mas fica abaixo do Mistral: aprendeu
 bem o Malcolm, menos as outras séries. Pontos em `dados/treinos/gemma3/v1-ironia-mistral/pontos` (250 MB cada).

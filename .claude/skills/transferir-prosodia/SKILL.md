@@ -228,7 +228,7 @@ E2B/E4B/12B ouvem áudio (Apache 2.0; no Ollama o áudio só consta no motor MLX
 junto do gemma3:12b em 12 GB); MUStARD++ (1.202 clipes de sitcom, uso de pesquisa) como régua externa.
 
 **Régua e método (2026-12-07).** Marcas do usuário: `dados/testes/intencao/marcar/marcacoes.json` (v1: 40 falas, 16 não
-literais) e a página em camadas `marcar2/` (vídeo ±15 s, intenção principal/secundária + confiança em 4 níveis, emoções
+literais; **descartadas pelo usuário em 2026-12-13**: a régua de intenção é só o MUStARD++, ver docs/modelos.md) e a página em camadas `marcar2/` (vídeo ±15 s, intenção principal/secundária + confiança em 4 níveis, emoções
 0–5 e expressão vocal por trecho; pendentes ficam fora do treino; monta com `pagina-escuta-cega/scripts/marcar_camadas.py`).
 - Pistas só de CPU nas 40: pista vocal AUC 0,31 (abaixo do acaso: as ironias do Malcolm saem secas), valência da voz
   0,38, palavra positiva acha 6 de 16 com 10 de 24 falsos. **Não confirme ironia pela voz sozinha.**

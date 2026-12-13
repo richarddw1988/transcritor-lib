@@ -1,7 +1,8 @@
 """Régua da intenção não literal (a mesma dos números de docs/modelos.md): nota = 1 − p(sincero) de cada saída
 (intencao_exemplos.py, intencao_lora.py ou camadas do Mistral) e AUC contra
 - MUStARD++ (120 falas, só medida): sarcástica pela coluna Sarcasm do CSV;
-- as 40 marcas do usuário (dados/testes/intencao/marcar/marcacoes.json): não literal = tudo que não é "sincero".
+- as 40 marcas do usuário (dados/testes/intencao/marcar/marcacoes.json): DESCARTADAS por ele em 2026-12-13 (arquivo
+  movido para marcar/descartadas_2026-12-07/); sem o arquivo a coluna sai vazia e vale só o MUStARD++.
 Também conta, com corte 0,2, quantas não literais das marcas acha e quantas sinceras marca por engano. Só CPU.
 
   python -X utf8 auc_intencao.py nome=saida.json [nome=saida.json ...]"""
@@ -16,8 +17,10 @@ ouro_m = {}
 for l in csv.DictReader(open(CSV, encoding="utf-8")):
     if l["Sarcasm"] in ("0", "1", "0.0", "1.0"):
         ouro_m[l["KEY"]] = l["Sarcasm"].startswith("1")
-ouro_u = {k: v["rotulo"] != "sincero" for k, v in json.load(open(MARCAS, encoding="utf-8"))["marcas"].items()
-          if v.get("rotulo") and v["rotulo"] != "nao_sei"}
+ouro_u = {}
+if os.path.exists(MARCAS):
+    ouro_u = {k: v["rotulo"] != "sincero" for k, v in json.load(open(MARCAS, encoding="utf-8"))["marcas"].items()
+              if v.get("rotulo") and v["rotulo"] != "nao_sei"}
 
 
 def auc(nota, ouro):
