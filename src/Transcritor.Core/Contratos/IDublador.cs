@@ -234,6 +234,9 @@ public sealed record PedidoEncurtar(string Original, string Traducao, string Ori
     /// Tamanho mínimo da nova versão (caracteres), quando a recusada saiu curta demais; nulo sem mínimo.
     /// </summary>
     public int? MinimoCaracteres { get; init; }
+
+    /// <summary>Palavras da tradução cuja ideia a <see cref="Recusada"/> perdeu: a nova versão precisa dizê-las. Nulo sem isso.</summary>
+    public IReadOnlyList<string>? Perdidas { get; init; }
 }
 
 /// <summary>Fala vizinha mandada como contexto: o original e o texto que vai ser dublado.</summary>
@@ -399,6 +402,17 @@ public interface IAdaptadorDublagem
     {
         ArgumentNullException.ThrowIfNull(pedido);
         return Task.FromResult<bool?>(null);
+    }
+
+    /// <summary>
+    /// Chance (0 a 1) de a nova versão (<see cref="PedidoConferirCurta.Curta"/>) ter perdido uma ação, coisa, pessoa ou
+    /// quantidade que a tradução completa diz. A lib só pergunta quando já faltam palavras de conteúdo. Nula se não
+    /// conferiu (o padrão).
+    /// </summary>
+    Task<double?> PerdeuIdeiaAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return Task.FromResult<double?>(null);
     }
 
     /// <summary>

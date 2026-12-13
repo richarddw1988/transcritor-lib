@@ -147,10 +147,10 @@ public sealed class OpcoesDublagem
     /// <summary>
     /// Confere se a tradução completa é o que um brasileiro diria: o jeito falado (<see cref="Coloquial"/>) que ficou pior
     /// que a tradução volta atrás, e cada fala é reescrita mexendo o mínimo; a reescrita só entra se
-    /// passar nas regras, ganhar da atual na comparação e mantiver o sentido. Só para português. Experimental
+    /// passar nas regras, ganhar da atual na comparação, mantiver o sentido e não perder nenhuma ideia. Só para português
     /// (docs/modelos.md).
     /// </summary>
-    public bool RevisarNaturalidade { get; set; }
+    public bool RevisarNaturalidade { get; set; } = true;
 
     /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
@@ -355,6 +355,14 @@ public sealed class OpcoesDublagem
     /// 2026-12-10 o adaptador padrão é o v17 (ver <see cref="CurvaAtor"/>).
     /// </summary>
     public bool Emocao { get; set; } = true;
+
+    /// <summary>
+    /// Com <see cref="Emocao"/>, a entrega da etiqueta (grito, sussurro ou normal) vem da voz do ator no áudio original, e
+    /// não do modelo de texto: sussurro se a voz quase não tem tom, grito se está mais alta e mais aguda que o normal do
+    /// personagem. O tipo de emoção continua o do modelo de texto. Em teste: o adaptador v17
+    /// quase não muda a voz com essa parte da etiqueta (docs/modelos.md).
+    /// </summary>
+    public bool EntregaDoAtor { get; set; }
 
     /// <summary>
     /// Manda ao dublador a curva do ator original em cada fala clonada: tom acima do normal do personagem e volume

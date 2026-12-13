@@ -120,6 +120,11 @@ public sealed class DublagemDubladorTests : IDisposable
 
         public Task<string?> NaturalizarAsync(PedidoNatural pedido, CancellationToken cancellationToken) => Task.FromResult(Natural?.Invoke(pedido));
 
+        /// <summary>Chance de a versão nova ter perdido uma ideia; nulo = não conferiu (padrão da interface).</summary>
+        public Func<PedidoConferirCurta, double?>? Perdeu { get; init; }
+
+        public Task<double?> PerdeuIdeiaAsync(PedidoConferirCurta pedido, CancellationToken cancellationToken) => Task.FromResult(Perdeu?.Invoke(pedido));
+
         public Task<double?> PreferirAsync(PedidoPreferir pedido, CancellationToken cancellationToken) => Task.FromResult(Preferir?.Invoke(pedido));
 
         public List<PedidoAlongar> Alongamentos { get; } = [];
@@ -973,6 +978,54 @@ public sealed class DublagemDubladorTests : IDisposable
         var pedido = Assert.Single(adaptador.PedidosOpcoes);
         Assert.Equal([new FalaVizinha("Go.", "Vai.")], pedido.Antes);
         Assert.Equal([new FalaVizinha("Done.", "Pronto.")], pedido.Depois);
+    }
+
+    [Theory]
+    [InlineData(0.98, "Vai desmembrar e arrastar o urso?")] // Derry, 0:07: pede outra dizendo o que faltou
+    [InlineData(0.5, "Vai mesmo arrastar um urso sozinho?")] // o modelo não confirma: fica a curta
+    [InlineData(null, "Vai mesmo arrastar um urso sozinho?")] // não conferiu
+    public async Task Curta_que_perde_uma_ideia_da_fala_e_pedida_de_novo_com_o_que_faltou(double? chance, string esperada)
+    {
+        const string completa = "Vai desmembrar e arrastar um urso de volta sozinho?";
+        const string semAcao = "Vai mesmo arrastar um urso sozinho?";
+        var adaptador = new FakeAdaptador(p => p.Perdidas is null ? semAcao : "Vai desmembrar e arrastar o urso?")
+        {
+            Nota = _ => 4,
+            Perdeu = p => p.Curta == semAcao ? chance : 0,
+        };
+        Dublador.Unidade un = new([0], 0, 1, "You gonna butcher and haul a bear back all by yourself?", completa, null);
+
+        var curta = await Dublador.EscolherCurtaAsync(adaptador, [un], 0, 40, "en", "pt", 3.0, [], CancellationToken.None);
+
+        Assert.Equal(esperada, curta);
+        if (chance is 0.98)
+        {
+            Assert.Equal(semAcao, adaptador.Pedidos[1].Recusada);
+            Assert.Equal(["desmembrar", "volta"], adaptador.Pedidos[1].Perdidas);
+        }
+    }
+
+    [Fact]
+    public async Task Curta_que_perde_uma_ideia_nas_duas_vezes_deixa_a_completa()
+    {
+        var adaptador = new FakeAdaptador(_ => "Vai mesmo arrastar um urso sozinho?") { Nota = _ => 4, Perdeu = _ => 1 };
+        Dublador.Unidade un = new([0], 0, 1, "You gonna butcher and haul a bear back all by yourself?", "Vai desmembrar e arrastar um urso de volta sozinho?", null);
+
+        Assert.Null(await Dublador.EscolherCurtaAsync(adaptador, [un], 0, 40, "en", "pt", 3.0, [], CancellationToken.None));
+        Assert.Equal(2, adaptador.Pedidos.Count);
+    }
+
+    [Fact]
+    public async Task Reescrita_que_tira_uma_das_palavras_repetidas_e_recusada()
+    {
+        // Derry, 6:31: "Um por um." virou "Por um." e depois "Por apenas um."
+        var adaptador = new FakeAdaptador(p => p.Traducao, sentido: _ => true) { Natural = _ => "Por um.", Preferir = _ => 1, Perdeu = _ => 0.999 };
+        var (dublador, _, _) = Criar(adaptador, ajustar: o => o.RevisarNaturalidade = true);
+        List<Dublador.Unidade> unidades = [new([0], 0, 1, "One by one.", "Um por um.", null)];
+
+        await dublador.NaturalizarAsync(unidades, "en", "pt", [], CancellationToken.None);
+
+        Assert.Equal("Um por um.", unidades[0].Texto);
     }
 
     [Theory]

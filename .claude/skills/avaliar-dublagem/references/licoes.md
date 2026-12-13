@@ -267,6 +267,15 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   problema, como na v3 (3 melhoraram, 3 pioraram). Os textos de 08, 09 e 13 ficaram certos; fim e velocidade são outra causa.
   A revisão em 3 tentativas levou 98 min contra 67. O `julgar.py` fora da lib precisa do `.venv-medidas` (parselmouth) e de
   `avaliar-dublagem/scripts` no `PYTHONPATH` (`voz_praat`).
+- **O juiz de sentido aceita curta que perde uma ação** (2026-12-13): "Vai mesmo arrastar um urso sozinho?" passou sem o
+  "desmembrar". Nem palavras sumidas nem a pergunta ao gemma servem sozinhas; as duas juntas sim (`IdeiasPerdidasAsync`). Ao
+  medir uma trava, valide em pares que não entraram na escolha dela. O `*.ajustes.json` diz "perdeu …" nas recusadas.
+- **Emoção do ator pelo áudio** (2026-12-13): a classe do emotion2vec não serve nem relativa ao personagem; a intensidade e o
+  sussurro (fração com tom do Praat abaixo de 0,3) servem. Confira pela medida antes de chamar uma fala de sussurro: "You need
+  me." parecia e não é.
+- **O v17 ignora "whisper" e "shouting" na etiqueta** (2026-12-13): acertar a etiqueta não muda a voz. O que faz sussurrar é
+  a referência já sussurrada (`"ref_lib": "whisper"` no `gerar_com_juiz.py`). Antes de trocar a fonte de uma etiqueta, meça se
+  a voz obedece a ela.
 - **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
   de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.
 - **IA que ouve áudio, de fora, não escolhe como o usuário** (2026-12-12, 104 pares já marcados): 17 e 21 de 57 pares com
