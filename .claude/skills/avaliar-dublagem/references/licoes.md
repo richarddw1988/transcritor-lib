@@ -276,6 +276,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **O v17 ignora "whisper" e "shouting" na etiqueta** (2026-12-13): acertar a etiqueta não muda a voz. O que faz sussurrar é
   a referência já sussurrada (`"ref_lib": "whisper"` no `gerar_com_juiz.py`). Antes de trocar a fonte de uma etiqueta, meça se
   a voz obedece a ela.
+- **Referência sussurrada: a desenhada com "whisper" é outra pessoa** (2026-12-13; ECAPA 0,14 contra 0,38 da profissional, e a
+  escuta disse "mais velha"). Use a amostra do próprio personagem com a vibração trocada por ar (`Sussurro`). Compare sempre
+  com a profissional sussurrada: no sussurro a semelhança cai até na mesma pessoa.
+- **Escolheu o melhor de vários ajustes na mesma bancada? Confirme em sementes novas** (`"semente_inicial"` no
+  `gerar_com_juiz.py`): o sussurro ganhou de 37 a 32 na rodada da escolha e perdeu de 35 a 39 na confirmação.
+- **`localhost` no Windows custa ~2 s por pedido** em Python (tenta IPv6 antes): use `127.0.0.1`.
 - **Fim seco:** a voz gerada já cai rápido e vai a silêncio digital; não é o `AjustarFimPelaVoz` que corta a cauda. Meça a queda
   de −6 a −20 dB (profissional 65–100 ms, lib 50 ms), não só o nível da última sílaba.
 - **IA que ouve áudio, de fora, não escolhe como o usuário** (2026-12-12, 104 pares já marcados): 17 e 21 de 57 pares com
