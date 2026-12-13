@@ -265,6 +265,45 @@ internal static partial class RevisaoTraducao
         return [];
     }
 
+    /// <summary>
+    /// Palavras que podem sumir sem tirar uma ideia: auxiliares (mudam o tempo do verbo), reforços, ligações e
+    /// determinantes com 4 letras ou mais. Somam-se às <see cref="Muletas"/>.
+    /// </summary>
+    private static readonly HashSet<string> Leves = new(StringComparer.Ordinal)
+    {
+        "está", "estou", "estão", "estava", "estavam", "estar", "tava", "tavam", "seria", "serão", "eram", "foram", "sendo", "sido",
+        "pode", "podia", "poder", "posso", "podem", "vamos", "tinha", "tenho", "temos", "quando", "como", "para", "pela", "pelo",
+        "pelas", "pelos", "muito", "muita", "muitos", "muitas", "demais", "realmente", "bastante", "extremamente", "aquilo",
+        "aquele", "aquela", "daquele", "disso", "nisso", "nessa", "nessas", "nesse", "porque", "porquê", "qualquer", "algum", "alguma",
+        "alguns", "algumas", "toda", "todo", "todos", "minha", "meus", "suas", "seus", "mais", "tipo",
+    };
+
+    /// <summary>Palavras só de gramática: perder uma das vezes não tira ideia ("Que que isso quer dizer?" → "O que quer dizer?").</summary>
+    private static readonly HashSet<string> Gramaticais = new(StringComparer.Ordinal)
+    {
+        "que", "de", "do", "da", "dos", "das", "no", "na", "nos", "nas", "em", "o", "a", "os", "as", "e", "é", "se", "eu", "me", "por", "pra",
+    };
+
+    /// <summary>
+    /// Palavras da completa cuja ideia a versão nova deixou de dizer: as de conteúdo que sumiram sem outra no lugar (mais
+    /// sumidas do que postas) e a repetida que perdeu uma das vezes ("Um por um." → "Por um."). "Vai desmembrar e arrastar
+    /// um urso de volta sozinho?" → "Vai mesmo arrastar um urso sozinho?" perde "desmembrar" e "volta" e não põe nada; um
+    /// sinônimo põe uma palavra para cada uma que tira e passa. É só suspeita: o modelo confirma
+    /// (<see cref="Core.Contratos.IAdaptadorDublagem.PerdeuIdeiaAsync"/>). Vazia sem suspeita.
+    /// </summary>
+    internal static IReadOnlyList<string> IdeiasPerdidas(string completa, string nova)
+    {
+        static bool Conteudo(string p) => p.Length >= 4 && !Muletas.Contains(p) && !Leves.Contains(p);
+        var (antes, depois) = (Palavras(completa), Palavras(nova));
+        var (raizesAntes, raizesDepois) = (antes.Where(Conteudo).Select(Raiz).ToList(), depois.Where(Conteudo).Select(Raiz).ToList());
+        var perdidas = antes.Where(p => Conteudo(p) && !raizesDepois.Any(r => MesmaRaiz(r, Raiz(p)))).ToList();
+        perdidas.AddRange(antes.GroupBy(p => p, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1 && !Gramaticais.Contains(g.Key) && depois.Count(p => p == g.Key) is var n && n > 0 && n < g.Count())
+            .Select(g => g.Key));
+        var postas = depois.Count(p => Conteudo(p) && !raizesAntes.Any(r => MesmaRaiz(r, Raiz(p))));
+        return perdidas.Count > postas ? perdidas : [];
+    }
+
     /// <summary>Palavras de conteúdo novas (não estão na tradução e não são muletas).</summary>
     internal static IReadOnlyList<string> ConteudoNovo(string traducao, string nova)
     {

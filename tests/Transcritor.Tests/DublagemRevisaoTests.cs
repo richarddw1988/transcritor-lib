@@ -146,6 +146,16 @@ public sealed class DublagemRevisaoTests
             "Portanto, se você gosta do conteúdo aqui, a melhor forma de nos apoiar é adquirir os materiais."));
     }
 
+    [Theory]
+    [InlineData("Vai desmembrar e arrastar um urso de volta sozinho?", "Vai mesmo arrastar um urso sozinho?", "desmembrar volta")]
+    [InlineData("Um por um.", "Por um.", "um")]
+    [InlineData("Espantar eles?", "Assustá-los?", "")] // sinônimo: uma palavra no lugar da outra
+    [InlineData("Então, agora isso está muito certo mesmo.", "Está certo.", "")] // só muletas, auxiliares e reforços
+    [InlineData("Que que isso quer dizer?", "O que quer dizer?", "")] // repetida, mas só gramática
+    [InlineData("Nós os dois, então.", "Nós dois, então.", "")]
+    public void Ideias_perdidas_sao_as_palavras_de_conteudo_que_somem_sem_outra_no_lugar(string completa, string nova, string perdidas) =>
+        Assert.Equal(perdidas, string.Join(' ', RevisaoTraducao.IdeiasPerdidas(completa, nova).Distinct()));
+
     [Fact]
     public void Versao_curta_precisa_manter_os_termos_tecnicos()
     {

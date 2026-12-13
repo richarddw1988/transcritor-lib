@@ -835,6 +835,8 @@ internal sealed partial class Dublador(
                     is not > PreferenciaClara ? "não ganhou da atual"
                 : await adaptador.MesmoSentidoAsync(new PedidoConferirCurta(u.Original, u.Texto, nova, origem, destino), cancellationToken)
                     .ConfigureAwait(false) == false ? "sentido mudou"
+                : (await IdeiasPerdidasAsync(adaptador, new PedidoConferirCurta(u.Original, u.Texto, nova, origem, destino), cancellationToken)
+                    .ConfigureAwait(false)).Count > 0 ? "perdeu ideia"
                 : "reescrita";
             naturais.Add(new NaturalAjuste(Math.Round(u.Inicio, 3), u.Texto, nova, decisao));
             if (decisao == "reescrita")
@@ -842,6 +844,22 @@ internal sealed partial class Dublador(
                 unidades[i] = u with { Texto = nova };
             }
         }
+    }
+
+    /// <summary>Chance de ter perdido uma ideia a partir da qual a versão nova é recusada (<see cref="IdeiasPerdidasAsync"/>).</summary>
+    internal const double ChancePerdeuIdeia = 0.9;
+
+    /// <summary>
+    /// Palavras cuja ideia a versão nova (curta ou reescrita) deixou de dizer: faltam palavras de conteúdo
+    /// (<see cref="RevisaoTraducao.IdeiasPerdidas"/>) e o modelo confirma que a fala perdeu algo. Vazia se não perdeu.
+    /// As duas juntas, em 251 pares do Derry, do Superman e do Malcolm: 21 das 33 ruins pegas e 9 das 178 boas recusadas;
+    /// em 61 pares novos, 8 de 13 e 3 de 48 (docs/modelos.md).
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> IdeiasPerdidasAsync(
+        IAdaptadorDublagem adaptador, PedidoConferirCurta pedido, CancellationToken cancellationToken)
+    {
+        var perdidas = RevisaoTraducao.IdeiasPerdidas(pedido.Traducao, pedido.Curta);
+        return perdidas.Count > 0 && await adaptador.PerdeuIdeiaAsync(pedido, cancellationToken).ConfigureAwait(false) is > ChancePerdeuIdeia ? perdidas : [];
     }
 
     /// <summary>Tamanho máximo da reescrita natural: o da tradução ou o do original, o que for maior (tem de caber na boca).</summary>
@@ -2551,6 +2569,7 @@ internal sealed partial class Dublador(
                 continue;
             }
 
+            IReadOnlyList<string> perdidas = [];
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
             curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
@@ -2561,7 +2580,10 @@ internal sealed partial class Dublador(
                 // Curta demais (abaixo de CurtaMinima do pedido): com CurtaComMinimo, a nova tentativa diz o mínimo.
                 int? minimo = _opcoes.CurtaComMinimo && curta.Trim().Length < CurtaMinima * maximo ? (int)Math.Ceiling(CurtaMinima * maximo) : null;
                 curta = await adaptador.EncurtarAsync(
-                    new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = curta, MinimoCaracteres = minimo }, cancellationToken)
+                    new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo)
+                    {
+                        Recusada = curta, MinimoCaracteres = minimo, Perdidas = perdidas.Count > 0 ? perdidas : null,
+                    }, cancellationToken)
                     .ConfigureAwait(false);
                 curta = DivisaoFrase.ComLigacaoDoComeco(u.Texto, curta);
                 boa = await BoaAsync(curta).ConfigureAwait(false);
@@ -2598,10 +2620,11 @@ internal sealed partial class Dublador(
                     return false;
                 }
 
-                var mesmo = await adaptador!.MesmoSentidoAsync(
-                    new PedidoConferirCurta(u.Original, u.Texto, candidata, origem, destino), cancellationToken).ConfigureAwait(false) != false;
-                tentativas.Add($"{candidata} → {(mesmo ? "aceita" : "sentido mudou")}");
-                return mesmo;
+                var pedido = new PedidoConferirCurta(u.Original, u.Texto, candidata, origem, destino);
+                var mesmo = await adaptador!.MesmoSentidoAsync(pedido, cancellationToken).ConfigureAwait(false) != false;
+                perdidas = mesmo ? await IdeiasPerdidasAsync(adaptador, pedido, cancellationToken).ConfigureAwait(false) : [];
+                tentativas.Add($"{candidata} → {(!mesmo ? "sentido mudou" : perdidas.Count > 0 ? $"perdeu {string.Join(", ", perdidas)}" : "aceita")}");
+                return mesmo && perdidas.Count == 0;
             }
         }
 
@@ -2632,13 +2655,38 @@ internal sealed partial class Dublador(
             new PedidoOpcoesCurtas(u.Original, u.Texto, origem, destino, maximo, antes, depois), cancellationToken).ConfigureAwait(false);
 
         var candidatas = new List<(string Texto, double Nota)>();
+        (string Texto, IReadOnlyList<string> Perdidas)? perdeu = null;
         foreach (var texto in outras.Where(o => o.Trim().Length <= maximo).Prepend(deSempre)
             .Select(c => DivisaoFrase.ComLigacaoDoComeco(u.Texto, c).Trim()).Distinct(StringComparer.Ordinal))
+        {
+            await CandidatarAsync(texto).ConfigureAwait(false);
+        }
+
+        if (await MelhorAsync().ConfigureAwait(false) is { } boa)
+        {
+            return boa;
+        }
+
+        // Todas perderam uma ideia da fala (Derry, 0:07: "Vai mesmo arrastar um urso sozinho?", sem o "desmembrar"): mais
+        // um pedido, dizendo o que faltou.
+        if (perdeu is not { } recusada)
+        {
+            return null;
+        }
+
+        candidatas.Clear();
+        var refeita = await adaptador.EncurtarAsync(
+            new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo) { Recusada = recusada.Texto, Perdidas = recusada.Perdidas }, cancellationToken)
+            .ConfigureAwait(false);
+        await CandidatarAsync(DivisaoFrase.ComLigacaoDoComeco(u.Texto, refeita).Trim()).ConfigureAwait(false);
+        return await MelhorAsync().ConfigureAwait(false);
+
+        async Task CandidatarAsync(string texto)
         {
             if (!AceitarCurta(u.Original, u.Texto, texto, maximo))
             {
                 tentativas.Add($"{texto} → regras");
-                continue;
+                return;
             }
 
             var nota = await adaptador.NotaNoContextoAsync(new PedidoNotaCurta(u.Original, texto, destino, antes, depois), cancellationToken)
@@ -2646,24 +2694,31 @@ internal sealed partial class Dublador(
             if (nota < notaMinima)
             {
                 tentativas.Add(string.Create(CultureInfo.InvariantCulture, $"{texto} → nota {nota:0.0}"));
-                continue;
+                return;
             }
 
             candidatas.Add((texto, nota));
         }
 
-        foreach (var (texto, nota) in candidatas.OrderByDescending(c => c.Nota)) // ordenação estável: empate fica na ordem
+        async Task<string?> MelhorAsync()
         {
-            var mesmo = await adaptador.MesmoSentidoAsync(new PedidoConferirCurta(u.Original, u.Texto, texto, origem, destino), cancellationToken)
-                .ConfigureAwait(false) != false;
-            tentativas.Add(string.Create(CultureInfo.InvariantCulture, $"{texto} → {(mesmo ? "aceita" : "sentido mudou")} (nota {nota:0.0})"));
-            if (mesmo)
+            foreach (var (texto, nota) in candidatas.OrderByDescending(c => c.Nota)) // ordenação estável: empate fica na ordem
             {
-                return texto;
-            }
-        }
+                var pedido = new PedidoConferirCurta(u.Original, u.Texto, texto, origem, destino);
+                var mesmo = await adaptador.MesmoSentidoAsync(pedido, cancellationToken).ConfigureAwait(false) != false;
+                var perdidas = mesmo ? await IdeiasPerdidasAsync(adaptador, pedido, cancellationToken).ConfigureAwait(false) : [];
+                var resultado = !mesmo ? "sentido mudou" : perdidas.Count > 0 ? $"perdeu {string.Join(", ", perdidas)}" : "aceita";
+                tentativas.Add(string.Create(CultureInfo.InvariantCulture, $"{texto} → {resultado} (nota {nota:0.0})"));
+                if (mesmo && perdidas.Count == 0)
+                {
+                    return texto;
+                }
 
-        return null;
+                perdeu ??= perdidas.Count > 0 ? (texto, perdidas) : null;
+            }
+
+            return null;
+        }
 
         List<FalaVizinha> Vizinhas(int de, int ate) =>
             [.. Enumerable.Range(de, Math.Max(0, ate - de)).Select(k => new FalaVizinha(unidades[k].Original, unidades[k].Texto))];
