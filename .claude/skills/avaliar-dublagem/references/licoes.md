@@ -303,3 +303,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   versão; `Igual` e `null` sem punição. Misture falas que o ator sussurra e que não sussurra, como controle.
 - **Ritmo do sussurro:** a mesma lista sugere no máximo 6 a 7 sílabas por segundo na fala sussurrada. Não medido na lib (o
   limite geral da rodada do Derry é 8,5): meça na dublagem profissional sussurrada antes de mudar.
+- **Derry v7 (sussurro ligado, 2026-12-13):** nas 21 falas que o ator sussurra, a vibração mediana da voz gerada caiu de 25%
+  para 10%; as graves subiram de 7 para 12 porque 5 sussurradas levaram "timbre diferente" (semelhança 0,25 a 0,43). A régua
+  de timbre compara com a voz normal e cai no sussurro até na mesma pessoa (profissional 0,38): decida de ouvido, não por ela.
+- **"Estalos" do juiz em fala sussurrada é falso positivo:** a regra conta diferenças > 0,3 entre amostras, e o chiado do sopro
+  tem muitas (69 a 148, espalhadas por 40 a 71 ms, no máximo 14 vezes a vizinhança; nenhuma isolada).
+- **Pacote v5 x v7 com os 14 trechos de sempre mede pouco quando só o sussurro muda:** a fala avaliada é outra em 4 (06, 07,
+  10 e 12); nos demais é a mesma voz e vale como controle de `Igual`. Escolha os trechos pelas falas que mudaram.
