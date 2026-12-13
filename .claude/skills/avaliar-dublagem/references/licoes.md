@@ -303,10 +303,16 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   versão; `Igual` e `null` sem punição. Misture falas que o ator sussurra e que não sussurra, como controle.
 - **Ritmo do sussurro:** a mesma lista sugere no máximo 6 a 7 sílabas por segundo na fala sussurrada. Não medido na lib (o
   limite geral da rodada do Derry é 8,5): meça na dublagem profissional sussurrada antes de mudar.
-- **Derry v7 (sussurro ligado, 2026-12-13):** nas 21 falas que o ator sussurra, a vibração mediana da voz gerada caiu de 25%
-  para 10%; as graves subiram de 7 para 12 porque 5 sussurradas levaram "timbre diferente" (semelhança 0,25 a 0,43). A régua
+- **Derry v7 (sussurro ligado, 2026-12-13):** nas 21 falas que o ator sussurra, a vibração mediana da voz gerada caiu de 44%
+  para 25% pelo Praat (ator 5%, profissional 24%); as graves subiram de 7 para 12 porque 5 sussurradas levaram "timbre diferente" (semelhança 0,25 a 0,43). A régua
   de timbre compara com a voz normal e cai no sussurro até na mesma pessoa (profissional 0,38): decida de ouvido, não por ela.
 - **"Estalos" do juiz em fala sussurrada é falso positivo:** a regra conta diferenças > 0,3 entre amostras, e o chiado do sopro
   tem muitas (69 a 148, espalhadas por 40 a 71 ms, no máximo 14 vezes a vizinhança; nenhuma isolada).
 - **Pacote v5 x v7 com os 14 trechos de sempre mede pouco quando só o sussurro muda:** a fala avaliada é outra em 4 (06, 07,
   10 e 12); nos demais é a mesma voz e vale como controle de `Igual`. Escolha os trechos pelas falas que mudaram.
+- **Meça o sussurro gerado pelo Praat, não só por `FracaoComTom`:** a conta da lib (8 kHz) deu 10% onde o Praat deu 25%, e 18%
+  em "o medo sem fim." onde ele deu 50%. A escolha da semente usa a conta da lib e por isso aceita tomada que ainda vibra.
+- **Peça a mesma escuta à IA duas vezes:** no pacote de 15 sussurros ela repetiu o `melhor` em 8 e o `som` em 19 de 30, inverteu
+  o trecho 02 e chamou de "idênticos" pares com 10 dB de diferença de ar. Só use o que sai igual nas duas.
+- **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
+  ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela.
