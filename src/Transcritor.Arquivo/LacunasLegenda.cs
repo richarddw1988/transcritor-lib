@@ -15,7 +15,7 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 9;
+    public const int Versao = 10;
 
     /// <summary>
     /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
@@ -453,6 +453,14 @@ internal static class LacunasLegenda
                             Ouvida = original.Ouvida ?? original.Texto.Trim(),
                         }
                         : null;
+                }
+
+                // A frase continua depois da troca ("Mitig, what were…"): a palavra seguinte fica com a minúscula da
+                // legenda, senão a tradução lia duas frases ("Mitig, que era aquelas coisas?" no Derry).
+                if (w1 < n && l1 < m && legenda[soLegenda[^1]].Texto.EndsWith(',') && char.IsLower(legenda[l1].Texto[0])
+                    && saida[indices[w1]] is { } seguinte && seguinte.Texto.TrimStart() is { Length: > 0 } t && char.IsUpper(t[0]))
+                {
+                    saida[indices[w1]] = seguinte with { Texto = " " + char.ToLowerInvariant(t[0]) + t[1..] };
                 }
             }
         }
