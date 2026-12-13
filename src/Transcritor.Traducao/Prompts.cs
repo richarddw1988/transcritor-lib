@@ -13,7 +13,7 @@ namespace Transcritor.Traducao;
 /// </summary>
 internal static partial class Prompts
 {
-    public const int Versao = 3;
+    public const int Versao = 4;
 
     private static readonly JsonSerializerOptions JsonUsuario = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -123,6 +123,20 @@ internal static partial class Prompts
               $"{dicaGlossario}\n\n[Source Text]\n{pedido.Texto}"
             : $"Translate the following segment into {destino}, without additional explanation.{dicaGlossario}\n\n{pedido.Texto}";
         return new MensagemChat("user", texto);
+    }
+
+    /// <summary>
+    /// Segundo pedido ao Hy-MT, para a fala de uma ou duas palavras que voltou igual ao original: mostra o lugar dela no
+    /// diálogo. "Come.", depois de "Camp is near.", voltava "Come." (que em português é outra palavra); com este, "Vem.".
+    /// </summary>
+    public static MensagemChat HyMtNoLugar(PedidoTraducaoFrase pedido)
+    {
+        var (destino, _) = Lingua(pedido.Destino);
+        return new MensagemChat("user",
+            "[Background Information]\n" + string.Join('\n', [.. pedido.Anteriores, $">>> {pedido.Texto}", .. pedido.Seguintes]) +
+            "\n\nThe source text is the spoken line marked with >>> in the dialogue above. Please translate only that line into " +
+            $"{destino}, with the meaning it has in the dialogue. The answer must be in {destino}, not in the source language." +
+            $"\n\n[Source Text]\n{pedido.Texto}");
     }
 
     // ---- Modelos de instrução (gemma3, qwen, llama...) --------------------
