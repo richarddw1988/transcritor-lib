@@ -33,6 +33,12 @@ internal static class EmocaoFalas
     internal const double GritoMinimoTom = 4.0;
 
     /// <summary>
+    /// Com o volume tanto acima do normal (dB), a entrega do ator é grito mesmo sem o tom confirmar: em "Run!" (14 dB, fala
+    /// curta demais para medir o tom) e "Eat." (14 dB, tom normal), do Derry, só as duas contas juntas perdiam o grito.
+    /// </summary>
+    internal const double GritoSoPeloVolumeDb = 10;
+
+    /// <summary>
     /// A entrega confirmada pela medida: o modelo de texto marca grito e sussurro só pelas palavras com frequência
     /// (sussurro em fala de volume normal); sem a medida que confirme, fica normal. As mesmas réguas de
     /// scripts/treino/emocao/etiquetar.py.
@@ -53,21 +59,42 @@ internal static class EmocaoFalas
         return confirmada ? emocao : emocao with { Entrega = "normal" };
     }
 
-    /// <summary>Sussurro lido da voz do ator: fração com tom (<see cref="Entonacao.FracaoComTom"/>) abaixo disto.</summary>
-    internal const double SussurroMaximoComTom = 0.2;
+    /// <summary>Fala com menos tom que isto é sussurro mesmo sem mais ar que o normal (personagem que sussurra quase sempre).</summary>
+    internal const double SussurroSemTom = 0.05;
+
+    /// <summary>Quantos dB de ar (<see cref="Entonacao.Ar"/>) acima do normal do personagem valem toda a fração com tom.</summary>
+    internal const double SussurroArPorTom = 30;
 
     /// <summary>
-    /// A entrega como o ator a fez, sem perguntar ao texto (<see cref="OpcoesDublagem.EntregaDoAtor"/>): sussurro se a voz
-    /// quase não tem tom; grito se está ao mesmo tempo mais alta (<see cref="GritoMinimoDb"/>) e mais aguda
-    /// (<see cref="GritoMinimoTom"/>) que o normal do personagem; senão normal. A emoção continua a do modelo de texto. No
-    /// Derry e no Superman (10 min cada), o sussurro acerta 26 de 33 marcadas, e onde ela marca grito a ativação da voz na
-    /// dublagem profissional é 0,80, contra 0,72 onde o texto marcava (docs/modelos.md).
+    /// Na fala mais curta que isto (s) o ar não afrouxa o limite, só vale a falta de tom (<see cref="SussurroSemTom"/>): em
+    /// meio segundo a medida muda com a janela, e "Guys!", um chamado, saiu sussurrado na dublagem do Derry. Nas falas
+    /// comuns dessa duração em How I Met Your Mother, a marcação por engano cai de 8,4% para 2,4%; nenhuma das 74
+    /// sussurradas é tão curta.
     /// </summary>
-    internal static EmocaoFala EntregaDoAtor(EmocaoFala? emocao, FalaParaEmocao medida, double? comTom) =>
+    internal const double SussurroDuracaoMinima = 0.8;
+
+    /// <summary>
+    /// O ator sussurra: pouca fração com tom (<see cref="Entonacao.FracaoComTom"/>) para o ar que a voz tem acima do normal
+    /// do personagem. Calibrada em falas que a legenda para surdos de How I Met Your Mother marca "(whispering)", contra as
+    /// outras dos mesmos 84 episódios: acha 54 de 74 e marca 3,8% das outras; só a fração abaixo de 0,2 achava 49 e marcava
+    /// 4,5%. HNR e volume não somam nada (docs/modelos.md).
+    /// </summary>
+    internal static bool Sussurra(double? comTom, double? arRelativo, double duracao) =>
+        comTom < (duracao < SussurroDuracaoMinima ? SussurroSemTom : Math.Max((arRelativo ?? 0) / SussurroArPorTom, SussurroSemTom));
+
+    /// <summary>
+    /// A entrega como o ator a fez, sem perguntar ao texto (<see cref="OpcoesDublagem.EntregaDoAtor"/>): sussurro pela
+    /// medida (<see cref="Sussurra"/>); grito se está ao mesmo tempo mais alta (<see cref="GritoMinimoDb"/>) e mais aguda
+    /// (<see cref="GritoMinimoTom"/>) que o normal do personagem, ou muito mais alta (<see cref="GritoSoPeloVolumeDb"/>); senão normal. A emoção continua a do modelo de texto. No
+    /// Derry e no Superman (10 min cada), onde ela marca grito a ativação da voz na dublagem profissional é 0,80, contra
+    /// 0,72 onde o texto marcava (docs/modelos.md).
+    /// </summary>
+    internal static EmocaoFala EntregaDoAtor(EmocaoFala? emocao, FalaParaEmocao medida, bool sussurra) =>
         (emocao ?? new EmocaoFala("neutral", "normal")) with
         {
-            Entrega = comTom < SussurroMaximoComTom ? "whisper"
-                : medida.VolumeDb >= GritoMinimoDb && medida.TomSemitons >= GritoMinimoTom ? "shouting"
+            Entrega = sussurra ? "whisper"
+                : medida.VolumeDb >= GritoSoPeloVolumeDb
+                    || (medida.VolumeDb >= GritoMinimoDb && medida.TomSemitons >= GritoMinimoTom) ? "shouting"
                 : "normal",
         };
 
@@ -87,31 +114,35 @@ internal static class EmocaoFalas
         var n = textos.Count;
         var ritmos = Enumerable.Range(0, n).Select(i => textos[i].Count(char.IsLetterOrDigit) / Math.Max(0.3, duracoes[i])).ToArray();
         var ritmoMidia = Mediana(ritmos);
-        var nivelMidia = Mediana(niveis.Where(v => v is not null).Select(v => v!.Value));
-        var tomMidia = Mediana(tons.Where(v => v is not null).Select(v => v!.Value));
-        var saida = new FalaParaEmocao[n];
-        foreach (var grupo in Enumerable.Range(0, n).GroupBy(i => personagens[i]))
+        var volumes = AcimaDoNormal(niveis, personagens);
+        var alturas = AcimaDoNormal(tons, personagens);
+        return [.. Enumerable.Range(0, n).Select(i => new FalaParaEmocao(
+            textos[i],
+            volumes[i] is { } v ? Math.Round(v, 1) : null,
+            alturas[i] is { } t ? Math.Round(t, 1) : null,
+            ritmoMidia is > 0 ? Math.Round(ritmos[i] / ritmoMidia.Value, 2) : 1))];
+    }
+
+    /// <summary>
+    /// Cada medida menos o normal do personagem: a mediana das falas dele, ou a da mídia se ele tem menos de
+    /// <see cref="MinimoFalasPersonagem"/> falas ou de 3 medidas.
+    /// </summary>
+    internal static double?[] AcimaDoNormal(IReadOnlyList<double?> valores, IReadOnlyList<int> personagens)
+    {
+        var daMidia = Mediana(valores.OfType<double>());
+        var saida = new double?[valores.Count];
+        foreach (var grupo in Enumerable.Range(0, valores.Count).GroupBy(i => personagens[i]))
         {
             var membros = grupo.ToList();
-            var nivelBase = Base(membros.Select(i => niveis[i]), membros.Count, nivelMidia);
-            var tomBase = Base(membros.Select(i => tons[i]), membros.Count, tomMidia);
+            var medidos = membros.Select(i => valores[i]).OfType<double>().ToList();
+            var normal = membros.Count >= MinimoFalasPersonagem && medidos.Count >= 3 ? Mediana(medidos) : daMidia;
             foreach (var i in membros)
             {
-                saida[i] = new FalaParaEmocao(
-                    textos[i],
-                    niveis[i] is { } v && nivelBase is { } nb ? Math.Round(v - nb, 1) : null,
-                    tons[i] is { } t && tomBase is { } tb ? Math.Round(t - tb, 1) : null,
-                    ritmoMidia is > 0 ? Math.Round(ritmos[i] / ritmoMidia.Value, 2) : 1);
+                saida[i] = valores[i] - normal;
             }
         }
 
         return saida;
-
-        static double? Base(IEnumerable<double?> valores, int falas, double? daMidia)
-        {
-            var medidos = valores.Where(v => v is not null).Select(v => v!.Value).ToList();
-            return falas >= MinimoFalasPersonagem && medidos.Count >= 3 ? Mediana(medidos) : daMidia;
-        }
     }
 
     /// <summary>Pedidos de <see cref="PorPedido"/> falas, cada um com <see cref="Contexto"/> vizinhas de cada lado.</summary>

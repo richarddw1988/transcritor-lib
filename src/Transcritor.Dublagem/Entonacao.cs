@@ -61,6 +61,125 @@ internal static class Entonacao
     }
 
     /// <summary>
+    /// Fração (0 a 1) da fala em que a voz vibra, para julgar sussurro <b>gerado</b>: dos quadros de 40 ms a até 20 dB do
+    /// mais forte, quantos têm a autocorrelação acima de 0,6 num período de 60 a 500 Hz, corrigida pela da janela (como o
+    /// Praat). <see cref="FracaoComTom"/> não corrige e perde a vibração grave ou irregular: nas 303 tomadas que a dublagem
+    /// do Derry gerou, errava o Praat em 0,132 (sempre para menos); esta, em 0,047, sem pender. Só para voz limpa; o ator,
+    /// com a cena em volta, continua na outra, calibrada para ele. Nula com menos de 10 quadros fortes.
+    /// </summary>
+    internal static double? FracaoVibrando(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var (x, sr) = Reduzida(amostras, taxa);
+        var quadro = (int)(0.04 * sr);
+        var salto = (int)(0.01 * sr);
+        var janela = new double[quadro];
+        for (var k = 0; k < quadro; k++)
+        {
+            janela[k] = 0.5 - (0.5 * Math.Cos(2 * Math.PI * k / (quadro - 1)));
+        }
+
+        var (menor, maior) = ((int)(sr / 500), Math.Min((int)(sr / 60), quadro - 9));
+        var daJanela = Enumerable.Range(0, maior + 1).Select(l => Autocorrelacao(janela, l)).ToArray();
+        var niveis = new List<double>();
+        var correlacoes = new List<double>();
+        var q = new double[quadro];
+        for (var i = 0; i + quadro <= x.Length; i += salto)
+        {
+            var media = x.AsSpan(i, quadro).ToArray().Average();
+            double energia = 0;
+            for (var k = 0; k < quadro; k++)
+            {
+                var v = x[i + k] - media;
+                energia += v * v;
+                q[k] = v * janela[k];
+            }
+
+            var total = Autocorrelacao(q, 0) + 1e-15;
+            var melhor = 0.0;
+            for (var l = menor; l <= maior; l++)
+            {
+                melhor = Math.Max(melhor, Autocorrelacao(q, l) / total / (daJanela[l] / daJanela[0]));
+            }
+
+            niveis.Add(10 * Math.Log10((energia / quadro) + 1e-12));
+            correlacoes.Add(melhor);
+        }
+
+        var corte = niveis.Count == 0 ? 0 : niveis.Max() - 20;
+        var fortes = Enumerable.Range(0, niveis.Count).Where(i => niveis[i] >= corte).ToList();
+        return fortes.Count < 10 ? null : fortes.Count(i => correlacoes[i] > 0.6) / (double)fortes.Count;
+    }
+
+    private static double Autocorrelacao(double[] x, int atraso)
+    {
+        double soma = 0;
+        for (var k = 0; k + atraso < x.Length; k++)
+        {
+            soma += x[k] * x[k + atraso];
+        }
+
+        return soma;
+    }
+
+    /// <summary>O áudio (−1 a 1) reduzido a perto de <see cref="Taxa"/> pela média de amostras, e a taxa que ficou.</summary>
+    private static (double[] Amostras, double Taxa) Reduzida(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var passo = Math.Max(1, (int)Math.Round(taxa / (double)Taxa));
+        var x = new double[amostras.Length / passo];
+        for (var i = 0; i < x.Length; i++)
+        {
+            double s = 0;
+            for (var k = 0; k < passo; k++)
+            {
+                s += amostras[(i * passo) + k];
+            }
+
+            x[i] = s / passo / 32768;
+        }
+
+        return (x, taxa / (double)passo);
+    }
+
+    /// <summary>
+    /// Ar da voz: dB da banda de 2 a 4 kHz menos a de 80 Hz a 1 kHz, mediana dos quadros de 40 ms a até 20 dB do mais
+    /// forte. Sobe no sussurro, que perde o grave das cordas vocais e fica com o sopro; só vale comparado com o normal da
+    /// mesma pessoa. Nulo com menos de 10 quadros.
+    /// </summary>
+    internal static double? Ar(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var salto = taxa / 100;
+        var janela = taxa / 25;
+        var niveis = new List<double>();
+        for (var i = 0; i + janela <= amostras.Length; i += salto)
+        {
+            double soma = 0;
+            foreach (var a in amostras.Slice(i, janela))
+            {
+                soma += a / 32768.0 * (a / 32768.0);
+            }
+
+            niveis.Add(10 * Math.Log10((soma / janela) + 1e-12));
+        }
+
+        if (niveis.Count < 10)
+        {
+            return null;
+        }
+
+        var corte = niveis.Max() - 20;
+        var ar = new List<double>();
+        for (var i = 0; i < niveis.Count; i++)
+        {
+            if (niveis[i] >= corte)
+            {
+                ar.Add(Bandas(amostras.Slice(i * salto, janela), taxa, 80, 1000, 2000, 4000));
+            }
+        }
+
+        return Mediana(ar);
+    }
+
+    /// <summary>
     /// Tom (semitons acima de 1 Hz; nulo sem voz) e nível (dB) por quadro de 40 ms, 25 por segundo, como
     /// scripts/treino/emocao/curvas.py mede a curva do ator para o adaptador: o tom do quadro é a mediana dos quadros de
     /// 10 ms vozeados dentro dele, e salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta.
@@ -132,14 +251,30 @@ internal static class Entonacao
     }
 
     /// <summary>dB da banda de 1 a 4 kHz menos a de 60 Hz a 1 kHz num quadro (janela de Hann).</summary>
-    private static double Inclinacao(ReadOnlySpan<short> quadro, int taxa)
+    private static double Inclinacao(ReadOnlySpan<short> quadro, int taxa) => Math.Round(Bandas(quadro, taxa, 60, 1000, 1000, 4000), 2);
+
+    /// <summary>
+    /// dB da banda de <paramref name="altaDe"/> a <paramref name="altaAte"/> menos a de <paramref name="baixaDe"/> a
+    /// <paramref name="baixaAte"/> (Hz, sem o limite de baixo e com o de cima) num quadro, com janela de Hann.
+    /// </summary>
+    private static double Bandas(ReadOnlySpan<short> quadro, int taxa, double baixaDe, double baixaAte, double altaDe, double altaAte)
     {
         var n = quadro.Length;
         double baixa = 0, alta = 0;
+        var cos = new double[n];
+        var sen = new double[n];
+        var x = new double[n];
+        for (var i = 0; i < n; i++)
+        {
+            (sen[i], cos[i]) = Math.SinCos(2 * Math.PI * i / n);
+            x[i] = quadro[i] / 32768.0 * (0.5 - (0.5 * Math.Cos(2 * Math.PI * i / (n - 1))));
+        }
+
         for (var b = 1; b <= n / 2; b++)
         {
             var f = b * taxa / (double)n;
-            if (f <= 60 || f > 4000)
+            var grave = f > baixaDe && f <= baixaAte;
+            if (!grave && (f <= altaDe || f > altaAte))
             {
                 continue;
             }
@@ -147,12 +282,12 @@ internal static class Entonacao
             double re = 0, im = 0;
             for (var i = 0; i < n; i++)
             {
-                var v = quadro[i] / 32768.0 * (0.5 - (0.5 * Math.Cos(2 * Math.PI * i / (n - 1))));
-                re += v * Math.Cos(2 * Math.PI * b * i / n);
-                im -= v * Math.Sin(2 * Math.PI * b * i / n);
+                var fase = b * i % n;
+                re += x[i] * cos[fase];
+                im -= x[i] * sen[fase];
             }
 
-            if (f <= 1000)
+            if (grave)
             {
                 baixa += (re * re) + (im * im);
             }
@@ -162,7 +297,7 @@ internal static class Entonacao
             }
         }
 
-        return Math.Round((10 * Math.Log10(alta + 1e-12)) - (10 * Math.Log10(baixa + 1e-12)), 2);
+        return (10 * Math.Log10(alta + 1e-12)) - (10 * Math.Log10(baixa + 1e-12));
     }
 
     /// <summary>Salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta (como curvas.py).</summary>
@@ -178,20 +313,7 @@ internal static class Entonacao
     /// </summary>
     private static List<(double Tempo, double Tom, double R)> TonsPorPasso(ReadOnlySpan<short> amostras, int taxa)
     {
-        var passo = Math.Max(1, (int)Math.Round(taxa / (double)Taxa));
-        var x = new double[amostras.Length / passo];
-        for (var i = 0; i < x.Length; i++)
-        {
-            double s = 0;
-            for (var k = 0; k < passo; k++)
-            {
-                s += amostras[(i * passo) + k];
-            }
-
-            x[i] = s / passo / 32768;
-        }
-
-        var sr = taxa / (double)passo;
+        var (x, sr) = Reduzida(amostras, taxa);
         var quadro = (int)(0.04 * sr);
         var salto = (int)(0.01 * sr);
         var (menor, maior) = ((int)(sr / 450), (int)(sr / 70));

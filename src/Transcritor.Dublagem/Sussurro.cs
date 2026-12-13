@@ -4,7 +4,8 @@ namespace Transcritor.Dublagem;
 /// A voz do personagem sussurrando (<see cref="OpcoesDublagem.SussurroDoAtor"/>): a amostra normal dele com a vibração
 /// das cordas vocais trocada por ar. Cada quadro é separado em filtro do trato vocal (predição linear) e excitação, e só a
 /// excitação vira ruído: as formantes, que são da pessoa, ficam. Desenhar outra voz com "whisper" na instrução dava outra
-/// pessoa (docs/modelos.md).
+/// pessoa (docs/modelos.md). A referência completa (<see cref="ComInterpretacao"/>) junta a ela a voz desenhada
+/// sussurrando, já convertida para este timbre. Tudo aqui prepara a referência: a fala gerada nunca é processada.
 /// </summary>
 internal static class Sussurro
 {
@@ -38,6 +39,49 @@ internal static class Sussurro
         var (x, taxa) = VozGerada.Amostras(wav);
         var y = Converter(x, taxa, subida);
         return VozGerada.Escrever(y, taxa);
+    }
+
+    /// <summary>Silêncio (s) entre a amostra sussurrada e a interpretação, na mesma referência.</summary>
+    private const double Pausa = 0.25;
+
+    /// <summary>Pico máximo das partes da referência (linear).</summary>
+    private const double PicoMaximo = 0.8;
+
+    /// <summary>Filtro que dá mais ar à referência (<see cref="ComMaisAr"/>): y[n] = x[n] − MaisAr·x[n−1].</summary>
+    private const double MaisAr = 0.45;
+
+    /// <summary>
+    /// A amostra sussurrada seguida da mesma frase interpretada em sussurro no timbre dela, no mesmo nível: a 1ª parte
+    /// segura a pessoa e a 2ª ensina o jeito de sussurrar. Na escuta por IA do Derry foi a melhor em 5 de 6 trechos,
+    /// com a mesma pessoa nos 6 (docs/modelos.md).
+    /// </summary>
+    internal static byte[] ComInterpretacao(byte[] sussurrada, byte[] interpretacao)
+    {
+        var (a, taxa) = VozGerada.Amostras(sussurrada);
+        var (i, taxaI) = VozGerada.Amostras(interpretacao);
+        double[] t = taxaI == taxa ? [.. i.Select(v => v / 32768.0)] : [.. DetectorRisada.Reamostrar(i, taxaI, taxa).Select(v => (double)v)];
+        return VozGerada.Escrever([.. a, .. new short[(int)(Pausa * taxa)], .. NoNivelDe(t, a)], taxa);
+    }
+
+    /// <summary>
+    /// A amostra sussurrada com mais ar (agudo levantado), no mesmo nível: para a fala em que a referência completa não
+    /// sussurra. Vibra menos, mas em outras falas soou rouca, por isso não é a primeira.
+    /// </summary>
+    internal static byte[] ComMaisAr(byte[] sussurrada)
+    {
+        var (a, taxa) = VozGerada.Amostras(sussurrada);
+        return VozGerada.Escrever(NoNivelDe([.. a.Select((v, i) => (v - (i > 0 ? MaisAr * a[i - 1] : 0)) / 32768.0)], a), taxa);
+    }
+
+    /// <summary><paramref name="x"/> com a energia média de <paramref name="alvo"/>, sem passar de <see cref="PicoMaximo"/>.</summary>
+    private static short[] NoNivelDe(double[] x, short[] alvo)
+    {
+        static double Media(IEnumerable<double> v) => Math.Sqrt(v.Select(s => s * s).DefaultIfEmpty(0).Average());
+        var nivel = Media(x);
+        var ganho = nivel > 0 ? Media(alvo.Select(v => v / 32768.0)) / nivel : 0;
+        var pico = x.Select(Math.Abs).DefaultIfEmpty(0).Max() * ganho;
+        ganho *= pico > PicoMaximo ? PicoMaximo / pico : 1;
+        return [.. x.Select(v => (short)Math.Round(v * ganho * 32768))];
     }
 
     internal static short[] Converter(ReadOnlySpan<short> x, int taxa, double subida = 1)

@@ -5,6 +5,44 @@ namespace Transcritor.Tests;
 
 public sealed class DublagemBocaTests
 {
+    [Fact]
+    public void Fala_curta_marcada_no_silencio_vai_para_o_som_dela()
+    {
+        var db = Enumerable.Repeat(-55f, 500).ToArray();
+        Array.Fill(db, -18f, 216, 20);
+        Array.Fill(db, -20f, 400, 30);
+        var frases = new List<Frase>
+        {
+            new(2.85, 3.10, "Nope.", "Não.", [new("Nope.", 2.85, 3.10)]),
+            new(4.00, 4.30, "Sit.", null, [new("Sit.", 4.00, 4.30)]),
+        };
+
+        var saida = Dublador.NoSomDelas(frases, new BocaOriginal(db));
+
+        Assert.Equal((2.16, 2.36), (saida[0].Inicio, saida[0].Fim));
+        Assert.Equal((2.16, 2.36), (saida[0].Palavras[0].Inicio, saida[0].Palavras[0].Fim));
+        Assert.Equal(frases[1], saida[1]);
+
+        // O som que é da fala anterior não serve.
+        frases[0] = frases[0] with { Inicio = 2.1, Fim = 2.4 };
+        frases[1] = new(2.85, 3.10, "Nope.", null, [new("Nope.", 2.85, 3.10)]);
+        Assert.Equal(2.85, Dublador.NoSomDelas(frases, new BocaOriginal(db))[1].Inicio);
+    }
+
+    [Fact]
+    public void Legenda_diz_onde_a_fala_comeca_para_o_fundo()
+    {
+        Frase F(double a, double b, string t) => new(a, b, t, null, [new(t, a, b)]);
+        var frases = new[] { F(10, 10.4, "before"), F(14.52, 14.77, "Guys!"), F(15.15, 15.40, "Guys!"), F(20, 20.5, "Fine.") };
+        Core.Legendas.ItemLegenda[] legenda =
+        [
+            new(1, 13.477, 15.729, ["- (BONES SNAPPING)", "- Guys! Guys!"]),
+            new(2, 19.95, 21, ["Fine."]),
+        ];
+
+        Assert.Equal([(13.477, 14.52)], Dublador.ComecosPelaLegenda(frases, legenda));
+    }
+
     /// <summary>Envelope de 10 s: −60 dB de fundo e −20 dB nos trechos de voz dados (segundos).</summary>
     private static BocaOriginal Envelope(params (double De, double Ate)[] voz)
     {

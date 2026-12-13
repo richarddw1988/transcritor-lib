@@ -484,6 +484,41 @@ internal static partial class RevisaoTraducao
         return problemas;
     }
 
+    /// <summary>
+    /// A versão curta tem jeito de texto escrito que a completa não tem: futuro de uma palavra só ("Serão só pássaros.",
+    /// "Mas estaremos seguros."), pronome depois do verbo ("Assustá-los?") ou "a que" no lugar do nome ("a que podia
+    /// detê-lo.", que se ouve "aqui podia"). O encurtamento roda depois da revisão de naturalidade, que não vê essas
+    /// falas. Nas 189 curtas já aceitas (2026-12-13) pega 7, todas assim.
+    /// </summary>
+    internal static bool FormaEscritaNova(string completa, string curta) =>
+        new[] { FuturoSimples(), PronomeDepoisDoVerbo(), ArtigoNoLugarDoNome() }.Any(r => r.IsMatch(curta) && !r.IsMatch(completa));
+
+    [GeneratedRegex(@"\b(?!verão\b|será que\b)\p{L}+(?:[aei]rei|[aei]rá|[aei]remos|[aei]rão)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FuturoSimples();
+
+    [GeneratedRegex(@"\p{L}-l[oa]s?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PronomeDepoisDoVerbo();
+
+    [GeneratedRegex(@"^\s*(?:e |mas )?[ao]s? que\b(?!.*\?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ArtigoNoLugarDoNome();
+
+    /// <summary>
+    /// "Sozinho" de quem ouve ou de quem fala, pelo reflexivo do original: "You're gonna drag a bear back yourself?" dito
+    /// a uma mulher é "sozinha". Só troca para o feminino; com os dois reflexivos, ou nenhum, fica como está.
+    /// </summary>
+    internal static string Sozinha(string original, string texto, bool ouvinteFeminino, bool? falanteFeminino)
+    {
+        var palavras = Palavras(original);
+        var ouvinte = palavras.Contains("yourself");
+        var falante = palavras.Contains("myself");
+        return ouvinte != falante && (ouvinte ? ouvinteFeminino : falanteFeminino == true)
+            ? SozinhoMasculino().Replace(texto, "$1ozinha")
+            : texto;
+    }
+
+    [GeneratedRegex(@"\b([Ss])ozinho\b", RegexOptions.CultureInvariant)]
+    private static partial Regex SozinhoMasculino();
+
     /// <summary>Termos de <see cref="TermosObrigatorios"/> que faltam na versão curta.</summary>
     internal static IReadOnlyList<string> TermosFaltando(string original, string traducao, string curta)
     {

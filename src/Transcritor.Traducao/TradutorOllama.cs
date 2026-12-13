@@ -126,6 +126,7 @@ internal sealed class TradutorOllama(
         var depois = Math.Max(0, _opcoes.FrasesDepois);
 
         var traducoes = new string[frases.Count];
+        HashSet<string>? comuns = null;
         for (var i = 0; i < frases.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -137,11 +138,41 @@ internal sealed class TradutorOllama(
                 frases.Skip(inicio).Take(i - inicio).ToList(),
                 frases.Skip(i + 1).Take(depois).ToList());
             traducoes[i] = await TraduzirComModeloAsync(pedido, _opcoes.ModeloFrases, dicaRaras: true, cancellationToken).ConfigureAwait(false);
+            if (Prompts.EhHyMt(_opcoes.ModeloFrases) && Prompts.TemContexto(pedido) && !MesmoIdioma(origem, destino)
+                && FicouNoOriginal(frases[i], traducoes[i], comuns ??= Minusculas(frases))
+                && Glossario.Achar(_opcoes.Glossario, frases[i], origem).Count == 0)
+            {
+                var mensagem = Prompts.HyMtNoLugar(pedido);
+                var resposta = await ollama.ConversarAsync(
+                    _opcoes.ModeloFrases, [mensagem], null, Prompts.MaxTokens(pedido.Texto) + 64, cancellationToken).ConfigureAwait(false);
+                traducoes[i] = Prompts.Limpar(resposta, pedido.Texto);
+            }
+
             progresso?.Report((i + 1) * 100d / frases.Count);
         }
 
         return traducoes;
     }
+
+    /// <summary>
+    /// Fala completa (com ponto final) de uma ou duas palavras que voltou igual ao original sem ser nome: todas as
+    /// palavras aparecem em minúscula em alguma fala do arquivo (<paramref name="comuns"/>). Sem essa trava, o segundo
+    /// pedido traduzia nomes ("Scorpion" → "Escorpião", "Lao." → "Velho.").
+    /// </summary>
+    internal static bool FicouNoOriginal(string original, string traducao, HashSet<string> comuns)
+    {
+        var palavras = NormalizarTexto(original).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return palavras.Length is 1 or 2
+            && ".?!".Contains(original.TrimEnd()[^1], StringComparison.Ordinal)
+            && NormalizarTexto(traducao) == string.Join(' ', palavras)
+            && palavras.All(comuns.Contains);
+    }
+
+    /// <summary>Palavras que aparecem em minúscula em alguma frase.</summary>
+    private static HashSet<string> Minusculas(IReadOnlyList<string> frases) =>
+        [.. frases.SelectMany(f => f.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(p => p.Any(char.IsLetter) && !p.Any(char.IsUpper))
+            .SelectMany(p => NormalizarTexto(p).Split(' ', StringSplitOptions.RemoveEmptyEntries))];
 
     public async Task<string> TraduzirPalavraAsync(PedidoTraducaoPalavra pedido, CancellationToken cancellationToken)
     {

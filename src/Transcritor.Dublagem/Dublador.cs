@@ -80,6 +80,15 @@ internal sealed partial class Dublador(
             {
                 Frases = await PerguntasPelaLegendaAsync(pedido.Midia, info, falado, pedido.Transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
             };
+            var pcm = Path.Combine(pasta, "original.pcm");
+            await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
+            BocaOriginal boca;
+            await using (var arquivoPcm = File.OpenRead(pcm))
+            {
+                boca = BocaOriginal.DePcm(arquivoPcm, TaxaOriginal);
+            }
+
+            transcricao = transcricao with { Frases = NoSomDelas(transcricao.Frases, boca) };
             var frases = await TraduzirFaltantesAsync(transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
@@ -94,14 +103,6 @@ internal sealed partial class Dublador(
             var naturais = new List<NaturalAjuste>();
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken, naturais).ConfigureAwait(false);
             await NaturalizarAsync(unidades, falado, destino, naturais, cancellationToken).ConfigureAwait(false);
-            var pcm = Path.Combine(pasta, "original.pcm");
-            await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
-            BocaOriginal boca;
-            await using (var arquivoPcm = File.OpenRead(pcm))
-            {
-                boca = BocaOriginal.DePcm(arquivoPcm, TaxaOriginal);
-            }
-
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
             if (!_opcoes.AjustarPelaVoz)
@@ -116,7 +117,8 @@ internal sealed partial class Dublador(
 
             var faladas = frases.Where((_, i) => !cantadas.Contains(i)).ToList();
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
-            var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
+            var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim)))
+                .Concat(await ComecosPelaLegendaAsync(pedido.Midia, info, falado, faladas, pasta, cancellationToken).ConfigureAwait(false)).ToList();
             var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
             // Risada do ator fora das falas: com a emoção ligada, sai do fundo e volta gerada na voz dublada (RisadasAsync).
             var procurarRisadas = _opcoes.Emocao && _opcoes.ManterSomSemFala && Detector is not null;
@@ -510,19 +512,25 @@ internal sealed partial class Dublador(
         var comTom = _opcoes.EntregaDoAtor || _opcoes.SussurroDoAtor
             ? await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.FracaoComTom, cancellationToken).ConfigureAwait(false)
             : null;
+        var personagens = rotulos ?? new int[unidades.Count];
+        var ar = comTom is null
+            ? null
+            : EmocaoFalas.AcimaDoNormal(
+                await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.Ar, cancellationToken).ConfigureAwait(false), personagens);
         var medidas = EmocaoFalas.Medidas(
-            unidades.Select(u => u.Texto).ToList(), niveis, tons, unidades.Select(u => u.Fim - u.Inicio).ToList(),
-            rotulos ?? new int[unidades.Count]);
+            unidades.Select(u => u.Texto).ToList(), niveis, tons, unidades.Select(u => u.Fim - u.Inicio).ToList(), personagens);
         foreach (var (inicio, pedido) in EmocaoFalas.Pedidos(medidas))
         {
             var etiquetas = await adaptador!.EmocoesAsync(pedido, cancellationToken).ConfigureAwait(false);
             for (var k = 0; k < pedido.Falas.Count; k++)
             {
                 var etiqueta = k < etiquetas?.Count ? etiquetas[k] : null;
+                var sussurra = comTom is not null && EmocaoFalas.Sussurra(
+                    comTom[inicio + k], ar![inicio + k], unidades[inicio + k].Fim - unidades[inicio + k].Inicio);
                 var emocao = _opcoes.EntregaDoAtor
-                    ? EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], comTom![inicio + k])
+                    ? EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], sussurra)
                     : EmocaoFalas.ConferirEntrega(etiqueta, pedido.Falas[k]);
-                var sussurrada = _opcoes.SussurroDoAtor && comTom![inicio + k] < EmocaoFalas.SussurroMaximoComTom;
+                var sussurrada = _opcoes.SussurroDoAtor && sussurra;
                 if (sussurrada)
                 {
                     emocao = (emocao ?? new EmocaoFala("neutral", "normal")) with { Entrega = "whisper" };
@@ -990,7 +998,7 @@ internal sealed partial class Dublador(
                 ouvinte = j >= 0 && f.Lista[r[j]].Feminino;
             }
 
-            var texto = RevisaoTraducao.Generos(u.Texto, ouvinte, falante);
+            var texto = RevisaoTraducao.Sozinha(u.Original, RevisaoTraducao.Generos(u.Texto, ouvinte, falante), ouvinte, falante);
             if (texto != u.Texto)
             {
                 unidades[i] = u with { Texto = texto };
@@ -1118,6 +1126,86 @@ internal sealed partial class Dublador(
         return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
             ? PerguntasPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
             : frases;
+    }
+
+    /// <summary>Maior fala (palavras) procurada fora do tempo do Whisper (<see cref="NoSomDelas"/>).</summary>
+    internal const int PalavrasSoltas = 2;
+
+    /// <summary>
+    /// Frases de até <see cref="PalavrasSoltas"/> palavras que o Whisper marcou no silêncio, postas no som delas
+    /// (<see cref="BocaOriginal.SomAntes"/>). Com o tempo errado, a voz dublada entrava depois da boca, o original
+    /// ficava audível antes dela (fora das falas volta o som original) e o volume e o sussurro do ator eram medidos no
+    /// silêncio.
+    /// </summary>
+    internal static IReadOnlyList<Frase> NoSomDelas(IReadOnlyList<Frase> frases, BocaOriginal boca)
+    {
+        var saida = frases.ToList();
+        for (var i = 0; i < saida.Count; i++)
+        {
+            var f = saida[i];
+            if (f.Palavras.Count is 0 or > PalavrasSoltas
+                || boca.SomAntes(f.Inicio, f.Fim, i > 0 ? saida[i - 1].Fim : 0) is not { } som)
+            {
+                continue;
+            }
+
+            var escala = (som.Fim - som.Inicio) / Math.Max(0.01, f.Fim - f.Inicio);
+            double No(double t) => Math.Round(Math.Clamp(som.Inicio + ((t - f.Inicio) * escala), som.Inicio, som.Fim), 3);
+            saida[i] = f with { Inicio = som.Inicio, Fim = som.Fim, Palavras = [.. f.Palavras.Select(p => p with { Inicio = No(p.Inicio), Fim = No(p.Fim) })] };
+        }
+
+        return saida;
+    }
+
+    private async Task<IReadOnlyList<(double Inicio, double Fim)>> ComecosPelaLegendaAsync(
+        string midia, InfoMidia info, string falado, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.ManterSomSemFala || !opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not { } legenda)
+        {
+            return [];
+        }
+
+        var srt = Path.Combine(pasta, "comecos.srt");
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? ComecosPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
+            : [];
+    }
+
+    /// <summary>Até quanto antes da 1ª palavra a entrada da legenda vale como começo da fala (segundos).</summary>
+    internal const double LegendaAntesDaFala = 1.5;
+
+    /// <summary>Folga (segundos) depois da palavra anterior em que a entrada da legenda ainda não vale.</summary>
+    internal const double FolgaPalavraAnterior = 0.3;
+
+    /// <summary>
+    /// Trechos entre a entrada da legenda e a 1ª palavra da fala dela: ali o ator já pode estar falando (o Whisper marca
+    /// tarde), e o som original inteiro voltava antes da voz dublada ("Guys!" antes de "Pessoal!"). Entram como fala só no
+    /// fundo (<see cref="LimpezaFundo"/>). Conta a legenda que começa pela palavra (uma das duas primeiras).
+    /// </summary>
+    internal static IReadOnlyList<(double Inicio, double Fim)> ComecosPelaLegenda(
+        IReadOnlyList<Frase> frases, IReadOnlyList<Core.Legendas.ItemLegenda> legenda)
+    {
+        var palavras = frases.SelectMany(f => f.Palavras).OrderBy(p => p.Inicio).ToList();
+        var trechos = new List<(double, double)>();
+        foreach (var item in legenda)
+        {
+            var primeiras = PalavrasPergunta(Core.Legendas.LegendaSrt.TextoFalado(item)).Take(2).ToList();
+            var k = palavras.FindIndex(p => (p.Inicio + p.Fim) / 2 >= item.Inicio && p.Inicio <= item.Fim
+                && PalavrasPergunta(p.Texto).Intersect(primeiras, StringComparer.Ordinal).Any());
+            if (k < 0)
+            {
+                continue;
+            }
+
+            var inicio = Math.Max(item.Inicio, palavras[k].Inicio - LegendaAntesDaFala);
+            inicio = k > 0 ? Math.Max(inicio, palavras[k - 1].Fim + FolgaPalavraAnterior) : inicio;
+            if (inicio < palavras[k].Inicio - LimpezaFundo.MargemFalaAntes)
+            {
+                trechos.Add((inicio, palavras[k].Inicio));
+            }
+        }
+
+        return trechos;
     }
 
     /// <summary>Folga (segundos) entre o tempo da frase e o da legenda para a legenda contar como dela.</summary>
@@ -1428,43 +1516,10 @@ internal sealed partial class Dublador(
         var porFalante = new Referencia[lista.Count];
         foreach (var f in lista)
         {
-            // O OmniVoice às vezes cria voz do outro gênero (com "female", 1 de 17 sementes saiu a 126 Hz): o gênero da
-            // amostra é conferido e, se não bater, outra semente. Com o tom do ator (TomDoOriginal), o nível de tom da
-            // instrução sobe ou desce até a amostra ficar a menos de ToleranciaTom semitom dele; fica a mais próxima.
             var alvo = _opcoes.TomDoOriginal && impressao is not null ? f.TomMediano : null;
-            var nivel = NivelTomInicial;
             var atributos = _opcoes.IdadeNaVoz && f.FaixaIdade is { } faixa ? $"{f.Atributos}, {faixa}" : f.Atributos;
-            var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), ComSotaque(atributos, sotaque), f.Numero, double.MaxValue);
-            for (var tentativa = 0; tentativa < (alvo is null ? TentativasAmostra : TentativasTom); tentativa++)
-            {
-                var instrucao = alvo is null ? ComSotaque(atributos, sotaque) : ComSotaque($"{atributos}, {NiveisTom[nivel]}", sotaque);
-                var semente = f.Numero + (tentativa * 1000);
-                var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
-                var conferida = impressao is null ? null : await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
-                var certa = AmostraCerta(conferida, f.Feminino);
-                var d = alvo is { } t && conferida?.F0 is { } tom && tom > 0 ? 12 * Math.Log2(t / tom) : 0;
-                var nota = (certa ? 0 : 100) + Math.Abs(d);
-                if (melhor.Length == 0 || nota < distancia)
-                {
-                    (melhor, instrucaoMelhor, sementeMelhor, distancia) = (amostra, instrucao, semente, nota);
-                }
-
-                if (certa && (alvo is null || Math.Abs(d) <= ToleranciaTom))
-                {
-                    break;
-                }
-
-                if (certa && alvo is not null)
-                {
-                    var proximo = Math.Clamp(nivel + Math.Sign(d), 0, NiveisTom.Length - 1);
-                    if (proximo == nivel)
-                    {
-                        break;
-                    }
-
-                    nivel = proximo;
-                }
-            }
+            var (melhor, instrucaoMelhor, sementeMelhor, distancia) =
+                await DesenharAsync(texto, destino, atributos, alvo, f.Numero, f.Feminino, null, cancellationToken).ConfigureAwait(false);
 
             // Voz do ator: mais amostras na instrução escolhida, com outras sementes; fica a de idade estimada mais perto
             // da dele (o OmniVoice quase ignora a faixa de idade na instrução: "elderly" saiu com 38 anos medidos e
@@ -1507,6 +1562,52 @@ internal sealed partial class Dublador(
         }
 
         return i => porFalante[rotulos[i]];
+    }
+
+    /// <summary>
+    /// Voz criada pela instrução. O OmniVoice às vezes cria voz do outro gênero (com "female", 1 de 17 sementes saiu a
+    /// 126 Hz): o gênero da amostra é conferido e, se não bater, outra semente. Com o tom a seguir
+    /// (<paramref name="alvo"/>, Hz), o nível de tom da instrução sobe ou desce até a amostra ficar a menos de
+    /// <see cref="ToleranciaTom"/> semitom dele; fica a mais próxima.
+    /// </summary>
+    private async Task<(byte[] Wav, string Instrucao, int Semente, double Distancia)> DesenharAsync(
+        string texto, string destino, string atributos, double? alvo, int numero, bool feminina, string? entrega, CancellationToken cancellationToken)
+    {
+        string Com(string a) => EmocaoFalas.Instrucao(ComSotaque(a, Sotaque(destino)), entrega)!;
+        var nivel = NivelTomInicial;
+        var (melhor, instrucaoMelhor, sementeMelhor, distancia) = (Array.Empty<byte>(), Com(atributos), numero, double.MaxValue);
+        for (var tentativa = 0; tentativa < (alvo is null ? TentativasAmostra : TentativasTom); tentativa++)
+        {
+            var instrucao = Com(alvo is null ? atributos : $"{atributos}, {NiveisTom[nivel]}");
+            var semente = numero + (tentativa * 1000);
+            var amostra = await FalarAsync(texto, destino, null, null, cancellationToken, instrucao, semente: semente).ConfigureAwait(false);
+            var conferida = impressao is null ? null : await impressao.ImpressaoAsync(amostra, cancellationToken).ConfigureAwait(false);
+            var certa = AmostraCerta(conferida, feminina);
+            var d = alvo is { } t && conferida?.F0 is { } tom && tom > 0 ? 12 * Math.Log2(t / tom) : 0;
+            var nota = (certa ? 0 : 100) + Math.Abs(d);
+            if (melhor.Length == 0 || nota < distancia)
+            {
+                (melhor, instrucaoMelhor, sementeMelhor, distancia) = (amostra, instrucao, semente, nota);
+            }
+
+            if (certa && (alvo is null || Math.Abs(d) <= ToleranciaTom))
+            {
+                break;
+            }
+
+            if (certa && alvo is not null)
+            {
+                var proximo = Math.Clamp(nivel + Math.Sign(d), 0, NiveisTom.Length - 1);
+                if (proximo == nivel)
+                {
+                    break;
+                }
+
+                nivel = proximo;
+            }
+        }
+
+        return (melhor, instrucaoMelhor, sementeMelhor, distancia);
     }
 
     /// <summary>Mantém o fundo separado? <see cref="ModoFundo.Filmes"/>: só faixa com canal central (5.1/7.1).</summary>
@@ -2289,11 +2390,10 @@ internal sealed partial class Dublador(
         {
             var i = indices[n];
             var referencia = referencias(i);
-            if (unidades[i].Sussurrada && referencia is { Wav.Length: > 0 } normal)
-            {
-                // O ator sussurra: a mesma voz, sussurrando (o adaptador não obedece à etiqueta "whisper").
-                referencia = await SussurradaAsync(normal, cancellationToken).ConfigureAwait(false);
-            }
+            // O ator sussurra: a mesma voz, sussurrando (o adaptador não obedece à etiqueta "whisper").
+            var sussurro = unidades[i].Sussurrada && referencia is { Wav.Length: > 0 } normal
+                ? await SussurradaAsync(normal, destino, cancellationToken).ConfigureAwait(false)
+                : null;
 
             // A emoção só acompanha a fala clonada: o adaptador foi treinado com uma referência da mesma voz.
             var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
@@ -2301,7 +2401,9 @@ internal sealed partial class Dublador(
                 : null;
             // A curva também só com a fala clonada: o v17 foi treinado com a referência da mesma voz.
             var curva = referencia is { Wav.Length: > 0 } && unidades[i].CurvaAtor is { } curvaAtor ? CurvaAtor.ParaTexto(curvaAtor, unidades[i].Texto) : null;
-            vozes[i] = await FalarMelhorTimbreAsync(
+            vozes[i] = sussurro is not null
+                ? await FalarSussurradaAsync(unidades[i].Texto, destino, sussurro, instrucao, unidades[i].Semente, cancellationToken).ConfigureAwait(false)
+                : await FalarMelhorTimbreAsync(
                     unidades[i].Texto, destino, referencia, instrucao, cancellationToken, unidades[i].Semente, unidades[i].FaixaTomAtor, curva)
                 .ConfigureAwait(false);
             if (referencia?.VozAtor is { } ator && vozes[i].Length > 0)
@@ -2762,7 +2864,7 @@ internal sealed partial class Dublador(
     /// depois, sabia?", de "You know, I can call back later.") e sem cortar palavra de conteúdo de uma ponta da completa
     /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular."), nem trocar negação
     /// ou pessoa do discurso (<see cref="RevisaoTraducao.SentidoTrocado"/>: "Sei que não direi isso." de "Você sabe que eu
-    /// não vou dizer isso."). É trava, não nota: a candidata que falha sai, por mais natural que seja.
+    /// não vou dizer isso."), nem trazer jeito de texto escrito (<see cref="RevisaoTraducao.FormaEscritaNova"/>). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -2774,40 +2876,116 @@ internal sealed partial class Dublador(
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
         && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
-        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0;
+        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0
+        && !RevisaoTraducao.FormaEscritaNova(completa, curta);
 
-    /// <summary>Referência sussurrada (<see cref="Sussurro"/>) de cada referência normal, feita uma vez.</summary>
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, Referencia> _sussurradas = [];
+    /// <summary>Referências para sussurrar com a voz de um personagem.</summary>
+    /// <param name="Principal">A amostra sussurrada com a interpretação (<see cref="Sussurro.ComInterpretacao"/>).</param>
+    /// <param name="Reserva">A com mais ar (<see cref="Sussurro.ComMaisAr"/>), para a fala que a principal não sussurra.</param>
+    /// <param name="Feminina">Gênero da voz normal; nulo se não foi medido.</param>
+    internal sealed record Sussurradas(Referencia Principal, Referencia Reserva, bool? Feminina);
+
+    /// <summary>Referências sussurradas (<see cref="Sussurro"/>) de cada referência normal, feitas uma vez.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Referencia, Sussurradas> _sussurradas = [];
 
     /// <summary>
-    /// A referência sussurrada, com a menor subida de formantes (<see cref="Sussurro.Subidas"/>) em que o gênero da voz
-    /// continua o da amostra normal; se nenhuma serve, sem subida, que é a mais parecida com a pessoa.
+    /// As referências sussurradas do personagem. A base é a amostra dele com a vibração trocada por ar, com a menor subida
+    /// de formantes (<see cref="Sussurro.Subidas"/>) em que o gênero da voz continua o da amostra normal (se nenhuma serve,
+    /// sem subida, que é a mais parecida com a pessoa). A principal junta a ela a mesma frase numa voz desenhada com
+    /// "whisper", no gênero e no tom do personagem, convertida para o timbre da base. Sem serviço de impressão, gênero
+    /// medido ou conversor de timbre, fica só a base.
     /// </summary>
-    private async Task<Referencia> SussurradaAsync(Referencia normal, CancellationToken cancellationToken)
+    private async Task<Sussurradas> SussurradaAsync(Referencia normal, string destino, CancellationToken cancellationToken)
     {
         if (_sussurradas.TryGetValue(normal, out var pronta))
         {
             return pronta;
         }
 
-        var escolhida = normal with { Wav = Sussurro.DaVoz(normal.Wav) };
-        if (impressao is not null
-            && (await impressao.ImpressaoAsync(normal.Wav, cancellationToken).ConfigureAwait(false)).Genero is { } certo)
+        var voz = impressao is null ? null : await impressao.ImpressaoAsync(normal.Wav, cancellationToken).ConfigureAwait(false);
+        bool? feminina = voz?.Genero is { } g ? g.Mulher > g.Homem : null;
+        var propria = Sussurro.DaVoz(normal.Wav);
+        if (feminina is { } certa)
         {
             foreach (var subida in Sussurro.Subidas)
             {
                 var wav = Sussurro.DaVoz(normal.Wav, subida);
-                if ((await impressao.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Genero is { } g
-                    && (g.Mulher > g.Homem) == (certo.Mulher > certo.Homem))
+                if ((await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Genero is { } s && (s.Mulher > s.Homem) == certa)
                 {
-                    escolhida = normal with { Wav = wav };
+                    propria = wav;
                     break;
                 }
             }
         }
 
-        _sussurradas.AddOrUpdate(normal, escolhida);
-        return escolhida;
+        var daPessoa = normal with { Wav = propria };
+        var principal = daPessoa;
+        if (feminina is { } f && conversorTimbre is not null)
+        {
+            var frase = AmostraVoz(destino);
+            var desenhada = await DesenharAsync(frase, destino, f ? "female" : "male", voz!.F0, 0, f, "whisper", cancellationToken).ConfigureAwait(false);
+            if (desenhada.Wav.Length > 0)
+            {
+                var interpretacao = await conversorTimbre.ConverterTimbreAsync(desenhada.Wav, propria, ForcaTimbreSussurro, cancellationToken).ConfigureAwait(false);
+                principal = normal with
+                {
+                    Wav = Sussurro.ComInterpretacao(propria, interpretacao), Texto = normal.Texto is { } t ? $"{t} {frase}" : null,
+                };
+            }
+        }
+
+        pronta = new Sussurradas(principal, daPessoa with { Wav = Sussurro.ComMaisAr(propria) }, feminina);
+        _sussurradas.AddOrUpdate(normal, pronta);
+        return pronta;
+    }
+
+    /// <summary>Força da conversão da voz desenhada sussurrando para o timbre do personagem (a da bancada do Derry).</summary>
+    private const double ForcaTimbreSussurro = 0.3;
+
+    /// <summary>
+    /// Maior fração vibrando (<see cref="Entonacao.FracaoVibrando"/>) da fala gerada que conta como sussurro. A dublagem
+    /// profissional do Derry fica em 0,24 (mediana das falas que o ator sussurra); as geradas que a escuta não ouviu como
+    /// sussurro passavam de 0,3 em boa parte.
+    /// </summary>
+    internal const double SussurroGeradoMaximo = 0.3;
+
+    /// <summary>
+    /// A fala sussurrada: <see cref="OpcoesDublagem.SementesPorFala"/> sementes com a referência principal e fica a que menos
+    /// vibra, sem trocar o gênero. Se nenhuma sussurra (<see cref="SussurroGeradoMaximo"/>), as mesmas sementes com a de
+    /// mais ar: em texto curto quase só de sons vozeados ("Um por um.") a principal vibrou 0,63 a 0,81 nas 3 tentativas
+    /// boas e a de mais ar, 0,16 a 0,30. Só escolhe entre vozes geradas; nenhuma é processada.
+    /// </summary>
+    internal async Task<byte[]> FalarSussurradaAsync(
+        string texto, string idioma, Sussurradas sussurro, string? instrucao, int? semente, CancellationToken cancellationToken)
+    {
+        var (melhor, nota) = (Array.Empty<byte>(), double.MaxValue);
+        foreach (var referencia in new[] { sussurro.Principal, sussurro.Reserva })
+        {
+            for (var i = 0; i < Math.Max(1, _opcoes.SementesPorFala); i++)
+            {
+                var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, i == 0 ? semente : (semente ?? 0) + i).ConfigureAwait(false);
+                if (wav.Length == 0)
+                {
+                    continue;
+                }
+
+                var (amostras, taxa) = VozGerada.Amostras(wav);
+                var trocou = sussurro.Feminina is { } feminina && impressao is not null
+                    && (await impressao.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)).Genero is { } g && (g.Mulher > g.Homem) != feminina;
+                var n = (Entonacao.FracaoVibrando(amostras, taxa) ?? 1) + (trocou ? 1 : 0);
+                if (n < nota)
+                {
+                    (melhor, nota) = (wav, n);
+                }
+            }
+
+            if (nota <= SussurroGeradoMaximo)
+            {
+                break;
+            }
+        }
+
+        return melhor;
     }
 
     /// <summary>Impressão (vetor ECAPA) da amostra de cada referência, calculada uma vez.</summary>

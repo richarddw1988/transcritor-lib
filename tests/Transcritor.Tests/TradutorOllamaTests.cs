@@ -209,6 +209,21 @@ public sealed class TradutorOllamaTests : IDisposable
     }
 
     [Fact]
+    public async Task HyMt_fala_curta_que_ficou_em_ingles_e_pedida_de_novo_no_lugar_dela()
+    {
+        var (tradutor, http) = Criar(
+            (_, corpo) => RespostaChat(LerPedido(corpo).Mensagens[0].Conteudo is var t && t.Contains(">>> Come.", StringComparison.Ordinal)
+                ? "Vem." : t[(t.LastIndexOf('\n') + 1)..]),
+            o => { o.ModeloFrases = "hy-mt3:7b"; o.FrasesAntes = 1; o.FrasesDepois = 1; });
+
+        var r = await tradutor.TraduzirFrasesAsync(["Camp is near.", "Come.", "Scorpion.", "You can come too."], "en", "pt", null, CancellationToken.None);
+
+        Assert.Equal(["Camp is near.", "Vem.", "Scorpion.", "You can come too."], r);
+        Assert.Equal(5, http.Recebidas.Count);
+        Assert.Contains("Camp is near.\n>>> Come.\nScorpion.", LerPedido(http.Recebidas[2].Corpo).Mensagens[0].Conteudo, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task HyMt_sem_vizinhas_usa_o_pedido_simples_com_o_glossario()
     {
         var (tradutor, http) = Criar((_, _) => RespostaChat("Oi, Valentina."), o =>

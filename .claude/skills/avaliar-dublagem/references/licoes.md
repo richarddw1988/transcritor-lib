@@ -290,3 +290,36 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   vencedor em duas rodadas (acaso 17), firme consigo mesma (87 de 104) e com viés para a letra B (76% na página grande).
   Ela ouve defeito real (um "Se" e um "E" a mais no início, que o Whisper também ouviu), mas o usuário às vezes prefere
   essa voz. Prova pronta para outra IA: `dados/testes/regua/pagina_grande_ia` (`montar.py`, `conferir.py`).
+- **Sussurro: confira de onde vem o rótulo antes de calibrar** (2026-12-13). As "33 falas sussurradas marcadas" eram as que a
+  própria regra marcou. Rótulo independente já existe no disco: as legendas para surdos marcam "(whispering)" (74 falas
+  aproveitáveis em How I Met Your Mother). A escuta por IA disse "o ator sussurra" em 6 de 6 trechos, sem nenhum trecho de
+  controle: inclua falas que o ator não sussurra. Três delas têm 89 a 93% de vibração e volume normal.
+- **Sussurro gerado: o texto conta.** Fala curta quase só de sons vozeados ("Um por um.") vibra com qualquer semente da mesma
+  referência; aí se troca a referência (a de mais ar), não a semente.
+- **Escuta por IA: use o molde [prompt-escuta-ia.md](prompt-escuta-ia.md)** (dicas que o usuário passou em 2026-12-13). Na tabela
+  vai só o texto-alvo, nunca o que cada versão diz (a IA copia a tabela em vez de ouvir); 5 a 15 trechos, ~5 min de áudio;
+  o que se ouve (ar ou vibração, palavras, segundo do defeito) antes de `melhor`, que é o último campo; desempate escrito
+  (sopro sem rouquidão > crepitação > voz plena, só onde o ator sussurra); voz normal do personagem e início exato de cada
+  versão; `Igual` e `null` sem punição. Misture falas que o ator sussurra e que não sussurra, como controle.
+- **Ritmo do sussurro:** a mesma lista sugere no máximo 6 a 7 sílabas por segundo na fala sussurrada. Não medido na lib (o
+  limite geral da rodada do Derry é 8,5): meça na dublagem profissional sussurrada antes de mudar.
+- **Derry v7 (sussurro ligado, 2026-12-13):** nas 21 falas que o ator sussurra, a vibração mediana da voz gerada caiu de 44%
+  para 25% pelo Praat (ator 5%, profissional 24%); as graves subiram de 7 para 12 porque 5 sussurradas levaram "timbre diferente" (semelhança 0,25 a 0,43). A régua
+  de timbre compara com a voz normal e cai no sussurro até na mesma pessoa (profissional 0,38): decida de ouvido, não por ela.
+- **"Estalos" do juiz em fala sussurrada é falso positivo:** a regra conta diferenças > 0,3 entre amostras, e o chiado do sopro
+  tem muitas (69 a 148, espalhadas por 40 a 71 ms, no máximo 14 vezes a vizinhança; nenhuma isolada).
+- **Pacote v5 x v7 com os 14 trechos de sempre mede pouco quando só o sussurro muda:** a fala avaliada é outra em 4 (06, 07,
+  10 e 12); nos demais é a mesma voz e vale como controle de `Igual`. Escolha os trechos pelas falas que mudaram.
+- **Meça o sussurro gerado pelo Praat, não só por `FracaoComTom`:** a conta da lib (8 kHz) deu 10% onde o Praat deu 25%, e 18%
+  em "o medo sem fim." onde ele deu 50%. A escolha da semente passou
+  a usar `FracaoVibrando`, que erra o Praat em 0,047 (a antiga, 0,136).
+- **Peça a mesma escuta à IA duas vezes:** no pacote de 15 sussurros ela repetiu o `melhor` em 8 e o `som` em 19 de 30, inverteu
+  o trecho 02 e chamou de "idênticos" pares com 10 dB de diferença de ar. Só use o que sai igual nas duas.
+- **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
+  ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela:
+  abaixo de 0,8 s só conta a falta de tom.
+- **Inglês ouvido antes da voz dublada:** confira primeiro o tempo da palavra contra a legenda. O Whisper marca a palavra solta até
+  1 s tarde, e fora das falas a lib devolve o original inteiro; no Derry não era resto do separador.
+- **Grito que sai calmo ("Guys!"):** o ator grita a ~590 Hz (o normal dele é 230) e 5 dB acima; a lib mede a subida (o tom dela só vai
+  até 450 Hz), mas o modelo de etiquetas não marcou "shouting". "Run!" tinha a etiqueta e saiu a 102 Hz: falta testar o gerador.
+- **Texto estranho na fala encurtada:** a revisão de naturalidade roda antes do encurtamento; olhe `adaptacoes` no ajustes.json.
