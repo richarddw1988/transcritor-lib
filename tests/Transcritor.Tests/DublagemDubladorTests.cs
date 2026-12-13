@@ -14,6 +14,24 @@ namespace Transcritor.Tests;
 
 public sealed class DublagemDubladorTests : IDisposable
 {
+    [Theory]
+    [InlineData("Provavelmente só pássaros.", "Serão só pássaros.", true)]
+    [InlineData("Espantar eles?", "Assustá-los?", true)]
+    [InlineData("a única coisa que podia pará-lo.", "a que podia detê-lo.", true)]
+    [InlineData("Então, o que é que ele quer?", "O que ele quer?", false)]
+    [InlineData("Você acha que ele vem?", "Será que ele vem?", false)]
+    [InlineData("Eu vou no próximo verão, tá?", "Vou no próximo verão.", false)]
+    public void Curta_com_jeito_de_texto_escrito_e_recusada(string completa, string curta, bool escrita) =>
+        Assert.Equal(escrita, RevisaoTraducao.FormaEscritaNova(completa, curta));
+
+    [Theory]
+    [InlineData("You're gonna drag a bear back yourself?", true, false, "Vai arrastar um urso sozinha?")]
+    [InlineData("You're gonna drag a bear back yourself?", false, true, "Vai arrastar um urso sozinho?")]
+    [InlineData("I dragged it back myself.", false, true, "Vai arrastar um urso sozinha?")]
+    [InlineData("He did it alone.", true, true, "Vai arrastar um urso sozinho?")]
+    public void Sozinho_concorda_com_quem_o_original_aponta(string original, bool ouvinte, bool falante, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.Sozinha(original, "Vai arrastar um urso sozinho?", ouvinte, falante));
+
     private readonly PastaTemporaria _pasta = new();
 
     public void Dispose() => _pasta.Dispose();

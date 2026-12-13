@@ -80,6 +80,15 @@ internal sealed partial class Dublador(
             {
                 Frases = await PerguntasPelaLegendaAsync(pedido.Midia, info, falado, pedido.Transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
             };
+            var pcm = Path.Combine(pasta, "original.pcm");
+            await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
+            BocaOriginal boca;
+            await using (var arquivoPcm = File.OpenRead(pcm))
+            {
+                boca = BocaOriginal.DePcm(arquivoPcm, TaxaOriginal);
+            }
+
+            transcricao = transcricao with { Frases = NoSomDelas(transcricao.Frases, boca) };
             var frases = await TraduzirFaltantesAsync(transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
@@ -94,14 +103,6 @@ internal sealed partial class Dublador(
             var naturais = new List<NaturalAjuste>();
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken, naturais).ConfigureAwait(false);
             await NaturalizarAsync(unidades, falado, destino, naturais, cancellationToken).ConfigureAwait(false);
-            var pcm = Path.Combine(pasta, "original.pcm");
-            await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
-            BocaOriginal boca;
-            await using (var arquivoPcm = File.OpenRead(pcm))
-            {
-                boca = BocaOriginal.DePcm(arquivoPcm, TaxaOriginal);
-            }
-
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
             if (!_opcoes.AjustarPelaVoz)
@@ -116,7 +117,8 @@ internal sealed partial class Dublador(
 
             var faladas = frases.Where((_, i) => !cantadas.Contains(i)).ToList();
             var palavras = faladas.SelectMany(f => f.Palavras).Select(p => (p.Inicio, p.Fim)).ToList();
-            var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim))).ToList();
+            var falasFundo = faladas.Select(f => (f.Inicio, f.Fim)).Concat(unidades.Select(u => (u.Inicio, u.Fim)))
+                .Concat(await ComecosPelaLegendaAsync(pedido.Midia, info, falado, faladas, pasta, cancellationToken).ConfigureAwait(false)).ToList();
             var cenas = _opcoes.VolumePorCena ? Cenas([.. unidades.Select(u => (u.Inicio, u.Fim))]) : [];
             // Risada do ator fora das falas: com a emoção ligada, sai do fundo e volta gerada na voz dublada (RisadasAsync).
             var procurarRisadas = _opcoes.Emocao && _opcoes.ManterSomSemFala && Detector is not null;
@@ -996,7 +998,7 @@ internal sealed partial class Dublador(
                 ouvinte = j >= 0 && f.Lista[r[j]].Feminino;
             }
 
-            var texto = RevisaoTraducao.Generos(u.Texto, ouvinte, falante);
+            var texto = RevisaoTraducao.Sozinha(u.Original, RevisaoTraducao.Generos(u.Texto, ouvinte, falante), ouvinte, falante);
             if (texto != u.Texto)
             {
                 unidades[i] = u with { Texto = texto };
@@ -1124,6 +1126,86 @@ internal sealed partial class Dublador(
         return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
             ? PerguntasPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
             : frases;
+    }
+
+    /// <summary>Maior fala (palavras) procurada fora do tempo do Whisper (<see cref="NoSomDelas"/>).</summary>
+    internal const int PalavrasSoltas = 2;
+
+    /// <summary>
+    /// Frases de até <see cref="PalavrasSoltas"/> palavras que o Whisper marcou no silêncio, postas no som delas
+    /// (<see cref="BocaOriginal.SomAntes"/>). Com o tempo errado, a voz dublada entrava depois da boca, o original
+    /// ficava audível antes dela (fora das falas volta o som original) e o volume e o sussurro do ator eram medidos no
+    /// silêncio.
+    /// </summary>
+    internal static IReadOnlyList<Frase> NoSomDelas(IReadOnlyList<Frase> frases, BocaOriginal boca)
+    {
+        var saida = frases.ToList();
+        for (var i = 0; i < saida.Count; i++)
+        {
+            var f = saida[i];
+            if (f.Palavras.Count is 0 or > PalavrasSoltas
+                || boca.SomAntes(f.Inicio, f.Fim, i > 0 ? saida[i - 1].Fim : 0) is not { } som)
+            {
+                continue;
+            }
+
+            var escala = (som.Fim - som.Inicio) / Math.Max(0.01, f.Fim - f.Inicio);
+            double No(double t) => Math.Round(Math.Clamp(som.Inicio + ((t - f.Inicio) * escala), som.Inicio, som.Fim), 3);
+            saida[i] = f with { Inicio = som.Inicio, Fim = som.Fim, Palavras = [.. f.Palavras.Select(p => p with { Inicio = No(p.Inicio), Fim = No(p.Fim) })] };
+        }
+
+        return saida;
+    }
+
+    private async Task<IReadOnlyList<(double Inicio, double Fim)>> ComecosPelaLegendaAsync(
+        string midia, InfoMidia info, string falado, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.ManterSomSemFala || !opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not { } legenda)
+        {
+            return [];
+        }
+
+        var srt = Path.Combine(pasta, "comecos.srt");
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? ComecosPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
+            : [];
+    }
+
+    /// <summary>Até quanto antes da 1ª palavra a entrada da legenda vale como começo da fala (segundos).</summary>
+    internal const double LegendaAntesDaFala = 1.5;
+
+    /// <summary>Folga (segundos) depois da palavra anterior em que a entrada da legenda ainda não vale.</summary>
+    internal const double FolgaPalavraAnterior = 0.3;
+
+    /// <summary>
+    /// Trechos entre a entrada da legenda e a 1ª palavra da fala dela: ali o ator já pode estar falando (o Whisper marca
+    /// tarde), e o som original inteiro voltava antes da voz dublada ("Guys!" antes de "Pessoal!"). Entram como fala só no
+    /// fundo (<see cref="LimpezaFundo"/>). Conta a legenda que começa pela palavra (uma das duas primeiras).
+    /// </summary>
+    internal static IReadOnlyList<(double Inicio, double Fim)> ComecosPelaLegenda(
+        IReadOnlyList<Frase> frases, IReadOnlyList<Core.Legendas.ItemLegenda> legenda)
+    {
+        var palavras = frases.SelectMany(f => f.Palavras).OrderBy(p => p.Inicio).ToList();
+        var trechos = new List<(double, double)>();
+        foreach (var item in legenda)
+        {
+            var primeiras = PalavrasPergunta(Core.Legendas.LegendaSrt.TextoFalado(item)).Take(2).ToList();
+            var k = palavras.FindIndex(p => (p.Inicio + p.Fim) / 2 >= item.Inicio && p.Inicio <= item.Fim
+                && PalavrasPergunta(p.Texto).Intersect(primeiras, StringComparer.Ordinal).Any());
+            if (k < 0)
+            {
+                continue;
+            }
+
+            var inicio = Math.Max(item.Inicio, palavras[k].Inicio - LegendaAntesDaFala);
+            inicio = k > 0 ? Math.Max(inicio, palavras[k - 1].Fim + FolgaPalavraAnterior) : inicio;
+            if (inicio < palavras[k].Inicio - LimpezaFundo.MargemFalaAntes)
+            {
+                trechos.Add((inicio, palavras[k].Inicio));
+            }
+        }
+
+        return trechos;
     }
 
     /// <summary>Folga (segundos) entre o tempo da frase e o da legenda para a legenda contar como dela.</summary>
@@ -2782,7 +2864,7 @@ internal sealed partial class Dublador(
     /// depois, sabia?", de "You know, I can call back later.") e sem cortar palavra de conteúdo de uma ponta da completa
     /// (<see cref="RevisaoTraducao.PontaCortada"/>: "Ela quebrou." de "Ela quebrou meu celular."), nem trocar negação
     /// ou pessoa do discurso (<see cref="RevisaoTraducao.SentidoTrocado"/>: "Sei que não direi isso." de "Você sabe que eu
-    /// não vou dizer isso."). É trava, não nota: a candidata que falha sai, por mais natural que seja.
+    /// não vou dizer isso."), nem trazer jeito de texto escrito (<see cref="RevisaoTraducao.FormaEscritaNova"/>). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
         !string.IsNullOrWhiteSpace(curta)
@@ -2794,7 +2876,8 @@ internal sealed partial class Dublador(
         && RevisaoTraducao.TermosFaltando(original, completa, curta).Count == 0
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
         && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
-        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0;
+        && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0
+        && !RevisaoTraducao.FormaEscritaNova(completa, curta);
 
     /// <summary>Referências para sussurrar com a voz de um personagem.</summary>
     /// <param name="Principal">A amostra sussurrada com a interpretação (<see cref="Sussurro.ComInterpretacao"/>).</param>

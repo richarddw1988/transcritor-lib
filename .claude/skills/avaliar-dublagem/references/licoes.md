@@ -318,3 +318,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
   ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela:
   abaixo de 0,8 s só conta a falta de tom.
+- **Inglês ouvido antes da voz dublada:** confira primeiro o tempo da palavra contra a legenda. O Whisper marca a palavra solta até
+  1 s tarde, e fora das falas a lib devolve o original inteiro; no Derry não era resto do separador.
+- **Grito que sai calmo ("Guys!"):** o ator grita a ~590 Hz (o normal dele é 230) e 5 dB acima; a lib mede a subida (o tom dela só vai
+  até 450 Hz), mas o modelo de etiquetas não marcou "shouting". "Run!" tinha a etiqueta e saiu a 102 Hz: falta testar o gerador.
+- **Texto estranho na fala encurtada:** a revisão de naturalidade roda antes do encurtamento; olhe `adaptacoes` no ajustes.json.
