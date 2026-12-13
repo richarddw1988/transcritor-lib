@@ -128,6 +128,7 @@ internal sealed class AvaliacaoDublagem(
                     MulherDublada = mulherDublada[i],
                     MulherOriginal = mulherOriginal[i],
                     Timbre = timbre[i],
+                    QuedaFinal = pedido.VozDublada is null ? null : QuedaFinal(dublada, falas, i),
                 };
                 notas[i] = CriterioAvaliacao.Notas(falas[i], m, emocoes[i]);
             }
@@ -188,6 +189,19 @@ internal sealed class AvaliacaoDublagem(
         }
 
         return amostras;
+    }
+
+    /// <summary>
+    /// Queda final (<see cref="VozGerada.QuedaFinal"/>) de uma fala na trilha da voz, até 0,3 s depois dela sem entrar na
+    /// seguinte. Na voz separada da mistura a sala e o resto do fundo esticam a queda, e a medida não é a mesma.
+    /// </summary>
+    internal static double? QuedaFinal(short[] voz, IReadOnlyList<FalaDublada> falas, int i)
+    {
+        var f = falas[i];
+        var seguinte = falas.Where((g, k) => k != i && g.Inicio > f.Inicio).Select(g => g.Inicio).DefaultIfEmpty(double.MaxValue).Min();
+        var de = (int)Math.Clamp(f.Inicio * Taxa, 0, voz.Length);
+        var ate = (int)Math.Clamp(Math.Min(f.Fim + 0.3, seguinte) * Taxa, de, voz.Length);
+        return VozGerada.QuedaFinal(voz.AsSpan(de, ate - de), Taxa, isolada: false);
     }
 
     /// <summary>WAV 16 kHz de um trecho (o que passar das pontas fica de fora).</summary>

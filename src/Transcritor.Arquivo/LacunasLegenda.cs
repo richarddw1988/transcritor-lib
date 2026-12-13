@@ -15,7 +15,7 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 10;
+    public const int Versao = 11;
 
     /// <summary>
     /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
@@ -25,6 +25,14 @@ internal static class LacunasLegenda
 
     /// <summary>Maior número de palavras, de cada lado, em que a legenda troca o que o Whisper ouviu.</summary>
     public const int TrocaMaxima = 3;
+
+    /// <summary>
+    /// Maior troca, de cada lado, quando ela fica entre duas palavras que casam na mesma legenda e os dois lados têm quase o
+    /// mesmo número de palavras: no Derry, "to meet dead. It's" (4 palavras) no lugar de "the meat that has" virou "Gosta de
+    /// encontrar os mortos". Em 5 episódios e 1 filme (20.667 palavras) e no Derry de 10 min, 2026-12-13, mudou 6 trechos, os 6 para o que o ator
+    /// diz ("can't give a foot to" → "gave you the food of", "come and walk around" → "cover more ground").
+    /// </summary>
+    public const int TrocaLongaMaxima = 6;
 
     /// <summary>Distância entre legendas (segundos) que separa os blocos alinhados um a um.</summary>
     public const double SeparacaoBlocos = 0.5;
@@ -380,26 +388,41 @@ internal static class LacunasLegenda
 
         var chaves = indices.Select(i => string.Concat(Normalizar(palavras[i].Texto))).ToArray();
         var (n, m) = (chaves.Length, legenda.Count);
-        var lcs = new int[n + 1, m + 1];
+
+        // Maior sequência comum; entre as de mesmo tamanho, a de mais pares colados um no outro. No Derry, "meet dead. It's
+        // the biggest dreams," contra "the meat that has the biggest dreams,": o "the" do Whisper casava com o 1º da legenda,
+        // longe de "biggest", e a troca não era feita. Último índice: o par anterior acabou de casar.
+        var valor = new int[n + 1, m + 1, 2];
+        var porPar = n + m + 1;
+        bool Casam(int i, int j) => chaves[i].Length > 0 && chaves[i] == legenda[j].Chave;
+        int ComPar(int i, int j, int colado) => porPar + colado + valor[i + 1, j + 1, 1];
         for (var i = n - 1; i >= 0; i--)
         {
             for (var j = m - 1; j >= 0; j--)
             {
-                lcs[i, j] = chaves[i].Length > 0 && chaves[i] == legenda[j].Chave ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+                var sem = Math.Max(valor[i + 1, j, 0], valor[i, j + 1, 0]);
+                for (var colado = 0; colado < 2; colado++)
+                {
+                    valor[i, j, colado] = Casam(i, j) ? Math.Max(sem, ComPar(i, j, colado)) : sem;
+                }
             }
         }
 
         // Pares que casam, em ordem; entre dois pares seguidos fica o que só um dos lados tem.
         var pares = new List<(int W, int L)>();
-        for (int i = 0, j = 0; i < n && j < m;)
+        for (int i = 0, j = 0, colado = 0; i < n && j < m;)
         {
-            if (chaves[i].Length > 0 && chaves[i] == legenda[j].Chave)
+            if (Casam(i, j) && valor[i, j, colado] == ComPar(i, j, colado))
             {
                 pares.Add((i, j));
                 i++;
                 j++;
+                colado = 1;
+                continue;
             }
-            else if (lcs[i + 1, j] >= lcs[i, j + 1])
+
+            colado = 0;
+            if (valor[i + 1, j, 0] >= valor[i, j + 1, 0])
             {
                 i++;
             }
@@ -413,6 +436,14 @@ internal static class LacunasLegenda
         {
             return;
         }
+
+        // Troca maior que TrocaMaxima: só no meio de uma legenda, com palavra que casa dos dois lados e quase o
+        // mesmo número de palavras.
+        bool TrocaLonga(List<int> soWhisper, List<int> soLegenda) =>
+            Math.Max(soWhisper.Count, soLegenda.Count) is > TrocaMaxima and <= TrocaLongaMaxima
+            && Math.Min(soWhisper.Count, soLegenda.Count) > 0 && soWhisper[0] > 0 && soWhisper[^1] < n - 1 && soLegenda[0] > 0 && soLegenda[^1] < m - 1
+            && legenda[soLegenda[0] - 1].Item == legenda[soLegenda[^1] + 1].Item
+            && Math.Abs(soWhisper.Count - soLegenda.Count) <= 1;
 
         for (var k = 0; k <= pares.Count; k++)
         {
@@ -432,11 +463,12 @@ internal static class LacunasLegenda
                     saida[indices[i]] = null;
                 }
             }
-            else if (soWhisper.Count is > 0 and <= TrocaMaxima && soLegenda.Count is > 0 and <= TrocaMaxima
+            else if ((soWhisper.Count is > 0 and <= TrocaMaxima && soLegenda.Count is > 0 and <= TrocaMaxima
                 && (soLegenda.Count >= soWhisper.Count
                     || soWhisper.All(i => palavras[indices[i]].Confianca is < ConfiancaInventada)
                     || Parecidas(string.Concat(soWhisper.Select(i => chaves[i])), string.Concat(soLegenda.Select(j => legenda[j].Chave)))
                     || soLegenda.Any(j => NomeNaoOuvido(legenda[j], ouvidas))))
+                || TrocaLonga(soWhisper, soLegenda))
             {
                 // Cada palavra do Whisper fica com a sua fatia das palavras da legenda; com menos palavras na legenda,
                 // as primeiras ficam com uma cada e as que sobram saem ("want to" → "wanna", não "want wanna").

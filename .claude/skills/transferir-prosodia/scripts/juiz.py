@@ -50,6 +50,7 @@ SILENCIO_DB = 40  # dB abaixo do pico = silêncio
 # velocidade/faixa 0,15 (6 de 15).
 PESOS = {"r_tom": 1.0}
 PICO_MAX_DB = -0.5  # pico a partir disto (dBFS) é saturação: o v16 chegou a 0 dBFS na 4:18a com estalos
+QUEDA_SECA = 25  # ms de -6 a -20 dB do normal da voz no fim; abaixo disto ficam 0 a 4% das falas profissionais (2026-12-13)
 CORTADAS_MAX = 3  # amostras a 0,98 ou mais (cortadas no limite)
 PAUSA_ATOR_MIN = 0.2  # s: pausa do ator que a voz precisa ter (4:18a "Dexter with her, | and": 0,23 s)
 PAUSA_VOZ_MIN = 0.12  # s de silêncio (energia) que contam como pausa na voz
@@ -138,6 +139,18 @@ def conferir_texto(pedido, ouvido, texto_referencia=""):
 
 
 # ---------------------------------------------------------------- barreira
+def queda_final(x, sr, isolada=True):
+    """ms que a voz leva, no fim, para cair de 6 a 20 dB abaixo da mediana dela (quadros de 10 ms a cada 5 ms); None se
+    não cai. Mesma conta da lib (VozGerada.QuedaFinal). isolada: depois do áudio só há silêncio."""
+    h = sr // 200; x = np.append(x, np.zeros(10 * h)) if isolada else np.asarray(x)
+    c = np.concatenate([[0.0], np.cumsum(x ** 2)]); i = np.arange(0, len(x) - 2 * h, h)
+    if len(i) < 10:
+        return None
+    d = 10 * np.log10(np.maximum(c[i + 2 * h] - c[i], 0) / (2 * h) + 1e-18); m = np.median(d[d > d.max() - 30])
+    alto = int(np.where(d > m - 6)[0][-1]); baixo = np.where(d[alto:] < m - 20)[0]
+    return int(baixo[0]) * 5 if len(baixo) else None
+
+
 def silencios(x, sr):
     """Silêncios no meio da fala, pela energia em quadros de 5 ms: [(início s, duração s)] com ≥ 0,15 s abaixo de
     SILENCIO_DB do pico entre o primeiro e o último quadro com voz (> pico − 30 dB)."""
@@ -224,6 +237,9 @@ def barreira(x, sr, pedido, genero=None, texto_referencia="", ref_qualidade=None
             med["fim_rel"] = round(fim_rel, 1)
             if fim_rel > -4 and not pedido.rstrip().endswith("!"):
                 problemas.append(f"fim abrupto (última sílaba a {fim_rel:.0f} dB do normal da voz até sumir)")
+    queda = queda_final(x, sr); med["queda_ms"] = queda
+    if queda is not None and queda < QUEDA_SECA and not pedido.rstrip().endswith("!"):
+        problemas.append(f"fim seco (a voz some em {queda} ms)")
     if ouvido:
         dur = ouvido[-1]["fim"] - ouvido[0]["inicio"]
         sps = silabas(alinh["pedido"]) / max(dur, 0.3)

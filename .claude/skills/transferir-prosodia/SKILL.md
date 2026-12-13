@@ -175,6 +175,8 @@ prevista) e juiz v2 (cabeça treinada sobre o emotion2vec).
   (−160 dB) na pausa: com a palavra antes esticada, a pausa da 8:12b (0,36 s) não foi ouvida como pausa.
 - Juiz: `fim abrupto` (última sílaba no volume normal da voz até sumir, fala sem "!") pega o corte que o "termina seco"
   deixava passar (MOSS v48 3:46 "fluentemente.").
+- Juiz: `fim seco` (2026-12-13) = a voz cai de 6 a 20 dB em menos de 25 ms no fim, fala sem "!". Não suba para 40 ms: até 24% das
+  falas da dublagem profissional ficam abaixo disso. Meça na mesma condição (voz crua contra voz crua): a separada cai mais devagar.
 
 - **Curva do ator no MOSS por LoRA (v1-curva-ator, 2026-12-08): ignorada.** Somar a curva de tom/volume à entrada
   de cada quadro do transformer global e treinar 3000 passos não mudou a perda (com 4,815 × sem 4,815) e a voz gerada
