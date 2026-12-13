@@ -296,3 +296,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   controle: inclua falas que o ator não sussurra. Três delas têm 89 a 93% de vibração e volume normal.
 - **Sussurro gerado: o texto conta.** Fala curta quase só de sons vozeados ("Um por um.") vibra com qualquer semente da mesma
   referência; aí se troca a referência (a de mais ar), não a semente.
+- **Escuta por IA: use o molde [prompt-escuta-ia.md](prompt-escuta-ia.md)** (dicas que o usuário passou em 2026-12-13). Na tabela
+  vai só o texto-alvo, nunca o que cada versão diz (a IA copia a tabela em vez de ouvir); 5 a 15 trechos, ~5 min de áudio;
+  o que se ouve (ar ou vibração, palavras, segundo do defeito) antes de `melhor`, que é o último campo; desempate escrito
+  (sopro sem rouquidão > crepitação > voz plena, só onde o ator sussurra); voz normal do personagem e início exato de cada
+  versão; `Igual` e `null` sem punição. Misture falas que o ator sussurra e que não sussurra, como controle.
+- **Ritmo do sussurro:** a mesma lista sugere no máximo 6 a 7 sílabas por segundo na fala sussurrada. Não medido na lib (o
+  limite geral da rodada do Derry é 8,5): meça na dublagem profissional sussurrada antes de mudar.
