@@ -33,6 +33,12 @@ internal static class EmocaoFalas
     internal const double GritoMinimoTom = 4.0;
 
     /// <summary>
+    /// Com o volume tanto acima do normal (dB), a entrega do ator é grito mesmo sem o tom confirmar: em "Run!" (14 dB, fala
+    /// curta demais para medir o tom) e "Eat." (14 dB, tom normal), do Derry, só as duas contas juntas perdiam o grito.
+    /// </summary>
+    internal const double GritoSoPeloVolumeDb = 10;
+
+    /// <summary>
     /// A entrega confirmada pela medida: o modelo de texto marca grito e sussurro só pelas palavras com frequência
     /// (sussurro em fala de volume normal); sem a medida que confirme, fica normal. As mesmas réguas de
     /// scripts/treino/emocao/etiquetar.py.
@@ -79,7 +85,7 @@ internal static class EmocaoFalas
     /// <summary>
     /// A entrega como o ator a fez, sem perguntar ao texto (<see cref="OpcoesDublagem.EntregaDoAtor"/>): sussurro pela
     /// medida (<see cref="Sussurra"/>); grito se está ao mesmo tempo mais alta (<see cref="GritoMinimoDb"/>) e mais aguda
-    /// (<see cref="GritoMinimoTom"/>) que o normal do personagem; senão normal. A emoção continua a do modelo de texto. No
+    /// (<see cref="GritoMinimoTom"/>) que o normal do personagem, ou muito mais alta (<see cref="GritoSoPeloVolumeDb"/>); senão normal. A emoção continua a do modelo de texto. No
     /// Derry e no Superman (10 min cada), onde ela marca grito a ativação da voz na dublagem profissional é 0,80, contra
     /// 0,72 onde o texto marcava (docs/modelos.md).
     /// </summary>
@@ -87,7 +93,8 @@ internal static class EmocaoFalas
         (emocao ?? new EmocaoFala("neutral", "normal")) with
         {
             Entrega = sussurra ? "whisper"
-                : medida.VolumeDb >= GritoMinimoDb && medida.TomSemitons >= GritoMinimoTom ? "shouting"
+                : medida.VolumeDb >= GritoSoPeloVolumeDb
+                    || (medida.VolumeDb >= GritoMinimoDb && medida.TomSemitons >= GritoMinimoTom) ? "shouting"
                 : "normal",
         };
 

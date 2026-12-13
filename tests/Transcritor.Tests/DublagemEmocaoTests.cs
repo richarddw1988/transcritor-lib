@@ -6,6 +6,15 @@ namespace Transcritor.Tests;
 
 public sealed class DublagemEmocaoTests
 {
+    [Theory]
+    [InlineData(5.0, 6.5, "shouting")]
+    [InlineData(14.4, null, "shouting")]
+    [InlineData(14.1, 0.0, "shouting")]
+    [InlineData(4.9, 0.5, "normal")]
+    [InlineData(null, 8.0, "normal")]
+    public void Grito_do_ator_vem_da_medida(double? volume, double? tom, string entrega) =>
+        Assert.Equal(entrega, EmocaoFalas.EntregaDoAtor(null, new FalaParaEmocao("Corre!", volume, tom, 1), false).Entrega);
+
     [Fact]
     public void Volume_e_tom_sao_relativos_ao_personagem_e_o_ritmo_a_midia()
     {
