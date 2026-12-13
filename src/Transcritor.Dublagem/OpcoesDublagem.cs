@@ -365,6 +365,12 @@ public sealed class OpcoesDublagem
     public bool EntregaDoAtor { get; set; }
 
     /// <summary>
+    /// Com <see cref="Emocao"/>, a fala que o ator sussurra no áudio original (a voz quase não tem tom) sai sussurrada: a
+    /// referência dela é a amostra do próprio personagem com a vibração trocada por ar. As outras falas não mudam.
+    /// </summary>
+    public bool SussurroDoAtor { get; set; }
+
+    /// <summary>
     /// Manda ao dublador a curva do ator original em cada fala clonada: tom acima do normal do personagem e volume
     /// relativo à média da fala, por quadro de 40 ms, e as pausas do ator levadas para o texto traduzido. Só o adaptador
     /// treinado com a curva do ator em inglês a usa (v17, padrão desde 2026-12-10: escolhido em 6 de 15 falas na escuta

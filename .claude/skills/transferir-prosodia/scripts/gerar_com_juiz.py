@@ -39,6 +39,10 @@ pela conta das letras caía antes de "comigo", não depois de "simplesmente").
 ao normal dele (medianas das janelas "normal_en").
 "moss": true: não chama o dublador; julga as vozes que o moss_gerar.py (MOSS-TTS v1.5, pausas escritas em "texto_moss",
 "[pause 0.4s]") gravou em <saida>/<braço>/bruto/<fala>_s<semente>.wav. Rode o moss_gerar.py antes, com o mesmo roteiro.
+"duracao": true: a voz que sai maior que a janela é pedida de novo com a duração da janela (sem passar de 7,5 sílabas/s),
+em vez de só acelerada pelo ffmpeg (o sussurro gasta no ar a duração que o modelo estima pelo texto).
+"refs": {ref: {"arquivo", "texto", "genero"}}: troca as referências só neste braço.
+"semente_inicial": n (no roteiro): sementes n a n+N-1, para confirmar em sementes que não serviram para escolher.
 "guardar_aprovadas": true (no roteiro): grava também todas as sementes aprovadas em <saida>/<braço>/aprovadas/.
 "ref_lib": true (ou um estilo, ex. "sad", "whisper": vai no fim da instrução do desenho da voz): em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
 frase fixa, gênero da referência, tom do ator nas janelas "normal_en"); gravada em <saida>/ref_lib/<ref>.wav. A real
@@ -173,10 +177,15 @@ def estilo_ref(b):
 
 
 def ref_da(fala, b):
+    if fala["ref"] in b.get("refs", {}):
+        ref = b["refs"][fala["ref"]]
+        if ref["arquivo"] not in ref_q:
+            ref_q[ref["arquivo"]] = voz_praat.medidas(*juiz.ler_wav(ref["arquivo"]))
+        return ref
     return referencia_lib(fala, estilo_ref(b)) if b.get("ref_lib") else r["referencias"][fala["ref"]]
 
 
-def falar(fala, semente, curva, guia=None, b=None):
+def falar(fala, semente, curva, guia=None, b=None, duracao=None):
     ref = ref_da(fala, b or {})
     pedido = {"texto": fala["texto"], "idioma": "pt", "referencia": base64.b64encode(open(ref["arquivo"], "rb").read()).decode(),
               "texto_referencia": ref["texto"], "semente": semente, "lora": True, "modelo": r["modelo"],
@@ -185,6 +194,8 @@ def falar(fala, semente, curva, guia=None, b=None):
         pedido["curva"] = curva
     if guia:
         pedido["guia"] = guia
+    if duracao:
+        pedido["duracao"] = duracao
     q = urllib.request.Request(f"{DUBLADOR}/falar", data=json.dumps(pedido).encode(), method="POST",
                                headers={"Content-Type": "application/json"})
     w = wave.open(io.BytesIO(urllib.request.urlopen(q, timeout=600).read()))
@@ -238,6 +249,8 @@ def julgar(x, sr, fala, ator, janela, b=None):
     ouvido = juiz.transcrever(x, sr)
     e = estilo_ref(b or {})
     chave = (f"lib:{fala['ref']}" + (f"_{e.replace(', ', '-')}" if e else "")) if (b or {}).get("ref_lib") else fala["ref"]
+    if fala["ref"] in (b or {}).get("refs", {}):
+        chave = ref["arquivo"]
     # pausa de interpretação no mesmo ponto da fala do ator não reprova (como em juiz.bancada)
     a, z = fala["en"]
     pal_a = [{"texto": w["texto"], "inicio": w["inicio"] - a, "fim": w["fim"] - a} for w in palavras_en([fala["en"]])]
@@ -268,41 +281,42 @@ for nome_b, b in bracos.items():
             trecho = en[int(a * sr_en):int(z * sr_en)]
             pal = [(w["texto"], w["inicio"] - a, w["fim"] - a) for w in palavras_en([fala["en"]])] if b.get("ritmo") or b.get("pausa") else None
             curva = medir_curva(trecho, sr_en, normal_ator(fala), pal)
-            k = b.get("escala", 1.0)
-            d_db = (nivel(trecho) - nivel_normal(fala)) if b.get("nivel") else 0.0
-            curva = {**curva, "st": [None if v is None else v * k for v in curva["st"]],
-                     "db": [None if v is None else (v + d_db) * k for v in curva["db"]]}
-            if b.get("pausa"):
-                fins = None
-                if b.get("alinhar_pausa"):
-                    x0, sr0 = falar(fala, 0, {k: v for k, v in curva.items() if k not in ("prog", "pausa")}, b.get("guia"), b)
-                    ouv = juiz.transcrever(aparar(x0, sr0), sr0)
-                    if len(ouv) == len(fala["texto"].split()):
-                        t0, t1 = ouv[0]["inicio"], ouv[-1]["fim"]
-                        fins = [(w["fim"] - t0) / max(t1 - t0, 1e-3) for w in ouv]
-                    print(nome_b, nome, "alinhar pausa:", "pelo Whisper" if fins else "palavras não batem, pelas letras", flush=True)
-                curva = pausas_no_pt(curva, fala["texto"], fins)
-                if b.get("desloca_pausa"):  # fração da fala (negativo = antes): a voz põe a pausa depois do quadro pedido
-                    d = int(round(b["desloca_pausa"] * len(curva["pausa"])))
-                    pz = np.roll(np.asarray(curva["pausa"]), d); pz[:max(0, d)] = 0; pz[len(pz) + min(0, d):] = 0
-                    curva["pausa"] = [int(v) for v in pz]
-            if b.get("alonga"):  # v18: canal do progresso = vogal esticada do ator (curvas.alongamentos), 0/1 por quadro
-                curva["prog"] = [float(v) for v in alongamentos(trecho, sr_en, len(curva["st"]))]
-                curva.setdefault("pausa", [0] * len(curva["st"]))
-            if b.get("emo") and fala.get("emo"):  # v19: vetor de atuação do ator por trecho, calculado antes (v19/emo_prova.py)
-                curva["emo"] = fala["emo"]
-            if b.get("qualidade"):
-                q = medir_qualidade.medir(trecho, sr_en)
-                normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]
-                med = {c: float(np.median([m["med"][c] for m in normais if m and m["med"].get(c) is not None] or [0.0])) for c in ("incl", "hnr", "trem")}
-                rel = medir_qualidade.relativa(q, med)
-                if rel:
-                    curva.update(rel)
+            if curva:  # nula = fala sem tom nenhum (sussurro); a lib também não manda curva
+                k = b.get("escala", 1.0)
+                d_db = (nivel(trecho) - nivel_normal(fala)) if b.get("nivel") else 0.0
+                curva = {**curva, "st": [None if v is None else v * k for v in curva["st"]],
+                         "db": [None if v is None else (v + d_db) * k for v in curva["db"]]}
+                if b.get("pausa"):
+                    fins = None
+                    if b.get("alinhar_pausa"):
+                        x0, sr0 = falar(fala, 0, {k: v for k, v in curva.items() if k not in ("prog", "pausa")}, b.get("guia"), b)
+                        ouv = juiz.transcrever(aparar(x0, sr0), sr0)
+                        if len(ouv) == len(fala["texto"].split()):
+                            t0, t1 = ouv[0]["inicio"], ouv[-1]["fim"]
+                            fins = [(w["fim"] - t0) / max(t1 - t0, 1e-3) for w in ouv]
+                        print(nome_b, nome, "alinhar pausa:", "pelo Whisper" if fins else "palavras não batem, pelas letras", flush=True)
+                    curva = pausas_no_pt(curva, fala["texto"], fins)
+                    if b.get("desloca_pausa"):  # fração da fala (negativo = antes): a voz põe a pausa depois do quadro pedido
+                        d = int(round(b["desloca_pausa"] * len(curva["pausa"])))
+                        pz = np.roll(np.asarray(curva["pausa"]), d); pz[:max(0, d)] = 0; pz[len(pz) + min(0, d):] = 0
+                        curva["pausa"] = [int(v) for v in pz]
+                if b.get("alonga"):  # v18: canal do progresso = vogal esticada do ator (curvas.alongamentos), 0/1 por quadro
+                    curva["prog"] = [float(v) for v in alongamentos(trecho, sr_en, len(curva["st"]))]
+                    curva.setdefault("pausa", [0] * len(curva["st"]))
+                if b.get("emo") and fala.get("emo"):  # v19: vetor de atuação do ator por trecho, calculado antes (v19/emo_prova.py)
+                    curva["emo"] = fala["emo"]
+                if b.get("qualidade"):
+                    q = medir_qualidade.medir(trecho, sr_en)
+                    normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]
+                    med = {c: float(np.median([m["med"][c] for m in normais if m and m["med"].get(c) is not None] or [0.0])) for c in ("incl", "hnr", "trem")}
+                    rel = medir_qualidade.relativa(q, med)
+                    if rel:
+                        curva.update(rel)
         if curva:  # a curva enviada, para conferir depois (ex.: onde a pausa foi pedida)
             os.makedirs(os.path.join(SAIDA, "curvas"), exist_ok=True)
             json.dump(curva, open(os.path.join(SAIDA, "curvas", f"{nome_b}_{nome}.json"), "w", encoding="utf-8"))
         tentativas = []
-        for sem in range(SEMENTES):
+        for sem in range(r.get("semente_inicial", 0), r.get("semente_inicial", 0) + SEMENTES):
             if b.get("moss"):  # gerado antes pelo moss_gerar.py (ambiente do MOSS); aqui só encaixa e julga
                 arq = os.path.join(pasta, "bruto", f"{nome}_s{sem}.wav")
                 if not os.path.exists(arq):
@@ -311,6 +325,11 @@ for nome_b, b in bracos.items():
             else:
                 x, sr = falar(fala, sem, curva, b.get("guia"), b)
             x = aparar(x, sr)
+            if b.get("duracao") and len(x) / sr > 1.03 * janela:
+                alvo = max(janela, juiz.silabas(juiz.normalizar(fala["texto"])) / 7.5)
+                if alvo < len(x) / sr:
+                    x, sr = falar(fala, sem, curva, b.get("guia"), b, round(alvo, 3))
+                    x = aparar(x, sr)
             fator = float(np.clip(len(x) / sr / janela, 0.9, 1.3))
             x = ritmo(x, sr, fator)
             t = julgar(x, sr, fala, ator, janela, b) | {"semente": sem, "ritmo": round(fator, 2)}
