@@ -24,7 +24,8 @@ v2. Não é serviço da lib: projeto próprio do compose, nunca liga sozinho. Os
 (`scripts/treino/gemma3`), no PowerShell.
 
 Os pesos ficam num volume (`treino-gemma3-pesos`, 30 GB), não numa pasta do Windows: medido em
-2026-12-14, o volume lê a 0,52 GB/s e a pasta do Windows montada no contêiner, a 0,15 GB/s. A imagem tem 11,9 GB. Preparo, uma vez, com os pesos já em
+2026-12-14, o volume lê a 0,52 GB/s e a pasta do Windows montada no contêiner, a 0,15 GB/s. A imagem tem 11,9 GB. No contêiner o passo leva 26,4 s
+(25,5 s no Windows), com pico de 8,94 GiB. Preparo, uma vez, com os pesos já em
 `D:/Projetos/transcritor-dados/modelos` (no Git Bash):
 
 ```bash

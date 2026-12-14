@@ -664,8 +664,12 @@ pareado, 2.000 sorteios, 95%): +0,079 contra o v1 no Ollama (+0,028 a +0,133); +
 
 **Resultado:** empata com o Mistral fora da série de treino, com menos sinceras marcadas por engano. **Fica como teste**
 (`gemma3-intencao-v2` no Ollama, ao lado do v1); o padrão da lib não mudou: os termos da API gratuita da NVIDIA (versão de
-2025-09-19) só permitem teste e avaliação, não produção. No Ollama ainda não foi
-medido.
+2025-09-19) só permitem teste e avaliação, não produção. No Ollama
+(2026-12-14, Q4_K_M): MUStARD++ 0,865, 50/60 sarcásticas e 17/60 sinceras no corte 0,5, 0,52 s por fala; contra o v1 no
+Ollama, +0,079 (95%: +0,032 a +0,128).
+
+**No Docker (2026-12-14):** contêiner `treino-gemma3`, 20 passos a 26,4 s e pico de 8,94 GiB, como no Windows;
+`docker stop` gravou no passo 11 e saiu em 30 s, e `docker start` continuou do passo 11.
 
 ## 4e. Juiz automático da atuação (2026-12-10)
 
