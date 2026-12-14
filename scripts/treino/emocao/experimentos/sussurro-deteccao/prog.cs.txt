@@ -1,0 +1,47 @@
+// args: medir lista.tsv(id pcm ini fim grupo normal) saida.tsv | refs pasta: regra e referências pelo código da lib (8 kHz)
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Transcritor.Dublagem;
+var C = CultureInfo.InvariantCulture;
+if (args[0] == "refs")
+{
+    foreach (var k in new[] { "f0", "f4", "f5", "f7" })
+    {
+        byte[] L(string v) => File.ReadAllBytes(Path.Combine(args[1], $"{k}.{v}.wav"));
+        double Dif(byte[] a, byte[] b) { var (x, _) = VozGerada.Amostras(a); var (y, _) = VozGerada.Amostras(b); return x.Length != y.Length ? -Math.Abs(x.Length - y.Length) : x.Zip(y, (p, q) => Math.Abs(p - q)).Max(); }
+        Console.WriteLine($"{k}: n2 maior diferença {Dif(Sussurro.ComInterpretacao(L("A"), L("T")), L("2"))} de 32768; n1 {Dif(Sussurro.ComMaisAr(L("A")), L("1"))}; A refeita {Sussurro.Subidas.Min(s => Math.Abs(Dif(Sussurro.DaVoz(L("N"), s), L("A"))))}");
+    }
+    return;
+}
+if (args[0] == "tempos")
+{
+    using var arq = File.OpenRead(args[1]); var boca = BocaOriginal.DePcm(arq, 8000); arq.Position = 0; var by = File.ReadAllBytes(args[1]); var pc = new short[by.Length / 2]; Buffer.BlockCopy(by, 0, pc, 0, pc.Length * 2);
+    var fr = System.Text.Json.JsonSerializer.Deserialize<Transcritor.Core.Modelos.ResultadoTranscricao>(File.ReadAllText(args[2]), Transcritor.Core.JsonTranscricao.Opcoes)!.Frases; var no = Dublador.NoSomDelas(fr, boca);
+    for (var i = 0; i < fr.Count; i++) if (fr[i].Inicio != no[i].Inicio) Console.WriteLine($"mudou {fr[i].Texto}: {fr[i].Inicio:0.00}-{fr[i].Fim:0.00} → {no[i].Inicio:0.00}-{no[i].Fim:0.00}");
+    if (args.Length > 3) { var z = Dublador.ComecosPelaLegenda(no, Transcritor.Core.Legendas.LegendaSrt.Ler(File.ReadAllText(args[3]))); Console.WriteLine($"{z.Count} começos pela legenda, {z.Sum(q => q.Fim - q.Inicio):0.0} s: " + string.Join(" ", z.Select(q => $"{q.Inicio:0.00}-{q.Fim:0.00}"))); }
+    foreach (var gr in fr.Where(q => q.Texto is "Guys!" or "Run!" or "Settler!")) { var x = pc[(int)(gr.Inicio * 8000)..(int)(Math.Max(gr.Fim, gr.Inicio + .5) * 8000)]; Console.WriteLine($"{gr.Texto} {gr.Inicio} tom da lib {(Entonacao.Tom(x, 8000) is { } t ? Math.Pow(2, t / 12).ToString("0") : "nulo")} Hz, com tom {Entonacao.FracaoComTom(x, 8000):0.00}"); }
+    return;
+}
+if (args[0] == "grito")
+{
+    // pcm 8 kHz, dublagem.json: volume e tom de cada fala acima do normal do personagem, com as contas da lib
+    var by = File.ReadAllBytes(args[1]); var pc = new short[by.Length / 2]; Buffer.BlockCopy(by, 0, pc, 0, pc.Length * 2);
+    var el = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[2])).RootElement.EnumerateArray().ToList();
+    short[] Tr(System.Text.Json.JsonElement q) => pc[Math.Min(pc.Length, (int)(q.GetProperty("inicio").GetDouble() * 8000))..Math.Min(pc.Length, (int)(q.GetProperty("fim").GetDouble() * 8000))];
+    var qm = el.Select(q => q.GetProperty("falante").ValueKind == System.Text.Json.JsonValueKind.Number ? q.GetProperty("falante").GetInt32() : 0).ToList();
+    var md = EmocaoFalas.Medidas([.. el.Select(q => q.GetProperty("texto").GetString()!)], [.. el.Select(q => VozGerada.Nivel(Tr(q), 8000))], [.. el.Select(q => Entonacao.Tom(Tr(q), 8000))], [.. el.Select(q => q.GetProperty("fim").GetDouble() - q.GetProperty("inicio").GetDouble())], qm);
+    File.WriteAllLines(args[3], el.Select((q, n) => string.Join('\t', q.GetProperty("inicio").GetDouble().ToString(C), qm[n], md[n].VolumeDb?.ToString(C) ?? "nan", md[n].TomSemitons?.ToString(C) ?? "nan", q.TryGetProperty("emocao", out var e) ? e.GetString() ?? "-" : "-", q.GetProperty("original").GetString())));
+    return;
+}
+if (args[0] == "vibra") { File.WriteAllLines(args[2], File.ReadLines(args[1]).AsParallel().AsOrdered().Select(l => { var (x, t) = VozGerada.Amostras(File.ReadAllBytes(l)); return $"{Entonacao.FracaoVibrando(x, t)?.ToString("0.####", C) ?? "nan"}\t{Entonacao.FracaoComTom(x, t)?.ToString("0.####", C) ?? "nan"}"; })); return; }
+var f = File.ReadLines(args[1]).Select(l => l.Split('\t')).ToList();
+var pcms = f.Select(p => p[1]).Distinct().ToDictionary(p => p, File.ReadAllBytes);
+var tom = new double?[f.Count]; var ar = new double?[f.Count];
+Parallel.For(0, f.Count, n =>
+{
+    var p = f[n]; var b = pcms[p[1]]; var a = double.Parse(p[2], C); var z = double.Parse(p[3], C);
+    var de = (long)(a * 8000) * 2; var t = (int)Math.Min(b.Length - de, (long)(int)((z - a) * 8000) * 2); if (t <= 0) return;
+    var x = MemoryMarshal.Cast<byte, short>(b.AsSpan((int)de, t)); tom[n] = Entonacao.FracaoComTom(x, 8000); ar[n] = Entonacao.Ar(x, 8000);
+});
+var rel = EmocaoFalas.AcimaDoNormal(ar, f.Select(p => int.Parse(p[4], C)).ToList());
+File.WriteAllLines(args[2], f.Select((p, n) => string.Join('\t', p[0], tom[n]?.ToString("0.###", C) ?? "nan", rel[n]?.ToString("0.#", C) ?? "nan", EmocaoFalas.Sussurra(tom[n], rel[n], double.Parse(p[3], C) - double.Parse(p[2], C)) ? 1 : 0)));

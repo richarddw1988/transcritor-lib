@@ -1,0 +1,16 @@
+// Regra do sussurro com o código da lib. args: lista.tsv (id, pcm da voz separada, taxa, ini, fim, grupo, pcm central 8 kHz, normal 0/1) saida.tsv
+using System.Globalization;
+using Transcritor.Dublagem;
+var C = CultureInfo.InvariantCulture;
+var f = File.ReadLines(args[0]).Select(l => l.Split('\t')).ToList();
+var cache = new System.Collections.Concurrent.ConcurrentDictionary<string, short[]>();
+short[] P(string a) => cache.GetOrAdd(a, k => { var b = File.ReadAllBytes(k); var x = new short[b.Length / 2]; Buffer.BlockCopy(b, 0, x, 0, x.Length * 2); return x; });
+var m = f.AsParallel().AsOrdered().Select(p =>
+{
+    var (a, z) = (double.Parse(p[3], C), double.Parse(p[4], C)); var c = P(p[6]); var de = Math.Min(c.Length, (int)(a * 8000));
+    var (tom, ar) = Dublador.SussurroNoTrecho(P(p[1]), int.Parse(p[2], C), a, z);
+    return (Tom: tom, Ar: ar, Vol: VozGerada.Nivel(c.AsSpan(de, Math.Min(c.Length, (int)(z * 8000)) - de), 8000), D: z - a);
+}).ToList();
+var g = f.Select(p => int.Parse(p[5], C)).ToList();
+var ar = EmocaoFalas.AcimaDoNormal([.. m.Select(q => q.Ar)], g); var vol = EmocaoFalas.AcimaDoNormal([.. m.Select(q => q.Vol)], g);
+File.WriteAllLines(args[1], f.Select((p, n) => string.Join('\t', p[0], m[n].Tom?.ToString("0.###", C) ?? "nan", ar[n]?.ToString("0.#", C) ?? "nan", vol[n]?.ToString("0.#", C) ?? "nan", EmocaoFalas.Sussurra(m[n].Tom, ar[n], m[n].D, vol[n], true) ? 1 : 0)));
