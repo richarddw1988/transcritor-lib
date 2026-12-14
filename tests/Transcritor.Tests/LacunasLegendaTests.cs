@@ -313,6 +313,33 @@ public sealed class LacunasLegendaTests
     }
 
     [Fact]
+    public void Troca_de_quatro_palavras_no_meio_da_legenda_fica_com_a_legenda()
+    {
+        // Derry, 4:57: o Whisper ouviu "meet dead" (dublado "Gosta de encontrar os mortos"). O "the" dele casa com o 2º da
+        // legenda, colado em "biggest", e não com o 1º.
+        var itens = LegendaSrt.Ler("""
+            1
+            00:04:57,047 --> 00:04:59,424
+            It likes the meat
+            that has the biggest dreams,
+            """);
+        var palavras = new List<Palavra>
+        {
+            new(" It", 296.9, 297.05, 0.95), new(" likes", 297.05, 297.31, 0.98), new(" to", 297.31, 297.47, 0.99),
+            new(" meet", 297.47, 297.67, 0.95), new(" dead.", 297.67, 297.91, 0.51), new(" It's", 297.93, 298.07, 0.76),
+            new(" the", 298.07, 298.19, 0.99), new(" biggest", 298.19, 298.49, 0.99), new(" dreams,", 298.49, 298.9, 0.9),
+        };
+
+        var corrigidas = LacunasLegenda.Corrigir(itens, palavras);
+
+        Assert.Equal(" It likes the meat that has the biggest dreams,", string.Concat(corrigidas.Select(p => p.Texto)));
+        Assert.Equal("dead.", corrigidas[4].Ouvida);
+
+        // Sem palavra que casa depois, ou com tamanhos bem diferentes, fica o que o Whisper ouviu.
+        Assert.Equal(palavras.Take(6), LacunasLegenda.Corrigir(itens, [.. palavras.Take(6)]));
+    }
+
+    [Fact]
     public void Palavra_solta_do_Whisper_longe_da_fala_da_lugar_a_da_legenda()
     {
         // Derry: "Hey," em 541,9 (canal central mudo) e "what's wrong?" em 545,0; a legenda põe "Hey, what's wrong?" em 544,9.

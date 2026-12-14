@@ -1,0 +1,35 @@
+# Treino do gemma3 12B no Docker (aparece no Docker Desktop como treino-gemma3). Uso e preparo: README.md desta pasta.
+# Não sobe com os serviços da lib: é outro projeto do compose e nunca liga sozinho.
+name: treino-gemma3
+
+services:
+  treino:
+    build: .
+    image: transcritor/treino-gemma3:torch2.9.1
+    container_name: treino-gemma3
+    restart: "no"
+    stop_grace_period: 20m   # termina o passo (ou a avaliação, ~12 min) e salva antes de parar
+    shm_size: 1gb
+    environment:
+      VERSAO: ${VERSAO:-v3}
+      OPCOES: ${OPCOES:---guardar 352}
+    volumes:
+      - pesos:/pesos:ro
+      - treinos:/treinos
+      - ../../..:/repo:ro
+      - ${TRANSCRITOR_DADOS:-../../../dados}/testes/intencao:/intencao:ro
+      - ${TRANSCRITOR_DADOS:-../../../dados}/treinos/gemma3:/saida
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  pesos:
+    name: treino-gemma3-pesos
+    external: true   # criado uma vez no preparo (README)
+  treinos:
+    name: treino-gemma3-treinos

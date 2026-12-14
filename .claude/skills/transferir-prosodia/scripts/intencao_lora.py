@@ -2,7 +2,8 @@
 mesmo pedido e na mesma saída do intencao_exemplos.py (chance dos dígitos 1–6 no 1º token), para comparar com o
 Mistral e com o gemma3 do Ollama em auc_intencao.py. Sem --lora mede o gemma3 completo sem adaptador.
 
-  dados/gemma3/.venv/Scripts/python -X utf8 intencao_lora.py <saida.json> <roteiro.json> [...] [--lora <pontos/passo-N>]
+  intencao_lora.py <saida.json> <roteiro.json> [...] [--lora <pontos/passo-N>]
+Roda no contêiner treino-gemma3: comando em scripts/treino/gemma3/README.md, "Medir e converter no contêiner".
 Ocupa ~8 GiB da GPU: descarregue o Ollama antes (keep_alive 0) e pare o Speaches (skill gpu-compartilhada)."""
 import json, os, sys, time
 
@@ -14,7 +15,7 @@ sys.path.insert(0, AQUI)
 from intencao_formato import INTENCOES, SISTEMA, usuario  # noqa: E402
 from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: E402
 
-MOD = "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it"
+MOD = os.environ.get("GEMMA3_PESOS", "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it")  # no contêiner: /pesos/gemma-3-12b-it
 a = sys.argv[1:]
 LORA = a[a.index("--lora") + 1] if "--lora" in a else None
 pos = [x for k, x in enumerate(a) if not x.startswith("--") and (k == 0 or a[k - 1] != "--lora")]
@@ -30,7 +31,10 @@ modelo.eval()
 
 itens = []
 for r in ROTEIROS:
-    itens += json.load(open(os.path.join(json.load(open(r, encoding="utf-8"))["saida"], "itens.json"), encoding="utf-8"))
+    pasta = json.load(open(r, encoding="utf-8"))["saida"]
+    if not os.path.isdir(pasta):  # no contêiner o caminho do Windows não existe: os itens ficam ao lado do roteiro
+        pasta = os.path.dirname(os.path.abspath(r))
+    itens += json.load(open(os.path.join(pasta, "itens.json"), encoding="utf-8"))
 saida, tempos = {}, []
 with torch.no_grad():
     for k, it in enumerate(itens):

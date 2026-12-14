@@ -115,6 +115,12 @@ public sealed record MedidasFala
 
     /// <summary>Semelhança do timbre (ECAPA) com as outras falas do mesmo personagem na dublagem (−1 a 1).</summary>
     public double? Timbre { get; init; }
+
+    /// <summary>
+    /// Tempo (ms) em que a voz dublada cai de 6 a 20 dB abaixo do normal dela no fim da fala; nulo sem a trilha só da voz
+    /// ou com a fala colada na seguinte.
+    /// </summary>
+    public double? QuedaFinal { get; init; }
 }
 
 /// <summary>
