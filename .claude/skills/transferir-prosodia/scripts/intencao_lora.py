@@ -2,8 +2,8 @@
 mesmo pedido e na mesma saída do intencao_exemplos.py (chance dos dígitos 1–6 no 1º token), para comparar com o
 Mistral e com o gemma3 do Ollama em auc_intencao.py. Sem --lora mede o gemma3 completo sem adaptador.
 
-  dados/gemma3/.venv/Scripts/python -X utf8 intencao_lora.py <saida.json> <roteiro.json> [...] [--lora <pontos/passo-N>]
-No contêiner treino-gemma3 (sem o ambiente do Windows): scripts/treino/gemma3/README.md, "No Docker".
+  intencao_lora.py <saida.json> <roteiro.json> [...] [--lora <pontos/passo-N>]
+Roda no contêiner treino-gemma3: comando em scripts/treino/gemma3/README.md, "Medir e converter no contêiner".
 Ocupa ~8 GiB da GPU: descarregue o Ollama antes (keep_alive 0) e pare o Speaches (skill gpu-compartilhada)."""
 import json, os, sys, time
 

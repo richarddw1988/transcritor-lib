@@ -1,6 +1,6 @@
 """Grava uma cópia do gemma3 12B já quantizada em 4 bits (nf4, bitsandbytes) ao lado dos pesos completos
 (<modelo>-nf4, 7,3 GB). Carregar o bf16 quantizando na hora passa de 20 GiB na placa de 12 GB; a cópia carrega com
-7,3 GiB. Uma vez só, depois de baixar:  dados/gemma3/.venv/Scripts/python -X utf8 scripts/treino/gemma3/quantizar.py"""
+7,3 GiB. Uma vez só, depois de baixar; comando no README.md, "No Docker"."""
 import glob, os, shutil
 
 import torch

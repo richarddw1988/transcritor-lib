@@ -671,6 +671,10 @@ Ollama, +0,079 (95%: +0,032 a +0,128).
 **No Docker (2026-12-14):** contêiner `treino-gemma3`, 20 passos a 26,4 s e pico de 8,94 GiB, como no Windows;
 `docker stop` gravou no passo 11 e saiu em 30 s, e `docker start` continuou do passo 11.
 
+**Apagados (2026-12-14, OK do usuário):** a cópia dos pesos no D: (30 GB; fica a do volume `treino-gemma3-pesos`), o
+ambiente `dados/gemma3/.venv` (trocado pelo contêiner), o `estado.pt` e os pontos 352 e 704 do v2. Ficam os pontos 1405 (o
+escolhido) e 1056; refazer os outros = treinar de novo até o passo 704 (~6 h de GPU).
+
 ## 4e. Juiz automático da atuação (2026-12-10)
 
 Pedido do usuário: melhorar a emoção sem ele precisar ouvir e marcar. Regra: o juiz aprende só com os pares DUAL (ator

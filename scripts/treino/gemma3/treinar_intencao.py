@@ -6,9 +6,9 @@ intenções (probs). A perda é a divergência KL entre a chance dos dígitos 1�
 Modelo em 4 bits (QLoRA, nf4), LoRA nas camadas do texto (q/k/v/o e MLP), checkpointing do Hugging Face, logits só do
 último token. 10% das falas (por id) ficam para a avaliação.
 
-  dados/gemma3/.venv/Scripts/python -X utf8 scripts/treino/gemma3/treinar_intencao.py <pasta do treino>
+  treinar_intencao.py <pasta do treino>
       [--epocas 2] [--acumular 8] [--rank 16] [--lr 1e-4] [--guardar 200] [--retomar] [--teste 20]
-No Docker: ver README.md (contêiner treino-gemma3).
+Roda no contêiner treino-gemma3: ver README.md, "No Docker".
 <pasta do treino>: grava pontos/passo-N (adaptador peft), logs/treinar.log, avaliacao.json (KL, acerto do rótulo
 principal do professor e AUC do não literal = 1 − p(sincero) contra o dele) e, a cada 25 passos, estado.pt. Crie o
 arquivo PAUSAR nessa pasta para soltar a GPU no próximo estado salvo; --retomar continua dele."""
