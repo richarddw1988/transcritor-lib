@@ -10,7 +10,7 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
-M = "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it"
+M = os.environ.get("GEMMA3_PESOS", "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it")
 PONTO, SAIDA = sys.argv[1], sys.argv[2]
 os.makedirs(SAIDA, exist_ok=True)
 cfg = json.load(open(os.path.join(PONTO, "adapter_config.json"), encoding="utf-8"))

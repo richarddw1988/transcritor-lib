@@ -6,7 +6,7 @@ import glob, os, shutil
 import torch
 from transformers import AutoModelForCausalLM, BitsAndBytesConfig
 
-M = "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it"
+M = os.environ.get("GEMMA3_PESOS", "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it")
 S = M + "-nf4"
 m = AutoModelForCausalLM.from_pretrained(M, dtype=torch.bfloat16, device_map={"": 0}, quantization_config=BitsAndBytesConfig(
     load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.bfloat16))

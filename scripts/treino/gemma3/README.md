@@ -11,11 +11,43 @@ Ambiente próprio: `dados/gemma3/.venv` (torch 2.9.1 cu128, transformers 5.0, pe
 | Script | O que faz |
 |---|---|
 | `quantizar.py` | Uma vez: grava `<modelo>-nf4` (7,3 GB). Quantizar na hora passa de 20 GiB na placa e o Windows joga pesos na memória do sistema (80–800 s por passo). |
-| `treinar_intencao.py <pasta> [--teste 20]` | QLoRA r16 nas camadas de texto (65,5 M pesos), mesmo pedido do `intencao_exemplos.py` (`intencao_formato.py`), perda KL entre a chance dos dígitos 1–6 e a do Mistral; 10% para avaliação (KL, acerto, AUC do não literal). Pico 8,9 GiB, 28 s por passo de 8 falas. |
+| `treinar_intencao.py <pasta> [--retomar] [--guardar 352] [--teste 20]` | Desde o v2 soma os rótulos do Mistral (1.463 falas) e os do Nemotron 3 Ultra (4.758). A cada 25 passos grava `estado.pt`; o arquivo `PAUSAR` na pasta do treino solta a GPU e `--retomar` continua do mesmo passo. QLoRA r16 nas camadas de texto (65,5 M pesos), mesmo pedido do `intencao_exemplos.py` (`intencao_formato.py`), perda KL entre a chance dos dígitos 1–6 e a do Mistral; 10% para avaliação (KL, acerto, AUC do não literal). Pico 8,9 GiB, 28 s por passo de 8 falas. |
 
 Medir depois: `.claude/skills/transferir-prosodia/scripts/intencao_lora.py` (mesma saída do Ollama, com `--lora
 <pasta>/pontos/passo-N`) e `auc_intencao.py` (MUStARD++). Pare o Speaches e descarregue o
 Ollama antes (skill `gpu-compartilhada`).
+
+## No Docker (`treino-gemma3`)
+
+Para ver o treino no Docker Desktop, com o andamento na aba de logs. Mesmas versões do ambiente do Windows que treinou o
+v2. Não é serviço da lib: projeto próprio do compose, nunca liga sozinho. Os comandos rodam nesta pasta
+(`scripts/treino/gemma3`), no PowerShell.
+
+Os pesos ficam num volume (`treino-gemma3-pesos`, 30 GB), não numa pasta do Windows: medido em
+2026-12-14, o volume lê a 0,52 GB/s e a pasta do Windows montada no contêiner, a 0,15 GB/s. A imagem tem 11,9 GB. Preparo, uma vez, com os pesos já em
+`D:/Projetos/transcritor-dados/modelos` (no Git Bash):
+
+```bash
+docker compose build
+docker volume create treino-gemma3-pesos
+cd /d/Projetos/transcritor-dados/modelos && tar cf - --exclude=.cache gemma-3-12b-it gemma-3-12b-it-nf4 | \
+  MSYS_NO_PATHCONV=1 docker run --rm -i -v treino-gemma3-pesos:/pesos alpine tar xf - -C /pesos
+```
+
+Antes de treinar, libere a GPU (skill `gpu-compartilhada`). A versão é o nome da pasta em `dados/treinos/gemma3`:
+
+```powershell
+$env:VERSAO = 'v3'; docker compose up -d
+```
+
+- **Pausar:** botão de parar do Docker Desktop ou `docker stop treino-gemma3`. Ele termina o passo, salva e sai (até
+  ~1 min; até ~12 min se estiver numa avaliação). O arquivo `dados/treinos/gemma3/<versão>/PAUSAR` também vale, mas só a
+  cada 25 passos (~11 min).
+- **Continuar:** `docker start treino-gemma3` (apague o `PAUSAR` antes, se usou).
+- **Resultado:** o treino grava no volume `treino-gemma3-treinos`; ao parar ou terminar, pontos, logs e avaliação são
+  copiados para `dados/treinos/gemma3/<versão>`.
+- **Teste curto:** `$env:VERSAO = 'teste'; $env:OPCOES = '--teste 20'; docker compose up`.
+- **Numa worktree**, `dados/` fica em outro lugar: defina `$env:TRANSCRITOR_DADOS = 'F:/Projeto/transcritor-lib/dados'`.
 
 ## Levar ao Ollama (`gemma3-intencao`, 2026-12-09)
 
