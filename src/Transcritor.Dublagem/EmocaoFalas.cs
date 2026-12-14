@@ -74,13 +74,33 @@ internal static class EmocaoFalas
     internal const double SussurroDuracaoMinima = 0.8;
 
     /// <summary>
+    /// O mesmo limite quando a voz foi medida já separada do fundo: sem a música, a fala curta que o ator não sussurra
+    /// quase nunca fica sem tom. Em pedaços de 0,3 a 0,7 s das falas da régua, 0,10 na voz separada marca por engano 0,9 a
+    /// 1,0% (o 0,05 no canal central, 1,3 a 1,6%) e acha 34 a 42 dos 75 sussurros (29 a 42). Pega "that could stop it.",
+    /// do Derry, que se perdia com 0,06.
+    /// </summary>
+    internal const double SussurroSemTomSeparada = 0.10;
+
+    /// <summary>
     /// O ator sussurra: pouca fração com tom (<see cref="Entonacao.FracaoComTom"/>) para o ar que a voz tem acima do normal
     /// do personagem. Calibrada em falas que a legenda para surdos de How I Met Your Mother marca "(whispering)", contra as
     /// outras dos mesmos 84 episódios: acha 54 de 74 e marca 3,8% das outras; só a fração abaixo de 0,2 achava 49 e marcava
-    /// 4,5%. HNR e volume não somam nada (docs/modelos.md).
+    /// 4,5%. HNR não soma nada, e o volume só serve de teto: fala <see cref="GritoSoPeloVolumeDb"/> acima do normal do
+    /// personagem é grito, não sussurro ("Run!", do Derry, fica sem tom na voz separada; nenhum sussurro da régua passa de
+    /// 6,4 dB). Com <paramref name="vozSeparada"/> as medidas vêm da voz sem o fundo, que acha mais e erra menos: 54 de 75 e
+    /// 1,9% das outras, contra 51 e 3,1% no canal central, nas mesmas falas (docs/modelos.md).
     /// </summary>
-    internal static bool Sussurra(double? comTom, double? arRelativo, double duracao) =>
-        comTom < (duracao < SussurroDuracaoMinima ? SussurroSemTom : Math.Max((arRelativo ?? 0) / SussurroArPorTom, SussurroSemTom));
+    internal static bool Sussurra(
+        double? comTom, double? arRelativo, double duracao, double? volumeRelativo = null, bool vozSeparada = false)
+    {
+        if (volumeRelativo >= GritoSoPeloVolumeDb)
+        {
+            return false;
+        }
+
+        var curta = vozSeparada ? SussurroSemTomSeparada : SussurroSemTom;
+        return comTom < (duracao < SussurroDuracaoMinima ? curta : Math.Max((arRelativo ?? 0) / SussurroArPorTom, SussurroSemTom));
+    }
 
     /// <summary>
     /// A entrega como o ator a fez, sem perguntar ao texto (<see cref="OpcoesDublagem.EntregaDoAtor"/>): sussurro pela
