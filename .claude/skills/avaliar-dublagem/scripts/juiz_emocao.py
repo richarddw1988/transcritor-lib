@@ -86,9 +86,13 @@ def relativo(x, grupo):
 
 def carregar_falas(titulos, minimo, versoes):
     """Falas de dublagens inteiras: janela e personagem do .dublagem.json, vozes voz_<nome>.pcm da pasta."""
-    falas = []
+    falas, usados = [], set()
     for pasta, dub in titulos:
-        nome = os.path.basename(os.path.normpath(pasta))
+        partes = os.path.normpath(os.path.abspath(pasta)).split(os.sep)
+        nome = partes[-2] if partes[-1] == "medir" and len(partes) > 1 else partes[-1]  # AVAL/medir -> AVAL
+        while nome in usados:  # o personagem é título:falante, então o título precisa ser único
+            nome += "+"
+        usados.add(nome)
         for i, f in enumerate(json.load(open(dub, encoding="utf-8-sig"))):
             if f.get("falante") is None or f["fim"] - f["inicio"] < minimo:
                 continue

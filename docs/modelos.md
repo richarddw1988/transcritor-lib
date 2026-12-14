@@ -2139,7 +2139,7 @@ inteiras da lib (amostra do personagem, não da fala) ou bancadas com a amostra 
 **Uso e limites:** mede se a voz acompanha a interpretação profissional, não se soa natural, e não substitui a escuta
 de defeitos (sílaba a mais, palavra trocada). Diferença menor que ~0,08 entre versões não aparece com 156 falas.
 Decisão: **adotado como régua de versão** (fora da lib); próxima medida: o teste das amostras calmas
-(`dados/leitura-voz/calmas/teste1`). Dados: `dados/testes/juiz-emocao`.
+(`dados/leitura-voz/calmas/teste1`). Dados: `dados/testes/juiz-emocao`. Conferido no PC (Windows, CPU, `.venv-medidas` + `.venv-dim`): 624 trechos em 189 s, mesmas notas.
 
 ### Sincronia labial (boca seguindo a voz dublada)
 
