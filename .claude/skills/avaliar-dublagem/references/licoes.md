@@ -318,6 +318,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
   ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela:
   abaixo de 0,8 s só conta a falta de tom.
+- **Todo prompt para a IA termina perguntando o que melhorar** para chegar ao resultado (pedido do usuário, 2026-12-14), depois do
+  JSON, para a opinião não puxar as respostas. Trate as sugestões como hipótese: confira com a chave e com medida.
 - **`inicio` e `fim` do `.dublagem.json` são os da voz dublada, não os da boca do ator** (2026-12-14): medir o ator neles fez 3
   falas em voz plena ("Oh.", "Come.", "Come on, keep up.") parecerem sussurro sem etiqueta. Para medir o ator, use os
   tempos da transcrição.

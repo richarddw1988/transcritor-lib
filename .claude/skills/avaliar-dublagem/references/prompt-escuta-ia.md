@@ -42,7 +42,7 @@ Se não ouvir um ponto com segurança, use `null` e diga em `motivo` o que imped
 {TABELA}
 
 ## Formato da resposta
-Só um JSON: uma lista com um item para cada um dos {N} trechos, na ordem da tabela.
+Primeiro, um JSON: uma lista com um item para cada um dos {N} trechos, na ordem da tabela.
 
 ```json
 [
@@ -60,3 +60,13 @@ Só um JSON: uma lista com um item para cada um dos {N} trechos, na ordem da tab
   }
 ]
 ```
+
+## Depois do JSON: o que melhorar
+Responda ao JSON inteiro primeiro. Depois, fora dele, escreva em texto curto:
+
+1. **O que falta para o resultado**: a fala dublada deve soar como a pessoa do personagem, com a emoção, o volume e o ritmo do ator, natural como na dublagem profissional. O que ainda separa as melhores versões disso?
+2. **O que melhorar, em ordem de importância**: até 5 pontos. Em cada um, diga o trecho e a versão (A ou B), o que você ouviu e o que mudaria no som.
+3. **Como você corrigiria**: se souber uma técnica para isso, descreva. Diga se é algo que você ouviu ou um palpite.
+4. **O que já está bom** e não deve mudar.
+
+Baseie tudo no que ouviu neste mp3. Não invente medidas nem dê nota a trecho que não ouviu bem.
