@@ -18,6 +18,7 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
 | Adaptador de emoção v8–v16 (LoRA, 2026-12-03 a 2026-12-09) | idem (v12–v16 com o codificador da curva do ator, `curva.py`) | resíduo e risadas (v8), risada do ator (v9), grito (v10), curva do ator em marcas (v11) e contínua (v12), ritmo (v13), qualidade de voz (v14), pausa (v15), volume na palavra (v16) | **não adotados** (escuta escolheu o v14 em 4:18a/b; v16 satura nas falas do ator); seção 4 | não | 40 MB + codificador | idem; índice em `dados/treinos/LEIAME.md` |
 | Adaptador de emoção v17 (LoRA, 2026-12-09) | idem, codificador da curva do v15 | curva do **ator em inglês** como entrada (como a lib manda), alvo a fala PT profissional; 2572 pares de 16 títulos | **em uso** desde 2026-12-10 (escolhido em 6 de 15 falas na escuta, contra 1 do v7; melhor em ritmo/pausa e ênfase; o usuário trocou o padrão sem ouvir uma cena inteira) | sim (`modelos/emocao-v17`; volume `emocao/v17`; treino em `dados/treinos/omnivoice/v17/lora_r/passo-500` = passo 1500) | 39 MB | v17 abaixo |
+| Adaptador de emoção v20 (LoRA, 2026-12-14) | v17 | sussurro: 98 falas sussurradas da dublagem com referência sussurrada como a da lib | **não adotado** (juiz 40/66 contra 54/66 do v17; fim seco) | não | 40 MB | `experimentos/v20` |
 | Detector de risada v1–v5 (do zero, 2026-12-01 a 12-03) | nenhuma (CNN de ~60 mil parâmetros) | achar a risada do ator para manter no fundo | **em uso**: v4 e v5 juntos, limiar 0,7 (seção 4b) | `src/Transcritor.Dublagem/Recursos/risada.bin` (roda na lib, sem serviço) | < 1 MB | [scripts/treino/risada](../scripts/treino/risada) |
 | Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **em uso** (`GeneroCalibrado`, ligado por padrão desde 2026-12-09); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
 | MOSS-TTS v1.5 + LoRA com a curva do ator (2026-12-08) | `OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5` | intensidade e tom na palavra do ator | **não adotado** (ver 4c: a curva é ignorada) | não | 143 MB por ponto (com o otimizador) | [scripts/treino/moss](../scripts/treino/moss/README.md) |
@@ -460,6 +461,27 @@ neurônios por cima (6.240 frases no treino, 4 min de emotion2vec na GPU). AUC n
 nas marcadas (pesando as afirmações de volta à proporção real, 10,6 por pergunta). Não ligado na lib: a legenda com
 "?" (`Dublador.PerguntasPelaLegenda`) segue sendo o único jeito. Provável teto do rótulo: muita frase com "?" na
 legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
+
+**v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
+pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real
+(`treinar.py --pares-extras sussurros.pt --repetir-extras 2`, cerca de 10% dos pares). Alvo = fala sussurrada da dublagem;
+referência = outra fala da mesma pessoa feita como a lib faz (`Sussurro.DaVoz` + frase fixa desenhada com "whisper").
+Dos 179 sussurros filtrados, 98 (3,1 min) acharam a mesma voz (ECAPA normalizada por vozes de outros títulos, cerca de 6% de
+pares errados esperados); 109 das 110 referências são de homem. Receita em `scripts/treino/emocao/experimentos/v20`.
+
+| 11 falas sussurradas do Derry, 6 sementes | Aprovadas no juiz | Vibração | Agudo (dB) | Grave (dB) |
+|---|---|---|---|---|
+| v17 | 54/66 | 0,42 | −11,1 | −5,4 |
+| v20 passo 500 | 40/66 | — | — | — |
+| v20 passo 1000 | 34/66 | — | — | — |
+| v20 passo 1500 | 40/66 | 0,58 | −12,9 | −2,9 |
+| dublagem profissional | — | 0,43 | −16,8 | −1,5 |
+
+Agudo e grave = energia de 4–7,5 kHz e de 100–600 Hz sobre o total. O timbre andou na direção da profissional, mas a voz passou
+a terminar seca (fim abrupto em 20 das 66 gerações no passo 1500, 6 no v17). Causa provável, não provada: 51 dos 98 alvos não terminavam em silêncio e
+foram cortados com descida de 60 ms e 120 ms de zeros. Numa próxima, só alvos com fim limpo. A profissional vibra tanto quanto o
+v17: vibração baixa não é o alvo. A bancada das 93 falas comuns não foi rodada, porque nenhum ponto passou na do sussurro.
+As 11 falas são de um episódio que o v17 viu no treino.
 
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 

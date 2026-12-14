@@ -1,0 +1,13 @@
+// args: pasta_entrada pasta_saida [subidas] -> cada *.wav vira a amostra sussurrada da lib (Sussurro.DaVoz), subida 1 ou todas
+using System.Globalization;
+using Transcritor.Dublagem;
+var subidas = args.Length > 2 ? Sussurro.Subidas : [1.0];
+Directory.CreateDirectory(args[1]);
+Parallel.ForEach(Directory.GetFiles(args[0], "*.wav"), new ParallelOptions { MaxDegreeOfParallelism = 8 }, f =>
+{
+    foreach (var s in subidas)
+    {
+        var nome = Path.GetFileNameWithoutExtension(f) + (subidas.Length > 1 ? "." + s.ToString(CultureInfo.InvariantCulture) : "");
+        File.WriteAllBytes(Path.Combine(args[1], nome + ".wav"), Sussurro.DaVoz(File.ReadAllBytes(f), s));
+    }
+});
