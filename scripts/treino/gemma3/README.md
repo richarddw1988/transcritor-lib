@@ -50,6 +50,21 @@ $env:VERSAO = 'v3'; docker compose up -d
 - **Teste curto:** `$env:VERSAO = 'teste'; $env:OPCOES = '--teste 20'; docker compose up`.
 - **Numa worktree**, `dados/` fica em outro lugar: defina `$env:TRANSCRITOR_DADOS = 'F:/Projeto/transcritor-lib/dados'`.
 
+### Medir e converter no contêiner
+
+Sem o ambiente do Windows nem os pesos no `D:`. Medir um ponto (GPU, ~2 min; em 2026-12-14 deu os mesmos números do
+Windows):
+
+```powershell
+docker compose run --rm treino python -X utf8 /repo/.claude/skills/transferir-prosodia/scripts/intencao_lora.py /saida/v2-nemotron/resultados/1405.json /intencao/mustard/roteiro.json --lora /saida/v2-nemotron/pontos/passo-1405
+```
+
+Para levar ao Ollama, os passos 1 e 2 da seção seguinte (só CPU, ~7 min); o GGUF sai em `dados/llama.cpp/tmp`:
+
+```powershell
+docker compose run --rm -e CUDA_VISIBLE_DEVICES=-1 -v "F:/Projeto/transcritor-lib/dados/llama.cpp:/llama" treino bash -c "mkdir -p /llama/tmp && python -X utf8 /repo/scripts/treino/gemma3/juntar.py /saida/v2-nemotron/pontos/passo-1405 /treinos/juntado && python -X utf8 /llama/fonte-b13084/convert_hf_to_gguf.py /treinos/juntado --outtype f16 --outfile /llama/tmp/gemma3-intencao-f16.gguf && rm -r /treinos/juntado"
+```
+
 ## Levar ao Ollama (`gemma3-intencao`, 2026-12-09)
 
 O Ollama 0.40 não aceita mais `ADAPTER` e não importa o gemma3 de safetensors; o caminho é GGUF:

@@ -30,5 +30,6 @@ services:
 volumes:
   pesos:
     name: treino-gemma3-pesos
+    external: true   # criado uma vez no preparo (README)
   treinos:
     name: treino-gemma3-treinos
