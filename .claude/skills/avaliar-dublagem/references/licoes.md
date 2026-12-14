@@ -334,3 +334,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   condição. Quase sempre uma das 4 sementes já acaba macio: escolha entre elas (`EvitarFimSeco`) em vez de processar o som.
 - **Tradução sem sentido:** confira primeiro o inglês contra a legenda. "Encontrar os mortos" era erro do Whisper ("meet dead" no
   lugar de "the meat that"), não do tradutor; para testar uma correção, transcreva de novo (o `*.transcricao.json` guarda o erro).
+- Juiz de emoção (2026-12-14): compare a voz com a profissional **dentro do personagem** (valor menos a média do
+  personagem); a correlação bruta premia o timbre (a amostra fixa "segue" a profissional com 0,72). E nunca meça emoção
+  numa bancada cuja amostra de voz é a própria fala profissional (`conjunto_grande` do Thunderbolts): a voz copia a
+  interpretação da amostra e passa do ator (107–113%).
