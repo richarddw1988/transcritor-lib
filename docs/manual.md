@@ -1135,7 +1135,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 |---|---|---|
 | `OllamaUrl` | `http://localhost:11434` | Ollama |
 | `ConteinerOllama` | vazio | Contêiner do Ollama que a lib liga na 1ª tradução, correção ou análise e desliga sem uso (`Transcritor:Conteineres`). Vazio (padrão desde 2026-12-03): o Ollama é compartilhado (`docker/ollama/docker-compose.yml`) ou roda fora do docker, e a lib só chama a API e tira o modelo da GPU (`keep_alive` 0) |
-| `ModeloFrases` | `hy-mt3:7b` | Frases do arquivo e da dublagem (desde 2026-12-11; `translategemma:12b` para voltar ao anterior; cada família tem seu pedido; com o Hy-MT, a fala de 1 ou 2 palavras que volta igual ao original e não é nome é pedida de novo, marcada no diálogo) |
+| `ModeloFrases` | `hy-mt3:7b` | Frases do arquivo e da dublagem (desde 2026-12-11; `translategemma:12b` para voltar ao anterior, baixando antes com `docker exec ollama ollama pull translategemma:12b`; cada família tem seu pedido; com o Hy-MT, a fala de 1 ou 2 palavras que volta igual ao original e não é nome é pedida de novo, marcada no diálogo) |
 | `ModeloFrasesTempoReal` | `translategemma:4b` | Frases no tempo real e comando `traduzir` (vazio = `ModeloFrases`) |
 | `ModeloPalavras` | `gemma3:4b` | Palavra solta |
 | `CaminhoDicionario` | nulo (no Cli: `dados/dicionario/dicionario.db`) | Dicionário da seção 4.6. Com ele, a palavra solta que faz parte de uma expressão do dicionário recebe os sentidos da expressão como opções numeradas e o modelo escolhe uma; nulo ou arquivo ausente = só o modelo |
