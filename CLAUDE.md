@@ -56,6 +56,7 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 | Entonação, ênfase na palavra, curva, ritmo/pausas, picote; qualquer script que gere vozes de teste pelo dublador | `transferir-prosodia` (juiz e `gerar_com_juiz.py`) |
 | Bancada de números que gera vozes (sem escuta): adaptador, curva, conjunto de 11 tipos | `transferir-prosodia` (`juiz.bancada`: média só das aprovadas) e `treinar-voz-emocao` (bancadas de `scripts/treino/emocao`) |
 | Medir a atuação do ator (tom, volume, ênfase, pausas, ritmo; mapa de atuação) | `transferir-prosodia` (`juiz.perfil_ator`, `conjunto_atuacao.py`, `bancada_atuacao.py`; na lib, `MapaDeAtuacao`) |
+| Avaliar a emoção da dublagem sem ouvir (contra a dublagem profissional da mesma fala) | `avaliar-dublagem` (`scripts/juiz_emocao.py`) |
 | Tradução/adaptação para a dublagem: gênero de quem fala e de quem ouve, ênfase, sílabas por trecho, testar outro LLM ou instrução | `avaliar-dublagem` (`scripts/traducao_medida.py`) |
 | Mandar qualquer coisa para o usuário ouvir e escolher | `pagina-escuta-cega` (só depois do juiz) |
 | Treinar/medir adaptador de emoção, curva ou ritmo do OmniVoice | `treinar-voz-emocao` |
