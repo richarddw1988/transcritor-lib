@@ -2,15 +2,15 @@
 tem 32 GB de RAM e o bf16 inteiro não cabe com o resto aberto), para importar no Ollama (o Ollama 0.40 não aceita mais
 ADAPTER). W' = W + (alpha/r) · B·A só nas camadas de texto que o LoRA treinou; o resto é copiado.
 
-  dados/gemma3/.venv/Scripts/python -X utf8 scripts/treino/gemma3/juntar.py <pontos/passo-N> <saida>
-Depois: ollama create com --quantize q4_K_M (ver README)."""
+  juntar.py <pontos/passo-N> <saida>
+Roda no contêiner treino-gemma3 e depois vira GGUF para o Ollama (ver README)."""
 import glob, json, os, shutil, sys
 
 import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
-M = "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it"
+M = os.environ.get("GEMMA3_PESOS", "D:/Projetos/transcritor-dados/modelos/gemma-3-12b-it")
 PONTO, SAIDA = sys.argv[1], sys.argv[2]
 os.makedirs(SAIDA, exist_ok=True)
 cfg = json.load(open(os.path.join(PONTO, "adapter_config.json"), encoding="utf-8"))

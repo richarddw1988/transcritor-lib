@@ -22,6 +22,7 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **em uso** (`GeneroCalibrado`, ligado por padrão desde 2026-12-09); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
 | MOSS-TTS v1.5 + LoRA com a curva do ator (2026-12-08) | `OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5` | intensidade e tom na palavra do ator | **não adotado** (ver 4c: a curva é ignorada) | não | 143 MB por ponto (com o otimizador) | [scripts/treino/moss](../scripts/treino/moss/README.md) |
 | gemma3 12B + LoRA da intenção (2026-12-08) | `google/gemma-3-12b-it` (cópia unsloth) | classificar ironia/sarcasmo como o Mistral 128B, 4× mais rápido | **na lib como opção** (`gemma3-intencao`, desligado por padrão; ver 4d: passa o Mistral nas marcas, fica abaixo no MUStARD++) | não | 250 MB por ponto | [scripts/treino/gemma3](../scripts/treino/gemma3/README.md) |
+| gemma3 12B + LoRA da intenção v2 (2026-12-13) | idem | o v1 com mais 4.758 falas de 5 títulos, rotuladas pelo Nemotron 3 Ultra | **teste** (`gemma3-intencao-v2` no Ollama; MUStARD++ 0,865 contra 0,786 do v1; termos da API gratuita não permitem produção; ver 4d) | não (`dados/treinos/gemma3/v2-nemotron/pontos/passo-1405`) | 250 MB por ponto | idem, também no Docker (`treino-gemma3`) |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
 
 Nenhum treino baixou modelo novo além da base indicada (o MOSS-TTS foi baixado com o OK do usuário, para teste). Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
@@ -623,6 +624,56 @@ sem tocar nas literais, mas na leitura cega o usuário preferiu a tradução sem
 vem de dizer o literal com o tom, e a tradução direta já a mantém; a reescrita "explica" ou muda o sentido. A única
 escolhida com a intenção ("Yeah, you can't take it that seriously." → "Ah, não precisa levar tão a sério, não.") só
 trocou o registro, sem mudar o que se diz. A intenção serve para medir e orientar a voz, não para reescrever o texto.
+
+### v2-nemotron: mais falas, de mais séries (2026-12-13)
+
+**Problema:** o v1 aprendeu bem o Malcolm e menos as outras séries (MUStARD++ 0,79 contra 0,86 do Mistral). **Ideia:**
+mais falas, de mais títulos. O Mistral foi apagado em 2026-12-11; os rótulos novos vieram do
+`nvidia/nemotron-3-ultra-550b-a55b` pela API gratuita do build.nvidia.com, com o OK do usuário. Só o texto das legendas
+em inglês saiu da máquina, nada de áudio.
+
+**Quem rotula** (MUStARD++, 120 falas, mesmo pedido; 2026-12-13): Kimi K3.1 Pro 0,925; Inkling 2 Small 0,894 (117
+falas); Nemotron 3 Ultra com raciocínio 0,867 e sem 0,852; Nemotron 3.5 Super 0,827; Lightning 0,738; Laguna XS 0,645.
+O Kimi é o melhor, mas saiu do ar (404) durante a rodada; usamos o Ultra com raciocínio.
+
+**Dados:** 4.758 falas (How I Met Your Mother 2.500, Spider-Noir 1.000, Quarteto Fantástico 600, Mortal Kombat 2 557,
+Derry E00 101), lidas duas vezes, sem e com raciocínio; vale a segunda: 4.004 sinceras, 283 ironias, 270 sarcasmos, 140
+deboches, 58 provocações, 3 "não sei". A leitura com raciocínio achou 7% de não sinceras entre as 3.937 que a primeira deu
+como sinceras. Com as 1.463 do Mistral: 5.617 de treino e 604 de avaliação (10%, por crc32 do id). Scripts e rótulos em
+`dados/testes/intencao/nvidia` e `rotulos_nvidia`.
+
+**Treino:** a receita do v1, 2 épocas, 1.405 passos × 8 falas, pico 8,99 GiB; 25,5 s por passo com a GPU livre, até 45 s
+com o computador em uso. No relógio, 13,1 h, fora uma pausa de 1,4 h.
+
+| Passo | KL | acerto do rótulo do professor | AUC não literal (604 falas) | **MUStARD++ (120)** |
+|---|---|---|---|---|
+| 0 | 2,80 | 57% | 0,797 | — |
+| 352 | 0,29 | 83% | 0,836 | 0,777 |
+| 704 | 0,24 | 85% | 0,849 | 0,848 |
+| 1056 | 0,24 | 82% | 0,875 | 0,873 |
+| **1405** | **0,23** | 83% | **0,876** | **0,865** |
+
+O ponto foi escolhido pela avaliação interna (KL), não pelo MUStARD++. Diferença do passo 1405 no MUStARD++ (bootstrap
+pareado, 2.000 sorteios, 95%): +0,079 contra o v1 no Ollama (+0,028 a +0,133); +0,004 contra o Mistral (−0,055 a +0,058).
+
+| MUStARD++, corte 0,5 | sarcásticas achadas | sinceras marcadas por engano |
+|---|---|---|
+| v1 no Ollama | 54/60 | 33/60 |
+| **v2, passo 1405** | 46/60 | **10/60** |
+| Mistral 128B | 53/60 | 22/60 |
+
+**Resultado:** empata com o Mistral fora da série de treino, com menos sinceras marcadas por engano. **Fica como teste**
+(`gemma3-intencao-v2` no Ollama, ao lado do v1); o padrão da lib não mudou: os termos da API gratuita da NVIDIA (versão de
+2025-09-19) só permitem teste e avaliação, não produção. No Ollama
+(2026-12-14, Q4_K_M): MUStARD++ 0,865, 50/60 sarcásticas e 17/60 sinceras no corte 0,5, 0,52 s por fala; contra o v1 no
+Ollama, +0,079 (95%: +0,032 a +0,128).
+
+**No Docker (2026-12-14):** contêiner `treino-gemma3`, 20 passos a 26,4 s e pico de 8,94 GiB, como no Windows;
+`docker stop` gravou no passo 11 e saiu em 30 s, e `docker start` continuou do passo 11.
+
+**Apagados (2026-12-14, OK do usuário):** a cópia dos pesos no D: (30 GB; fica a do volume `treino-gemma3-pesos`), o
+ambiente `dados/gemma3/.venv` (trocado pelo contêiner), o `estado.pt` e os pontos 352 e 704 do v2. Ficam os pontos 1405 (o
+escolhido) e 1056; refazer os outros = treinar de novo até o passo 704 (~6 h de GPU).
 
 ## 4e. Juiz automático da atuação (2026-12-10)
 
