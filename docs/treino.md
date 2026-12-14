@@ -483,6 +483,10 @@ foram cortados com descida de 60 ms e 120 ms de zeros. Numa próxima, só alvos 
 v17: vibração baixa não é o alvo. A bancada das 93 falas comuns não foi rodada, porque nenhum ponto passou na do sussurro.
 As 11 falas são de um episódio que o v17 viu no treino.
 
+**Escuta por IA (37 falas soltas, as mesmas 11 frases):** natural de 1 a 5: v17 2,64, v20 2,55, profissional 3,91; chiado de 0 a 3: 1,55,
+1,64 e 1,09. Fala a fala, o v20 foi melhor em 2, igual em 5 e pior em 4. As 4 falas repetidas tiveram as mesmas notas. Decisão: não refazer
+com alvos de fim limpo; a escuta não mostrou ganho que justifique outro treino com esse material.
+
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
