@@ -171,3 +171,11 @@
   0,03‰) e também levanta os picos de 8m12b (−4,8 → −2,8) e 4m18b. A curva do ator na 4:18a não é mais extrema que a
   das outras (volume p95 10,9 dB, máx. 13,3; 8m12b: 11,5 e 13,4): quem satura é o modelo, somando o reforço de +5–8 dB
   do treino a uma fala já alta. Próximo reforço: limitar o ganho para o pico do alvo ficar abaixo de −3 dBFS.
+
+- **Sussurro real (v20, 2026-12-14):** não ponha silêncio à mão no alvo que não termina em silêncio: 51 de 98 alvos assim e os fins
+  abruptos foram de 6 para 20 em 66. Melhor perder o alvo. A vibração da profissional sussurrando é 0,43, igual à do v17: meça também
+  agudo, grave e o fim, e decida a naturalidade na escuta.
+- Voz e tokens apagados não obrigam a separar tudo de novo: a ECAPA sai do canal central na CPU (~25 min, 34 títulos), `montar_pares`
+  roda com tokens de mentira do tamanho certo e só as falas escolhidas (~4 h de 29 h) vão ao Demucs (`experimentos/v20`).
+- Cadeia longa: um processo aberto com `nohup` ou `Start-Process` pela sessão pode morrer sem aviso, e abrir outro sem conferir deixou
+  dois rodando. Trava por pasta, etapas que pulam o que está pronto e o treino dentro do Docker (`docker run -d`).
