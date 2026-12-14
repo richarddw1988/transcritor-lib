@@ -116,6 +116,9 @@ fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuaç
 
 ## 6. Entregar
 
+- **IA que ouve só julga depois da prova de ouvido**: `scripts/ouvinte_nvidia.py --modelo ID` faz pares com resposta
+  conhecida nas duas ordens. O Nemotron 3 Nano Omni não passou (2026-12-14: só acerta raiva × neutro); para intensidade,
+  use o `juiz_emocao.py`. O áudio sai da máquina.
 - **Nunca mande página de escuta sem o juiz aprovar** (skill `transferir-prosodia`, `scripts/juiz.py`: transcrição
   palavra a palavra contra o texto, gênero, estalos, voz falhada, atropelo): o `montar_pagina.py` se recusa sem o
   relatório. Conte os estalos e confira o texto ouvido antes de qualquer envio. Scripts que chamam o dublador por fora
