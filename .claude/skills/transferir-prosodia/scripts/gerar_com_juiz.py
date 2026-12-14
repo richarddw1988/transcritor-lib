@@ -42,6 +42,8 @@ ao normal dele (medianas das janelas "normal_en").
 "duracao": true: a voz que sai maior que a janela é pedida de novo com a duração da janela (sem passar de 7,5 sílabas/s),
 em vez de só acelerada pelo ffmpeg (o sussurro gasta no ar a duração que o modelo estima pelo texto).
 "refs": {ref: {"arquivo", "texto", "genero"}}: troca as referências só neste braço.
+"curva_fixa": {fala: {"st", "db", "pausa"}} (no braço): manda essa curva pronta em vez de medir a do ator (ex.: a curva que
+uma versão da lib mandava, para comparar com a de outra); fala ausente = sem curva.
 "semente_inicial": n (no roteiro): sementes n a n+N-1, para confirmar em sementes que não serviram para escolher.
 "guardar_aprovadas": true (no roteiro): grava também todas as sementes aprovadas em <saida>/<braço>/aprovadas/.
 "ref_lib": true (ou um estilo, ex. "sad", "whisper": vai no fim da instrução do desenho da voz): em vez da referência real, a do jeito da lib (juiz.amostra_lib: voz desenhada pela instrução lendo a
@@ -275,8 +277,8 @@ for nome_b, b in bracos.items():
             relatorio[nome] = julgar(x, sr, f_b, ator, janela) | {"texto": f_b["texto"]}
             print(nome_b, nome, relatorio[nome]["nota"], relatorio[nome]["problemas"], flush=True)
             continue
-        curva = None
-        if b.get("curva"):
+        curva = b["curva_fixa"].get(nome) if "curva_fixa" in b else None
+        if b.get("curva") and "curva_fixa" not in b:
             a, z = fala["en"]
             trecho = en[int(a * sr_en):int(z * sr_en)]
             pal = [(w["texto"], w["inicio"] - a, w["fim"] - a) for w in palavras_en([fala["en"]])] if b.get("ritmo") or b.get("pausa") else None

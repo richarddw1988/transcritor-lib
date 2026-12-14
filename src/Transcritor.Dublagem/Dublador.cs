@@ -541,9 +541,9 @@ internal sealed partial class Dublador(
         }
     }
 
-    /// <summary>Tom (<see cref="Entonacao.Tom"/>) de cada fala no PCM da original.</summary>
+    /// <summary>Tom (<see cref="Entonacao.Tom"/>, até o grito agudo) de cada fala no PCM da original.</summary>
     private static Task<double?[]> TonsOriginaisAsync(string pcmOriginal, List<Unidade> unidades, CancellationToken cancellationToken) =>
-        MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.Tom, cancellationToken);
+        MedirOriginaisAsync(pcmOriginal, unidades, (amostras, taxa) => Entonacao.Tom(amostras, taxa, ateGrito: true), cancellationToken);
 
     private delegate double? MedidaVoz(ReadOnlySpan<short> amostras, int taxa);
 
@@ -3174,7 +3174,7 @@ internal sealed partial class Dublador(
             unidades[i] = u with { CurvaAtor = CurvaAtor.Medir(amostras, TaxaOriginal, palavras, normais[personagens[i]]) };
             if (qualidade && unidades[i].CurvaAtor is not null)
             {
-                qualidades[i] = Entonacao.Qualidade(amostras, TaxaOriginal);
+                qualidades[i] = Entonacao.Qualidade(amostras, TaxaOriginal, ateGrito: true);
             }
         }
 
