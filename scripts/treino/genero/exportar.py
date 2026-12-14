@@ -4,6 +4,7 @@ audeering já usa, treinada nas marcas do usuário sem o Malcolm E01) para o dub
 usa com OpcoesDublagem.GeneroCalibrado. Roda na imagem do dublador (sem GPU: os embeddings ficam em cache):
   docker run --rm -v <dados/testes/marcar-genero>:/m -v <scripts/treino/genero>:/s:ro -v <docker/dublador/genero>:/saida \
     --entrypoint python transcritor/dublador:omnivoice-0.2.4 /s/exportar.py /m /saida
+Precisa de marcas novas (as usadas foram apagadas em 2026-12-14, ver calibrar.py): não rode só para refazer o arquivo.
 """
 import json
 import sys

@@ -448,7 +448,8 @@ também erra.
 
 **Gênero calibrado** (2026-12-09, opção `GeneroCalibrado`, **ligada por padrão** desde 2026-12-09, a pedido do usuário). Regressão logística (C = 0,03,
 padronizada) sobre o embedding médio de 1024 do wav2vec2 da audeering — o mesmo que a cabeça de gênero dele usa —,
-treinada nas 250 falas homem/mulher que o usuário marcou de ouvido em 8 títulos, sem o Malcolm E01
+treinada nas 250 falas homem/mulher que o usuário marcou de ouvido em 8 títulos, sem o Malcolm E01 (as marcas foram
+apagadas em 2026-12-14, a pedido dele; ficou só a calibração pronta, e refazê-la pede marcas novas)
 (`scripts/treino/genero/calibrar.py` mede, `exportar.py` grava `docker/dublador/genero/calibracao.json`; o dublador
 devolve `homem_calibrado` no `/impressao`; nada novo baixado, VRAM igual). Medido com cada título fora do treino que o
 mede (sem vazamento):
@@ -1545,7 +1546,7 @@ separar a voz): a regra antiga (só os primeiros 30 s) errou 13 — 12 pararam c
 e o Mortal Kombat 2 em inglês saiu "pt"; a nova erra 0 (2 sem a marca da faixa, ambos no Mortal Kombat 2, cujo meio
 e fim das amostras não têm fala).
 
-Medido em 2026-11-22 nas 20 gravações do usuário (`dados/gravacoes`, 12 em inglês e 8 em português, 7–9 s cada),
+Medido em 2026-11-22 nas 20 gravações do usuário (apagadas em 2026-12-14, a pedido dele; 12 em inglês e 8 em português, 7–9 s cada),
 `faster-whisper-large-v3`:
 
 | Gravação | Detecção | Confiança média por palavra, forçado em inglês | … forçado em português |
@@ -1918,7 +1919,7 @@ Precisão = marcadas que estavam erradas; cobertura = erros que foram marcados.
 
 - **llama.cpp** (b13084 baixado em 2026-12-09 com o OK do usuário, do repositório oficial `ggml-org/llama.cpp` (o pacote pip `gguf` não foi preciso: o fonte traz o `gguf-py`): binários para CPU em `dados/llama.cpp/bin` e o código-fonte em `dados/llama.cpp/fonte-b13084`, usados para gerar o GGUF do `gemma3-intencao`; a versão CUDA não foi baixada) como forma de rodar modelos grandes que não cabem na GPU (GGUF quantizado, parte das camadas na GPU e o
   resto na CPU/RAM), comparado ao AirLLM camada a camada (Mistral 128B: 6,3 s por fala em lote, 3,2 GB de VRAM): tempo
-  por fala, VRAM, qualidade na mesma régua de intenção (MUStARD++ e as 40 marcas de `dados/testes/intencao/marcar`).
+  por fala, VRAM, qualidade na mesma régua de intenção (só o MUStARD++: as 40 marcas do usuário foram apagadas em 2026-12-14).
 - **Modelos densos recentes** para a mesma classificação de intenção, ~4× mais rápidos que o Mistral 128B se igualarem:
   `Qwen3.8-27B` (Apache 2.0, ~28 GB em FP8) e `Gemma 4 31B` (Apache 2.0). Os MoE do topo dos rankings de dez/2026
   (Kimi K3/K3.1, DeepSeek V4.1, GLM-5, Mistral Large 4: 600 GB–1 TB) não cabem no D: (87 GB livres) e leriam até 1 TB
@@ -2378,8 +2379,8 @@ Os erros, por tipo:
   eram o que o usuário disse de fato: "I said I said" (en15, a repetição volta mesmo com a dica), "It's raining"
   (en31, "rained" fica com 0,05) e "fomos no sítio" (pt16, "ao" fica com 0,03). O campo `falado` do JSON guarda isso
   e o `avaliar-fala` compara com ele: **WER 5,5% → 4,6%** (com a correção; 5,4% antes dela), as mesmas 5 trocas
-  certas e 0 erradas. Sem como confirmar de ouvido o que foi dito, sete gravações foram descartadas (movidas para
-  `dados/gravacoes/descartadas/`): en08 ("gave her up", "they"), en12 ("the bear pawns"), en21 ("the" por "a", 0,14
+  certas e 0 erradas. Sem como confirmar de ouvido o que foi dito, sete gravações foram descartadas
+  (todas as gravações foram apagadas em 2026-12-14): en08 ("gave her up", "they"), en12 ("the bear pawns"), en21 ("the" por "a", 0,14
   com a dica), en24 ("head", 0,85 mesmo com a dica), en30 ("wind barrel", 0,88 mesmo com a dica), en03 ("cheap" fica
   com 0,01 com o roteiro e "sheet" com 0,90 com "sheet pen" de dica: leu "sheet" de novo) e en25 ("wall" 0,10, "hall"
   0,13). **Com as 42 restantes** (499 palavras): WER 2,6% → **2,0%** com a correção, 3 trocas certas ("aunt's" →
@@ -2800,7 +2801,7 @@ tradução com o `translategemma:12b`, memória da GPU lida a cada 2 s (`nvidia-
 - Uma 1ª rodada de "depois" com o nome errado da variável (`STT_MODEL_TTL`) deixou o Whisper na GPU durante a
   tradução: 817 s e pico de 12,0 GB. Foi assim que o nome errado apareceu.
 **Vários arquivos: um por vez ou em lote** (`ProcessarLoteAsync`, comando `arquivo a b c`). Medido em 2026-11-22 com
-10 gravações curtas da fala do usuário (7–9 s cada, `dados/gravacoes/en01..en10`), transcrição + tradução com o
+10 gravações curtas da fala do usuário (7–9 s cada, apagadas em 2026-12-14), transcrição + tradução com o
 `translategemma:12b`, cache vazio, GPU vazia no início; tempo pelo relógio das amostras de memória (1 s):
 
 | Forma | Tempo | Pico de memória da GPU | Resultado |

@@ -195,7 +195,8 @@ prevista) e juiz v2 (cabeça treinada sobre o emotion2vec).
   `dados/testes/regua/emocao_semelhanca.py`, na imagem do separador): 1 e 3 de 15 sozinha, 5,7 e 6,8 somada ao r_tom
   (contra 10 do r_tom sozinho). Não use: a voz gerada parece "mais neutra" para ele sem relação com a escolha.
   Próximo passo pedido pelo usuário: juiz pareado treinado com ~60 pares A/B marcados por ele
-  (`pagina-escuta-cega/scripts/montar_pares.py`, `dados/testes/regua/pares`).
+  (`pagina-escuta-cega/scripts/montar_pares.py`). As marcas dos pares e das páginas cegas foram apagadas em 2026-12-14:
+  as contas acima não se refazem.
 
 ## Resultados até aqui (2026-12-06)
 
@@ -227,9 +228,9 @@ da curva/qualidade da voz do ator (v13/v14). Alternativas que exigem download (p
 E2B/E4B/12B ouvem áudio (Apache 2.0; no Ollama o áudio só consta no motor MLX, Windows/CUDA não confirmado; não cabem
 junto do gemma3:12b em 12 GB); MUStARD++ (1.202 clipes de sitcom, uso de pesquisa) como régua externa.
 
-**Régua e método (2026-12-07).** Marcas do usuário: `dados/testes/intencao/marcar/marcacoes.json` (v1: 40 falas, 16 não
-literais) e a página em camadas `marcar2/` (vídeo ±15 s, intenção principal/secundária + confiança em 4 níveis, emoções
-0–5 e expressão vocal por trecho; pendentes ficam fora do treino; monta com `pagina-escuta-cega/scripts/marcar_camadas.py`).
+**Régua e método (2026-12-07).** As 40 marcas do usuário (v1; 16 não literais) foram apagadas em 2026-12-14, a pedido
+dele: os números com elas abaixo são históricos, e a régua de intenção é só o MUStARD++. Ficou a
+página em camadas `marcar2/` (vídeo ±15 s, intenção principal/secundária + confiança em 4 níveis, emoções 0–5 e expressão vocal por trecho; pendentes ficam fora do treino; monta com `pagina-escuta-cega/scripts/marcar_camadas.py`).
 - Pistas só de CPU nas 40: pista vocal AUC 0,31 (abaixo do acaso: as ironias do Malcolm saem secas), valência da voz
   0,38, palavra positiva acha 6 de 16 com 10 de 24 falsos. **Não confirme ironia pela voz sozinha.**
 - `intencao_camadas.py`: o método do usuário (seções 1–7) em JSON por um LLM do Ollama; `--audio <voz/>` manda a voz
@@ -241,7 +242,7 @@ literais) e a página em camadas `marcar2/` (vídeo ±15 s, intenção principal
   trechos cortados nas pausas, emoção sugerida pelo emotion2vec; só CPU) + `anotador_automatico.py` (junta
   emotion2vec, gemma3, gemma4 e gemma4 com áudio: rótulo só onde ≥ 2 concordam, o resto fica pendente e fora do treino;
   compara a intenção com as marcas do usuário). `emocao_bases_llm.py` mede a emoção do gemma4 pelo áudio na emoUERJ e
-  na CREMA-D (o emotion2vec dá 0,79 e 0,87). As marcas do usuário validam; a régua do que a voz deve fazer continua
+  na CREMA-D (o emotion2vec dá 0,79 e 0,87). A régua do que a voz deve fazer continua
   sendo a dublagem profissional DUAL.
 
 **Rótulos do Mistral e o gemma3 com exemplos (caminho b, 2026-12-08).** O Mistral 128B rotulou 1.463 falas de Malcolm
