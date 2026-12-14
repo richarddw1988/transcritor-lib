@@ -14,12 +14,30 @@ internal static class Entonacao
     internal const int Taxa = 8000;
 
     /// <summary>
-    /// Tom mediano (semitons acima de 1 Hz) dos quadros vozeados de <paramref name="amostras"/>, por autocorrelação em
-    /// quadros de 40 ms a cada 10 ms (70 a 450 Hz); nulo com menos de 10 quadros vozeados.
+    /// Teto do tom (Hz) com <c>ateGrito</c>: o mesmo da curva do ator no treino do adaptador (scripts/treino/emocao/curvas.py,
+    /// Praat de 75 a 650 Hz). Sem ele a lib parava em 450 Hz e media o grito agudo uma oitava abaixo ou não media: no
+    /// "Guys!" do Derry (atriz a ~600 Hz, 13 semitons acima do normal dela) dava 302 Hz (+4 st) e nada, e a voz dublada
+    /// saía grave.
     /// </summary>
-    internal static double? Tom(ReadOnlySpan<short> amostras, int taxa)
+    internal const double TetoGrito = 650;
+
+    /// <summary>
+    /// Com <c>ateGrito</c>, o quadro medido entre 225 e 325 Hz passa a ter o dobro do tom (acima de 450 Hz) se a
+    /// autocorrelação no meio período for pelo menos esta fração da do período inteiro: num tom de verdade o meio período
+    /// fica em oposição (perto de −1); só num tom do dobro os dois casam. Nas 122 falas do ator no Derry o acerto contra o
+    /// Praat (a menos de 1 semitom) fica em 88% (87% sem), e só mudam "Settler!" (356 → 471 Hz; Praat 477) e "Guys!".
+    /// Na voz gerada trocava alguns quadros por engano ("Why?" 333 → 400 Hz; Praat 270), por isso vale só no ator.
+    /// </summary>
+    internal const double MeioPeriodoMinimo = 0.95;
+
+    /// <summary>
+    /// Tom mediano (semitons acima de 1 Hz) dos quadros vozeados de <paramref name="amostras"/>, por autocorrelação em
+    /// quadros de 40 ms a cada 10 ms (70 a 450 Hz; até <see cref="TetoGrito"/> com <paramref name="ateGrito"/>, para a voz
+    /// do ator); nulo com menos de 10 quadros vozeados.
+    /// </summary>
+    internal static double? Tom(ReadOnlySpan<short> amostras, int taxa, bool ateGrito = false)
     {
-        var tons = TonsPorPasso(amostras, taxa).Select(t => t.Tom).ToList();
+        var tons = TonsPorPasso(amostras, taxa, ateGrito).Select(t => t.Tom).ToList();
         if (tons.Count < 10)
         {
             return null;
@@ -182,12 +200,13 @@ internal static class Entonacao
     /// <summary>
     /// Tom (semitons acima de 1 Hz; nulo sem voz) e nível (dB) por quadro de 40 ms, 25 por segundo, como
     /// scripts/treino/emocao/curvas.py mede a curva do ator para o adaptador: o tom do quadro é a mediana dos quadros de
-    /// 10 ms vozeados dentro dele, e salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta.
+    /// 10 ms vozeados dentro dele, e salto de oitava a mais de 9 semitons da mediana da fala é dobrado de volta. Com
+    /// <paramref name="ateGrito"/>, o tom vai até <see cref="TetoGrito"/>, como no treino.
     /// </summary>
-    internal static QuadrosVoz Quadros(ReadOnlySpan<short> amostras, int taxa)
+    internal static QuadrosVoz Quadros(ReadOnlySpan<short> amostras, int taxa, bool ateGrito = false)
     {
         var n = (int)(amostras.Length / (double)taxa * QuadrosVoz.PorSegundo);
-        var dobrados = Dobrados(TonsPorPasso(amostras, taxa));
+        var dobrados = Dobrados(TonsPorPasso(amostras, taxa, ateGrito));
         var tom = new double?[n];
         var nivel = new double[n];
         var q = taxa / QuadrosVoz.PorSegundo;
@@ -214,12 +233,12 @@ internal static class Entonacao
     /// lib: <c>incl</c> = dB da banda de 1 a 4 kHz menos a de 60 Hz a 1 kHz (esforço: sobe com voz tensa ou gritada, desce
     /// com voz soprosa); <c>hnr</c> = 10·log10(r/(1−r)) da autocorrelação normalizada r no período (desce com ar,
     /// rouquidão, choro); <c>trem</c> = |tom − tom suavizado em 70 ms| (sobe com voz trêmula). Por quadro, a mediana dos
-    /// quadros de 10 ms dentro dele.
+    /// quadros de 10 ms dentro dele. Com <paramref name="ateGrito"/>, o tom vai até <see cref="TetoGrito"/>, como no treino.
     /// </summary>
-    internal static QualidadeVoz Qualidade(ReadOnlySpan<short> amostras, int taxa)
+    internal static QualidadeVoz Qualidade(ReadOnlySpan<short> amostras, int taxa, bool ateGrito = false)
     {
         var n = (int)(amostras.Length / (double)taxa * QuadrosVoz.PorSegundo);
-        var tons = Dobrados(TonsPorPasso(amostras, taxa));
+        var tons = Dobrados(TonsPorPasso(amostras, taxa, ateGrito));
         var passos = tons.Count;
         var tremores = new double[passos];
         for (var i = 0; i < passos; i++)
@@ -309,9 +328,10 @@ internal static class Entonacao
 
     /// <summary>
     /// Tom (semitons acima de 1 Hz) de cada quadro vozeado de 40 ms a cada 10 ms, com o tempo do meio dele (s) e a
-    /// autocorrelação normalizada no período (0 a 1).
+    /// autocorrelação normalizada no período (0 a 1). Com <paramref name="ateGrito"/>, até <see cref="TetoGrito"/> pelo meio
+    /// período (<see cref="MeioPeriodoMinimo"/>).
     /// </summary>
-    private static List<(double Tempo, double Tom, double R)> TonsPorPasso(ReadOnlySpan<short> amostras, int taxa)
+    private static List<(double Tempo, double Tom, double R)> TonsPorPasso(ReadOnlySpan<short> amostras, int taxa, bool ateGrito = false)
     {
         var (x, sr) = Reduzida(amostras, taxa);
         var quadro = (int)(0.04 * sr);
@@ -365,11 +385,47 @@ internal static class Entonacao
                 }
 
                 var r = Math.Min(melhor / Math.Sqrt(Math.Max(e1 * e2, 1e-12)), 0.999999);
-                tons.Add(((i + (quadro / 2.0)) / sr, 12 * Math.Log2(sr / lag), r));
+                var periodo = (double)lag;
+                if (ateGrito && lag / 2.0 >= sr / TetoGrito && lag / 2.0 < sr / 450)
+                {
+                    var meio = Correlacao(x, i, quadro, media, lag / 2.0);
+                    if (meio >= MeioPeriodoMinimo * r)
+                    {
+                        (periodo, r) = (lag / 2.0, Math.Min(meio, 0.999999));
+                    }
+                }
+
+                tons.Add(((i + (quadro / 2.0)) / sr, 12 * Math.Log2(sr / periodo), r));
             }
         }
 
         return tons;
+    }
+
+    /// <summary>
+    /// Autocorrelação normalizada pela energia das duas partes que se sobrepõem (como o Praat) do quadro que começa em
+    /// <paramref name="inicio"/>, num atraso fracionário (interpolada entre os dois atrasos inteiros vizinhos).
+    /// </summary>
+    private static double Correlacao(double[] x, int inicio, int quadro, double media, double atraso)
+    {
+        double Inteira(int l)
+        {
+            double ab = 0, e1 = 0, e2 = 0;
+            for (var k = 0; k + l < quadro; k++)
+            {
+                var a = x[inicio + k] - media;
+                var b = x[inicio + k + l] - media;
+                ab += a * b;
+                e1 += a * a;
+                e2 += b * b;
+            }
+
+            return ab / Math.Sqrt(Math.Max(e1 * e2, 1e-12));
+        }
+
+        var l0 = (int)Math.Floor(atraso);
+        var w = atraso - l0;
+        return w == 0 ? Inteira(l0) : ((1 - w) * Inteira(l0)) + (w * Inteira(l0 + 1));
     }
 
     /// <summary>
