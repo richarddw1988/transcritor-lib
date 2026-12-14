@@ -1,4 +1,7 @@
-"""Erro do detector de gênero (audeering wav2vec2 age-gender, o mesmo do /impressao do dublador) nas 265 falas que o
+"""As marcas usadas aqui foram apagadas em 2026-12-14, a pedido do usuário: para rodar de novo, marque falas com a página
+de montar.py / montar_en.py.
+
+Erro do detector de gênero (audeering wav2vec2 age-gender, o mesmo do /impressao do dublador) nas 265 falas que o
 usuário marcou (marcacoes.json e en/marcacoes.json), e calibração por cima dele: regressão logística no embedding médio
 (1024) que a cabeça de gênero já usa, validação deixando um grupo de títulos de fora; Malcolm E01 (mídia de teste da
 dublagem) nunca entra no treino. Roda na imagem do dublador:

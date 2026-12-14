@@ -1,6 +1,7 @@
 # Escuta do v17 (2026-12-10): o que o usuário ouviu no ator e falta na voz
 
-Página `dados/testes/regua/candidatas_v17` (15 falas do Thunderbolts, melhor semente aprovada de v7, v14, v15 e v17).
+Página `dados/testes/regua/candidatas_v17` (15 falas do Thunderbolts, melhor semente aprovada de v7, v14, v15 e v17). O arquivo
+de escolhas foi apagado em 2026-12-14, a pedido do usuário; fica só este resumo.
 Escolhas: v17 6, v14 2, v15 2, v7 1, nenhuma 4. Nota por eixo (atende = 2, quase = 1, % do máximo) v7 / v14 / v15 / v17:
 tom 8 / 14 / 21 / 21, ênfase 12 / 11 / 21 / 32, ritmo/pausa 19 / 29 / 25 / 43, naturalidade 23 / 32 / 25 / 25.
 

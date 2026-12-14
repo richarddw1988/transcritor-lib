@@ -362,8 +362,8 @@ Retomado após o reinício (passo 1000 → 1500, `lora_r`; o passo 1500 é `lora
 **Juiz no conjunto fixo** (15 falas do Thunderbolts, 6 sementes): aprovadas v7 63/90 (13 falas com alguma), v14 63/90 (14),
 v15 56/90 (14), v17 passo 500 61/90 (12), 1000 64/90 (13), **1500 65/90 (14)**; r do tom nas aprovadas v7 0,51, v14 0,59,
 v15 0,55, v17 0,50–0,51. O v17 erra menos (atropelo, fim cortado) e segue o tom como o v7. Página de escuta com a
-melhor aprovada de cada versão (`dados/testes/regua/preparar_candidatas.py`, `candidatas_v17/pagina`, escolhas em
-`candidatas_v17/escolhas.json`). **Escuta (2026-12-10):** o v17 foi o escolhido em 6 das 15 falas, v14 e v15 em 2, v7 em
+melhor aprovada de cada versão (`dados/testes/regua/preparar_candidatas.py`, `candidatas_v17/pagina`, as
+escolhas foram apagadas em 2026-12-14). **Escuta (2026-12-10):** o v17 foi o escolhido em 6 das 15 falas, v14 e v15 em 2, v7 em
 1, nenhuma atende em 4 (uma sem voz aprovada de nenhuma versão: th_6023). Notas por eixo (atende/quase/não, 13–14 vozes
 cada): v17 11/12/33, v15 6/14/36, v14 5/14/36, v7 1/14/37; o v17 ganha em ritmo/pausa (5 atende contra 0–2) e ênfase (3).
 Tom e naturalidade seguem fracos em todas. Nos comentários, o que falta é a expressão da voz (desesperado, querendo
@@ -432,7 +432,7 @@ refazer com `scripts/treino/README.md`.
 
 **Detector de gênero calibrado (2026-12-05, não adotado):** o usuário marcou de ouvido 265 falas agudas (145 da voz PT dos
 títulos de treino, 120 da voz EN separada: Malcolm E01–E04, Derry, HIMYM T1; `scripts/treino/genero/montar.py`,
-`montar_en.py`; marcas em `dados/testes/marcar-genero/`): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
+`montar_en.py`; marcas apagadas em 2026-12-14): 94 homens, 156 mulheres, 3 meninas, 2 meninos — não há crianças
 que bastem para ensinar idade. O "menino" do caso 4:12 é um homem adulto (quadros do vídeo). O detector da audeering
 acerta 92,1% (homens chamados de mulher 16 de 84, mulheres de homem 2 de 144, sem o E01). Uma regressão logística no
 embedding médio que a cabeça de gênero já usa (`calibrar.py`, deixando um grupo de títulos de fora por vez) dá 93,4%
@@ -599,7 +599,8 @@ entre a chance dos dígitos 1–6 e a do Mistral. 1463 falas de Malcolm E01–E0
 | 220 | 0,25 | 81% | 0,90 |
 | 331 | 0,22 | 84% | 0,92 |
 
-**Régua de fora** (`auc_intencao.py`; nota = 1 − p(sincero)):
+**Régua de fora** (`auc_intencao.py`; nota = 1 − p(sincero); as 40 marcas do usuário foram apagadas em 2026-12-14 e
+hoje o script mede só o MUStARD++):
 
 | Modelo | MUStARD++ (120, outras séries) | 40 marcas do usuário | corte 0,2: não literais achadas / sinceras marcadas | s/fala |
 |---|---|---|---|---|
@@ -626,7 +627,8 @@ trocou o registro, sem mudar o que se diz. A intenção serve para medir e orien
 ## 4e. Juiz automático da atuação (2026-12-10)
 
 Pedido do usuário: melhorar a emoção sem ele precisar ouvir e marcar. Regra: o juiz aprende só com os pares DUAL (ator
-EN + dublagem profissional PT); as marcas do usuário são **prova**, nunca treino (cada consulta em
+EN + dublagem profissional PT); as marcas do usuário foram **prova**, nunca treino, e
+foram apagadas em 2026-12-14, então os números abaixo não se refazem (cada consulta em
 `dados/testes/regua/automatico/consultas_prova.md`). Thunderbolts e Malcolm E01 fora de tudo; Superman e Se Beber 3
 fora do treino do juiz.
 

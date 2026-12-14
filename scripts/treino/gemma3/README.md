@@ -14,7 +14,7 @@ Ambiente próprio: `dados/gemma3/.venv` (torch 2.9.1 cu128, transformers 5.0, pe
 | `treinar_intencao.py <pasta> [--teste 20]` | QLoRA r16 nas camadas de texto (65,5 M pesos), mesmo pedido do `intencao_exemplos.py` (`intencao_formato.py`), perda KL entre a chance dos dígitos 1–6 e a do Mistral; 10% para avaliação (KL, acerto, AUC do não literal). Pico 8,9 GiB, 28 s por passo de 8 falas. |
 
 Medir depois: `.claude/skills/transferir-prosodia/scripts/intencao_lora.py` (mesma saída do Ollama, com `--lora
-<pasta>/pontos/passo-N`) e `auc_intencao.py` (MUStARD++ e as 40 marcas do usuário). Pare o Speaches e descarregue o
+<pasta>/pontos/passo-N`) e `auc_intencao.py` (MUStARD++). Pare o Speaches e descarregue o
 Ollama antes (skill `gpu-compartilhada`).
 
 ## Levar ao Ollama (`gemma3-intencao`, 2026-12-09)
