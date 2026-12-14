@@ -131,6 +131,36 @@ public sealed class DublagemEmocaoTests
     public void Sussurro_do_ator_tem_pouco_tom_para_o_ar_que_a_voz_tem(double? comTom, double? ar, double duracao, bool esperado) =>
         Assert.Equal(esperado, EmocaoFalas.Sussurra(comTom, ar, duracao));
 
+    [Theory]
+    [InlineData(0.06, 12.7, 0.6, -5.0, true, true)] // Derry, "that could stop it.": curta, medida na voz separada
+    [InlineData(0.06, 12.7, 0.6, -5.0, false, false)] // a mesma, no canal central: limite de antes
+    [InlineData(0.12, 14.0, 0.5, 0.0, true, false)]
+    [InlineData(0.24, 14.0, 1.1, -3.0, true, true)] // a fala comum segue a mesma conta
+    [InlineData(0.0, -2.1, 0.2, 14.0, true, false)] // Derry, "Run!": sem tom na voz separada, mas 14 dB acima é grito
+    [InlineData(0.0, 5.0, 1.1, 6.4, true, true)] // o sussurro mais alto da régua
+    public void Sussurro_na_voz_separada_tem_limite_proprio_na_fala_curta_e_grito_nao_conta(
+        double comTom, double ar, double duracao, double volume, bool separada, bool esperado) =>
+        Assert.Equal(esperado, EmocaoFalas.Sussurra(comTom, ar, duracao, volume, separada));
+
+    [Fact]
+    public void Sussurro_e_medido_no_trecho_da_voz_separada_em_44100()
+    {
+        // 1 s de voz a 150 Hz, 1 s de sopro e 1 s de silêncio com o arredondamento do separador.
+        var acaso = new Random(1);
+        var voz = Enumerable.Range(0, 3 * 44100).Select(i => i < 44100
+            ? (short)(8000 * Math.Sin(2 * Math.PI * 150 * i / 44100))
+            : i < 2 * 44100 ? (short)acaso.Next(-3000, 3000) : (short)acaso.Next(-1, 2)).ToArray();
+
+        var (comTom, ar) = Dublador.SussurroNoTrecho(voz, 44100, 0, 1);
+        var (comTomSopro, arSopro) = Dublador.SussurroNoTrecho(voz, 44100, 1, 2);
+
+        Assert.True(comTom > 0.9);
+        Assert.True(comTomSopro < 0.1);
+        Assert.True(arSopro > ar + 20);
+        Assert.Equal((null, null), Dublador.SussurroNoTrecho(voz, 44100, 2.1, 2.9));
+        Assert.Equal((null, null), Dublador.SussurroNoTrecho(voz, 44100, 5, 6));
+    }
+
     [Fact]
     public void Voz_de_sopro_tem_mais_ar_que_a_voz_com_tom()
     {

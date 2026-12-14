@@ -275,6 +275,24 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Single(DivisaoFrase.Partes(Longa(0, "a b c d e f g h", "x").Palavras, 2)); // sem pontuação nem pausa
     }
 
+    /// <summary>Fundo mudo: a voz separada é a mixagem inteira.</summary>
+    private sealed class FundoMudo : ISeparadorFundo
+    {
+        public Task<byte[]> SepararFundoAsync(byte[] wav, CancellationToken cancellationToken) =>
+            Task.FromResult<byte[]>([.. wav[..44], .. new byte[wav.Length - 44]]);
+    }
+
+    [Fact]
+    public async Task Sussurro_do_ator_vem_da_voz_separada()
+    {
+        // O PCM do canal central do teste está vazio: só a voz separada (sem tom nenhum) pode dar a etiqueta.
+        var (dublador, _, _) = Criar(new FakeAdaptador(p => p.Traducao), new FundoMudo(), o => o.EntregaDoAtor = true);
+
+        var r = await dublador.DublarAsync(Pedido(F(0, 1, "Come here now.", "Venha aqui agora.")), null, CancellationToken.None);
+
+        Assert.Contains("whisper", Assert.Single(r.Falas).Emocao, StringComparison.Ordinal);
+    }
+
     private sealed class FakeFundo : ISeparadorFundo
     {
         public int Partes { get; private set; }
