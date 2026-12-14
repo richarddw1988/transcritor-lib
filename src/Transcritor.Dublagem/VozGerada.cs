@@ -304,6 +304,55 @@ internal static class VozGerada
         return (Math.Min(0.3, primeiro * Quadro), Math.Clamp(cauda, 0, 0.3));
     }
 
+    /// <summary>Quanto a voz cai (dB abaixo do nível normal dela) no começo e no fim da <see cref="QuedaFinal"/>.</summary>
+    internal const double QuedaDe = 6, QuedaAte = 20;
+
+    /// <summary>
+    /// Queda final menor que isto (ms) deixa a semente atrás das outras (<see cref="OpcoesDublagem.EvitarFimSeco"/>). Nos 14
+    /// trechos da escuta do Derry v3, menos de 40 ms pegava 3 dos que soaram secos e nenhum outro. Não serve para
+    /// reprovar: 5 a 24% das falas da dublagem profissional ficam abaixo (Superman, Derry, Malcolm).
+    /// </summary>
+    internal const double QuedaBoa = 40;
+
+    /// <summary>Queda final menor que isto (ms) é fim seco: só 0 a 4% das falas profissionais e 8% das geradas.</summary>
+    internal const double QuedaSeca = 25;
+
+    /// <summary>
+    /// Quanto tempo (ms) a voz leva, no fim da fala, para cair de <see cref="QuedaDe"/> a <see cref="QuedaAte"/> dB abaixo do
+    /// nível normal dela (mediana dos quadros a menos de 30 dB do mais forte; quadros de 10 ms a cada 5 ms). Nula se a voz
+    /// não chega a cair (fala colada na seguinte) ou é curta demais.
+    /// </summary>
+    /// <param name="amostras">A fala.</param>
+    /// <param name="taxa">Amostras por segundo.</param>
+    /// <param name="isolada">Depois da última amostra só há silêncio (a voz gerada, e não um trecho da trilha).</param>
+    internal static double? QuedaFinal(ReadOnlySpan<short> amostras, int taxa, bool isolada)
+    {
+        var h = Math.Max(1, taxa / 200);
+        var quadros = (amostras.Length / h) - 1;
+        if (quadros < 10)
+        {
+            return null;
+        }
+
+        var db = new double[quadros + (isolada ? 2 : 0)];
+        Array.Fill(db, double.NegativeInfinity);
+        for (var q = 0; q < db.Length; q++)
+        {
+            double s = 0;
+            for (var i = q * h; i < Math.Min((q + 2) * h, amostras.Length); i++)
+            {
+                s += (double)amostras[i] * amostras[i];
+            }
+
+            db[q] = s > 0 ? 10 * Math.Log10(s / (2 * h)) : double.NegativeInfinity;
+        }
+
+        var normal = Mediana(db.Where(d => d > db.Max() - 30).Select(d => (double?)d));
+        var alto = Array.FindLastIndex(db, d => d > normal - QuedaDe);
+        var baixo = alto < 0 ? -1 : Array.FindIndex(db, alto, d => d < normal - QuedaAte);
+        return baixo >= 0 ? (baixo - alto) * 5 : isolada && alto >= 0 ? (db.Length - alto) * 5 : null;
+    }
+
     /// <summary>Tempo até a voz ser ouvida (ver <see cref="Bordas"/>).</summary>
     internal static double Ataque(byte[] wav) => Bordas(wav).Ataque;
 

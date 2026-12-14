@@ -323,3 +323,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Grito que sai calmo ("Guys!"):** o ator grita a ~590 Hz (o normal dele é 230) e 5 dB acima; a lib mede a subida (o tom dela só vai
   até 450 Hz), mas o modelo de etiquetas não marcou "shouting". "Run!" tinha a etiqueta e saiu a 102 Hz: falta testar o gerador.
 - **Texto estranho na fala encurtada:** a revisão de naturalidade roda antes do encurtamento; olhe `adaptacoes` no ajustes.json.
+- **Fim seco:** calibre na profissional antes de reprovar (40 ms pegaria até 24% dela; 25 ms, até 4%) e compare só na mesma
+  condição. Quase sempre uma das 4 sementes já acaba macio: escolha entre elas (`EvitarFimSeco`) em vez de processar o som.
+- **Tradução sem sentido:** confira primeiro o inglês contra a legenda. "Encontrar os mortos" era erro do Whisper ("meet dead" no
+  lugar de "the meat that"), não do tradutor; para testar uma correção, transcreva de novo (o `*.transcricao.json` guarda o erro).

@@ -2923,14 +2923,26 @@ internal sealed partial class Dublador(
         if (feminina is { } f && conversorTimbre is not null)
         {
             var frase = AmostraVoz(destino);
-            var desenhada = await DesenharAsync(frase, destino, f ? "female" : "male", voz!.F0, 0, f, "whisper", cancellationToken).ConfigureAwait(false);
-            if (desenhada.Wav.Length > 0)
+            var menor = double.MaxValue;
+            for (var i = 0; i < Math.Max(1, _opcoes.SementesPorFala) && menor > InterpretacaoVibrandoMaxima; i++)
             {
-                var interpretacao = await conversorTimbre.ConverterTimbreAsync(desenhada.Wav, propria, ForcaTimbreSussurro, cancellationToken).ConfigureAwait(false);
-                principal = normal with
+                var desenhada = await DesenharAsync(frase, destino, f ? "female" : "male", voz!.F0, i, f, "whisper", cancellationToken).ConfigureAwait(false);
+                if (desenhada.Wav.Length == 0)
                 {
-                    Wav = Sussurro.ComInterpretacao(propria, interpretacao), Texto = normal.Texto is { } t ? $"{t} {frase}" : null,
-                };
+                    continue;
+                }
+
+                var interpretacao = await conversorTimbre.ConverterTimbreAsync(desenhada.Wav, propria, ForcaTimbreSussurro, cancellationToken).ConfigureAwait(false);
+                var (amostras, taxa) = VozGerada.Amostras(interpretacao);
+                var vibra = Entonacao.FracaoVibrando(amostras, taxa) ?? 1;
+                if (vibra < menor)
+                {
+                    menor = vibra;
+                    principal = normal with
+                    {
+                        Wav = Sussurro.ComInterpretacao(propria, interpretacao), Texto = normal.Texto is { } t ? $"{t} {frase}" : null,
+                    };
+                }
             }
         }
 
@@ -2941,6 +2953,14 @@ internal sealed partial class Dublador(
 
     /// <summary>Força da conversão da voz desenhada sussurrando para o timbre do personagem (a da bancada do Derry).</summary>
     private const double ForcaTimbreSussurro = 0.3;
+
+    /// <summary>
+    /// Com a interpretação vibrando até isto, não se desenha outra para a referência sussurrada; acima, tenta a semente
+    /// seguinte (até <see cref="OpcoesDublagem.SementesPorFala"/>) e fica a que menos vibra. No Derry v7 a referência
+    /// inteira (metade dela só ar) dos dois personagens velhos vibrava 19 e 26%, e o sussurro deles quase não se ouvia; a do
+    /// personagem que sussurra bem, 11%.
+    /// </summary>
+    internal const double InterpretacaoVibrandoMaxima = 0.15;
 
     /// <summary>
     /// Maior fração vibrando (<see cref="Entonacao.FracaoVibrando"/>) da fala gerada que conta como sussurro. A dublagem
@@ -3011,7 +3031,8 @@ internal sealed partial class Dublador(
         // levou 26 a 35 min.
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
         var chave = Chave(voz.Identificador, idioma, texto, referencia, null, $"{instrucao}#melhor{_opcoes.SementesPorFala}#{semente}{MarcaCurva(curva)}"
-            + (melodia is { } alvoMelodia ? string.Create(CultureInfo.InvariantCulture, $"#melodia{alvoMelodia:F1}/{_opcoes.EscalaMelodia}") : string.Empty));
+            + (melodia is { } alvoMelodia ? string.Create(CultureInfo.InvariantCulture, $"#melodia{alvoMelodia:F1}/{_opcoes.EscalaMelodia}") : string.Empty)
+            + (_opcoes.EvitarFimSeco ? string.Create(CultureInfo.InvariantCulture, $"#fim{VozGerada.QuedaBoa}/{_opcoes.MargemFimSeco}") : string.Empty));
         var escolha = Path.Combine(pastaCache, chave[..2], chave + ".semente");
         if (File.Exists(escolha)
             && int.TryParse(await File.ReadAllTextAsync(escolha, cancellationToken).ConfigureAwait(false), NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)
@@ -3040,7 +3061,10 @@ internal sealed partial class Dublador(
 
         double Nota(ImpressaoVoz v) =>
             Semelhanca(v.Vetor, alvo) - (melodia is { } alvoTom && v.FaixaTom is { } faixaTom ? Math.Abs(faixaTom - alvoTom) / _opcoes.EscalaMelodia : 0);
-        var (melhor, nota, vencedora) = (primeira, Nota(await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)), 0);
+        var geradas = new List<(byte[] Wav, double Nota, int Semente)>
+        {
+            (primeira, Nota(await servico.ImpressaoAsync(primeira, cancellationToken).ConfigureAwait(false)), 0),
+        };
         for (var i = 1; i < _opcoes.SementesPorFala; i++)
         {
             var wav = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, SementeDe(i), curva).ConfigureAwait(false);
@@ -3049,11 +3073,22 @@ internal sealed partial class Dublador(
                 continue;
             }
 
-            var n = Nota(await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false));
-            if (n > nota)
+            geradas.Add((wav, Nota(await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)), i));
+        }
+
+        var (melhor, nota, vencedora) = geradas.MaxBy(g => g.Nota); // empate: a 1ª
+        if (_opcoes.EvitarFimSeco && Seca(melhor))
+        {
+            foreach (var g in geradas.Where(g => g.Nota >= nota - _opcoes.MargemFimSeco && !Seca(g.Wav)).OrderByDescending(g => g.Nota).Take(1))
             {
-                (melhor, nota, vencedora) = (wav, n, i);
+                (melhor, vencedora) = (g.Wav, g.Semente);
             }
+        }
+
+        static bool Seca(byte[] wav)
+        {
+            var (amostras, taxa) = VozGerada.Amostras(wav);
+            return VozGerada.QuedaFinal(amostras, taxa, isolada: true) < VozGerada.QuedaBoa;
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(escolha)!);

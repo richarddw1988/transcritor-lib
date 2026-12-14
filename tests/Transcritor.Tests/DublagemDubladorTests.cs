@@ -492,7 +492,8 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     private Dublador DubladorComImpressao(
-        IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false, IConversorTimbre? conversorTimbre = null)
+        IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false, IConversorTimbre? conversorTimbre = null,
+        bool evitarFimSeco = false)
     {
         var executor = new FakeExecutorProcesso((_, args, _) =>
         {
@@ -504,7 +505,7 @@ public sealed class DublagemDubladorTests : IDisposable
             Options.Create(new OpcoesDublagem
             {
                 PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = sementes,
-                MelodiaDoAtor = melodia,
+                MelodiaDoAtor = melodia, EvitarFimSeco = evitarFimSeco,
             }),
             Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao, conversorTimbre: conversorTimbre);
     }
@@ -575,6 +576,30 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("Amostra. " + Dublador.AmostraVoz("pt"), fala.TextoReferencia);
         Assert.Equal("portuguese accent, whisper", fala.Instrucao);
         Assert.Null(fala.Curva);
+    }
+
+    private sealed class TimbreEmFila(byte[][] saidas) : IConversorTimbre
+    {
+        public int Pedidos { get; private set; }
+
+        public Task<byte[]> ConverterTimbreAsync(byte[] voz, byte[] referencia, double forca, CancellationToken cancellationToken) =>
+            Task.FromResult(saidas[Pedidos++]);
+    }
+
+    [Fact]
+    public async Task Interpretacao_que_vibra_e_desenhada_de_novo_com_outra_semente_ate_sair_so_ar()
+    {
+        var normal = Wav(2);
+        var voz = new VozAnotada();
+        var conversor = new TimbreEmFila([Vibrando(1), Soprada(2), Soprada(3)]);
+        var dublador = DubladorComImpressao(voz, new ImpressaoDeMulher(normal), sementes: 3, conversorTimbre: conversor);
+        List<Dublador.Unidade> unidades = [new([0], 0, 2, "By one.", "Por apenas um.", null) { Sussurrada = true }];
+
+        await dublador.GerarNaturaisAsync(unidades, _ => new Dublador.Referencia(normal, "Amostra."), new byte[1][], "pt", null, 0, CancellationToken.None);
+
+        Assert.Equal(2, conversor.Pedidos); // a 2ª já é só ar: não tenta a 3ª
+        Assert.Equal(
+            Sussurro.ComInterpretacao(Sussurro.DaVoz(normal, Sussurro.Subidas[1]), Soprada(2)), voz.Pedidos.First(p => p.Texto == "Por apenas um.").Referencia);
     }
 
     [Theory]
@@ -673,6 +698,45 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(2.2, TrilhaVoz.Duracao(deNovo), 1);
         Assert.Equal(6, voz.Pedidos.Count); // tudo do cache
         Assert.Equal(7, impressao.Pedidos);
+    }
+
+    /// <summary>Voz de 1 s que some em <paramref name="queda"/> segundos (queda reta em dB, 60 dB).</summary>
+    private static byte[] VozQueSome(double queda) => VozGerada.Escrever(
+        [.. Enumerable.Range(0, (int)(24000 * (1 + queda))).Select(i =>
+            (short)(8000 * Math.Pow(10, -3 * Math.Max(0, (i / 24000.0) - 1) / Math.Max(1e-6, queda)) * Math.Sin(2 * Math.PI * 150 * i / 24000)))], 24000);
+
+    private sealed class ImpressaoEmFila(float[] semelhancas) : IImpressaoVoz
+    {
+        private int _n;
+
+        // A 1ª voz vem antes da amostra do personagem (FalarMelhorTimbreAsync mede a amostra primeiro).
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken) =>
+            Task.FromResult(new ImpressaoVoz(_n++ == 0 ? [1, 0] : [semelhancas[_n - 2], 0], null));
+    }
+
+    [Theory]
+    [InlineData(false, 0.65f, 0)] // desligada: a de timbre mais perto, mesmo seca
+    [InlineData(true, 0.65f, 1)] // a macia perde 0,05 de timbre: fica ela
+    [InlineData(true, 0.5f, 0)] // perde 0,2: não vale
+    public async Task Voz_que_acaba_de_golpe_da_lugar_a_semente_de_fim_macio_com_timbre_perto(bool evitar, float timbreDaMacia, int escolhida)
+    {
+        byte[][] geradas = [VozQueSome(0.02), VozQueSome(0.3)];
+        var dublador = DubladorComImpressao(new VozEmFila(geradas), new ImpressaoEmFila([0.7f, timbreDaMacia]), sementes: 2, evitarFimSeco: evitar);
+
+        var wav = await dublador.FalarMelhorTimbreAsync("Olá.", "pt", new Dublador.Referencia(Wav(1), "Amostra."), null, CancellationToken.None);
+
+        Assert.Equal(TrilhaVoz.Duracao(VozGerada.Aparar(geradas[escolhida])), TrilhaVoz.Duracao(wav), 3);
+    }
+
+    [Fact]
+    public void Queda_final_mede_o_fim_da_voz_e_e_nula_na_fala_colada()
+    {
+        double? Queda(double s, bool isolada = true) => VozGerada.QuedaFinal(VozGerada.Amostras(VozQueSome(s)).Amostras, 24000, isolada);
+
+        Assert.InRange(Queda(0)!.Value, 0, 15);
+        Assert.InRange(Queda(0.3)!.Value, 60, 80); // 14 dB a 200 dB/s = 70 ms
+        Assert.Null(Queda(0, isolada: false)); // a voz vai até o fim do trecho sem cair
+        Assert.Null(VozGerada.QuedaFinal(new short[24000], 24000, isolada: true));
     }
 
     [Fact]

@@ -442,6 +442,17 @@ public sealed class OpcoesDublagem
     public int SementesPorFala { get; set; } = 4;
 
     /// <summary>
+    /// Com <see cref="SementesPorFala"/> acima de 1, a voz que acaba de golpe (queda final menor que 40 ms) cede o lugar à
+    /// semente de timbre mais perto entre as que acabam macio, se ela perde no máximo <see cref="MargemFimSeco"/> de
+    /// semelhança. Só escolhe entre as vozes já geradas. Simulado nas falas do Derry guardadas (308 grupos de 4 sementes):
+    /// vozes secas de 37% para 16%, com a semelhança média 0,007 menor. Em teste: efeito na escuta não medido.
+    /// </summary>
+    public bool EvitarFimSeco { get; set; }
+
+    /// <summary>Com <see cref="EvitarFimSeco"/>, quanta semelhança de timbre (ECAPA) vale trocar por um fim macio.</summary>
+    public double MargemFimSeco { get; set; } = 0.08;
+
+    /// <summary>
     /// Com <see cref="SementesPorFala"/> acima de 1, a escolha da semente pesa também a melodia: fica a fala de faixa de tom
     /// mais perto da fala do ator (modo de uma voz por personagem), descontando <see cref="EscalaMelodia"/> semitons de
     /// diferença por ponto de timbre. Na v23 a faixa de tom da lib foi 5,9 st, a do ator 8,2 e a da profissional 9,7, com
