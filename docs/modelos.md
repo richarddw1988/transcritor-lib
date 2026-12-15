@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-12-14 (Nemotron 3 Nano Omni da API da NVIDIA provado como juiz de áudio e não adotado; juiz de emoção passa a medir ativação e dominância com o WavLM do Odyssey 2024, MIT, no lugar do audeering msp-dim: ator × profissional 0,81 contra 0,73, notas ator 0,66, atual 0,22, v28e 0,18; adaptador v20, treinado com sussurro real, não adotado: 40/66 aprovadas contra 54/66 do v17; sussurro do ator medido na voz separada do fundo; juiz de emoção sem escuta contra a dublagem profissional, `juiz_emocao.py`: a lib segue a interpretação profissional com nota 0,15, 25% do que o ator original segue, e achata a ativação pela metade; bancadas que clonam a própria fala profissional não servem para medir emoção; tom do ator medido até 650 Hz, como no treino da curva; na bancada o v17 não sobe a voz com a curva corrigida; intenção: `gemma3-intencao-v2` em teste, MUStARD++ 0,865 contra 0,786; modelos da API da NVIDIA comparados como rotuladores; em 2026-12-13: fim seco da voz gerada: limite calibrado na dublagem profissional, `EvitarFimSeco` em teste; troca longa do Whisper corrigida pela legenda; sussurro com a voz do próprio personagem, `SussurroDoAtor`, em teste: referência com a interpretação sussurrada e detecção calibrada em legendas para surdos; trava de ideia perdida na fala encurtada e na reescrita, `RevisarNaturalidade` ligada por padrão; emoção lida do áudio do ator: a classe não é confiável, a intensidade e o sussurro sim; em 2026-12-12: naturalidade da tradução completa pelo gemma3:12b, por comparação em pares; fim das falas medido na dublagem profissional; em 2026-12-11: escolha da fala encurtada pela nota de contexto do gemma3:12b: na lib, desligada por padrão; ativação da voz pelo audeering msp-dim: a lib atual acompanha o ator com r 0,48, a v28e com 0,41 e a profissional com 0,82; modelos de áudio para ler a atuação, Qwen-Audio-3.1-Jev-Tiny e MOSS-Audio-4B-Instruct, medidos contra o emotion2vec+ e o gemma3-intencao: não adotados; **Hy-MT3 7B vira o tradutor das frases do arquivo e da dublagem**, no lugar do translategemma:12b: omissões 2/151, 5/163 e 6/145 contra 21, 15 e 16 em MK2, Malcolm e Thunderbolts, preferido às cegas nos três; Hy-MT3 7B medido na tradução do MK2 contra o translategemma:12b, 0,31 s/frase na GPU; Qwen4-35B-A3B em 4 e 3 bits medido em tradução, adaptação, intenção e código, não adotado na lib; conferência do idioma em 3 amostras com a marca da faixa; adaptador v17 vira o padrão da voz da dublagem, no lugar do v7, e a lib passa a mandar a curva do ator; Whisper LoRA não adotado). **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-12-15 (juiz de emoção validado em 2.046 falas de 13 títulos e com nota por palavra, pelo `faster-whisper-small` na CPU; em 2026-12-14: Nemotron 3 Nano Omni da API da NVIDIA provado como juiz de áudio e não adotado; juiz de emoção passa a medir ativação e dominância com o WavLM do Odyssey 2024, MIT, no lugar do audeering msp-dim: ator × profissional 0,81 contra 0,73, notas ator 0,66, atual 0,22, v28e 0,18; adaptador v20, treinado com sussurro real, não adotado: 40/66 aprovadas contra 54/66 do v17; sussurro do ator medido na voz separada do fundo; juiz de emoção sem escuta contra a dublagem profissional, `juiz_emocao.py`: a lib segue a interpretação profissional com nota 0,15, 25% do que o ator original segue, e achata a ativação pela metade; bancadas que clonam a própria fala profissional não servem para medir emoção; tom do ator medido até 650 Hz, como no treino da curva; na bancada o v17 não sobe a voz com a curva corrigida; intenção: `gemma3-intencao-v2` em teste, MUStARD++ 0,865 contra 0,786; modelos da API da NVIDIA comparados como rotuladores; em 2026-12-13: fim seco da voz gerada: limite calibrado na dublagem profissional, `EvitarFimSeco` em teste; troca longa do Whisper corrigida pela legenda; sussurro com a voz do próprio personagem, `SussurroDoAtor`, em teste: referência com a interpretação sussurrada e detecção calibrada em legendas para surdos; trava de ideia perdida na fala encurtada e na reescrita, `RevisarNaturalidade` ligada por padrão; emoção lida do áudio do ator: a classe não é confiável, a intensidade e o sussurro sim; em 2026-12-12: naturalidade da tradução completa pelo gemma3:12b, por comparação em pares; fim das falas medido na dublagem profissional; em 2026-12-11: escolha da fala encurtada pela nota de contexto do gemma3:12b: na lib, desligada por padrão; ativação da voz pelo audeering msp-dim: a lib atual acompanha o ator com r 0,48, a v28e com 0,41 e a profissional com 0,82; modelos de áudio para ler a atuação, Qwen-Audio-3.1-Jev-Tiny e MOSS-Audio-4B-Instruct, medidos contra o emotion2vec+ e o gemma3-intencao: não adotados; **Hy-MT3 7B vira o tradutor das frases do arquivo e da dublagem**, no lugar do translategemma:12b: omissões 2/151, 5/163 e 6/145 contra 21, 15 e 16 em MK2, Malcolm e Thunderbolts, preferido às cegas nos três; Hy-MT3 7B medido na tradução do MK2 contra o translategemma:12b, 0,31 s/frase na GPU; Qwen4-35B-A3B em 4 e 3 bits medido em tradução, adaptação, intenção e código, não adotado na lib; conferência do idioma em 3 amostras com a marca da faixa; adaptador v17 vira o padrão da voz da dublagem, no lugar do v7, e a lib passa a mandar a curva do ator; Whisper LoRA não adotado). **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -2173,6 +2173,48 @@ inteiras da lib (amostra do personagem, não da fala) ou bancadas com a amostra 
 de defeitos (sílaba a mais, palavra trocada). Diferença menor que ~0,08 entre versões não aparece com 156 falas.
 Decisão: **adotado como régua de versão** (fora da lib); próxima medida: o teste das amostras calmas
 (`dados/leitura-voz/calmas/teste1`). Dados: `dados/testes/juiz-emocao`. Conferido no PC (Windows, CPU, `.venv-medidas` + `.venv-dim`): 624 trechos em 189 s, mesmas notas.
+
+**Conjunto grande e nota por palavra (2026-12-15, só CPU).** Pedido do usuário: mais falas para julgar, e medir por palavra
+além da fala inteira.
+
+- **Conjunto:** `conjunto_juiz.py` junta os pares ator EN × dublagem profissional já separados para o treino: 2.046 falas,
+  156 vozes, 13 títulos (`dados/conjuntos/juiz-emocao`). Personagem = grupo de voz (ECAPA), não a diarização da lib. A
+  escolha não olha emoção: 1 a 8 s, resíduo até −10 dB, os dois falando ao mesmo tempo.
+- **Três títulos saíram** porque o recorte em inglês do treino v17 era de outra fala: Truque de Mestre 3 (19,1 s), Silent
+  Hill (11,1 s) e Se Beber 1 (0,9 s). Com eles o teto caía para 0,49 (Silent Hill 0,06; Truque 0,18).
+- **Fala inteira, ator × profissional:** nota 0,54 [0,52; 0,56], acaso até 0,03. Ativação 0,69, dominância 0,68, tom 0,60,
+  fração com tom 0,45, HNR 0,27: os 5 eixos se confirmam; positividade 0,26 e faixa de tom 0,20 continuam de fora. Por
+  título, de 0,41 a 0,63. É menor que o 0,66 de Derry + Superman; o agrupamento automático das vozes pode explicar (não medido).
+- **Precisão da nota do ator (IC 95%) por número de falas:** 100 ±0,10; 156 ±0,07; 300 ±0,05; 600 ±0,04; 1.200 ±0,03; 2.046 ±0,02.
+- **O conjunto valida a régua, não uma versão:** para julgar a lib nele é preciso gerar essas falas (GPU). Atenção: o
+  adaptador em uso treinou com parte destes títulos (também Derry e Superman); Malcolm E01 ficou fora do treino.
+
+| Derry + Superman + Malcolm E01 (271 falas) | fala inteira: nota [IC 95%] | por palavra: nota [IC 95%] (acaso) |
+|---|---|---|
+| teto humano | ator 0,66 [0,61; 0,70] | profissional 0,19 [0,10; 0,28] (até 0,06) |
+| v28e | 0,13 [0,06; 0,19] | 0,07 [−0,02; 0,18] (até 0,06) |
+
+A v28e fica abaixo da profissional por palavra: −0,11 (IC 90% −0,23 a −0,00). A versão atual só existe em Derry + Superman
+(156 falas): fala inteira 0,22, por palavra 0,02 [−0,12; 0,16], contra 0,15 [0,03; 0,28] da profissional; a diferença entre
+as duas não sai do ruído (IC 90% −0,29 a +0,04).
+
+**Como mede a palavra** (`juiz_palavra.py`, opção `--palavras`): o `Systran/faster-whisper-small` (já no volume do Speaches)
+acha as palavras na CPU; tom e volume de cada uma, relativos à fala e sem o que o texto sozinho daria (posição, frequência,
+tamanho, pontuação); palavras de conteúdo do inglês e do português casadas pelo dicionário da lib. A nota é a correlação do
+destaque da voz PT com o do **ator**; a profissional é o teto.
+
+- **O sinal existe, mas é fraco:** no conjunto grande a profissional dá 0,22 [0,19; 0,26] (3.397 palavras), e o acaso, ao
+  trocar a palavra por outra da mesma fala, fica até 0,00; positivo em 12 dos 13 títulos. Tom sozinho 0,22, volume 0,19.
+  O padrão do texto foi ajustado em metade dos títulos e testado na outra.
+- **Só vale na média:** com 150 falas com par a margem é ±0,11, com 300 ±0,08, com 600 ±0,05. Nunca julgue uma fala só; a lista de
+  ênfases perdidas é pista.
+- **Não compare por palavra com a profissional:** duas vozes lendo as mesmas palavras em português já se parecem (versões
+  0,27 e 0,28 contra a profissional, mais que o próprio ator, 0,12; ensaio com a duração junto). Por isso a régua é o ator.
+- **Duração fora:** correlaciona 0,27, mas é mais da palavra que do ator, e somada não muda o teto (0,22).
+- **small × large-v3** (40 trechos do Malcolm E02): 96% (EN) e 93% (PT) das palavras iguais, tempos a 0,06 s na mediana; o
+  large-v3 leva 4,5 vezes mais. CPU: 4 s por janela de 30 s com a máquina livre, 10 a 14 s dividindo com outros trabalhos. VRAM: zero.
+
+Dados e experimentos: `dados/testes/juiz-emocao/conjunto`. Estado da voz (choro, rouquidão) continua sem medida.
 
 ### Sincronia labial (boca seguindo a voz dublada)
 
