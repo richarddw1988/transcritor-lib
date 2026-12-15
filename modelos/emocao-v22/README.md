@@ -10,7 +10,7 @@ contagem por título. Código: [scripts/treino/emocao](../../scripts/treino/emoc
 
 **Contra o v17, pela lib inteira (Derry + Superman, 10 min cada, 203 falas):** nota de emoção contra a dublagem profissional 0,23 → 0,33
 (IC 90% da diferença 0,036 a 0,162; o ator original faz 0,67); furos 31 → 29; atraso médio igual; falas com problema grave 46 → 48.
-Piora: fim seco 32 → 43 falas e falas com timbre diferente do personagem 1 → 4. Os dois títulos estavam no treino dos dois adaptadores; no
+Piora: falas com timbre diferente do personagem 1 → 4. Fim seco no som final igual (3,1% → 2,7% das falas). Os dois títulos estavam no treino dos dois adaptadores; no
 Thunderbolts, fora do treino, o ganho na bancada foi menor (0,47 → 0,51, dentro da margem). Adotado pelo usuário em 2026-12-15 pelos
 números, sem escuta.
 

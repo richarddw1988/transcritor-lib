@@ -533,11 +533,18 @@ com `NivelAtor`, cada um com o seu cache de vozes. 320 de 343 falas saíram com 
 | Naturalidade (UTMOS, mediana): Derry / Superman | 3,42 / 3,46 | 3,40 / 3,40 | um pouco pior |
 | Timbre contra o personagem (mediana): Derry / Superman | 0,717 / 0,759 | 0,704 / 0,734 | um pouco pior |
 | Falas com timbre diferente das outras do personagem | 1 | 4 | pior |
-| Fim seco: Derry / Superman | 12 / 20 | 18 / 25 | pior |
+| Fim seco na voz antes da sala e do fundo: Derry / Superman | 12 / 20 | 18 / 25 | pode ser acaso (17 falas só no v17, 28 só no v22; p 0,14) |
+| Fim seco no som final (voz separada da mistura, queda < 25 ms) | 3,1% | 2,7% | igual; profissional 4,5%, ator 4,6% |
 
 Os furos usam a transcrição como legenda e contam também interjeições e falas de 0,2 s. Derry e Superman estavam no treino dos dois
 adaptadores; no filme de fora o ganho foi menor (tabela acima). Ninguém ouviu antes da troca. A chave do cache de vozes não inclui o adaptador do
 serviço: ao trocar de adaptador, use outra `PastaCache` ou apague a antiga.
+
+**Fim seco não é defeito do som final (2026-12-15).** O aviso da avaliação mede a trilha só da voz, antes da sala e do fundo. Na voz separada da
+mistura, a mesma conta dá mediana de 60 ms no v22 e no v17, contra 72 ms na profissional e 65 no ator, e abaixo de 25 ms ficam 6 de 226 falas
+do v22 e 7 de 228 do v17 (profissional 9 de 202 trechos, ator 10 de 217). Das 43 falas com o aviso no v22, 4 continuam secas no som final; das 32 do
+v17, também 4. Por isso nada mudou na voz, e `EvitarFimSeco` segue desligada: ela trocaria timbre por um fim que não se ouve diferente na
+medida. A profissional e o ator foram medidos por trechos de voz, e não pelas falas do relatório; por trechos, v17 3,1% e v22 1,5%.
 
 **v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
 pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real

@@ -332,6 +332,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Texto estranho na fala encurtada:** a revisão de naturalidade roda antes do encurtamento; olhe `adaptacoes` no ajustes.json.
 - **Fim seco:** calibre na profissional antes de reprovar (40 ms pegaria até 24% dela; 25 ms, até 4%) e compare só na mesma
   condição. Quase sempre uma das 4 sementes já acaba macio: escolha entre elas (`EvitarFimSeco`) em vez de processar o som.
+  **Antes de corrigir, meça no som final** (2026-12-15): o aviso da avaliação olha a voz antes da sala e do fundo. De 43 avisos do v22 só 4 continuam
+  secos na voz separada da mistura, e a lib (2,7% abaixo de 25 ms) não é mais seca que a profissional (4,5%).
 - **Tradução sem sentido:** confira primeiro o inglês contra a legenda. "Encontrar os mortos" era erro do Whisper ("meet dead" no
   lugar de "the meat that"), não do tradutor; para testar uma correção, transcreva de novo (o `*.transcricao.json` guarda o erro).
 - Juiz de emoção (2026-12-14): compare a voz com a profissional **dentro do personagem** (valor menos a média do
