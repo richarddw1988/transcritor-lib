@@ -184,3 +184,10 @@
   que trava por título e por fala, e confira por música e efeitos, não pelas vozes.
 - **Volume do alvo (2026-12-15):** `preparar.py` iguala toda fala a RMS 0,1; com isso não adianta dar o volume do ator como entrada. Para
   ensinar volume, o alvo precisa guardar o volume relativo ao personagem (o tokenizador guarda).
+- **Nível da fala do ator (v21, 2026-12-15):** confira o alinhamento EN×PT de cada título antes de treinar: três do v17 tinham a voz em inglês
+  de outra fala (24% dos pares). Sinal barato: Spearman da ativação EN × PT por título; os dois piores deram 0,07 e 0,19, os alinhados 0,24 a 0,64.
+- A referência não pode entregar a resposta: escolhida pela ECAPA, já tinha o nível do alvo (0,40); sorteada no grupo de voz, perto de zero.
+- "Normal do personagem" por tom parecido apaga o sinal: o tom das curvas do v17 acompanhava a ativação da profissional em 0,08; relativo ao
+  grupo de voz, 0,48.
+- Portão com 10 falas é pequeno: a média subiu nos três níveis por acaso (5 falas comparáveis). Use umas 48, com o critério escrito antes e a
+  margem de alto − baixo acima de zero. Entrada fraca não é entrada morta: teste extremos e o ganho na entrada (2x, 3x) antes de treinar mais.

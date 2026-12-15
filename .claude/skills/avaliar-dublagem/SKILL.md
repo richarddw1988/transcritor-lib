@@ -69,7 +69,7 @@ python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --mid
 python .claude/skills/avaliar-dublagem/scripts/separar_voz.py --pasta AVAL --midia AVAL/M.vN.pt.mkv --nome vN
 python .claude/skills/avaliar-dublagem/scripts/medir.py --pasta AVAL --transcricao M.mkv.transcricao.json vANTES=AVAL/M.vA.pt.mkv vN=AVAL/M.vN.pt.mkv
 .venv-medidas\Scripts\python .claude/skills/avaliar-dublagem/scripts/voz_praat.py AVAL/voz_vN.wav 33.3 36.0   (um trecho)
-.venv-medidas\Scripts\python .claude/skills/avaliar-dublagem/scripts/juiz_emocao.py --titulo AVAL AVAL/M.vA.pt.mkv.dublagem.json --versoes vA vN --json AVAL/juiz_emocao.json
+.venv-medidas\Scripts\python .claude/skills/avaliar-dublagem/scripts/juiz_emocao.py --titulo AVAL AVAL/M.vA.pt.mkv.dublagem.json --versoes vA vN --palavras --json AVAL/juiz_emocao.json
 ```
 
 Emoção sem escuta (título DUAL, CPU, ~4 min por versão de 10 min): `juiz_emocao.py` diz se a voz sobe e desce junto com
@@ -78,7 +78,10 @@ o ator original como teto, o sorteio como acaso, a diferença pareada entre vers
 demais". Ativação e dominância vêm do WavLM do Odyssey 2024 (`ativacao_odyssey.py`); `--medidor msp` usa o msp-dim antigo,
 com cache próprio: nunca compare notas de medidores diferentes. Use 100 falas ou mais (Derry + Superman juntos); diferença abaixo de ~0,08 é ruído. Com `--manifesto` mede
 bancadas de falas soltas, mas nunca uma bancada cuja amostra de voz é a própria fala profissional (a voz copia a
-interpretação e passa do ator). Números e validação: docs/modelos.md, "Juiz de emoção contra a dublagem profissional".
+interpretação e passa do ator). Com `--palavras` sai também a nota por palavra (`juiz_palavra.py`, Whisper small na CPU pela
+imagem do Speaches): o destaque cai na palavra que o ator destacou? Ali o teto é a profissional contra o ator, e só vale a
+média: use Derry + Superman + Malcolm E01 e compare com a margem impressa. `conjunto_juiz.py` refaz o conjunto
+de 2.046 pares de 13 títulos (valida a régua; sem versões, só o teto). Números e validação: docs/modelos.md, "Juiz de emoção contra a dublagem profissional".
 
 O que cada régua diz (e o que não diz):
 
@@ -96,6 +99,7 @@ O que cada régua diz (e o que não diz):
 | voz acima do fundo (dB) | voz separada menos fundo, nas palavras | original 15, profissional 17; 30 = "como se estivesse sendo gravado no microfone" |
 | cauda da voz (dB) | nível 20/50/100/150 ms depois do fim de cada fala na voz separada  | original −16/−23/−29/−29; voz seca cai 5 dB mais rápido = "microfone" |
 | emoção contra a profissional (`juiz_emocao.py`) | se a voz acompanha a interpretação profissional fala a fala, dentro do personagem; nota 0 a 1, % do ator | medidor odyssey: ator 0,66, lib atual 0,22, v28e 0,18, acaso até 0,09 (2026-12-14; com o msp-dim, de antes: 0,62, 0,15 e 0,17); não diz se soa natural nem acha defeito de texto |
+| ênfase por palavra (`juiz_emocao.py --palavras`) | se a voz destaca (tom e volume) as palavras que o ator destacou | Derry + Superman + Malcolm E01: profissional 0,19, v28e 0,07, acaso até 0,06 (2026-12-15); sinal fraco, só na média de 270 falas ou mais |
 | sopro e aspereza (`voz_praat.py`: HNR, jitter, shimmer, vozeado; para uma análise completa de um trecho — curva de tom e intensidade, pausas, roteiro de escuta e de correção do TTS — veja a skill `voice-performance-lab`) | quanto ar e ruído há na voz de um trecho, sem confundir com volume | use na voz separada; risadas do Malcolm E01: ator HNR 3,5 dB × v7 9,2 × v8 1800 6,0 (a geração ri "limpo" demais); ambiente `.venv-medidas` na raiz |
 
 Avaliação automática (`dublar` já roda; para uma versão gravada: `transcritor avaliar-dublagem M.mkv AVAL/M.vN.pt.mkv`):

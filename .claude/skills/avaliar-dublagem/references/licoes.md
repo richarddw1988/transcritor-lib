@@ -338,3 +338,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   personagem); a correlação bruta premia o timbre (a amostra fixa "segue" a profissional com 0,72). E nunca meça emoção
   numa bancada cuja amostra de voz é a própria fala profissional (`conjunto_grande` do Thunderbolts): a voz copia a
   interpretação da amostra e passa do ator (107–113%).
+- Nota por palavra (2026-12-15): compare com o **ator**, nunca com a profissional: duas vozes lendo as mesmas palavras em
+  português já se parecem (0,28, mais que o ator, 0,12). E desconte o que o texto já daria.
+- Título que destoa dos outros numa medida (Silent Hill 0,06 contra 0,5) pede conferir os dados antes de explicar: o inglês
+  estava cortado 11 s fora de hora. Confira o atraso EN×PT no título inteiro, não em 3 pontos com busca curta.
