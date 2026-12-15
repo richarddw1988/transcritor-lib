@@ -117,6 +117,12 @@ public sealed record CurvaAtuacao(IReadOnlyList<double?> Tom, IReadOnlyList<doub
 
     /// <summary>Tremor do tom (semitons) relativo ao normal: sobe com voz trêmula.</summary>
     public IReadOnlyList<double?>? Tremor { get; init; }
+
+    /// <summary>
+    /// Nível da fala inteira (adaptador v22; nulo sem a medida): volume dela acima (+) ou abaixo (−) do normal do personagem,
+    /// em dB na escala da dublagem. O <see cref="Volume"/> é relativo à própria fala e não diz se ela é calma ou forte.
+    /// </summary>
+    public double? Nivel { get; init; }
 }
 
 /// <summary>Camada 3, o que a fala no outro idioma deve seguir.</summary>

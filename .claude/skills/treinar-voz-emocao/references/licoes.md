@@ -188,6 +188,8 @@
   seguir 4,8 dos 5,7 dB pedidos e a ativação subiu junto (+0,079; v21 +0,003). Antes de culpar a entrada ou o ganho, veja se o alvo ainda tem o
   que ela deveria explicar. Deixe folga de pico (alvo 4 dB abaixo da referência), senão as falas fortes são achatadas.
 - Meça também em título que não estava no treino (Thunderbolts): o ganho de Derry e Superman (+0,156) caiu para +0,043 lá.
+- **Comparar adaptadores pela lib (2026-12-15):** a chave do cache de vozes não sabe qual adaptador está no serviço; sem uma `PastaCache` por
+  versão a segunda dublagem pode reaproveitar vozes da primeira. Confira também o log do `dublador` (`nível +N dB`) antes de medir.
 - **Nível da fala do ator (v21, 2026-12-15):** confira o alinhamento EN×PT de cada título antes de treinar: três do v17 tinham a voz em inglês
   de outra fala (24% dos pares). Sinal barato: Spearman da ativação EN × PT por título; os dois piores deram 0,07 e 0,19, os alinhados 0,24 a 0,64.
 - A referência não pode entregar a resposta: escolhida pela ECAPA, já tinha o nível do alvo (0,40); sorteada no grupo de voz, perto de zero.

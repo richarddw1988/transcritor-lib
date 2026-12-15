@@ -82,6 +82,46 @@ public sealed class DublagemCurvaAtorTests
     }
 
     [Fact]
+    public void Volume_medio_acompanha_a_fala_e_ignora_o_silencio_das_pontas()
+    {
+        const int taxa = 8000;
+        short[] Voz(double pico) => [.. Enumerable.Range(0, taxa).Select(i => (short)(pico * Math.Sin(2 * Math.PI * 200 * i / taxa)))];
+
+        var normal = CurvaAtor.VolumeMedio(Voz(4000), taxa)!.Value;
+
+        Assert.Equal(normal + 6.02, CurvaAtor.VolumeMedio(Voz(8000), taxa)!.Value, 0.1);
+        Assert.Equal(normal, CurvaAtor.VolumeMedio([.. new short[3200], .. Voz(4000), .. new short[3200]], taxa)!.Value, 0.1);
+        Assert.Null(CurvaAtor.VolumeMedio(new short[taxa], taxa));
+        Assert.Null(CurvaAtor.VolumeMedio(Voz(4000).AsSpan(0, 2400), taxa)); // 0,3 s: curta demais
+    }
+
+    [Fact]
+    public void Nivel_e_relativo_ao_proprio_personagem_na_escala_da_dublagem()
+    {
+        // Personagem 0: normal −30, uma fala 10 dB mais forte e um grito que passa do limite; personagem 1: só 2 falas, sem normal.
+        double?[] volumes = [-30, -30, -30, -20, 0, null, -40, -10];
+        int[] personagens = [0, 0, 0, 0, 0, 0, 1, 1];
+
+        var n = CurvaAtor.Niveis(volumes, personagens);
+
+        Assert.Equal(6.9, n[3]!.Value, 2);
+        Assert.Equal(9, n[4]!.Value, 2);
+        Assert.Null(n[5]);
+        Assert.Null(n[6]);
+        Assert.Null(n[7]);
+    }
+
+    [Fact]
+    public void Nivel_muda_a_chave_do_cache_e_sem_ele_a_chave_e_a_de_antes()
+    {
+        var c = new CurvaAtuacao([1, 2, 3], [0, -1, 0], [], [false, false, false]);
+
+        Assert.NotEqual(Dublador.MarcaCurva(c), Dublador.MarcaCurva(c with { Nivel = 3 }));
+        Assert.NotEqual(Dublador.MarcaCurva(c with { Nivel = -3 }), Dublador.MarcaCurva(c with { Nivel = 3 }));
+        Assert.Equal("#curva", Dublador.MarcaCurva(c)[..6]);
+    }
+
+    [Fact]
     public void Curva_medida_tem_o_tom_relativo_ao_normal_do_personagem()
     {
         const int taxa = 8000;

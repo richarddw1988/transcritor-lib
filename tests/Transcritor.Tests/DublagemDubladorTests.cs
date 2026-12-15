@@ -2593,11 +2593,13 @@ public sealed class ClienteDubladorTests
         Assert.Equal("[0,1,0]", c.GetProperty("pausa").GetRawText());
         Assert.False(c.TryGetProperty("prog", out _)); // o v17 treinou sem o progresso: vazio não vai
         Assert.False(c.TryGetProperty("hnr", out _)); // sem a qualidade da voz (v18), nem vai
+        Assert.False(c.TryGetProperty("nivel", out _)); // nem o nível da fala (v22)
 
-        await cliente.FalarAsync(new PedidoVoz("Olá.", "pt", [1, 2], "Hi.", null) { Curva = curva with { Esforco = [1, null, 2], Hnr = [-3, null, 0], Tremor = [0.1, null, 0] } }, CancellationToken.None);
+        await cliente.FalarAsync(new PedidoVoz("Olá.", "pt", [1, 2], "Hi.", null) { Curva = curva with { Esforco = [1, null, 2], Hnr = [-3, null, 0], Tremor = [0.1, null, 0], Nivel = -2.5 } }, CancellationToken.None);
 
         using var comQualidade = System.Text.Json.JsonDocument.Parse(corpo!);
         Assert.Equal("[-3,null,0]", comQualidade.RootElement.GetProperty("curva").GetProperty("hnr").GetRawText());
         Assert.Equal("[1,null,2]", comQualidade.RootElement.GetProperty("curva").GetProperty("incl").GetRawText());
+        Assert.Equal(-2.5, comQualidade.RootElement.GetProperty("curva").GetProperty("nivel").GetDouble());
     }
 }

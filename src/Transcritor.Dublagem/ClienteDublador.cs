@@ -39,7 +39,7 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
             pedido.Instrucao,
             pedido.Semente,
             pedido.Curva is { } c
-                ? new CorpoCurva(c.Tom, c.Volume, c.Progresso.Count > 0 ? c.Progresso : null, [.. c.Pausa.Select(p => p ? 1 : 0)], c.Esforco, c.Hnr, c.Tremor)
+                ? new CorpoCurva(c.Tom, c.Volume, c.Progresso.Count > 0 ? c.Progresso : null, [.. c.Pausa.Select(p => p ? 1 : 0)], c.Esforco, c.Hnr, c.Tremor, c.Nivel)
                 : null);
         // Corpo com tamanho conhecido: o servidor (http.server do Python) lê pelo Content-Length e não entende chunked,
         // que é como o PostAsJsonAsync manda.
@@ -113,7 +113,7 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
 
     /// <summary>
     /// O campo "curva" do servidor (docker/dublador/curva.py): "st", "db", "prog" (opcional), "pausa" e a qualidade da voz
-    /// "incl", "hnr" e "trem" (opcionais, v18).
+    /// "incl", "hnr" e "trem" (opcionais, v18) e o nível da fala "nivel" (opcional, v22).
     /// </summary>
     private sealed record CorpoCurva(
         [property: JsonPropertyName("st")] IReadOnlyList<double?> Tom,
@@ -122,7 +122,8 @@ public sealed class ClienteDublador(HttpClient http, IOptions<OpcoesDublagem> op
         [property: JsonPropertyName("pausa")] IReadOnlyList<int> Pausa,
         [property: JsonPropertyName("incl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Esforco,
         [property: JsonPropertyName("hnr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Hnr,
-        [property: JsonPropertyName("trem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Tremor);
+        [property: JsonPropertyName("trem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double?>? Tremor,
+        [property: JsonPropertyName("nivel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Nivel);
 
     public async Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken)
     {

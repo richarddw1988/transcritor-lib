@@ -389,6 +389,13 @@ public sealed class OpcoesDublagem
     public bool QualidadeAtor { get; set; }
 
     /// <summary>
+    /// Com <see cref="CurvaAtor"/>, manda também o nível da fala do ator: quanto ela está mais forte ou mais calma que o
+    /// normal do personagem. Só o adaptador v22, treinado com falas no volume certo, a usa; o v17 a ignora.
+    /// Desligada por padrão enquanto o adaptador do serviço for o v17.
+    /// </summary>
+    public bool NivelAtor { get; set; }
+
+    /// <summary>
     /// Com voz por personagem, cria a voz de cada um no tom da voz original dele: a amostra é gerada com o nível de tom do
     /// OmniVoice ("very low pitch" a "very high pitch") que mais se aproxima do tom mediano do ator, conferido na própria
     /// amostra. Sem processar o áudio depois (o deslocamento fala a fala, <see cref="SeguirTom"/>, soou artificial).

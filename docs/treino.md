@@ -511,8 +511,32 @@ legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
 
 Limites: Derry e Superman estavam no treino dos dois adaptadores; no filme de fora o ganho aponta para o mesmo lado, mas pode ser acaso. No
 Thunderbolts o personagem não é conhecido e a conta é por gênero. As três metas de ativação não foram atingidas e o timbre se afasta um pouco da
-amostra. Com o msp-dim no lugar do Odyssey o quadro é o mesmo (+0,155 e +0,034). As vozes do v17 são as da medida do v21 (mesmas falas e sementes). A lib ainda não manda o nível da fala: adotar pede essa mudança no
-`Dublador`.
+amostra. Com o msp-dim no lugar do Odyssey o quadro é o mesmo (+0,155 e +0,034). As vozes do v17 são as da medida do v21 (mesmas falas e sementes). A lib manda o nível da fala
+com `NivelAtor` (desligada por padrão).
+
+**v22 pela lib inteira (2026-12-15):** os 10 minutos de Derry e de Superman dublados duas vezes com o mesmo código, o v17 como está e o v22
+com `NivelAtor`, cada um com o seu cache de vozes. 320 de 343 falas saíram com o mesmo texto; a diferença nas outras é da adaptação.
+
+| Régua | v17 | v22 | Leitura |
+|---|---|---|---|
+| Nota de emoção (Odyssey), 203 falas | 0,23 (34% do ator) | 0,33 (49%) | +0,100, IC 90% 0,036 a 0,162 |
+| Amplitude da ativação (1 = profissional) | 0,53 | 0,76 | achata menos |
+| Tom de cada fala segue o do ator (r): Derry / Superman | 0,26 / 0,24 | 0,41 / 0,69 | |
+| Destaque por palavra contra o ator | −0,01 | 0,03 | +0,038, IC 90% −0,044 a 0,118: sem ganho provado |
+| Falas fora do tom (ativação) | 29% | 30% | igual |
+| Furos contra a transcrição do original: Derry / Superman | 17 / 14 | 15 / 14 | igual |
+| Boca aberta sem voz: Derry / Superman | 17% / 24% | 18% / 22% | igual |
+| Atraso médio: Derry / Superman | 0,03 / 0,08 s | 0,03 / 0,08 s | igual |
+| Volume segue o do ator (inclinação): Derry / Superman | 0,38 / 0,43 | 0,39 / 0,42 | igual: o volume não é somado duas vezes |
+| Falas com problema grave: Derry / Superman | 12 / 34 | 12 / 36 | igual |
+| Naturalidade (UTMOS, mediana): Derry / Superman | 3,42 / 3,46 | 3,40 / 3,40 | um pouco pior |
+| Timbre contra o personagem (mediana): Derry / Superman | 0,717 / 0,759 | 0,704 / 0,734 | um pouco pior |
+| Falas com timbre diferente das outras do personagem | 1 | 4 | pior |
+| Fim seco: Derry / Superman | 12 / 20 | 18 / 25 | pior |
+
+Os furos usam a transcrição como legenda e contam também interjeições e falas de 0,2 s. Derry e Superman estavam no treino dos dois
+adaptadores; no filme de fora o ganho foi menor (tabela acima). Ninguém ouviu ainda. A chave do cache de vozes não inclui o adaptador do
+serviço: ao trocar de adaptador, use outra `PastaCache` ou apague a antiga.
 
 **v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
 pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real
