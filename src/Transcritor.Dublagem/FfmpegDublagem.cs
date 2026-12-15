@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Options;
 using Transcritor.Arquivo;
+using Transcritor.Arquivo.Midia;
 using Transcritor.Core.Erros;
 using Transcritor.Core.Processos;
 
@@ -130,7 +131,9 @@ internal sealed class FfmpegDublagem(IExecutorProcesso executor, IOptions<Opcoes
     /// </summary>
     internal Task ExtrairPcmAsync(string midia, int faixa, int taxa, bool central, string arquivo, CancellationToken cancellationToken)
     {
-        string[] mistura = central ? ["-af", "pan=mono|c0=FC"] : ["-ac", "1"];
+        string[] mistura = central
+            ? ["-af", $"{CanaisAudio.InicioNoTempoDoArquivo},pan=mono|c0=FC"]
+            : ["-af", CanaisAudio.InicioNoTempoDoArquivo, "-ac", "1"];
         return RodarAsync(
             [
                 "-hide_banner", "-nostdin", "-y", "-i", midia, "-map", $"0:a:{faixa.ToString(CultureInfo.InvariantCulture)}", "-vn",

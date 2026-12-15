@@ -179,6 +179,11 @@
   roda com tokens de mentira do tamanho certo e só as falas escolhidas (~4 h de 29 h) vão ao Demucs (`experimentos/v20`).
 - Cadeia longa: um processo aberto com `nohup` ou `Start-Process` pela sessão pode morrer sem aviso, e abrir outro sem conferir deixou
   dois rodando. Trava por pasta, etapas que pulam o que está pronto e o treino dentro do Docker (`docker run -d`).
+- **Sincronia EN×PT (2026-12-15):** nunca meça o atraso com `ffmpeg -ss` e corte no áudio decodificado inteiro: a faixa que começa
+  depois do vídeo perde o início (24% dos pares do v17 saíram com o ator dizendo outra coisa). Use `scripts/treino/emocao/preparar_en.py`,
+  que trava por título e por fala, e confira por música e efeitos, não pelas vozes.
+- **Volume do alvo (2026-12-15):** `preparar.py` iguala toda fala a RMS 0,1; com isso não adianta dar o volume do ator como entrada. Para
+  ensinar volume, o alvo precisa guardar o volume relativo ao personagem (o tokenizador guarda).
 - **Nível da fala do ator (v21, 2026-12-15):** confira o alinhamento EN×PT de cada título antes de treinar: três do v17 tinham a voz em inglês
   de outra fala (24% dos pares). Sinal barato: Spearman da ativação EN × PT por título; os dois piores deram 0,07 e 0,19, os alinhados 0,24 a 0,64.
 - A referência não pode entregar a resposta: escolhida pela ECAPA, já tinha o nível do alvo (0,40); sorteada no grupo de voz, perto de zero.

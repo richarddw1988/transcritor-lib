@@ -46,7 +46,9 @@ public sealed class ConversorFfmpeg(IExecutorProcesso executor, IOptions<OpcoesA
 
         // O filtro do canal central não reclama de faixa sem esse canal (estéreo sai mudo): só pelo layout conhecido.
         var central = _opcoes.UsarCanalCentral && TemCanalCentral(await LayoutAsync(caminhoArquivo, faixaTexto, cancellationToken).ConfigureAwait(false));
-        string[] mono = central ? ["-af", "pan=mono|c0=FC"] : ["-ac", "1"];
+        string[] mono = central
+            ? ["-af", $"{CanaisAudio.InicioNoTempoDoArquivo},pan=mono|c0=FC"]
+            : ["-af", CanaisAudio.InicioNoTempoDoArquivo, "-ac", "1"];
         string[] argumentos =
         [
             "-hide_banner", "-nostdin", "-y",
@@ -79,7 +81,7 @@ public sealed class ConversorFfmpeg(IExecutorProcesso executor, IOptions<OpcoesA
         string[] argumentos =
         [
             "-hide_banner", "-nostdin", "-y", "-i", caminhoArquivo, "-map", $"0:a:{faixa.ToString(CultureInfo.InvariantCulture)}", "-vn",
-            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", caminhoWav,
+            "-af", CanaisAudio.InicioNoTempoDoArquivo, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", caminhoWav,
         ];
         var resultado = await executor.ExecutarAsync(_opcoes.CaminhoFfmpeg, argumentos, null, cancellationToken).ConfigureAwait(false);
         if (resultado.CodigoSaida != 0)

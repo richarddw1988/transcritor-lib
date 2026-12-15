@@ -204,6 +204,8 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   filme, o começo sem fala (logo, música) saía "nn" e a lib parava (12 de 19 faixas DUAL testadas; agora 0).
 - `--idioma pt` força o idioma (pula a detecção e a conferência); `--json saida.json` grava uma cópia (só com um
   arquivo); `--modelo` troca o Whisper.
+- **Faixa que começa depois do vídeo** (alguns filmes DUAL: 1 a 19 s): o início que falta conta como silêncio, e os tempos das
+  falas são os do vídeo. Até 2026-12-15 as falas saíam adiantadas nesses arquivos: apague o resultado deles do cache (seção 7) e transcreva de novo.
 - **Filme dublado** (mais de uma faixa de áudio): com `--idioma en` (ou `pt`), a lib transcreve a faixa marcada com esse
   idioma; sem `--idioma`, a primeira faixa (nos DUAL que temos, a dublagem em português: para transcrever o original,
   use `--idioma en`).

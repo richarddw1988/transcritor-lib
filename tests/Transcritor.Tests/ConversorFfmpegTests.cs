@@ -82,7 +82,9 @@ public class ConversorFfmpegTests
         await conversor.ConverterParaWavAsync("filme.mkv", "out.wav", null, CancellationToken.None);
 
         var args = executor.Chamadas[^1].Argumentos.ToList();
-        Assert.Equal(esperaCentral, args.Contains("pan=mono|c0=FC"));
+        Assert.Equal(esperaCentral, args.Any(a => a.EndsWith("pan=mono|c0=FC", StringComparison.Ordinal)));
+        // Faixa que começa depois do vídeo: o início que falta vira silêncio (senão as falas saem adiantadas).
+        Assert.StartsWith("aresample=first_pts=0", args[args.IndexOf("-af") + 1], StringComparison.Ordinal);
         Assert.Equal(!esperaCentral, args.Contains("-ac"));
         Assert.Equal(opcao ? 2 : 1, executor.Chamadas.Count);
     }
