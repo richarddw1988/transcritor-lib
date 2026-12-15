@@ -168,6 +168,33 @@ def medir_tudo(falas, cache_arq, sem_ativacao, python_medidor, medidor):
     return M
 
 
+def medir_palavras(falas, cache_arq, modelo, fios):
+    """Palavras (Whisper na CPU, no contêiner da imagem do Speaches) e medidas de cada uma, por fala e voz:
+    {(fala, voz): [(palavras, medidas), ...uma por semente]}. O cache guarda só as palavras."""
+    import juiz_palavra
+    trechos = {}
+    for f in falas:
+        for v, t in f["vozes"].items():
+            for arq, ini, fim in (t if isinstance(t[0], list) else [t]):
+                trechos[chave(arq, ini, fim)] = (arq, ini, fim, "en" if v == "original" else "pt")
+    cache_arq = os.path.abspath(cache_arq)
+    pasta, nome = os.path.split(cache_arq)
+    with open(cache_arq[:-5] + "_lista.txt", "w", encoding="utf-8", newline="\n") as s:
+        for k, (arq, ini, fim, idioma) in trechos.items():
+            rel = os.path.relpath(os.path.abspath(arq), RAIZ).replace(os.sep, "/")
+            if rel.startswith(".."):
+                raise SystemExit(f"--palavras só lê arquivos dentro de {RAIZ}: {arq}")
+            s.write(f"{k}\t{rel}\t{ini or 0:.3f}\t{'' if fim is None else f'{fim:.3f}'}\t{idioma}\n")
+    subprocess.run(["docker", "run", "--rm", "--name", f"juiz-palavras-{os.getpid()}", "-e", f"MODELO={modelo}", "-e", f"FIOS={fios}", "-e", "OMP_WAIT_POLICY=PASSIVE", "-e", "KMP_BLOCKTIME=0",
+                    "-v", f"{RAIZ}:/r:ro", "-v", f"{pasta}:/o", "-v", "transcritor_hf-cache-speaches:/home/ubuntu/.cache/huggingface/hub:ro",
+                    "--entrypoint", "/home/ubuntu/speaches/.venv/bin/python", "transcritor/speaches:0.8.3-descarregar",
+                    "/r/" + os.path.relpath(os.path.join(AQUI, "palavras_whisper.py"), RAIZ).replace(os.sep, "/"),
+                    f"/o/{nome[:-5]}_lista.txt", f"/o/{nome}"], check=True)
+    P = json.load(open(cache_arq, encoding="utf-8"))
+    medidas = {k: (P.get(k, []), juiz_palavra.medir(ler_audio(arq, ini, fim), P.get(k, []))) for k, (arq, ini, fim, _) in trechos.items()}
+    return {(n, v): [medidas[chave(*q)] for q in (t if isinstance(t[0], list) else [t])] for n, f in enumerate(falas) for v, t in f["vozes"].items()}
+
+
 def matriz(falas, M, v, eixo, grupo):
     return relativo(np.array([M[(n, v)].get(eixo, np.nan) for n in range(len(falas))], float), grupo)
 
@@ -256,13 +283,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--titulo", nargs=2, action="append", metavar=("PASTA", "DUBLAGEM_JSON"))
     ap.add_argument("--manifesto", help="bancada de falas soltas (ver carregar_manifesto)")
-    ap.add_argument("--versoes", nargs="+", required=True)
+    ap.add_argument("--versoes", nargs="*", default=[], help="sem nenhuma: só o teto (ator × profissional)")
     ap.add_argument("--minimo", type=float, default=1.0, help="duração mínima da fala em segundos")
     ap.add_argument("--json")
     ap.add_argument("--cache", help="JSON das medidas do medidor (padrão: juiz_emocao_<medidor>.json na pasta do 1º título, ou ao lado do manifesto)")
     ap.add_argument("--sem-ativacao", action="store_true", help="não mede ativação e dominância: usa só o que já está no cache e o Praat")
     ap.add_argument("--medidor", choices=list(MEDIDORES), default="odyssey", help="modelo de ativação e dominância (msp = audeering msp-dim, o antigo)")
     ap.add_argument("--python-medidor", default=os.path.join(RAIZ, "dados", "leitura-voz", ".venv-dim", "Scripts", "python.exe"))
+    ap.add_argument("--palavras", action="store_true", help="soma a nota por palavra (ênfase na mesma palavra; juiz_palavra.py); precisa do Docker, só CPU")
+    ap.add_argument("--modelo-palavras", default="Systran/faster-whisper-small", help="Whisper do volume do Speaches que acha as palavras")
+    ap.add_argument("--fios", type=int, default=4, help="fios de CPU do Whisper das palavras (com a máquina ocupada, 4 são mais rápidos que 8)")
     a = ap.parse_args()
     if bool(a.titulo) == bool(a.manifesto):
         ap.error("use --titulo (dublagem inteira) ou --manifesto (bancada)")
@@ -274,6 +304,11 @@ def main():
     res = julgar(falas, M, a.versoes)
     imprimir(res)
     res["medidor"] = a.medidor
+    if a.palavras:
+        import juiz_palavra
+        base = (a.cache or cache)[:-5]
+        res["palavras"] = juiz_palavra.julgar(falas, medir_palavras(falas, f"{base}_palavras.json", a.modelo_palavras, a.fios), a.versoes)
+        juiz_palavra.imprimir(res["palavras"])
     if a.json:
         json.dump(res, open(a.json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
