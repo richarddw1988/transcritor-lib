@@ -26,6 +26,8 @@ roteiro.json:
 "ritmo": true (adaptador v13): manda também o ritmo do ator (progresso das letras e pausas por quadro, curvas.ritmo).
 "nivel": true (v13, treinado com a curva relativa à referência): o volume vai relativo ao nível normal do personagem
 (mediana das janelas "normal_en"), não à própria fala.
+"nivel_fala": true (adaptador v21): manda o nível da fala do ator ("nivel_db" da fala no roteiro, dB acima do normal do
+personagem); um número manda esse valor em todas as falas (para medir se a voz obedece).
 "guia": força do CFG (padrão 2,0).
 "pausa": true (adaptador v15): manda só as pausas do ator (sem o progresso quadro a quadro), cada uma levada ao limite de
 palavra do texto PT mais perto da mesma fração das letras já faladas (pontuação ganha empate); `pausas_no_pt`.
@@ -305,6 +307,10 @@ for nome_b, b in bracos.items():
                     curva.setdefault("pausa", [0] * len(curva["st"]))
                 if b.get("emo") and fala.get("emo"):  # v19: vetor de atuação do ator por trecho, calculado antes (v19/emo_prova.py)
                     curva["emo"] = fala["emo"]
+                if b.get("nivel_fala") is not None and b.get("nivel_fala") is not False:
+                    v = fala.get("nivel_db") if b["nivel_fala"] is True else float(b["nivel_fala"])
+                    if v is not None:
+                        curva["nivel"] = round(float(v), 2)
                 if b.get("qualidade"):
                     q = medir_qualidade.medir(trecho, sr_en)
                     normais = [medir_qualidade.medir(en[int(x0 * sr_en):int(x1 * sr_en)], sr_en) for x0, x1 in (fala.get("normal_en") or [fala["en"]])]
