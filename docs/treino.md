@@ -17,7 +17,8 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção **v5** (LoRA, 2026-12-01) | idem | expressão fala a fala: entonação, emoção, risada e suspiro (`[laughter]`, `[sigh]`) | **em escuta**, não adotado | não (cópia de segurança) | 40 MB | idem, `preparar_sons.py` |
 | Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
 | Adaptador de emoção v8–v16 (LoRA, 2026-12-03 a 2026-12-09) | idem (v12–v16 com o codificador da curva do ator, `curva.py`) | resíduo e risadas (v8), risada do ator (v9), grito (v10), curva do ator em marcas (v11) e contínua (v12), ritmo (v13), qualidade de voz (v14), pausa (v15), volume na palavra (v16) | **não adotados** (escuta escolheu o v14 em 4:18a/b; v16 satura nas falas do ator); seção 4 | não | 40 MB + codificador | idem; índice em `dados/treinos/LEIAME.md` |
-| Adaptador de emoção v17 (LoRA, 2026-12-09) | idem, codificador da curva do v15 | curva do **ator em inglês** como entrada (como a lib manda), alvo a fala PT profissional; 2572 pares de 16 títulos | **em uso** desde 2026-12-10 (escolhido em 6 de 15 falas na escuta, contra 1 do v7; melhor em ritmo/pausa e ênfase; o usuário trocou o padrão sem ouvir uma cena inteira) | sim (`modelos/emocao-v17`; volume `emocao/v17`; treino em `dados/treinos/omnivoice/v17/lora_r/passo-500` = passo 1500) | 39 MB | v17 abaixo |
+| Adaptador de emoção v17 (LoRA, 2026-12-09) | idem, codificador da curva do v15 | curva do **ator em inglês** como entrada (como a lib manda), alvo a fala PT profissional; 2572 pares de 16 títulos | **substituído pelo v22** em 2026-12-15; era o padrão desde 2026-12-10 (escolhido em 6 de 15 falas na escuta, contra 1 do v7; melhor em ritmo/pausa e ênfase; o usuário trocou o padrão sem ouvir uma cena inteira) | guardado (`modelos/emocao-v17`; volume `emocao/v17`; treino em `dados/treinos/omnivoice/v17/lora_r/passo-500` = passo 1500) | 39 MB | v17 abaixo |
+| Adaptador de emoção v22 (LoRA, 2026-12-15) | v15 | alvo com o volume da fala em relação ao personagem e o nível da fala do ator como entrada; 3.028 pares | **em uso** desde 2026-12-15 (nota de emoção 0,23 → 0,33 pela lib; trocado pelos números, sem escuta) | sim (`modelos/emocao-v22`; volume `emocao/v22`; treino em `dados/treinos/omnivoice/v22`) | 41 MB | v22 abaixo |
 | Adaptador de emoção v20 (LoRA, 2026-12-14) | v17 | sussurro: 98 falas sussurradas da dublagem com referência sussurrada como a da lib | **não adotado** (juiz 40/66 contra 54/66 do v17; fim seco) | não | 40 MB | `experimentos/v20` |
 | Detector de risada v1–v5 (do zero, 2026-12-01 a 12-03) | nenhuma (CNN de ~60 mil parâmetros) | achar a risada do ator para manter no fundo | **em uso**: v4 e v5 juntos, limiar 0,7 (seção 4b) | `src/Transcritor.Dublagem/Recursos/risada.bin` (roda na lib, sem serviço) | < 1 MB | [scripts/treino/risada](../scripts/treino/risada) |
 | Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **em uso** (`GeneroCalibrado`, ligado por padrão desde 2026-12-09); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
@@ -489,7 +490,7 @@ legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
   no nível vir do inglês.
 - **CFG:** no código, o ramo sem condição gera sem a curva (`docker/dublador/curva.py`), então o CFG a amplia. CFG separado não testado.
 
-**v22 (2026-12-15, treino limpo do v15; ganhou do v17 no Derry e no Superman; em avaliação, ainda não adotado).** Do v15 (passo
+**v22 (2026-12-15, treino limpo do v15; ganhou do v17 no Derry e no Superman; adotado em 2026-12-15).** Do v15 (passo
 1500), 1.500 passos: 115,5 min, 4,62 s por passo, pico de 3,23 GB em uso (5,09 reservados), 3.028 pares, perda na avaliação 5,005 → 4,943.
 - **O que mudou sobre o v21:** (1) curvas do ator com o atraso certo nos 3 títulos e 60 falas em quarentena fora dos alvos; (2) **alvo com o volume
   da fala em relação ao personagem** (`alvos_volume.py`; 7.129 falas, desvio de 2,87 dB); (3) no treino o nível é o da própria dublagem PT, que é o
@@ -512,7 +513,7 @@ legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
 Limites: Derry e Superman estavam no treino dos dois adaptadores; no filme de fora o ganho aponta para o mesmo lado, mas pode ser acaso. No
 Thunderbolts o personagem não é conhecido e a conta é por gênero. As três metas de ativação não foram atingidas e o timbre se afasta um pouco da
 amostra. Com o msp-dim no lugar do Odyssey o quadro é o mesmo (+0,155 e +0,034). As vozes do v17 são as da medida do v21 (mesmas falas e sementes). A lib manda o nível da fala
-com `NivelAtor` (desligada por padrão).
+com `NivelAtor`.
 
 **v22 pela lib inteira (2026-12-15):** os 10 minutos de Derry e de Superman dublados duas vezes com o mesmo código, o v17 como está e o v22
 com `NivelAtor`, cada um com o seu cache de vozes. 320 de 343 falas saíram com o mesmo texto; a diferença nas outras é da adaptação.
@@ -535,7 +536,7 @@ com `NivelAtor`, cada um com o seu cache de vozes. 320 de 343 falas saíram com 
 | Fim seco: Derry / Superman | 12 / 20 | 18 / 25 | pior |
 
 Os furos usam a transcrição como legenda e contam também interjeições e falas de 0,2 s. Derry e Superman estavam no treino dos dois
-adaptadores; no filme de fora o ganho foi menor (tabela acima). Ninguém ouviu ainda. A chave do cache de vozes não inclui o adaptador do
+adaptadores; no filme de fora o ganho foi menor (tabela acima). Ninguém ouviu antes da troca. A chave do cache de vozes não inclui o adaptador do
 serviço: ao trocar de adaptador, use outra `PastaCache` ou apague a antiga.
 
 **v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,

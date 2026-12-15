@@ -6,7 +6,8 @@ lugar nenhum. Cada pasta tem README com data, receita, resultado e SHA-256; `SHA
 
 | Pasta | O que é | Situação |
 |---|---|---|
-| [emocao-v17](emocao-v17/README.md) | adaptador de voz v17 do OmniVoice pt-BR com a curva do ator em inglês (LoRA, 41 MB; 16 títulos) | **em uso** desde 2026-12-10 (`OpcoesDublagem.CurvaAtor` manda a curva); o `scripts/preparar-ambiente.ps1` copia para o volume do dublador |
+| [emocao-v22](emocao-v22/README.md) | adaptador de voz v22 do OmniVoice pt-BR com a curva e o nível da fala do ator (LoRA, 41 MB) | **em uso** desde 2026-12-15 (`OpcoesDublagem.CurvaAtor` e `NivelAtor`); o `scripts/preparar-ambiente.ps1` copia para o volume do dublador |
+| [emocao-v17](emocao-v17/README.md) | adaptador de voz v17 do OmniVoice pt-BR com a curva do ator em inglês (LoRA, 41 MB; 16 títulos) | substituído pelo v22 em 2026-12-15 (guardado; para voltar, ver docs/modelos.md) |
 | [emocao-v7](emocao-v7/README.md) | adaptador de emoção v7 do OmniVoice pt-BR (LoRA, 40 MB; 50 títulos dublados) | substituído pelo v17 em 2026-12-10 (guardado; para voltar, ver docs/modelos.md) |
 | [emocao-v4](emocao-v4/README.md) | adaptador de emoção v4 do OmniVoice pt-BR (LoRA, 40 MB) | substituído pelo v7 em 2026-12-02 (guardado) |
 | [acustica-v1](acustica-v1/README.md) | estimador de acústica v1: métricas, log e a medida na voz separada (os pesos em uso ficam em `docker/dublador/acustica`, dentro da imagem do dublador) | **em uso** (detecção de aparelho) |

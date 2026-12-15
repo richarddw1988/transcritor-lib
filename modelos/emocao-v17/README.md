@@ -16,10 +16,12 @@ nenhuma em 4); por eixo, atende/quase/não 11/12/33 contra 1/14/37 do v7, melhor
 tom e naturalidade seguem fracos, e falta a expressão da voz (choro, rouquidão). Adotado pelo usuário em 2026-12-10 no
 lugar do v7, sem a escuta de uma cena inteira.
 
-**Onde é usado:** serviço `dublador` (`DUBLADOR_LORA=/root/.cache/huggingface/emocao/v17` no `docker-compose.yml`;
+**Substituído pelo v22 em 2026-12-15** ([emocao-v22](../emocao-v22/README.md)); fica guardado para voltar (docs/modelos.md).
+
+**Onde era usado:** serviço `dublador` (`DUBLADOR_LORA=/root/.cache/huggingface/emocao/v17` no `docker-compose.yml`;
 carregado por `docker/dublador/lora.py`), nas falas clonadas com curva do ator (`OpcoesDublagem.CurvaAtor`, ligada por
-padrão) ou etiqueta de emoção (`OpcoesDublagem.Emocao`). O `scripts/preparar-ambiente.ps1` copia esta pasta para o
-volume `transcritor-dublador-hf` (pasta `emocao/v17`) quando ela não está lá. Para voltar ao v7: ver
+padrão) ou etiqueta de emoção (`OpcoesDublagem.Emocao`). Para usar de novo, copie esta pasta para o volume
+`transcritor-dublador-hf` (pasta `emocao/v17`). Como voltar: ver
 [docs/modelos.md](../../docs/modelos.md).
 
 | Arquivo | Bytes | SHA-256 |

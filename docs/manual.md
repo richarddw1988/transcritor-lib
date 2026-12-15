@@ -147,9 +147,10 @@ O script não o instala. Para ligar, copie para o volume do `dublador` uma pasta
 myshell-ai/OpenVoiceV2 no huggingface.co) e recrie o contêiner (`docker compose up -d dublador`), que lê
 `DUBLADOR_OPENVOICE=/root/.cache/huggingface/openvoice`. Sem a pasta, `POST /timbre` responde 501 e o resto funciona.
 
-**Modelos treinados aqui (vêm no repositório):** o adaptador de voz v17 (`modelos/emocao-v17`, 41 MB, usado pela
-curva do ator e pela emoção da dublagem, ligadas por padrão) o script copia para o volume do `dublador` (pasta `emocao/v17`)
-quando não está lá; nada a treinar. O v7 (`modelos/emocao-v7`), padrão até 2026-12-10, fica guardado para voltar.
+**Modelos treinados aqui (vêm no repositório):** o adaptador de voz v22 (`modelos/emocao-v22`, 41 MB, usado pela
+curva do ator e pela emoção da dublagem, ligadas por padrão) o script copia para o volume do `dublador` (pasta `emocao/v22`)
+quando não está lá; nada a treinar. O v17 (`modelos/emocao-v17`), padrão até 2026-12-15, fica guardado para voltar. A imagem do
+`dublador` construída antes de 2026-12-15 ignora o nível da fala do ator: o script a constrói de novo; à mão, `docker compose build dublador`.
 Os pesos, a data, o SHA-256 e como foi treinado estão no `README.md` da pasta.
 
 **Estimador de acústica (vem na imagem):** a imagem do `dublador` traz os pesos do estimador de acústica v1
@@ -622,19 +623,20 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      banda (`IgualarTimbre`): a voz gerada tinha grave de mais e presença de menos. Com `TimbrePorPersonagem` (desligado até a
      escuta), cada personagem com 5 s de fala ou mais ganha antes disso a própria equalização, até ±9 dB por banda, pela
      voz original dele: na v27 a Kelly dublada tinha 10 a 12 dB a menos de grave que a atriz e o Hal 5 dB a menos de agudo.
-  7. **Emoção** (ligada por padrão desde 2026-12-02; adaptador v17 desde 2026-12-10, antes o v7; `--sem-emocao` ou `Emocao: false` desliga): antes de gerar as vozes, o `gemma3:12b`
+  7. **Emoção** (ligada por padrão desde 2026-12-02; adaptador v22 desde 2026-12-15, antes o v17; `--sem-emocao` ou `Emocao: false` desliga): antes de gerar as vozes, o `gemma3:12b`
      etiqueta cada fala com uma emoção (neutral, happy, sad, angry, scared, surprised) e uma entrega (normal, shouting,
      whisper) pela tradução, por 3 falas vizinhas de cada lado e pelo volume e tom da fala original em relação ao normal
      do personagem; grito só fica se a original estiver ≥ 1,5 dB acima do normal ou ≥ 4 semitons mais aguda, sussurro só
      se estiver ≥ 4 dB abaixo (o modelo marcava sussurro pelas palavras). A etiqueta vai no fim da instrução da fala
      (`portuguese accent, angry, shouting`) e o serviço `dublador` liga, só nessas falas, um adaptador do OmniVoice
      treinado com a dublagem brasileira de filmes e séries (`scripts/treino/emocao`, ver [dublagem.md](dublagem.md));
-     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v17) vem no repositório
-     (`modelos/emocao-v17`) e o script de preparo o põe no serviço. **Curva do ator** (`CurvaAtor`, ligada por padrão
+     as neutras saem iguais a sem a opção. O relatório traz a etiqueta (`emocao`). O adaptador (v22) vem no repositório
+     (`modelos/emocao-v22`) e o script de preparo o põe no serviço. **Curva do ator** (`CurvaAtor`, ligada por padrão
      desde 2026-12-10): em cada fala clonada, a lib mede no canal central da original o tom (acima do normal do
      personagem) e o volume (relativo à média da fala) a cada 40 ms e as pausas do ator, leva cada pausa para o limite
-     de palavra da tradução com a mesma fração de letras já faladas, e manda isso ao `dublador` (campo `curva`); o v17
-     foi treinado para seguir essa curva (ritmo, pausas e ênfase), e com ela o adaptador liga em toda fala clonada.
+     de palavra da tradução com a mesma fração de letras já faladas, e manda isso ao `dublador` (campo `curva`), com o nível da fala
+     inteira em relação ao normal do personagem (`NivelAtor`, desde 2026-12-15); o v22
+     foi treinado para seguir essa curva (ritmo, pausas, ênfase e falas calmas ou fortes), e com ela o adaptador liga em toda fala clonada.
      Sem o adaptador instalado no serviço
      (`DUBLADOR_LORA`), as etiquetas saem da instrução (fica só o `whisper`, que o OmniVoice já entende) e a opção só
      gasta tempo (~4 min a mais em 10 min de mídia, para o `gemma3:12b` etiquetar). `--sem-emocao` desliga e `--emocao` liga
@@ -1271,9 +1273,9 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `Emocao` | `true` | Etiqueta a emoção de cada fala (`gemma3:12b`) e pede ao `dublador` a voz com essa emoção (4.10, item 7). Precisa do adaptador de emoção no serviço (`DUBLADOR_LORA` no `docker-compose.yml`); sem ele, só gasta tempo |
 | `EntregaDoAtor` | `false` | Em teste. Com `Emocao`, grito e sussurro da etiqueta vêm da voz do ator (sussurro: pouca vibração para o ar que a voz tem, a mesma medida do `SussurroDoAtor`; grito: 1,5 dB e 4 semitons acima do normal do personagem, ou 10 dB acima mesmo sem o tom), e não do `gemma3:12b`; o tipo de emoção continua o dele. Medida: a voz do adaptador v17 quase não muda com isso. Ver [modelos.md](modelos.md) |
 | `SussurroDoAtor` | `false` | Em teste. Com `Emocao`, a fala que o ator sussurra no áudio original (pouca vibração para o ar que a voz tem acima do normal do personagem; fala baixa com a voz inteira não conta, e a de menos de 0,8 s só conta quase sem tom) sai sussurrada. A medida é feita na voz separada do fundo; sem o fundo separado (`Fundo` = `Nunca` ou sem separador), no canal central, onde erra mais. A referência clonada é a amostra do próprio personagem com a vibração trocada por ar, seguida da mesma frase sussurrada no timbre dela (se essa frase ainda vibra mais de 15%, a lib desenha outras, até `SementesPorFala`, e fica com a que menos vibra); precisa do conversor de timbre no `dublador` (`DUBLADOR_OPENVOICE`). Entre as `SementesPorFala` fica a que menos vibra e, se nenhuma sussurra, a lib tenta de novo com uma referência de mais ar. As outras falas não mudam. Ver [modelos.md](modelos.md) |
-| `CurvaAtor` | `true` | Manda ao `dublador`, em cada fala clonada, a curva do ator original (tom, volume e pausas por quadro de 40 ms; 4.10, item 7). Só o adaptador v17 (padrão desde 2026-12-10) a usa; com o v7 no serviço, ponha `false` (senão ele liga em toda fala clonada). Para conferir: `docker logs dublador` mostra por fala `curva: N quadros, colunas st,db,...` (as colunas que vieram preenchidas) |
-| `QualidadeAtor` | `false` | Com `CurvaAtor`, manda também a qualidade da voz do ator por quadro (esforço, ar/HNR e tremor, relativos ao normal do personagem). Só para um adaptador treinado com essas colunas (v18, em teste); o v17 as ignora |
-| `NivelAtor` | `false` | Com `CurvaAtor` e vozes separadas por personagem, manda também o nível da fala do ator: volume dela acima ou abaixo do normal do personagem (mediana das outras falas dele, mínimo de 3), na escala da dublagem (× 0,69) e até ±9 dB. Só o adaptador v22 (em teste) a usa; o v17 a ignora. O log do `dublador` mostra `nível +N dB` por fala |
+| `CurvaAtor` | `true` | Manda ao `dublador`, em cada fala clonada, a curva do ator original (tom, volume e pausas por quadro de 40 ms; 4.10, item 7). Só o adaptador treinado com ela (v17 e v22, padrão desde 2026-12-15) a usa; com o v7 no serviço, ponha `false` (senão ele liga em toda fala clonada). Para conferir: `docker logs dublador` mostra por fala `curva: N quadros, colunas st,db,...` (as colunas que vieram preenchidas) |
+| `QualidadeAtor` | `false` | Com `CurvaAtor`, manda também a qualidade da voz do ator por quadro (esforço, ar/HNR e tremor, relativos ao normal do personagem). Só para um adaptador treinado com essas colunas (v18, em teste); o v17 e o v22 as ignoram |
+| `NivelAtor` | `true` | Com `CurvaAtor` e vozes separadas por personagem, manda também o nível da fala do ator: volume dela acima ou abaixo do normal do personagem (mediana das outras falas dele, mínimo de 3), na escala da dublagem (× 0,69) e até ±9 dB. Só o adaptador v22 (padrão desde 2026-12-15) a usa; o v17 a ignora. O log do `dublador` mostra `nível +N dB` por fala |
 | `ProporcaoIntensidade` | `0.4` | Fração da diferença de volume da fala original (para a mediana) que a dublada segue: 1 copia toda a variação, 0 deixa todas iguais. A dublagem profissional do Malcolm segue a original com 0,40; copiando tudo, o volume caía quando a câmera mudava de personagem |
 | `SementesPorFala` | `4` | Gera cada fala clonada com esse número de sementes e fica com a de timbre mais perto da amostra do personagem (impressão ECAPA do serviço; sem o serviço de impressão, gera uma só). O usuário ouviu o timbre do mesmo personagem mudar entre falas; na bancada de 19 falas do Malcolm a semelhança entre falas da mesma voz foi de 0,58 (1) para 0,62 (4), com a geração da voz ~4× mais lenta. `1` = uma só |
 | `EvitarFimSeco` | `false` | Em teste. Com `SementesPorFala` acima de 1, se a voz escolhida some de golpe no fim (cai de 6 a 20 dB abaixo do normal dela em menos de 40 ms), fica a de timbre mais perto entre as que acabam macio, desde que perca no máximo `MargemFimSeco` de semelhança. Só escolhe entre as vozes já geradas; não processa o som. Efeito na escuta não medido. Ver [modelos.md](modelos.md) |
