@@ -75,7 +75,8 @@ python .claude/skills/avaliar-dublagem/scripts/medir.py --pasta AVAL --transcric
 Emoção sem escuta (título DUAL, CPU, ~4 min por versão de 10 min): `juiz_emocao.py` diz se a voz sobe e desce junto com
 a dublagem profissional da mesma fala (ativação, dominância, tom, fração com tom e HNR, tudo relativo ao personagem), com
 o ator original como teto, o sorteio como acaso, a diferença pareada entre versões e a lista de falas "calma/intensa
-demais". Use 100 falas ou mais (Derry + Superman juntos); diferença abaixo de ~0,08 é ruído. Com `--manifesto` mede
+demais". Ativação e dominância vêm do WavLM do Odyssey 2024 (`ativacao_odyssey.py`); `--medidor msp` usa o msp-dim antigo,
+com cache próprio: nunca compare notas de medidores diferentes. Use 100 falas ou mais (Derry + Superman juntos); diferença abaixo de ~0,08 é ruído. Com `--manifesto` mede
 bancadas de falas soltas, mas nunca uma bancada cuja amostra de voz é a própria fala profissional (a voz copia a
 interpretação e passa do ator). Números e validação: docs/modelos.md, "Juiz de emoção contra a dublagem profissional".
 
@@ -94,7 +95,7 @@ O que cada régua diz (e o que não diz):
 | fundo nas falas (dB) | quanto o fundo (mistura menos voz) cai nas palavras contra o da original | profissional −1,9; muito abaixo = "a música some e os personagens só conversam" |
 | voz acima do fundo (dB) | voz separada menos fundo, nas palavras | original 15, profissional 17; 30 = "como se estivesse sendo gravado no microfone" |
 | cauda da voz (dB) | nível 20/50/100/150 ms depois do fim de cada fala na voz separada  | original −16/−23/−29/−29; voz seca cai 5 dB mais rápido = "microfone" |
-| emoção contra a profissional (`juiz_emocao.py`) | se a voz acompanha a interpretação profissional fala a fala, dentro do personagem; nota 0 a 1, % do ator | ator 0,62, lib atual 0,15, v28e 0,17, acaso até 0,09 (2026-12-14); não diz se soa natural nem acha defeito de texto |
+| emoção contra a profissional (`juiz_emocao.py`) | se a voz acompanha a interpretação profissional fala a fala, dentro do personagem; nota 0 a 1, % do ator | medidor odyssey: ator 0,66, lib atual 0,22, v28e 0,18, acaso até 0,09 (2026-12-14; com o msp-dim, de antes: 0,62, 0,15 e 0,17); não diz se soa natural nem acha defeito de texto |
 | sopro e aspereza (`voz_praat.py`: HNR, jitter, shimmer, vozeado; para uma análise completa de um trecho — curva de tom e intensidade, pausas, roteiro de escuta e de correção do TTS — veja a skill `voice-performance-lab`) | quanto ar e ruído há na voz de um trecho, sem confundir com volume | use na voz separada; risadas do Malcolm E01: ator HNR 3,5 dB × v7 9,2 × v8 1800 6,0 (a geração ri "limpo" demais); ambiente `.venv-medidas` na raiz |
 
 Avaliação automática (`dublar` já roda; para uma versão gravada: `transcritor avaliar-dublagem M.mkv AVAL/M.vN.pt.mkv`):

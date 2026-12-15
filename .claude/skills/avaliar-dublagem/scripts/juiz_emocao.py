@@ -1,13 +1,14 @@
 """Juiz de emoção sem escuta: a voz dublada acompanha a interpretação da dublagem profissional da mesma cena?
 
 uso: .venv-medidas\\Scripts\\python juiz_emocao.py --titulo AVAL SAIDA.mkv.dublagem.json [--titulo AVAL2 OUTRA.dublagem.json]
-         --versoes v28e atual [--json resultado.json] [--sem-ativacao]
+         --versoes v28e atual [--json resultado.json] [--sem-ativacao] [--medidor odyssey|msp]
      ou:  ... juiz_emocao.py --manifesto bancada.json --versoes atual calma   (falas soltas; formato em carregar_manifesto)
      Cada AVAL precisa de voz_original.pcm, voz_profissional.pcm e voz_<versão>.pcm (separar_voz.py). As janelas e os
      personagens vêm do .dublagem.json (falas de 1 s ou mais); a mesma janela é medida em todas as vozes.
 
-O que mede, fala a fala, em cada voz: ativação e dominância (audeering msp-dim, por ativacao_msp.py no ambiente
-dados/leitura-voz/.venv-dim) e, pelo Praat, tom mediano, fração com tom (voz soprada/sussurro) e HNR. Tudo relativo à
+O que mede, fala a fala, em cada voz: ativação e dominância (WavLM do Odyssey 2024, por ativacao_odyssey.py; com
+--medidor msp, o audeering msp-dim, por ativacao_msp.py; os dois no ambiente dados/leitura-voz/.venv-dim, na CPU) e, pelo
+Praat, tom mediano, fração com tom (voz soprada/sussurro) e HNR. Tudo relativo à
 média do próprio personagem: o juiz não premia uma voz por ser parecida com o dublador, só por subir e descer junto
 com a interpretação. Por eixo:
   segue      Spearman (dentro do personagem) entre a versão e a profissional; o ator original dá o teto.
@@ -16,9 +17,12 @@ com a interpretação. Por eixo:
 Nota = média do "segue" nos 5 eixos; "% do ator" = nota / nota do ator. Acaso = a mesma versão com as falas sorteadas
 dentro do personagem. Diferença entre versões: reamostragem pareada das falas (IC 90%).
 
-Validação (2026-12-14, Derry e Superman 10 min, 142 falas; docs/modelos.md): só entram eixos em que o ator e a
-profissional concordam (Spearman dentro do personagem: ativação 0,73, dominância 0,72, tom 0,71, fração com tom 0,57,
-HNR 0,38; positividade 0,18 e faixa de tom 0,29 ficam de fora); embaralhado dá −0,08 a +0,07. Não use bancadas em que
+Validação (2026-12-14, Derry e Superman 10 min, 156 falas, medidor odyssey; docs/modelos.md): só entram eixos em que o
+ator e a profissional concordam (Spearman dentro do personagem: ativação 0,81, dominância 0,81, tom 0,71, fração com tom
+0,57, HNR 0,38; positividade 0,06 e faixa de tom 0,29 ficam de fora). Notas: ator 0,657, v28e 0,176, atual 0,220, acaso
+(p95) até 0,09; atual − v28e +0,044 (IC 90% −0,045 a +0,128). Com o msp-dim, o medidor até 2026-12-14: ativação 0,73,
+dominância 0,71; ator 0,620, v28e 0,166, atual 0,154. Os dois concordam em 0,86 na ativação da profissional, mas as notas
+não se comparam entre medidores: cada um tem o seu cache. Não use bancadas em que
 a amostra de voz é a própria fala profissional (conjunto_grande do Thunderbolts): a voz copia a interpretação da amostra
 e o juiz mede a cópia, não a geração.
 
@@ -35,6 +39,7 @@ import numpy as np
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.abspath(os.path.join(AQUI, "..", "..", "..", ".."))
+MEDIDORES = {"odyssey": "ativacao_odyssey.py", "msp": "ativacao_msp.py"}
 EIXOS = ["ativacao", "dominancia", "tom", "com_tom", "hnr"]
 INFORMATIVOS = ["positividade", "faixa"]
 SEM_NIVEL = {"tom", "faixa"}  # o tom mediano é do timbre da voz: só a subida e a descida contam
@@ -133,7 +138,7 @@ def chave(arq, ini, fim):
     return f"{os.path.abspath(arq).replace(os.sep, '/')}|{'' if ini is None else f'{ini:.3f}'}|{'' if fim is None else f'{fim:.3f}'}"
 
 
-def medir_tudo(falas, cache_arq, sem_ativacao, python_msp):
+def medir_tudo(falas, cache_arq, sem_ativacao, python_medidor, medidor):
     """Medidas de cada fala e voz (média das sementes). M[(fala, voz)] = {eixo: valor}."""
     trechos = {}
     for f in falas:
@@ -145,7 +150,7 @@ def medir_tudo(falas, cache_arq, sem_ativacao, python_msp):
         with open(lista, "w", encoding="utf-8") as s:
             for k, (arq, ini, fim) in trechos.items():
                 s.write(f"{k}\t{arq}" + (f"\t{ini:.3f}\t{fim:.3f}" if ini is not None else "") + "\n")
-        subprocess.run([python_msp, os.path.join(AQUI, "ativacao_msp.py"), lista, cache_arq], check=True)
+        subprocess.run([python_medidor, os.path.join(AQUI, MEDIDORES[medidor]), lista, cache_arq], check=True)
     cache = json.load(open(cache_arq, encoding="utf-8")) if os.path.exists(cache_arq) else {}
     medidas = {}
     for k, (arq, ini, fim) in trechos.items():
@@ -254,19 +259,21 @@ def main():
     ap.add_argument("--versoes", nargs="+", required=True)
     ap.add_argument("--minimo", type=float, default=1.0, help="duração mínima da fala em segundos")
     ap.add_argument("--json")
-    ap.add_argument("--cache", help="JSON das medidas do msp-dim (padrão: na pasta do 1º título ou ao lado do manifesto)")
-    ap.add_argument("--sem-ativacao", action="store_true", help="só os eixos do Praat (sem o msp-dim)")
-    ap.add_argument("--python-msp", default=os.path.join(RAIZ, "dados", "leitura-voz", ".venv-dim", "Scripts", "python.exe"))
+    ap.add_argument("--cache", help="JSON das medidas do medidor (padrão: juiz_emocao_<medidor>.json na pasta do 1º título, ou ao lado do manifesto)")
+    ap.add_argument("--sem-ativacao", action="store_true", help="não mede ativação e dominância: usa só o que já está no cache e o Praat")
+    ap.add_argument("--medidor", choices=list(MEDIDORES), default="odyssey", help="modelo de ativação e dominância (msp = audeering msp-dim, o antigo)")
+    ap.add_argument("--python-medidor", default=os.path.join(RAIZ, "dados", "leitura-voz", ".venv-dim", "Scripts", "python.exe"))
     a = ap.parse_args()
     if bool(a.titulo) == bool(a.manifesto):
         ap.error("use --titulo (dublagem inteira) ou --manifesto (bancada)")
     if a.manifesto:
-        falas, cache = carregar_manifesto(a.manifesto), a.manifesto[:-5] + "_msp.json"
+        falas, cache = carregar_manifesto(a.manifesto), f"{a.manifesto[:-5]}_{a.medidor}.json"
     else:
-        falas, cache = carregar_falas(a.titulo, a.minimo, a.versoes), os.path.join(a.titulo[0][0], "juiz_emocao_msp.json")
-    M = medir_tudo(falas, a.cache or cache, a.sem_ativacao, a.python_msp)
+        falas, cache = carregar_falas(a.titulo, a.minimo, a.versoes), os.path.join(a.titulo[0][0], f"juiz_emocao_{a.medidor}.json")
+    M = medir_tudo(falas, a.cache or cache, a.sem_ativacao, a.python_medidor, a.medidor)
     res = julgar(falas, M, a.versoes)
     imprimir(res)
+    res["medidor"] = a.medidor
     if a.json:
         json.dump(res, open(a.json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
