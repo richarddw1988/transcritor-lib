@@ -489,6 +489,31 @@ legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
   no nível vir do inglês.
 - **CFG:** no código, o ramo sem condição gera sem a curva (`docker/dublador/curva.py`), então o CFG a amplia. CFG separado não testado.
 
+**v22 (2026-12-15, treino limpo do v15; ganhou do v17 no Derry e no Superman; em avaliação, ainda não adotado).** Do v15 (passo
+1500), 1.500 passos: 115,5 min, 4,62 s por passo, pico de 3,23 GB em uso (5,09 reservados), 3.028 pares, perda na avaliação 5,005 → 4,943.
+- **O que mudou sobre o v21:** (1) curvas do ator com o atraso certo nos 3 títulos e 60 falas em quarentena fora dos alvos; (2) **alvo com o volume
+  da fala em relação ao personagem** (`alvos_volume.py`; 7.129 falas, desvio de 2,87 dB); (3) no treino o nível é o da própria dublagem PT, que é o
+  volume do alvo, e na geração entra o do ator. Referência em RMS 0,1 e alvo 4 dB abaixo dela, com pico até −1 dBFS: sem essa
+  folga 43% dos alvos batiam no pico, com ela 1%.
+- **Nível do ator na escala da dublagem:** × 0,69 (2,87 ÷ 4,17 dB de desvio), limitado a ±9 dB. Os dois níveis se acompanham: Spearman 0,55 em 6.154 falas.
+- **Portão** (48 falas, 18 com voz aprovada nos 3 níveis; critério escrito antes): pedindo −2,87 e +2,87 dB, a voz mudou 4,8 dB
+  [4,1; 5,5] dos 5,7 pedidos e a ativação (msp-dim) +0,079 [0,048; 0,110], crescente nos 3 níveis. O v21, com 8,7 dB pedidos, dava +0,13 dB e +0,003.
+
+| v17 × v22 | v17 | v22 | v22 − v17 | Meta |
+|---|---|---|---|---|
+| Nota de emoção (Odyssey), Derry + Superman, 61 falas | 0,26 (37% do ator) | 0,42 (59%) | +0,156, IC 90% 0,062 a 0,243 | — |
+| Nota de emoção, Thunderbolts, 71 falas, fora do treino dos dois | 0,47 (76%) | 0,51 (83%) | +0,043, IC 90% −0,021 a 0,106 | — |
+| Inclinação da ativação contra a profissional (msp-dim), Derry + Superman | 0,29 | 0,47 | IC 95% 0,05 a 0,31 | 0,50 |
+| Falas fortes contra a profissional (28) | −0,187 | −0,145 | +0,041 [0,013; 0,075] | −0,10 |
+| Falas calmas contra a profissional (7) | +0,144 | +0,115 | −0,029 [−0,092; 0,034] | +0,05 |
+| Semelhança com a amostra da voz (ECAPA) | 0,672 | 0,640 | −0,032 [−0,045; −0,020] | — |
+| Aprovadas no juiz: Derry / Superman / Thunderbolts (%) | 46,1 / 38,8 / 69,4 | 39,5 / 39,3 / 73,1 | dentro da margem | sem queda |
+
+Limites: Derry e Superman estavam no treino dos dois adaptadores; no filme de fora o ganho aponta para o mesmo lado, mas pode ser acaso. No
+Thunderbolts o personagem não é conhecido e a conta é por gênero. As três metas de ativação não foram atingidas e o timbre se afasta um pouco da
+amostra. Com o msp-dim no lugar do Odyssey o quadro é o mesmo (+0,155 e +0,034). As vozes do v17 são as da medida do v21 (mesmas falas e sementes). A lib ainda não manda o nível da fala: adotar pede essa mudança no
+`Dublador`.
+
 **v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
 pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real
 (`treinar.py --pares-extras sussurros.pt --repetir-extras 2`, cerca de 10% dos pares). Alvo = fala sussurrada da dublagem;

@@ -91,7 +91,8 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  tons: str | None = None, qualidade: str | None = None, alonga: str | None = None,
                  emo: str | None = None, emo_sem_rotulo: bool = False,
                  nivel: str | None = None, calmas: tuple[float, int] | None = None, grupos: str | None = None,
-                 pico_max: float | None = None, so_com_curva: bool = False) -> tuple[list[dict], list[dict], dict]:
+                 pico_max: float | None = None, so_com_curva: bool = False, alvos: str | None = None,
+                 quarentena: str | None = None) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
     rotulos_de: "texto" (etiquetas do gemma3:12b, adaptador v1) ou "audio" (emotion2vec+, `<título>.emo2vec.json`).
@@ -114,6 +115,9 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
     grupos: pasta com `<título>.json` (v21): o grupo de voz (personagem) de cada fala ou null. A referência passa a ser sorteada
         entre as neutras do mesmo grupo com semelhança de SEMELHANCA_GRUPO ou mais, em vez das mais parecidas com o alvo: a
         ECAPA aproxima falas de mesma intensidade, e a mais parecida já entregava ao modelo o nível do alvo.
+    alvos: pasta de alvos_volume.py (v22): tokens do alvo com o volume da fala em relação ao personagem; a referência continua
+        a de `falas` (RMS 0,1). Fala sem esses tokens não vira alvo.
+    quarentena: `quarentena.json` de preparar_en.py (v22): falas em que a voz do ator não coincide com a da dublagem não viram alvo.
     tons: pasta de prosodia.py (v13): a curva do par passa a ser relativa à REFERÊNCIA do par — tom + (normal da fala −
         mediana do tom da referência) e volume + (nível da fala − nível da referência). Sem isso o tom é relativo ao
         "normal" das falas de voz parecida pela ECAPA, que junta falas com a mesma emoção e apaga a subida (mediana de
@@ -199,6 +203,12 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             curvas_titulo = [{**c, "nivel": niveis[k]} if c and niveis[k] is not None else c for k, c in enumerate(curvas_titulo)]
             resumo["com_nivel"] = resumo.get("com_nivel", 0) + sum(1 for c in curvas_titulo if c and "nivel" in c)
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
+        tokens_alvo = torch.load(os.path.join(alvos, f"{nome}.tokens.pt")) if alvos else tokens
+        fora = set()
+        if quarentena:
+            with open(quarentena, encoding="utf-8") as arq:
+                fora = set(json.load(arq)[nome])
+            resumo["quarentena"] = resumo.get("quarentena", 0) + len(fora)
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
         residuo = os.path.join(pasta, "falas", f"{nome}.residuo.json")
@@ -222,7 +232,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         com_emocao, so_neutras, sem_fim = [], [], 0
         for i, (f, r) in enumerate(zip(falas, rotulos)):
             if (r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO
-                    or i in sujas or i in altos):
+                    or i in sujas or i in altos or i in fora or tokens_alvo[i] is None):
                 continue
             if f.get("fim_limpo") is False:
                 # Alvo que não termina em silêncio ensina a terminar seco (ver preparar.py); ainda serve de referência.
@@ -239,7 +249,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             melhores = candidatas[np.argsort(-sem[i, candidatas])][:2] if grupo is None else np.array(sorteio.sample(list(candidatas), min(2, len(candidatas))))
             emocional = instrucao(r) != SOTAQUE
             for j in (melhores if emocional else melhores[:1]):
-                par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
+                par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens_alvo[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
                        "texto_referencia": pontuado(falas[j]["texto"]),
                        # v19 (--emo-sem-rotulo): com o vetor de atuação, a emoção sai da instrução (fica a entrega)
                        "instrucao": instrucao({**r, "emocao": None}) if emo_sem_rotulo and curvas_titulo[i] and curvas_titulo[i].get("emo") else instrucao(r),
@@ -488,6 +498,8 @@ def main() -> None:
                                    "codificador de 21 entradas")
     p.add_argument("--sem-nivel", type=float, default=0.2, help="v21: fração das amostras com curva que treina sem o nível")
     p.add_argument("--grupos", help="v21: pasta com o grupo de voz de cada fala; a referência é sorteada dentro do grupo")
+    p.add_argument("--alvos", help="v22: pasta de alvos_volume.py (tokens do alvo com o volume em relação ao personagem)")
+    p.add_argument("--quarentena", help="v22: quarentena.json de preparar_en.py; essas falas não viram alvo")
     p.add_argument("--calmas", nargs=2, type=float, metavar=("DB", "VEZES"), help="v21: neutra com nível do ator até DB entra VEZES a mais")
     p.add_argument("--sem-qualidade", type=float, default=0.2, help="fração das amostras com curva que treina sem a qualidade")
     p.add_argument("--pares-extras", help="v20: arquivo .pt com pares já prontos (tokens do alvo e da referência, textos, "
@@ -510,7 +522,7 @@ def main() -> None:
                                             raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None,
                                             prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade, alonga=a.alonga,
                                             emo=a.emo, emo_sem_rotulo=a.emo_sem_rotulo, nivel=a.nivel, calmas=tuple(a.calmas) if a.calmas else None, grupos=a.grupos,
-                                            pico_max=a.pico_max, so_com_curva=a.so_com_curva)
+                                            pico_max=a.pico_max, so_com_curva=a.so_com_curva, alvos=a.alvos, quarentena=a.quarentena)
     if a.pares_extras:
         extras = torch.load(a.pares_extras)
         pares += [e for e in extras if not e.get("aval") for _ in range(a.repetir_extras)]
