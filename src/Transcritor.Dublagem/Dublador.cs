@@ -125,7 +125,7 @@ internal sealed partial class Dublador(
             var (partesFundo, espectroVoz, nivelVozOriginal, niveisCenas, medidasFalas, risadasOriginais) = ManterFundo(info, faixa)
                 ? await SepararFundoAsync(
                     pedido.Midia, faixa, info.Duracao, palavras, falasFundo, pasta, progresso, cancellationToken, cenas,
-                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem || procurarRisadas ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null,
+                    _opcoes.TimbrePorPersonagem || _opcoes.VolumePorPersonagem || procurarRisadas || MedirSussurro ? [.. unidades.Select(u => (u.Inicio, u.Fim))] : null,
                     procurarRisadas ? [.. cantadas.Select(i => (frases[i].Inicio, frases[i].Fim))] : null).ConfigureAwait(false)
                 : ([], null, null, null, null, []);
 
@@ -136,7 +136,7 @@ internal sealed partial class Dublador(
             if (_opcoes.Emocao && adaptador is not null)
             {
                 await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
-                await EmocoesAsync(unidades, pcm, falantes?.Rotulos, cancellationToken).ConfigureAwait(false);
+                await EmocoesAsync(unidades, pcm, medidasFalas, falantes?.Rotulos, cancellationToken).ConfigureAwait(false);
                 await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
             }
 
@@ -503,20 +503,23 @@ internal sealed partial class Dublador(
 
     /// <summary>
     /// Etiqueta de emoção de cada fala (<see cref="EmocaoFalas"/>) pelo adaptador, com o volume e o tom da original no
-    /// canal central em relação ao normal do personagem. Pedido que falhar deixa as falas dele sem etiqueta (neutras).
+    /// canal central em relação ao normal do personagem. O sussurro é medido na voz separada do fundo
+    /// (<paramref name="separadas"/>) ou, sem ela, no canal central. Pedido que falhar deixa as falas dele sem etiqueta (neutras).
     /// </summary>
-    private async Task EmocoesAsync(List<Unidade> unidades, string pcmOriginal, int[]? rotulos, CancellationToken cancellationToken)
+    private async Task EmocoesAsync(
+        List<Unidade> unidades, string pcmOriginal, MedidasFalas? separadas, int[]? rotulos, CancellationToken cancellationToken)
     {
         var niveis = await NiveisOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
         var tons = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
-        var comTom = _opcoes.EntregaDoAtor || _opcoes.SussurroDoAtor
-            ? await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.FracaoComTom, cancellationToken).ConfigureAwait(false)
-            : null;
+        var comTom = !MedirSussurro
+            ? null
+            : separadas?.ComTom ?? await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.FracaoComTom, cancellationToken).ConfigureAwait(false);
         var personagens = rotulos ?? new int[unidades.Count];
         var ar = comTom is null
             ? null
             : EmocaoFalas.AcimaDoNormal(
-                await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.Ar, cancellationToken).ConfigureAwait(false), personagens);
+                separadas?.Ar ?? await MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.Ar, cancellationToken).ConfigureAwait(false),
+                personagens);
         var medidas = EmocaoFalas.Medidas(
             unidades.Select(u => u.Texto).ToList(), niveis, tons, unidades.Select(u => u.Fim - u.Inicio).ToList(), personagens);
         foreach (var (inicio, pedido) in EmocaoFalas.Pedidos(medidas))
@@ -526,7 +529,8 @@ internal sealed partial class Dublador(
             {
                 var etiqueta = k < etiquetas?.Count ? etiquetas[k] : null;
                 var sussurra = comTom is not null && EmocaoFalas.Sussurra(
-                    comTom[inicio + k], ar![inicio + k], unidades[inicio + k].Fim - unidades[inicio + k].Inicio);
+                    comTom[inicio + k], ar![inicio + k], unidades[inicio + k].Fim - unidades[inicio + k].Inicio,
+                    medidas[inicio + k].VolumeDb, separadas?.ComTom is not null);
                 var emocao = _opcoes.EntregaDoAtor
                     ? EmocaoFalas.EntregaDoAtor(etiqueta, pedido.Falas[k], sussurra)
                     : EmocaoFalas.ConferirEntrega(etiqueta, pedido.Falas[k]);
@@ -541,9 +545,31 @@ internal sealed partial class Dublador(
         }
     }
 
-    /// <summary>Tom (<see cref="Entonacao.Tom"/>) de cada fala no PCM da original.</summary>
+    /// <summary>Alguma opção pede saber que fala o ator sussurra.</summary>
+    private bool MedirSussurro => _opcoes.Emocao && (_opcoes.EntregaDoAtor || _opcoes.SussurroDoAtor);
+
+    /// <summary>
+    /// Fração com tom e ar (<see cref="EmocaoFalas.Sussurra"/>) de um trecho da voz separada, na taxa do canal central, em
+    /// que a regra foi calibrada. Nulos no trecho fora do áudio ou sem voz.
+    /// </summary>
+    internal static (double? ComTom, double? Ar) SussurroNoTrecho(short[] voz, int taxa, double inicio, double fim)
+    {
+        var de = Math.Clamp((int)(inicio * taxa), 0, voz.Length);
+        var ate = Math.Clamp((int)(fim * taxa), de, voz.Length);
+        var trecho = DetectorRisada.Reamostrar(voz.AsSpan(de, ate - de), taxa, TaxaOriginal);
+        // Quase silêncio (pico abaixo de −60 dB): o separador não achou voz ali, e ruído de arredondamento não tem tom.
+        if (trecho.All(v => Math.Abs(v) < 0.001f))
+        {
+            return (null, null);
+        }
+
+        var amostras = Array.ConvertAll(trecho, v => (short)Math.Clamp(v * 32767, short.MinValue, short.MaxValue));
+        return (Entonacao.FracaoComTom(amostras, TaxaOriginal), Entonacao.Ar(amostras, TaxaOriginal));
+    }
+
+    /// <summary>Tom (<see cref="Entonacao.Tom"/>, até o grito agudo) de cada fala no PCM da original.</summary>
     private static Task<double?[]> TonsOriginaisAsync(string pcmOriginal, List<Unidade> unidades, CancellationToken cancellationToken) =>
-        MedirOriginaisAsync(pcmOriginal, unidades, Entonacao.Tom, cancellationToken);
+        MedirOriginaisAsync(pcmOriginal, unidades, (amostras, taxa) => Entonacao.Tom(amostras, taxa, ateGrito: true), cancellationToken);
 
     private delegate double? MedidaVoz(ReadOnlySpan<short> amostras, int taxa);
 
@@ -1936,6 +1962,8 @@ internal sealed partial class Dublador(
 
         var espectrosFalas = falasDubladas is null ? null : new double[]?[falasDubladas.Count];
         var quadrosFalas = (falasDubladas ?? []).Select(_ => new List<double>()).ToArray();
+        var comTom = falasDubladas is null || !MedirSussurro ? null : new double?[falasDubladas.Count];
+        var ar = comTom is null ? null : new double?[comTom.Length];
 
         var espectros = new List<double[]>();
         var quadrosVoz = new List<double>();
@@ -1975,6 +2003,10 @@ internal sealed partial class Dublador(
                         var daFala = naParte.Where(p => p.Inicio < f.Fim && p.Fim > f.Inicio).ToList();
                         espectrosFalas[k] = Timbre.Espectro(vozOriginal, taxaVoz, daFala.Select(p => (p.Inicio - inicio, p.Fim - inicio)));
                         VozGerada.QuadrosNosTrechos(vozOriginal, taxaVoz, inicio, daFala, quadrosFalas[k]);
+                        if (comTom is not null)
+                        {
+                            (comTom[k], ar![k]) = SussurroNoTrecho(vozOriginal, taxaVoz, f.Inicio - inicio, f.Fim - inicio);
+                        }
                     }
                 }
 
@@ -2004,7 +2036,7 @@ internal sealed partial class Dublador(
         await DescarregarAsync(separador, cancellationToken).ConfigureAwait(false);
         return (partes, Timbre.Media(espectros), VozGerada.NivelDosQuadros(quadrosVoz),
             quadrosCenas.Length > 0 ? [.. quadrosCenas.Select(VozGerada.NivelDosQuadros)] : null,
-            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)]), risadas);
+            espectrosFalas is null ? null : new MedidasFalas(espectrosFalas, [.. quadrosFalas.Select(VozGerada.NivelDosQuadros)], comTom, ar), risadas);
     }
 
     /// <summary>Risada do ator achada na voz separada, fora das falas: o trecho, o som dele e o nível (dB).</summary>
@@ -2214,8 +2246,11 @@ internal sealed partial class Dublador(
         return k is { } i ? new Referencia(vozes[i], unidades[i].Texto) : null;
     }
 
-    /// <summary>Medidas da voz original separada em cada fala dublada: espectro (<see cref="Timbre.Espectro"/>) e nível (dB).</summary>
-    internal sealed record MedidasFalas(double[]?[] Espectros, double?[] Niveis);
+    /// <summary>
+    /// Medidas da voz original separada em cada fala dublada: espectro (<see cref="Timbre.Espectro"/>), nível (dB) e, para
+    /// achar o sussurro do ator, fração com tom e ar (<see cref="SussurroNoTrecho"/>; nulos sem as opções que o usam).
+    /// </summary>
+    internal sealed record MedidasFalas(double[]?[] Espectros, double?[] Niveis, double?[]? ComTom = null, double?[]? Ar = null);
 
     /// <summary>O que cada personagem recebeu: ganho por banda do timbre (dB, nulo sem) e de volume (dB, nulo sem).</summary>
     internal sealed record AjustePersonagem(double[]? Timbre, double? Volume)
@@ -3174,7 +3209,7 @@ internal sealed partial class Dublador(
             unidades[i] = u with { CurvaAtor = CurvaAtor.Medir(amostras, TaxaOriginal, palavras, normais[personagens[i]]) };
             if (qualidade && unidades[i].CurvaAtor is not null)
             {
-                qualidades[i] = Entonacao.Qualidade(amostras, TaxaOriginal);
+                qualidades[i] = Entonacao.Qualidade(amostras, TaxaOriginal, ateGrito: true);
             }
         }
 

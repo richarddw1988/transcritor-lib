@@ -18,7 +18,7 @@ internal static partial class CurvaAtor
     /// </summary>
     internal static CurvaAtuacao? Medir(ReadOnlySpan<short> amostras, int taxa, IReadOnlyList<PalavraTempo> palavras, double tomNormal)
     {
-        var quadros = Entonacao.Quadros(amostras, taxa);
+        var quadros = Entonacao.Quadros(amostras, taxa, ateGrito: true);
         if (quadros.TomSemitons.Count < 3 || quadros.TomSemitons.Count(t => t is not null) < 5)
         {
             return null;

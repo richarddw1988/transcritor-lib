@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TreatWarningsAsErrors>false</TreatWarningsAsErrors><AnalysisMode>None</AnalysisMode><EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+    <!-- Nome do assembly dos testes: é ele que enxerga os internos da lib. -->
+    <AssemblyName>Transcritor.Tests</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Lib)\src\Transcritor.Dublagem\Transcritor.Dublagem.csproj" />
+    <ProjectReference Include="$(Lib)\src\Transcritor.Traducao\Transcritor.Traducao.csproj" />
+  </ItemGroup>
+</Project>

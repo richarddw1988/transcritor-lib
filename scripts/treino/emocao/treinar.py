@@ -490,6 +490,9 @@ def main() -> None:
     p.add_argument("--grupos", help="v21: pasta com o grupo de voz de cada fala; a referência é sorteada dentro do grupo")
     p.add_argument("--calmas", nargs=2, type=float, metavar=("DB", "VEZES"), help="v21: neutra com nível do ator até DB entra VEZES a mais")
     p.add_argument("--sem-qualidade", type=float, default=0.2, help="fração das amostras com curva que treina sem a qualidade")
+    p.add_argument("--pares-extras", help="v20: arquivo .pt com pares já prontos (tokens do alvo e da referência, textos, "
+                                          "instrução, \"aval\"), somados aos da mistura (ex.: sussurro com referência sussurrada)")
+    p.add_argument("--repetir-extras", type=int, default=1, help="v20: quantas vezes cada par extra de treino entra")
     p.add_argument("--inicial", help="pasta de um adaptador já treinado para começar dele (ex.: o v5)")
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
@@ -508,6 +511,11 @@ def main() -> None:
                                             prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade, alonga=a.alonga,
                                             emo=a.emo, emo_sem_rotulo=a.emo_sem_rotulo, nivel=a.nivel, calmas=tuple(a.calmas) if a.calmas else None, grupos=a.grupos,
                                             pico_max=a.pico_max, so_com_curva=a.so_com_curva)
+    if a.pares_extras:
+        extras = torch.load(a.pares_extras)
+        pares += [e for e in extras if not e.get("aval") for _ in range(a.repetir_extras)]
+        avaliacao += [e for e in extras if e.get("aval")]
+        resumo["extras"] = {"pares": len(extras), "avaliacao": sum(1 for e in extras if e.get("aval")), "repetir": a.repetir_extras}
     print(json.dumps(resumo, ensure_ascii=False, indent=1), flush=True)
     print(f"pares: treino {len(pares)}, avaliação {len(avaliacao)}", flush=True)
     if a.so_pares:
@@ -655,7 +663,7 @@ def main() -> None:
                 return
             lora.salvar(self.accelerator.unwrap_model(self.model), os.path.join(a.saida, f"passo-{step}"), {
                 "r": a.r, "alpha": a.alpha, "alvos": list(lora.ALVOS), "modelo": MODELO, "passos": step,
-                "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
+                "sotaque": SOTAQUE, "resumo": resumo, "rotulos": a.rotulos, "sem_condicao": a.sem_condicao, "lr": a.lr, "pares_extras": bool(a.pares_extras), "repetir_extras": a.repetir_extras, "tokens_lote": a.tokens_lote, "acumular": a.acumular,
                 "excluidos": a.excluir, "neutras": a.neutras, "sons": bool(a.sons), "repetir_sons": a.repetir_sons,
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,

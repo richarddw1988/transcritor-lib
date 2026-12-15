@@ -18,10 +18,12 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção v6 (LoRA, 2026-12-01) | v5 | reforço das perguntas que sobem e dos sussurros | **não adotado** | não (cópia de segurança) | 40 MB | idem, `reforcos.py` |
 | Adaptador de emoção v8–v16 (LoRA, 2026-12-03 a 2026-12-09) | idem (v12–v16 com o codificador da curva do ator, `curva.py`) | resíduo e risadas (v8), risada do ator (v9), grito (v10), curva do ator em marcas (v11) e contínua (v12), ritmo (v13), qualidade de voz (v14), pausa (v15), volume na palavra (v16) | **não adotados** (escuta escolheu o v14 em 4:18a/b; v16 satura nas falas do ator); seção 4 | não | 40 MB + codificador | idem; índice em `dados/treinos/LEIAME.md` |
 | Adaptador de emoção v17 (LoRA, 2026-12-09) | idem, codificador da curva do v15 | curva do **ator em inglês** como entrada (como a lib manda), alvo a fala PT profissional; 2572 pares de 16 títulos | **em uso** desde 2026-12-10 (escolhido em 6 de 15 falas na escuta, contra 1 do v7; melhor em ritmo/pausa e ênfase; o usuário trocou o padrão sem ouvir uma cena inteira) | sim (`modelos/emocao-v17`; volume `emocao/v17`; treino em `dados/treinos/omnivoice/v17/lora_r/passo-500` = passo 1500) | 39 MB | v17 abaixo |
+| Adaptador de emoção v20 (LoRA, 2026-12-14) | v17 | sussurro: 98 falas sussurradas da dublagem com referência sussurrada como a da lib | **não adotado** (juiz 40/66 contra 54/66 do v17; fim seco) | não | 40 MB | `experimentos/v20` |
 | Detector de risada v1–v5 (do zero, 2026-12-01 a 12-03) | nenhuma (CNN de ~60 mil parâmetros) | achar a risada do ator para manter no fundo | **em uso**: v4 e v5 juntos, limiar 0,7 (seção 4b) | `src/Transcritor.Dublagem/Recursos/risada.bin` (roda na lib, sem serviço) | < 1 MB | [scripts/treino/risada](../scripts/treino/risada) |
 | Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **em uso** (`GeneroCalibrado`, ligado por padrão desde 2026-12-09); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
 | MOSS-TTS v1.5 + LoRA com a curva do ator (2026-12-08) | `OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5` | intensidade e tom na palavra do ator | **não adotado** (ver 4c: a curva é ignorada) | não | 143 MB por ponto (com o otimizador) | [scripts/treino/moss](../scripts/treino/moss/README.md) |
 | gemma3 12B + LoRA da intenção (2026-12-08) | `google/gemma-3-12b-it` (cópia unsloth) | classificar ironia/sarcasmo como o Mistral 128B, 4× mais rápido | **na lib como opção** (`gemma3-intencao`, desligado por padrão; ver 4d: passa o Mistral nas marcas, fica abaixo no MUStARD++) | não | 250 MB por ponto | [scripts/treino/gemma3](../scripts/treino/gemma3/README.md) |
+| gemma3 12B + LoRA da intenção v2 (2026-12-13) | idem | o v1 com mais 4.758 falas de 5 títulos, rotuladas pelo Nemotron 3 Ultra | **teste** (`gemma3-intencao-v2` no Ollama; MUStARD++ 0,865 contra 0,786 do v1; termos da API gratuita não permitem produção; ver 4d) | não (`dados/treinos/gemma3/v2-nemotron/pontos/passo-1405`) | 250 MB por ponto | idem, também no Docker (`treino-gemma3`) |
 | Whisper large-v3 + LoRA de legendas | `openai/whisper-large-v3` | errar menos na transcrição de filmes | **não adotado**; adaptador não guardado | não | — | [scripts/treino](../scripts/treino/README.md) |
 
 Nenhum treino baixou modelo novo além da base indicada (o MOSS-TTS foi baixado com o OK do usuário, para teste). Todos rodaram na RTX 3060 de 12 GB, com a GPU livre (skill
@@ -460,6 +462,31 @@ nas marcadas (pesando as afirmações de volta à proporção real, 10,6 por per
 "?" (`Dublador.PerguntasPelaLegenda`) segue sendo o único jeito. Provável teto do rótulo: muita frase com "?" na
 legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
 
+**v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
+pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real
+(`treinar.py --pares-extras sussurros.pt --repetir-extras 2`, cerca de 10% dos pares). Alvo = fala sussurrada da dublagem;
+referência = outra fala da mesma pessoa feita como a lib faz (`Sussurro.DaVoz` + frase fixa desenhada com "whisper").
+Dos 179 sussurros filtrados, 98 (3,1 min) acharam a mesma voz (ECAPA normalizada por vozes de outros títulos, cerca de 6% de
+pares errados esperados); 109 das 110 referências são de homem. Receita em `scripts/treino/emocao/experimentos/v20`.
+
+| 11 falas sussurradas do Derry, 6 sementes | Aprovadas no juiz | Vibração | Agudo (dB) | Grave (dB) |
+|---|---|---|---|---|
+| v17 | 54/66 | 0,42 | −11,1 | −5,4 |
+| v20 passo 500 | 40/66 | — | — | — |
+| v20 passo 1000 | 34/66 | — | — | — |
+| v20 passo 1500 | 40/66 | 0,58 | −12,9 | −2,9 |
+| dublagem profissional | — | 0,43 | −16,8 | −1,5 |
+
+Agudo e grave = energia de 4–7,5 kHz e de 100–600 Hz sobre o total. O timbre andou na direção da profissional, mas a voz passou
+a terminar seca (fim abrupto em 20 das 66 gerações no passo 1500, 6 no v17). Causa provável, não provada: 51 dos 98 alvos não terminavam em silêncio e
+foram cortados com descida de 60 ms e 120 ms de zeros. Numa próxima, só alvos com fim limpo. A profissional vibra tanto quanto o
+v17: vibração baixa não é o alvo. A bancada das 93 falas comuns não foi rodada, porque nenhum ponto passou na do sussurro.
+As 11 falas são de um episódio que o v17 viu no treino.
+
+**Escuta por IA (37 falas soltas, as mesmas 11 frases):** natural de 1 a 5: v17 2,64, v20 2,55, profissional 3,91; chiado de 0 a 3: 1,55,
+1,64 e 1,09. Fala a fala, o v20 foi melhor em 2, igual em 5 e pior em 4. As 4 falas repetidas tiveram as mesmas notas. Decisão: não refazer
+com alvos de fim limpo; a escuta não mostrou ganho que justifique outro treino com esse material.
+
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar
@@ -623,6 +650,56 @@ sem tocar nas literais, mas na leitura cega o usuário preferiu a tradução sem
 vem de dizer o literal com o tom, e a tradução direta já a mantém; a reescrita "explica" ou muda o sentido. A única
 escolhida com a intenção ("Yeah, you can't take it that seriously." → "Ah, não precisa levar tão a sério, não.") só
 trocou o registro, sem mudar o que se diz. A intenção serve para medir e orientar a voz, não para reescrever o texto.
+
+### v2-nemotron: mais falas, de mais séries (2026-12-13)
+
+**Problema:** o v1 aprendeu bem o Malcolm e menos as outras séries (MUStARD++ 0,79 contra 0,86 do Mistral). **Ideia:**
+mais falas, de mais títulos. O Mistral foi apagado em 2026-12-11; os rótulos novos vieram do
+`nvidia/nemotron-3-ultra-550b-a55b` pela API gratuita do build.nvidia.com, com o OK do usuário. Só o texto das legendas
+em inglês saiu da máquina, nada de áudio.
+
+**Quem rotula** (MUStARD++, 120 falas, mesmo pedido; 2026-12-13): Kimi K3.1 Pro 0,925; Inkling 2 Small 0,894 (117
+falas); Nemotron 3 Ultra com raciocínio 0,867 e sem 0,852; Nemotron 3.5 Super 0,827; Lightning 0,738; Laguna XS 0,645.
+O Kimi é o melhor, mas saiu do ar (404) durante a rodada; usamos o Ultra com raciocínio.
+
+**Dados:** 4.758 falas (How I Met Your Mother 2.500, Spider-Noir 1.000, Quarteto Fantástico 600, Mortal Kombat 2 557,
+Derry E00 101), lidas duas vezes, sem e com raciocínio; vale a segunda: 4.004 sinceras, 283 ironias, 270 sarcasmos, 140
+deboches, 58 provocações, 3 "não sei". A leitura com raciocínio achou 7% de não sinceras entre as 3.937 que a primeira deu
+como sinceras. Com as 1.463 do Mistral: 5.617 de treino e 604 de avaliação (10%, por crc32 do id). Scripts e rótulos em
+`dados/testes/intencao/nvidia` e `rotulos_nvidia`.
+
+**Treino:** a receita do v1, 2 épocas, 1.405 passos × 8 falas, pico 8,99 GiB; 25,5 s por passo com a GPU livre, até 45 s
+com o computador em uso. No relógio, 13,1 h, fora uma pausa de 1,4 h.
+
+| Passo | KL | acerto do rótulo do professor | AUC não literal (604 falas) | **MUStARD++ (120)** |
+|---|---|---|---|---|
+| 0 | 2,80 | 57% | 0,797 | — |
+| 352 | 0,29 | 83% | 0,836 | 0,777 |
+| 704 | 0,24 | 85% | 0,849 | 0,848 |
+| 1056 | 0,24 | 82% | 0,875 | 0,873 |
+| **1405** | **0,23** | 83% | **0,876** | **0,865** |
+
+O ponto foi escolhido pela avaliação interna (KL), não pelo MUStARD++. Diferença do passo 1405 no MUStARD++ (bootstrap
+pareado, 2.000 sorteios, 95%): +0,079 contra o v1 no Ollama (+0,028 a +0,133); +0,004 contra o Mistral (−0,055 a +0,058).
+
+| MUStARD++, corte 0,5 | sarcásticas achadas | sinceras marcadas por engano |
+|---|---|---|
+| v1 no Ollama | 54/60 | 33/60 |
+| **v2, passo 1405** | 46/60 | **10/60** |
+| Mistral 128B | 53/60 | 22/60 |
+
+**Resultado:** empata com o Mistral fora da série de treino, com menos sinceras marcadas por engano. **Fica como teste**
+(`gemma3-intencao-v2` no Ollama, ao lado do v1); o padrão da lib não mudou: os termos da API gratuita da NVIDIA (versão de
+2025-09-19) só permitem teste e avaliação, não produção. No Ollama
+(2026-12-14, Q4_K_M): MUStARD++ 0,865, 50/60 sarcásticas e 17/60 sinceras no corte 0,5, 0,52 s por fala; contra o v1 no
+Ollama, +0,079 (95%: +0,032 a +0,128).
+
+**No Docker (2026-12-14):** contêiner `treino-gemma3`, 20 passos a 26,4 s e pico de 8,94 GiB, como no Windows;
+`docker stop` gravou no passo 11 e saiu em 30 s, e `docker start` continuou do passo 11.
+
+**Apagados (2026-12-14, OK do usuário):** a cópia dos pesos no D: (30 GB; fica a do volume `treino-gemma3-pesos`), o
+ambiente `dados/gemma3/.venv` (trocado pelo contêiner), o `estado.pt` e os pontos 352 e 704 do v2. Ficam os pontos 1405 (o
+escolhido) e 1056; refazer os outros = treinar de novo até o passo 704 (~6 h de GPU).
 
 ## 4e. Juiz automático da atuação (2026-12-10)
 

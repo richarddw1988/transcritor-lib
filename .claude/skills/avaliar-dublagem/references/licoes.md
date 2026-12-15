@@ -318,6 +318,13 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Fala curta engana a detecção do sussurro:** "Guys!" (0,25 s na transcrição) é chamado, não sussurro, e foi marcada porque o
   ar alto afrouxa o limite. Nessas falas a medida muda muito com a janela:
   abaixo de 0,8 s só conta a falta de tom.
+- **Todo prompt para a IA termina perguntando o que melhorar** para chegar ao resultado (pedido do usuário, 2026-12-14), depois do
+  JSON, para a opinião não puxar as respostas. Trate as sugestões como hipótese: confira com a chave e com medida.
+- **`inicio` e `fim` do `.dublagem.json` são os da voz dublada, não os da boca do ator** (2026-12-14): medir o ator neles fez 3
+  falas em voz plena ("Oh.", "Come.", "Come on, keep up.") parecerem sussurro sem etiqueta. Para medir o ator, use os
+  tempos da transcrição.
+- **Teste o ouvido da IA antes de confiar no "voz plena" dela:** trechos soltos no mesmo volume, sussurros e vozes plenas
+  conferidos pelo Praat no próprio recorte, repetições e a fala com e sem a cena (`dados/testes/autocorrecao/teste-ouvido`).
 - **Inglês ouvido antes da voz dublada:** confira primeiro o tempo da palavra contra a legenda. O Whisper marca a palavra solta até
   1 s tarde, e fora das falas a lib devolve o original inteiro; no Derry não era resto do separador.
 - **Grito que sai calmo ("Guys!"):** o ator grita a ~590 Hz (o normal dele é 230) e 5 dB acima; a lib mede a subida (o tom dela só vai
@@ -327,3 +334,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   condição. Quase sempre uma das 4 sementes já acaba macio: escolha entre elas (`EvitarFimSeco`) em vez de processar o som.
 - **Tradução sem sentido:** confira primeiro o inglês contra a legenda. "Encontrar os mortos" era erro do Whisper ("meet dead" no
   lugar de "the meat that"), não do tradutor; para testar uma correção, transcreva de novo (o `*.transcricao.json` guarda o erro).
+- Juiz de emoção (2026-12-14): compare a voz com a profissional **dentro do personagem** (valor menos a média do
+  personagem); a correlação bruta premia o timbre (a amostra fixa "segue" a profissional com 0,72). E nunca meça emoção
+  numa bancada cuja amostra de voz é a própria fala profissional (`conjunto_grande` do Thunderbolts): a voz copia a
+  interpretação da amostra e passa do ator (107–113%).
