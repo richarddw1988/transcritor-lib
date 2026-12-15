@@ -476,6 +476,18 @@ legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
   desfaz o ganho da amostra (constante por voz). O próximo treino precisa de alvos com o volume relativo ao personagem.
 - **O juiz quase não vê o volume:** +6 dB mudam a ativação do Odyssey em +0,04 (desvio entre falas 0,15) e a do msp-dim em 0,00 (120
   falas). A ativação fraca do v21 não é, portanto, só volume.
+- **Recortes refeitos** (`dados/treinos/omnivoice/v22`, 2.559 falas, ~40 min de separador): falas em que a voz do ator e a da
+  dublagem coincidem menos de 0,4 do tempo: Truque 24% → 0,3%, Silent Hill 41% → 2,2%, Se Beber 1 16% → 0,8%. Os 17 passam na
+  trava por fala (limite de 10% do título); 60 falas ficam em `quarentena.json`, que o `treinar.py` ainda não lê.
+- **Passo 0 refeito** (Spearman com a ativação da profissional, msp-dim, 17 títulos): volume do ator 0,31 → 0,34, tom 0,23 → 0,24,
+  ativação do ator 0,30 → 0,33. No Truque de Mestre 3, volume 0,11 → 0,38 e ativação 0,10 → 0,29.
+- **Uso da curva, sem treinar** (perda no alvo com a mesma máscara, até 40 falas por título, `dados/testes/sincronia/sonda.py`; perda
+  ~6,3). Trocar a curva certa pela de outra fala piora o v17 em 0,0072 [0,0059; 0,0085] e o v21 em 0,0061 [0,0050; 0,0072]:
+  os dois usam a curva, pouco (com o alvo todo mascarado, 0,017 e 0,015). Nos 3 títulos a curva antiga é pior que a certa em 0,0099 e 0,0079. A
+  curva da própria dublagem PT baixa a perda em mais 0,0054 e 0,0045. Trocar o **nível** piora o v21 em só 0,0006, e o
+  nível da própria dublagem não ajuda mais que o do ator (−0,0001): o problema está no alvo sem volume ou no jeito de entrar o nível, não
+  no nível vir do inglês.
+- **CFG:** no código, o ramo sem condição gera sem a curva (`docker/dublador/curva.py`), então o CFG a amplia. CFG separado não testado.
 
 **v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
 pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real
