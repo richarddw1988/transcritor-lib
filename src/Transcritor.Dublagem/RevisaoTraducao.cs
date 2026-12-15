@@ -76,6 +76,20 @@ internal static partial class RevisaoTraducao
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
 
+    private static readonly HashSet<string> Hesitacoes = new(StringComparer.OrdinalIgnoreCase) { "um", "umm", "uh", "er", "erm" };
+
+    /// <summary>
+    /// A hesitação do inglês copiada na tradução ("Um..." → "Um...", no Superman em 2:43) vira a do português: a voz lia o
+    /// numeral "um". Só a fala que é toda hesitação; o resto fica como está.
+    /// </summary>
+    internal static string Hesitacao(string original, string traducao)
+    {
+        var palavras = Palavras(traducao);
+        return palavras.Count > 0 && palavras.All(Hesitacoes.Contains) && Palavras(original) is { Count: > 0 } o && o.All(Hesitacoes.Contains)
+            ? "Hum..."
+            : traducao;
+    }
+
     /// <summary>
     /// Frase igual à anterior, colada nela (menos de 0,3 s depois) e curta demais para ter sido falada (menos de 0,35 s):
     /// repetição inventada pelo reconhecimento. No 1º minuto do curso, "Okay." em 50,67–50,91 s e de novo em 50,91–51,05 s

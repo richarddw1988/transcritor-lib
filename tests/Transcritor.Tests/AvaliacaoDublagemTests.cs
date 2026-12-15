@@ -179,6 +179,10 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [InlineData("Eu vou pra casa.", "Eu vou pra casa agora.", "agora")]
     [InlineData("Eles foram para lá.", "Eles foram pra lá.", null)] // "lá" curta demais para conferir
     [InlineData("Eu falei com a Annette.", "Eu falei com o Annete.", null)] // nome próprio
+    [InlineData("E se vier o Kriptoniano?", "E se vier o kryptoniano?", null)] // o mesmo som, outra grafia
+    [InlineData("Não, foi uma parte.", "Não, foi um aparte.", null)]
+    [InlineData("O governo não é bem intencionado.", "O governo não é bem-intencionado.", null)]
+    [InlineData("Mais grave que machucar as costas num caca?", "Mais grave que machucar as costas num cacto?", "cacto")]
     public void Fim_nao_ouvido(string ouvido, string texto, string? esperada) =>
         Assert.Equal(esperada, CriterioAvaliacao.FimNaoOuvido(ouvido, texto));
 
@@ -231,6 +235,39 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.True(CriterioAvaliacao.Concordancia("Obrigado, Elisabeto.", "Obrigado, Elizabeth.") > 0.95);
         Assert.True(CriterioAvaliacao.Concordancia("Obrigado.", "Que que você tá olhando?") < CriterioAvaliacao.ConcordanciaGrave);
     }
+
+    [Fact]
+    public void Fala_com_outra_pessoa_por_cima_nao_tem_timbre_nem_genero_medidos()
+    {
+        var falas = new[] { Fala(0, 0, 2), Fala(1, 1.7, 3), Fala(2, 3, 4) };
+
+        Assert.True(AvaliacaoDublagem.Cruzada(falas, 0));
+        Assert.True(AvaliacaoDublagem.Cruzada(falas, 1));
+        Assert.False(AvaliacaoDublagem.Cruzada(falas, 2));
+    }
+
+    [Theory]
+    [InlineData("Quino.", "Kino.")]
+    [InlineData("Quai.", "Kwai.")]
+    [InlineData("Os Homens Pelas Cabeças", "os homens pelas cabeças.")]
+    [InlineData("Hashtag Super Espião", "Hashtag: super espião.")]
+    [InlineData("Já Rampur mudou.", "Jarhanpur mudou.")]
+    [InlineData("E se vier o Kriptoniano?", "E se vier o kryptoniano?")]
+    [InlineData("Hã?", "Ah.")]
+    [InlineData("É?", "E?")]
+    [InlineData("E o...", "Eu...")]
+    public void Grafia_do_Whisper_nao_e_erro_da_voz(string ouvido, string texto) =>
+        Assert.True(CriterioAvaliacao.Concordancia(ouvido, texto) >= CriterioAvaliacao.ConcordanciaGrave);
+
+    [Theory]
+    [InlineData("Vamos.", "Como?")]
+    [InlineData("Valeu.", "Um...")]
+    [InlineData("você", "Hum?")]
+    [InlineData("Não sei.", "Não sei se é crítica.")]
+    [InlineData("Já é, tá? Não.", "Já é tarde.")]
+    [InlineData("Bom dia.", "Onde?")]
+    public void Palavra_trocada_ou_cortada_continua_grave(string ouvido, string texto) =>
+        Assert.True(CriterioAvaliacao.Concordancia(ouvido, texto) < CriterioAvaliacao.ConcordanciaGrave);
 
     // ---- critério de aprovação -------------------------------------------------------------------------------
 

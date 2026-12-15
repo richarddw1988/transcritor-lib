@@ -344,3 +344,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   português já se parecem (0,28, mais que o ator, 0,12). E desconte o que o texto já daria.
 - Título que destoa dos outros numa medida (Silent Hill 0,06 contra 0,5) pede conferir os dados antes de explicar: o inglês
   estava cortado 11 s fora de hora. Confira o atraso EN×PT no título inteiro, não em 3 pontos com busca curta.
+- **"A voz não diz o texto" pode ser a conferência** (2026-12-15): 14 de 19 eram grafia do Whisper ("Kwai"/"Quai"), título em
+  maiúsculas ou interjeição. Antes de mexer na voz, dê ao Whisper a escolha entre o texto certo, o que ele ouviu e outras falas.
+- **Compare versões com o mesmo critério e a mesma trilha:** reavalie as duas com `avaliar-dublagem`; a queda de 48 para 29 graves
+  era quase toda da régua, e o ganho da voz foi de 48 para 43.

@@ -99,6 +99,11 @@ internal sealed partial class Dublador(
                 ? await CantadasAsync(pedido.Midia, info, falado, frases, pasta, cancellationToken).ConfigureAwait(false)
                 : [];
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
+            for (var i = 0; i < unidades.Count && destino == Idiomas.Portugues; i++)
+            {
+                unidades[i] = unidades[i] with { Texto = RevisaoTraducao.Hesitacao(unidades[i].Original, unidades[i].Texto) };
+            }
+
             await IntencoesAsync(unidades, falado, cancellationToken).ConfigureAwait(false);
             var naturais = new List<NaturalAjuste>();
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken, naturais).ConfigureAwait(false);
@@ -217,7 +222,7 @@ internal sealed partial class Dublador(
             var proximaRisada = 0;
             EncaixarNaBoca(unidades, vozes, boca);
             var encaixes = EncaixeTempo.Calcular(
-                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i]))).ToList(), info.Duracao, _opcoes);
+                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i])) { Falante = falantes?.Rotulos[i] }).ToList(), info.Duracao, _opcoes);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
             double?[]? niveis = null;
             if (_opcoes.SeguirIntensidade)

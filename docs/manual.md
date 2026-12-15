@@ -573,7 +573,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      1,3× ela fica inteira, acelerada: tirar palavras soa como fala comida; e a curta com menos de 60% do tamanho pedido
      é recusada) (sem perder números, nomes e termos técnicos e sem abreviar palavras, senão fica a completa), e
      entre a completa e a curta fica a que precisa mudar menos o ritmo para durar o tempo da boca; se
-     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, é cortada no fim. Se a voz não preencher
+     ainda não couber, acelera até 1,3× para terminar com a boca e, por último, termina por cima da fala seguinte, se ela é
+     de outra pessoa e sobra até 0,6 s (a seguinte não atrasa por isso), ou é cortada no fim. Voz de até 0,5 s não é
+     acelerada quando há silêncio depois. Se a voz não preencher
      a fala nem 10% mais lenta e a boca tiver pausa no meio (hesitação: "Do... them want to come?"), a pausa da boca entra
      na pausa que a própria voz faz no mesmo ponto da fala, se a tradução tem pontuação no meio ("Mas, ei, | tudo em
      mim mudou."; sem ela, uma respiração do ator virava silêncio no meio da frase), com no máximo o tamanho da pausa; sem ela, a voz começa no
@@ -659,7 +661,9 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
      dublada uma palavra do texto com outro acento, como "delegácia" —, voz de mulher em fala de homem ou o contrário, timbre que
      muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais, voz que fala palavras da frase da amostra de
-     referência que não estão no texto, última palavra do texto que não se ouve no fim). **Emoção e ênfase ficam sem nota**: variação
+     referência que não estão no texto, última palavra do texto que não se ouve no fim). A grafia de um mesmo som ("Kwai" e
+     "Quai"), o título todo em maiúsculas e a interjeição escrita de outro jeito não contam como erro da voz, e a fala com
+     outra pessoa por cima fica sem timbre e gênero medidos. **Emoção e ênfase ficam sem nota**: variação
      de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação pelos defeitos medidos**
      (escolha do usuário depois da calibração, 2026-11-29: o UTMOS não acompanhou o ouvido dele): nenhuma fala com
      problema grave, a fidelidade conferida em todas e nenhuma fala sem medida. As notas, inclusive a naturalidade do
@@ -1244,7 +1248,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `SilabasPorSegundoMaximas` | `8.0` | Sílabas por segundo que a fala pode ter depois do encaixe; acima disso a tradução é encurtada (pelo modelo, com a conferência de sentido) mesmo cabendo até `AceleracaoLimite`, e a curta só fica se a completa sairia atropelada. `null` desliga. Nas falas do Thunderbolts em que o v17 saía atropelado (15, 2 sementes; 11 encurtadas com o sentido conferido): vozes aprovadas pelo juiz 5/30 → 22/30, atropeladas 24 → 2, fim abrupto 8 → 4 |
 | `FalaCurta` | `null` | Fala com boca original até isto (s) é encurtada quando não cabe na boca a `AceleracaoMaxima`, em vez de acelerar até `AceleracaoLimite` e passar da boca. No Malcolm, a Kelly e o homem da videochamada (falas de 0,3–0,8 s, aceleradas no teto) soavam sem expressão. Efeito não medido; em teste |
 | `Antecipacao` | `0` | Quanto a fala que não cabe pode começar antes do original (s); 0 = nunca antes da boca |
-| `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula |
+| `AtrasoMaximo` | `0.5` | Quanto uma fala pode entrar na seguinte (s); o atraso nunca passa disso nem se acumula. Se a seguinte é de outra pessoa, o fim que ainda sobra (até 0,6 s) soa por cima dela em vez de ser cortado |
 | `Encurtar` | `true` | Reescreve mais curta (pelo `ModeloDublagem`) a tradução que não cabe com `AceleracaoMaxima` |
 | `Coloquial` | `true` | Para português, passa a tradução de cada cena para o jeito falado da dublagem pelo `ModeloDublagem` ("Olá" → "Oi", "está" → "tá", "nós vamos" → "a gente vai"), mexendo o mínimo; a fala que mudar demais fica como estava |
 | `GeneroCalibrado` | `true` | Usa o gênero calibrado do dublador (`homem_calibrado` do `/impressao`: regressão logística no embedding do modelo de idade e gênero, treinada nas marcas do usuário, `scripts/treino/genero/exportar.py`) no lugar das chances cruas. Medido: 92,1% → 93,4% de acerto nos títulos de fora da calibração; Malcolm E01, 90,9% → 95,5%. Não troca a voz de personagem cujo grupo mistura duas pessoas (a média do grupo decide); imagem antiga do dublador, sem a calibração, segue o modelo cru |
