@@ -28,6 +28,84 @@ internal static partial class CurvaAtor
     }
 
     /// <summary>
+    /// Nível do ator na escala da dublagem: no treino do v22 o nível das falas em português varia 2,87 dB (desvio) e o do
+    /// ator em inglês, 4,17 dB.
+    /// </summary>
+    internal const double EscalaNivel = 0.69;
+
+    /// <summary>Limite do nível da fala (dB), já na escala da dublagem; o treino quase não tem fala além disso.</summary>
+    internal const double NivelMaximo = 9;
+
+    /// <summary>Falas medidas do mesmo personagem, fora a própria, para ele ter um volume normal.</summary>
+    internal const int MinimoFalasNivel = 3;
+
+    /// <summary>
+    /// Volume médio da fala (dBFS): quadros de 40 ms sem o silêncio das pontas, só os que ficam a até 35 dB do mais forte.
+    /// Nulo com menos de 0,4 s ou sem voz. Mesma conta da medida do v22 (docs/treino.md).
+    /// </summary>
+    internal static double? VolumeMedio(ReadOnlySpan<short> amostras, int taxa)
+    {
+        var q = taxa / 25;
+        var n = amostras.Length / q;
+        if (n < 10)
+        {
+            return null;
+        }
+
+        var db = new double[n];
+        for (var k = 0; k < n; k++)
+        {
+            var soma = 0.0;
+            foreach (var a in amostras.Slice(k * q, q))
+            {
+                var x = a / 32768.0;
+                soma += x * x;
+            }
+
+            db[k] = 20 * Math.Log10(Math.Sqrt(soma / q) + 1e-9);
+        }
+
+        var teto = db.Max();
+        var ordem = db.Order().ToArray();
+        var mediana = n % 2 == 1 ? ordem[n / 2] : (ordem[(n / 2) - 1] + ordem[n / 2]) / 2;
+        bool ComVoz(double d) => d > teto - 35 && d > mediana - 18;
+        if (teto < -60 || db.Count(ComVoz) < 5)
+        {
+            return null;
+        }
+
+        var de = Array.FindIndex(db, ComVoz);
+        var ate = Array.FindLastIndex(db, ComVoz);
+        return db[de..(ate + 1)].Where(d => d > teto - 35).Average();
+    }
+
+    /// <summary>
+    /// Nível de cada fala para o dublador: o volume dela menos a mediana das outras falas do mesmo personagem, vezes
+    /// <see cref="EscalaNivel"/> e até ±<see cref="NivelMaximo"/> dB. Nulo com menos de <see cref="MinimoFalasNivel"/> outras.
+    /// </summary>
+    internal static double?[] Niveis(IReadOnlyList<double?> volumes, IReadOnlyList<int> personagens)
+    {
+        ArgumentNullException.ThrowIfNull(volumes);
+        ArgumentNullException.ThrowIfNull(personagens);
+        var niveis = new double?[volumes.Count];
+        for (var i = 0; i < volumes.Count; i++)
+        {
+            var outras = Enumerable.Range(0, volumes.Count).Where(k => k != i && personagens[k] == personagens[i])
+                .Select(k => volumes[k]).OfType<double>().Order().ToList();
+            if (volumes[i] is not { } v || outras.Count < MinimoFalasNivel)
+            {
+                continue;
+            }
+
+            var m = outras.Count / 2;
+            var normal = outras.Count % 2 == 1 ? outras[m] : (outras[m - 1] + outras[m]) / 2;
+            niveis[i] = Math.Round(Math.Clamp((v - normal) * EscalaNivel, -NivelMaximo, NivelMaximo), 2);
+        }
+
+        return niveis;
+    }
+
+    /// <summary>
     /// A curva com a qualidade da voz da fala (<paramref name="qualidade"/>) relativa ao normal do personagem
     /// (<paramref name="normal"/>, medianas das falas dele), como o treino do v18 (qualidade_en.py e treinar.py
     /// --qualidade). Medida que falta no normal fica nula.

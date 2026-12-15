@@ -147,7 +147,7 @@ internal sealed partial class Dublador(
             AplicarCorrecoes(unidades, pedido.Correcoes);
             if (_opcoes.CurvaAtor)
             {
-                await CurvasAtorAsync(pcm, unidades, frases, falantes?.Rotulos, _opcoes.QualidadeAtor, cancellationToken).ConfigureAwait(false);
+                await CurvasAtorAsync(pcm, unidades, frases, falantes?.Rotulos, _opcoes.QualidadeAtor, _opcoes.NivelAtor, cancellationToken).ConfigureAwait(false);
             }
 
             var vozes = new byte[unidades.Count][];
@@ -3161,7 +3161,8 @@ internal sealed partial class Dublador(
             + string.Join(";", curva.Progresso.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture))) + "|"
             + string.Concat(curva.Pausa.Select(p => p ? '1' : '0'))
             + string.Concat(new[] { curva.Esforco, curva.Hnr, curva.Tremor }.Select(q =>
-                "|" + (q is null ? "-" : string.Join(";", q.Select(v => v?.ToString("0.##", CultureInfo.InvariantCulture))))));
+                "|" + (q is null ? "-" : string.Join(";", q.Select(v => v?.ToString("0.##", CultureInfo.InvariantCulture))))))
+            + (curva.Nivel is { } nivel ? "|n" + nivel.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty); // sem nível, a chave de antes
         return "#curva" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(texto)))[..16];
     }
 
@@ -3169,12 +3170,14 @@ internal sealed partial class Dublador(
     /// Curva do ator (<see cref="CurvaAtor.Medir"/>) de cada fala no PCM da original, com as palavras dela e o tom normal
     /// do personagem (mediana do tom das falas dele; menos de 3 falas com tom, a de todas). Com <paramref name="qualidade"/>,
     /// também a qualidade da voz (<see cref="CurvaAtor.ComQualidade"/>) relativa ao normal do personagem (mediana das
-    /// medianas das falas dele, ou de todas com menos de 3).
+    /// medianas das falas dele, ou de todas com menos de 3). Com <paramref name="nivel"/>, também o nível da fala
+    /// (<see cref="CurvaAtor.Niveis"/>); sem personagens separados (<paramref name="rotulos"/> nulo) não há normal e ele não vai.
     /// </summary>
     private static async Task CurvasAtorAsync(
-        string pcmOriginal, List<Unidade> unidades, IReadOnlyList<Frase> frases, int[]? rotulos, bool qualidade, CancellationToken cancellationToken)
+        string pcmOriginal, List<Unidade> unidades, IReadOnlyList<Frase> frases, int[]? rotulos, bool qualidade, bool nivel, CancellationToken cancellationToken)
     {
         var qualidades = new QualidadeVoz?[unidades.Count];
+        var volumes = new double?[unidades.Count];
         var tons = await TonsOriginaisAsync(pcmOriginal, unidades, cancellationToken).ConfigureAwait(false);
         var todos = tons.OfType<double>().Order().ToList();
         if (todos.Count == 0)
@@ -3206,10 +3209,23 @@ internal sealed partial class Dublador(
                 .Where(p => p.Fim > u.Inicio && p.Inicio < u.Fim)
                 .Select(p => new PalavraTempo(p.Texto, Math.Max(0, p.Inicio - u.Inicio), Math.Min(u.Fim, p.Fim) - u.Inicio))
                 .ToList();
+            volumes[i] = nivel ? CurvaAtor.VolumeMedio(amostras, TaxaOriginal) : null;
             unidades[i] = u with { CurvaAtor = CurvaAtor.Medir(amostras, TaxaOriginal, palavras, normais[personagens[i]]) };
             if (qualidade && unidades[i].CurvaAtor is not null)
             {
                 qualidades[i] = Entonacao.Qualidade(amostras, TaxaOriginal, ateGrito: true);
+            }
+        }
+
+        if (nivel && rotulos is not null)
+        {
+            var niveis = CurvaAtor.Niveis(volumes, rotulos);
+            for (var i = 0; i < unidades.Count; i++)
+            {
+                if (unidades[i].CurvaAtor is { } comNivel && niveis[i] is { } db)
+                {
+                    unidades[i] = unidades[i] with { CurvaAtor = comNivel with { Nivel = db } };
+                }
             }
         }
 
