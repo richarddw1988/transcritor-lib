@@ -179,3 +179,10 @@
   roda com tokens de mentira do tamanho certo e só as falas escolhidas (~4 h de 29 h) vão ao Demucs (`experimentos/v20`).
 - Cadeia longa: um processo aberto com `nohup` ou `Start-Process` pela sessão pode morrer sem aviso, e abrir outro sem conferir deixou
   dois rodando. Trava por pasta, etapas que pulam o que está pronto e o treino dentro do Docker (`docker run -d`).
+- **Nível da fala do ator (v21, 2026-12-15):** confira o alinhamento EN×PT de cada título antes de treinar: três do v17 tinham a voz em inglês
+  de outra fala (24% dos pares). Sinal barato: Spearman da ativação EN × PT por título; os dois piores deram 0,07 e 0,19, os alinhados 0,24 a 0,64.
+- A referência não pode entregar a resposta: escolhida pela ECAPA, já tinha o nível do alvo (0,40); sorteada no grupo de voz, perto de zero.
+- "Normal do personagem" por tom parecido apaga o sinal: o tom das curvas do v17 acompanhava a ativação da profissional em 0,08; relativo ao
+  grupo de voz, 0,48.
+- Portão com 10 falas é pequeno: a média subiu nos três níveis por acaso (5 falas comparáveis). Use umas 48, com o critério escrito antes e a
+  margem de alto − baixo acima de zero. Entrada fraca não é entrada morta: teste extremos e o ganho na entrada (2x, 3x) antes de treinar mais.

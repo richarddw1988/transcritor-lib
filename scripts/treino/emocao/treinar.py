@@ -44,6 +44,7 @@ SOTAQUE = "portuguese accent"
 SEMELHANCA_REFERENCIA = 0.6
 # A fala vizinha de uma risada costuma ser curta e de impressão fraca: com 0,6, só 18 de 75 risadas achavam referência.
 SEMELHANCA_REFERENCIA_SOM = 0.45
+SEMELHANCA_GRUPO = 0.45  # v21: com o grupo de voz garantindo a pessoa, a semelhança mínima pode ser menor
 REFERENCIA_MIN, REFERENCIA_MAX = 2.5, 10.0
 MIN_VIZINHOS = 5  # alvo sem outras falas da mesma voz costuma ser fala misturada (duas pessoas) ou ruído
 MAX_TOKENS_ALVO = 375  # 15 s a 25 quadros por segundo
@@ -89,6 +90,7 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                  prosodia: str | None = None, curvas: str | None = None,
                  tons: str | None = None, qualidade: str | None = None, alonga: str | None = None,
                  emo: str | None = None, emo_sem_rotulo: bool = False,
+                 nivel: str | None = None, calmas: tuple[float, int] | None = None, grupos: str | None = None,
                  pico_max: float | None = None, so_com_curva: bool = False) -> tuple[list[dict], list[dict], dict]:
     """Pares (referência neutra, alvo) de todos os títulos; ~3% dos alvos (por hash) ficam para a avaliação.
 
@@ -107,6 +109,11 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         (`texto_marcado`), que amostra() usa em vez do texto puro (salvo a fração `sem_marca`).
     curvas: pasta de curvas.py (adaptador v12); o alvo ganha a curva de tom e volume por quadro (`curva`), que entra no
         modelo pelo codificador de docker/dublador/curva.py (salvo a fração `sem_curva`).
+    nivel: pasta com `<título>.json` (v21): por fala, o volume médio do ator menos o normal do personagem (dB) ou null.
+    calmas: (dB, vezes) (v21): par neutro com nível do ator até esse dB entra `vezes` vezes a mais (faltam calmas no v17).
+    grupos: pasta com `<título>.json` (v21): o grupo de voz (personagem) de cada fala ou null. A referência passa a ser sorteada
+        entre as neutras do mesmo grupo com semelhança de SEMELHANCA_GRUPO ou mais, em vez das mais parecidas com o alvo: a
+        ECAPA aproxima falas de mesma intensidade, e a mais parecida já entregava ao modelo o nível do alvo.
     tons: pasta de prosodia.py (v13): a curva do par passa a ser relativa à REFERÊNCIA do par — tom + (normal da fala −
         mediana do tom da referência) e volume + (nível da fala − nível da referência). Sem isso o tom é relativo ao
         "normal" das falas de voz parecida pela ECAPA, que junta falas com a mesma emoção e apaga a subida (mediana de
@@ -186,6 +193,11 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
             curvas_titulo = [{**c, "emo": emo_titulo[k]} if c and k < len(emo_titulo) and emo_titulo[k] else c
                              for k, c in enumerate(curvas_titulo)]
             resumo["com_emo"] = resumo.get("com_emo", 0) + sum(1 for c in curvas_titulo if c and c.get("emo"))
+        if nivel and os.path.exists(os.path.join(nivel, f"{nome}.json")):
+            with open(os.path.join(nivel, f"{nome}.json"), encoding="utf-8") as arq:
+                niveis = json.load(arq)
+            curvas_titulo = [{**c, "nivel": niveis[k]} if c and niveis[k] is not None else c for k, c in enumerate(curvas_titulo)]
+            resumo["com_nivel"] = resumo.get("com_nivel", 0) + sum(1 for c in curvas_titulo if c and "nivel" in c)
         tokens = torch.load(os.path.join(pasta, "falas", f"{nome}.tokens.pt"))
         ecapa = np.load(os.path.join(pasta, "falas", f"{nome}.ecapa.npy"))
         sem = ecapa @ ecapa.T
@@ -203,6 +215,10 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
         neutras = np.array([k not in sujas and r["emocao"] == "neutral" and r["entrega"] == "normal"
                             and REFERENCIA_MIN <= f["fim"] - f["inicio"] <= REFERENCIA_MAX and abs(r["volume_db"] or 0) < 6
                             for k, (f, r) in enumerate(zip(falas, rotulos))])
+        grupo = None
+        if grupos:
+            with open(os.path.join(grupos, f"{nome}.json"), encoding="utf-8") as arq:
+                grupo = np.array([-1 if g is None else g for g in json.load(arq)])
         com_emocao, so_neutras, sem_fim = [], [], 0
         for i, (f, r) in enumerate(zip(falas, rotulos)):
             if (r["emocao"] is None or r["vizinhos"] < MIN_VIZINHOS or tokens[i].shape[1] > MAX_TOKENS_ALVO
@@ -212,11 +228,15 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
                 # Alvo que não termina em silêncio ensina a terminar seco (ver preparar.py); ainda serve de referência.
                 sem_fim += 1
                 continue
-            candidatas = np.flatnonzero(neutras & (sem[i] >= SEMELHANCA_REFERENCIA))
+            if grupo is None:
+                candidatas = np.flatnonzero(neutras & (sem[i] >= SEMELHANCA_REFERENCIA))
+            else:
+                candidatas = np.flatnonzero(neutras & (grupo == grupo[i]) & (grupo[i] >= 0) & (sem[i] >= SEMELHANCA_GRUPO))
+                sorteio = random.Random(f"{semente}/{nome}/{i}")
             candidatas = candidatas[candidatas != i]
             if len(candidatas) == 0:
                 continue
-            melhores = candidatas[np.argsort(-sem[i, candidatas])][:2]
+            melhores = candidatas[np.argsort(-sem[i, candidatas])][:2] if grupo is None else np.array(sorteio.sample(list(candidatas), min(2, len(candidatas))))
             emocional = instrucao(r) != SOTAQUE
             for j in (melhores if emocional else melhores[:1]):
                 par = {"titulo": nome, "alvo": i, "tokens_alvo": tokens[i], "tokens_referencia": tokens[j], "referencia": int(j), "texto": f["texto"],
@@ -279,6 +299,10 @@ def montar_pares(pasta: str, semente: int = 0, rotulos_de: str = "texto",
     resumo["reforcos"] = {"perguntas_sobem": len(sobem), "sussurros": len(sussurros), "sussurros_falsos": len(falsos),
                           "pares_reforcados": len(obrigatorios), "repetir": repetir_reforco}
     todos_emocao += [{**par, "reforco": True} for par in obrigatorios for _ in range(repetir_reforco)]
+    if calmas:
+        baixas = [par for par in todos_neutras if (par["curva"] or {}).get("nivel") is not None and par["curva"]["nivel"] <= calmas[0]]
+        todos_neutras += [{**par, "calma": True} for par in baixas for _ in range(int(calmas[1]))]
+        resumo["neutras_calmas"] = {"ate_db": calmas[0], "pares": len(baixas), "vezes_a_mais": int(calmas[1])}
     for par in todos_emocao + todos_neutras:
         chave = int(hashlib.md5(f"{par['titulo']}/{par['alvo']}".encode()).hexdigest(), 16)
         (avaliacao if chave % 33 == 0 else pares).append(par)
@@ -339,6 +363,7 @@ class Lotes(IterableDataset):
         self.sem_qualidade = sem_qualidade
         self.so_pausa = False  # v15 (--so-pausa): o ritmo leva só a pausa, o progresso fica em zero
         self.alonga = False  # v18 (--alonga): o progresso volta, mas é a máscara da vogal esticada
+        self.sem_nivel = 1.0  # v21 (--nivel): fração das amostras com curva que treina sem o nível da fala
         self.sem_emo = 1.0  # v19 (--emo): fração das amostras com curva que treina sem o vetor de atuação
         self.fracao_volume = 0.0  # v16 (--volume): fração das vezes em que o alvo reforçado entra
         self.rng_curva = np.random.default_rng(semente)
@@ -368,7 +393,8 @@ class Lotes(IterableDataset):
                                                         prog=bruta.get("prog") if com_ritmo and (self.alonga or not self.so_pausa) else None,
                                                         pausa=bruta.get("pausa") if com_ritmo else None,
                                                         qual=bruta if com_qual else None,
-                                                        emo=bruta.get("emo") if self.rng_curva.random() >= self.sem_emo else None))
+                                                        emo=bruta.get("emo") if self.rng_curva.random() >= self.sem_emo else None,
+                                                        nivel=bruta.get("nivel") if self.sem_nivel < 1 and self.rng_curva.random() >= self.sem_nivel else None))
         return s
 
     def set_epoch(self, epoca):
@@ -458,6 +484,11 @@ def main() -> None:
     p.add_argument("--emo", help="v19: pasta do vetor de atuação do ator (<título>.json, v19/emo_pca.py); codificador de 19 entradas")
     p.add_argument("--emo-sem-rotulo", action="store_true", help="v19: nas falas com vetor, a instrução fica sem a emoção")
     p.add_argument("--sem-emo", type=float, default=0.2, help="v19: fração das amostras com curva que treina sem o vetor")
+    p.add_argument("--nivel", help="v21: pasta do nível da fala do ator (<título>.json, dB acima do normal do personagem); "
+                                   "codificador de 21 entradas")
+    p.add_argument("--sem-nivel", type=float, default=0.2, help="v21: fração das amostras com curva que treina sem o nível")
+    p.add_argument("--grupos", help="v21: pasta com o grupo de voz de cada fala; a referência é sorteada dentro do grupo")
+    p.add_argument("--calmas", nargs=2, type=float, metavar=("DB", "VEZES"), help="v21: neutra com nível do ator até DB entra VEZES a mais")
     p.add_argument("--sem-qualidade", type=float, default=0.2, help="fração das amostras com curva que treina sem a qualidade")
     p.add_argument("--pares-extras", help="v20: arquivo .pt com pares já prontos (tokens do alvo e da referência, textos, "
                                           "instrução, \"aval\"), somados aos da mistura (ex.: sussurro com referência sussurrada)")
@@ -466,7 +497,7 @@ def main() -> None:
     p.add_argument("--sem-condicao", type=float, default=0.0,
                    help="fração das amostras sem condição, para o ramo sem condição do CFG (v1 e v2: 0; o OmniVoice: 0,1)")
     a = p.parse_args()
-    entradas_curva = 19 if a.emo else (10 if a.qualidade else (6 if a.ritmo else 3))  # v19 / v14 e v15 / v13 / v12
+    entradas_curva = 21 if a.nivel else 19 if a.emo else (10 if a.qualidade else (6 if a.ritmo else 3))  # v21 / v19 / v14 e v15 / v13 / v12
 
     if torch.cuda.is_available():  # no Windows passar de 12 GB transborda para a RAM (10x lento)
         torch.cuda.set_per_process_memory_fraction(11 / 12)
@@ -478,7 +509,7 @@ def main() -> None:
                                             residuo_max=a.residuo_max,
                                             raiva_forte=tuple(a.raiva_forte) if a.raiva_forte else None,
                                             prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade, alonga=a.alonga,
-                                            emo=a.emo, emo_sem_rotulo=a.emo_sem_rotulo,
+                                            emo=a.emo, emo_sem_rotulo=a.emo_sem_rotulo, nivel=a.nivel, calmas=tuple(a.calmas) if a.calmas else None, grupos=a.grupos,
                                             pico_max=a.pico_max, so_com_curva=a.so_com_curva)
     if a.pares_extras:
         extras = torch.load(a.pares_extras)
@@ -575,7 +606,7 @@ def main() -> None:
         faltando = {n for n in treinaveis if not n.startswith(curva.NOME + ".")} - set(pesos)
         if faltando:
             raise ValueError(f"adaptador inicial sem {len(faltando)} pesos")
-        if a.ritmo or a.qualidade or a.emo:  # de menos entradas (v12: 3, v13: 6): colunas novas do codificador em zero
+        if a.ritmo or a.qualidade or a.emo or a.nivel:  # de menos entradas (v12: 3, v13: 6): colunas novas do codificador em zero
             pesos = curva.ampliar(pesos, entradas_curva)
         modelo.load_state_dict({n: p.to(next(modelo.parameters()).device) for n, p in pesos.items()}, strict=False)
         print(f"começando de {a.inicial}", flush=True)
@@ -599,6 +630,7 @@ def main() -> None:
     lotes_treino.so_pausa = a.so_pausa
     lotes_treino.alonga = bool(a.alonga)
     lotes_treino.sem_emo = a.sem_emo if a.emo else 1.0
+    lotes_treino.sem_nivel = a.sem_nivel if a.nivel else 1.0
     lotes_treino.fracao_volume = a.fracao_volume if a.volume else 0.0
     por_epoca = len(lotes_treino._lotes(random.Random(0)))
     config.steps = a.teste or a.passos or max(1, math.ceil(por_epoca * a.epocas / a.acumular))
@@ -612,6 +644,7 @@ def main() -> None:
         carregador_aval.dataset.so_pausa = a.so_pausa
         carregador_aval.dataset.alonga = bool(a.alonga)
         carregador_aval.dataset.sem_emo = 0.0 if a.emo else 1.0
+        carregador_aval.dataset.sem_nivel = 0.0 if a.nivel else 1.0
 
     # O codificador da curva começa do zero (o LoRA vem do v10): aprende com lr maior (--lr-curva).
     grupos = [{"params": [p for n, p in treinaveis.items() if not n.startswith(curva.NOME + ".")], "lr": a.lr}]
@@ -635,7 +668,7 @@ def main() -> None:
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
                 "curvas": bool(a.curvas), "sem_curva": a.sem_curva, "deformar": a.deformar, "lr_curva": a.lr_curva,
-                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "alonga": bool(a.alonga), "emo": bool(a.emo), "emo_sem_rotulo": a.emo_sem_rotulo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
+                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "alonga": bool(a.alonga), "emo": bool(a.emo), "nivel": bool(a.nivel), "sem_nivel": a.sem_nivel, "calmas": a.calmas, "grupos": bool(a.grupos), "emo_sem_rotulo": a.emo_sem_rotulo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
                 "qualidade": bool(a.qualidade), "sem_qualidade": a.sem_qualidade,
             })
 
