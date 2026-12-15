@@ -1,6 +1,6 @@
 # Treino das IAs: tudo o que foi treinado no projeto
 
-Última atualização: 2026-12-09. Este é o índice de **todo treino de modelo** feito na transcritor-lib: o que foi treinado,
+Última atualização: 2026-12-15. Este é o índice de **todo treino de modelo** feito na transcritor-lib: o que foi treinado,
 com que dados, o que ficou de fora para medir, quanto custou, onde estão os pesos e as cópias, o que foi adotado e como
 refazer. Os números detalhados continuam em [modelos.md](modelos.md) e o passo a passo em cada `scripts/treino/*/README.md`;
 aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for adotado) entra aqui no mesmo commit.
@@ -461,6 +461,21 @@ neurônios por cima (6.240 frases no treino, 4 min de emotion2vec na GPU). AUC n
 nas marcadas (pesando as afirmações de volta à proporção real, 10,6 por pergunta). Não ligado na lib: a legenda com
 "?" (`Dublador.PerguntasPelaLegenda`) segue sendo o único jeito. Provável teto do rótulo: muita frase com "?" na
 legenda e sem cara de pergunta é retórica ou dita sem subir o tom.
+
+**Defeitos nos dados do v17 e do v21 (2026-12-15; corrigidos no preparo, sem treino novo ainda).**
+- **Inglês de outra fala em 3 títulos.** Nesses arquivos a faixa PT começa depois do vídeo (Truque de Mestre 3 19,0 s, Silent Hill 10,5 s,
+  Se Beber 1 1,0 s). O atraso foi medido com `ffmpeg -ss` (tempo do arquivo) e usado no áudio decodificado inteiro, que
+  começa na 1ª amostra. Certo, no tempo da faixa: 19,191, 11,074 e 0,949 s; os outros 14 estavam a até 0,11 s. São 620 dos 2.563
+  pares antes dos reforços (24%); entre os alvos mais fortes (20% de maior volume) 19%, raiva e grito 25%.
+- **Trava:** `scripts/treino/emocao/sincronia.py` mede pela música e pelos efeitos, com resíduo de até 4 ms em 16 dos 17 títulos (31 ms em
+  Um Lugar Silencioso: Dia Um) e o mesmo atraso do começo ao fim. Calibração: reprovou os 3 atrasos antigos, 238 de 238 atrasos deslocados de 0,2 a
+  19 s e 85 de 85 defeitos simulados (velocidade 1,001 e 1,0427, corte de 0,3 e 2 s, filme trocado), e aprovou os 17 certos.
+- **Todo alvo tem o mesmo volume.** `preparar.py` (e o `regerar.py` do v21) põe cada fala em RMS 0,1 antes dos tokens, então nenhum adaptador
+  pôde aprender a falar mais alto ou mais baixo; no v21 o nível do ator entrava sem volume nenhum para explicar (portão 2: +0,13 dB
+  na voz gerada). O tokenizador guarda o volume (50 falas a −20, −26 e −32 dB: inclinação 0,998) e o OmniVoice só
+  desfaz o ganho da amostra (constante por voz). O próximo treino precisa de alvos com o volume relativo ao personagem.
+- **O juiz quase não vê o volume:** +6 dB mudam a ativação do Odyssey em +0,04 (desvio entre falas 0,15) e a do msp-dim em 0,00 (120
+  falas). A ativação fraca do v21 não é, portanto, só volume.
 
 **v20 (2026-12-14, sussurro; não passou na checagem, não adotado):** do v17 (passo 1500), 1.500 passos (4,8 s/passo, 120 min,
 pico 3,18 GB alocado e 4,99 reservado) com a mistura do v17 sem Derry, sem Quase Irmãos e sem risadas, mais sussurro real

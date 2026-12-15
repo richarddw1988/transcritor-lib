@@ -88,6 +88,12 @@ public interface IConversorMidia
 /// <summary>Layouts de canais de áudio.</summary>
 public static class CanaisAudio
 {
+    /// <summary>
+    /// Filtro do ffmpeg que põe em silêncio o que falta antes da 1ª amostra. Faixa que começa depois do vídeo (19 s num
+    /// filme DUAL) sai adiantada no WAV sem isto, e a transcrição inteira fica fora de hora. Não muda as outras faixas.
+    /// </summary>
+    public const string InicioNoTempoDoArquivo = "aresample=first_pts=0";
+
     /// <summary>Layouts do ffmpeg que têm o canal central (FC). Mono não conta: o canal único já é tudo.</summary>
     private static readonly HashSet<string> LayoutsComCentral = new(StringComparer.OrdinalIgnoreCase)
     {
