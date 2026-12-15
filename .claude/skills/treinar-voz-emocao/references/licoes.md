@@ -184,6 +184,10 @@
   que trava por título e por fala, e confira por música e efeitos, não pelas vozes.
 - **Volume do alvo (2026-12-15):** `preparar.py` iguala toda fala a RMS 0,1; com isso não adianta dar o volume do ator como entrada. Para
   ensinar volume, o alvo precisa guardar o volume relativo ao personagem (o tokenizador guarda).
+- **Confirmado no v22 (2026-12-15):** com o alvo no volume certo (`alvos_volume.py`) e o nível da própria dublagem como entrada, a voz passou a
+  seguir 4,8 dos 5,7 dB pedidos e a ativação subiu junto (+0,079; v21 +0,003). Antes de culpar a entrada ou o ganho, veja se o alvo ainda tem o
+  que ela deveria explicar. Deixe folga de pico (alvo 4 dB abaixo da referência), senão as falas fortes são achatadas.
+- Meça também em título que não estava no treino (Thunderbolts): o ganho de Derry e Superman (+0,156) caiu para +0,043 lá.
 - **Nível da fala do ator (v21, 2026-12-15):** confira o alinhamento EN×PT de cada título antes de treinar: três do v17 tinham a voz em inglês
   de outra fala (24% dos pares). Sinal barato: Spearman da ativação EN × PT por título; os dois piores deram 0,07 e 0,19, os alinhados 0,24 a 0,64.
 - A referência não pode entregar a resposta: escolhida pela ECAPA, já tinha o nível do alvo (0,40); sorteada no grupo de voz, perto de zero.
