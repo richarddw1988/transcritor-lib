@@ -694,6 +694,57 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(duracao, TrilhaVoz.Duracao(wav), 1);
     }
 
+    /// <summary>Seno de 1 s com a amplitude dada (de 0 a 32767).</summary>
+    private static byte[] Seno(double amplitude) =>
+        VozGerada.Escrever([.. Enumerable.Range(0, 24000).Select(i => (short)(amplitude * Math.Sin(2 * Math.PI * 150 * i / 24000)))], 24000);
+
+    /// <summary>A semente padrão (nula) sai quase sem som (−26 dB da fala, mas acima do piso de −40 dBFS); as outras, com fala.</summary>
+    private sealed class VozMudaNaPrimeira : IVozDublagem
+    {
+        public List<int?> Sementes { get; } = [];
+
+        public string Identificador => "fake-voz-muda";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken)
+        {
+            Sementes.Add(pedido.Semente);
+            return Task.FromResult(Seno(pedido.Semente is null ? 1000 : 20000));
+        }
+    }
+
+    /// <summary>Impressão falsa: a tomada quase muda tem o timbre igual ao da amostra; as com fala, cosseno 0,6.</summary>
+    private sealed class ImpressaoQuePrefereAMuda : IImpressaoVoz
+    {
+        public Task<ImpressaoVoz> ImpressaoAsync(byte[] wav, CancellationToken cancellationToken) =>
+            Task.FromResult(new ImpressaoVoz(VozGerada.Nivel(wav) is > -20 ? [0.6f, 0.8f] : [1, 0], null));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(1)]
+    public async Task Voz_gerada_sem_fala_e_trocada_por_outra_semente(int sementes)
+    {
+        // Superman, 9:54: "Não se preocupe" saiu quase muda, a lib pediu o ganho máximo e a conferência ouviu "Tchau, tchau".
+        var voz = new VozMudaNaPrimeira();
+        var dublador = DubladorComImpressao(voz, new ImpressaoQuePrefereAMuda(), sementes);
+
+        var wav = await dublador.FalarMelhorTimbreAsync("Não se preocupe.", "pt", new Dublador.Referencia(Seno(20000), "Amostra."), null, CancellationToken.None);
+
+        Assert.False(Dublador.Muda(wav, VozGerada.Nivel(Seno(20000))));
+        Assert.Equal(sementes == 1 ? [null, 1] : [null, 1, 2, 3], voz.Sementes);
+    }
+
+    [Fact]
+    public void Voz_sem_fala_e_a_que_fica_15_dB_abaixo_da_referencia()
+    {
+        var referencia = VozGerada.Nivel(Seno(6000));
+
+        Assert.False(Dublador.Muda(Seno(1200), referencia)); // −14 dB
+        Assert.True(Dublador.Muda(Seno(600), referencia)); // −20 dB
+        Assert.True(Dublador.Muda(Seno(0), referencia)); // silêncio
+        Assert.False(Dublador.Muda(Seno(0), null)); // sem referência, não decide
+    }
+
     [Fact]
     public async Task Fala_clonada_e_gerada_com_varias_sementes_e_fica_a_de_timbre_mais_perto_da_amostra()
     {

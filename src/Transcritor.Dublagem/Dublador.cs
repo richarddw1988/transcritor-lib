@@ -3063,7 +3063,18 @@ internal sealed partial class Dublador(
         var melodia = _opcoes.MelodiaDoAtor && faixaAtor is > 0 ? faixaAtor : null;
         if (_opcoes.SementesPorFala <= 1 || impressao is null || referencia is not { Wav.Length: > 0 })
         {
-            return await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente, curva).ConfigureAwait(false);
+            var unica = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, semente, curva).ConfigureAwait(false);
+            var nivelReferencia = referencia is { Wav.Length: > 0 } r ? VozGerada.Nivel(r.Wav) : null;
+            for (var tentativa = 1; tentativa <= TentativasSemFala && unica.Length > 0 && Muda(unica, nivelReferencia); tentativa++)
+            {
+                var outra = await FalarAsync(texto, idioma, referencia, null, cancellationToken, instrucao, (semente ?? 0) + tentativa, curva).ConfigureAwait(false);
+                if (outra.Length > 0)
+                {
+                    unica = outra;
+                }
+            }
+
+            return unica;
         }
 
         // A escolha fica guardada ao lado do cache das vozes: na tentativa seguinte da avaliação (e numa dublagem repetida)
@@ -3116,7 +3127,13 @@ internal sealed partial class Dublador(
             geradas.Add((wav, Nota(await servico.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false)), i));
         }
 
-        var (melhor, nota, vencedora) = geradas.MaxBy(g => g.Nota); // empate: a 1ª
+        // Tomada sem fala (o gerador devolveu quase só silêncio) fica fora enquanto houver outra com fala: o timbre de um
+        // chiado pode até sair parecido com a amostra.
+        // A régua é a tomada mais forte da mesma fala: o mesmo texto, com fala, não varia 15 dB entre sementes.
+        var maisForte = geradas.Max(g => VozGerada.Nivel(g.Wav));
+        var comFala = geradas.Where(g => !Muda(g.Wav, maisForte)).ToList();
+        var (melhor, nota, vencedora) = (comFala.Count > 0 ? comFala : geradas).MaxBy(g => g.Nota); // empate: a 1ª
+        geradas = comFala.Count > 0 ? comFala : geradas;
         if (_opcoes.EvitarFimSeco && Seca(melhor))
         {
             foreach (var g in geradas.Where(g => g.Nota >= nota - _opcoes.MargemFimSeco && !Seca(g.Wav)).OrderByDescending(g => g.Nota).Take(1))
@@ -3135,6 +3152,23 @@ internal sealed partial class Dublador(
         await File.WriteAllTextAsync(escolha, vencedora.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
         return melhor;
     }
+
+    /// <summary>
+    /// Quanto a voz gerada pode ficar abaixo da tomada mais forte da mesma fala (ou, com uma tomada só, da amostra de
+    /// referência, cujo volume o OmniVoice segue) antes de contar como sem fala (dB). No Superman, "Não se preocupe" (9:54) saiu tão baixa que a lib pediu o ganho
+    /// máximo (<see cref="VozGerada.GanhoMaximo"/>, 15 dB) e a conferência ouviu "Tchau, tchau".
+    /// </summary>
+    internal const double QuedaSemFala = 15;
+
+    /// <summary>Novas sementes quando a única voz gerada saiu sem fala (<see cref="Muda"/>).</summary>
+    internal const int TentativasSemFala = 2;
+
+    /// <summary>
+    /// A voz gerada saiu sem fala: mais de <see cref="QuedaSemFala"/> dB abaixo de <paramref name="referencia"/> (o nível da
+    /// amostra ou da tomada mais forte da mesma fala), ou sem som nenhum. Sem referência (nula), nunca.
+    /// </summary>
+    internal static bool Muda(byte[] wav, double? referencia) =>
+        referencia is { } alvo && (VozGerada.Nivel(wav) is not { } nivel || nivel < alvo - QuedaSemFala);
 
     /// <summary>Produto escalar de dois vetores normalizados (semelhança de cosseno); 0 se os tamanhos diferem.</summary>
     internal static double Semelhanca(IReadOnlyList<float> a, IReadOnlyList<float> b)
