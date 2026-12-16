@@ -15,7 +15,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 6;
+    internal const int Versao = 7;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -309,8 +309,46 @@ internal static partial class CriterioAvaliacao
         }
     }
 
+    /// <summary>
+    /// Concordância com o original à mão: a fala que não foi traduzida (nome ou palavra de outra língua: "Kwai.", "Mitig,", no
+    /// Derry) o Whisper escreve como a palavra portuguesa mais perto ("Quais?", "Me Tchig."), e o chrF a reprovava. Nela vale a
+    /// distância de letras pelo som, quando pelo menos <see cref="SomEstrangeiro"/> bate.
+    /// </summary>
+    internal static double Concordancia(string ouvido, string texto, string original)
+    {
+        var c = Concordancia(ouvido, texto);
+        string Junto(string s) => string.Concat(PalavrasSemAcento(s));
+        if (Junto(original) != Junto(texto))
+        {
+            return c;
+        }
+
+        var (o, t) = (Som(ouvido).Replace(" ", string.Empty, StringComparison.Ordinal), Som(texto).Replace(" ", string.Empty, StringComparison.Ordinal));
+        var som = t.Length == 0 ? 0 : 1 - (Distancia(o, t) / (double)Math.Max(o.Length, t.Length));
+        return som >= SomEstrangeiro ? Math.Max(c, som) : c;
+
+        static int Distancia(string a, string b)
+        {
+            var linha = Enumerable.Range(0, b.Length + 1).ToArray();
+            for (var i = 1; i <= a.Length; i++)
+            {
+                var diagonal = linha[0];
+                linha[0] = i;
+                for (var j = 1; j <= b.Length; j++)
+                {
+                    (diagonal, linha[j]) = (linha[j], Math.Min(Math.Min(linha[j] + 1, linha[j - 1] + 1), diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)));
+                }
+            }
+
+            return linha[b.Length];
+        }
+    }
+
+    /// <summary>Quanto do som (0 a 1) precisa bater na fala que não foi traduzida.</summary>
+    internal const double SomEstrangeiro = 0.6;
+
     /// <summary>Interjeições de uma sílaba, já pelo som (<see cref="Som"/>): entre elas a grafia do Whisper é sorte.</summary>
-    private static readonly HashSet<string> Interjeicoes = new(StringComparer.Ordinal) { "a", "an", "e", "en", "i", "o", "u", "un", "on" };
+    private static readonly HashSet<string> Interjeicoes = new(StringComparer.Ordinal) { "a", "an", "e", "en", "i", "n", "o", "u", "un", "on" };
 
     /// <summary>
     /// O texto pelo som aproximado do português, sem acento: "k", "qu" e "c" iguais, "w" = "u", "y" = "i", "h" mudo, letra
@@ -378,7 +416,8 @@ internal static partial class CriterioAvaliacao
 
         foreach (var w in Palavras(ouvido))
         {
-            if (w.Length >= AcentoTrocadoLetras && !escritas.Contains(w) && porBase.TryGetValue(SemAcento(w), out var escrita))
+            if (w.Length >= AcentoTrocadoLetras && !escritas.Contains(w) && porBase.TryGetValue(SemAcento(w), out var escrita)
+                && !MesmaForte(w, escrita))
             {
                 return (w, escrita);
             }
@@ -386,11 +425,53 @@ internal static partial class CriterioAvaliacao
 
         return null;
 
+        // "colôno" para "colono" (Derry, 2:12): o acento que o Whisper pôs está na sílaba que já é a forte.
+        static bool MesmaForte(string ouvida, string escrita)
+        {
+            if (escrita.Length != ouvida.Length || SemAcento(escrita) != escrita)
+            {
+                return false;
+            }
+
+            var vogais = Enumerable.Range(0, escrita.Length).Where(k => "aeiou".Contains(escrita[k], StringComparison.Ordinal)).ToList();
+            var paroxitona = ParoxitonaSemAcento().IsMatch(escrita);
+            var acentuadas = Enumerable.Range(0, ouvida.Length).Where(k => ouvida[k] != escrita[k]).ToList();
+            return vogais.Count >= 2 && acentuadas.Count == 1 && acentuadas[0] == vogais[paroxitona ? ^2 : ^1];
+        }
+
         static HashSet<string> Palavras(string t) =>
             [.. SemPontuacao().Split(t.ToLowerInvariant().Normalize(NormalizationForm.FormC)).Where(p => p.Length > 0)];
 
         static string SemAcento(string p) =>
             string.Concat(p.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+    }
+
+    [GeneratedRegex("(?:[aeo]s?|[ae]m|ens)$")]
+    private static partial Regex ParoxitonaSemAcento();
+
+    /// <summary>
+    /// O que o Whisper ouviu sem o começo da fala seguinte, que entra no trecho quando as duas se cruzam ("Onde? Eu não vou."
+    /// para "Onde?", com "Eu não vou dizer isso." logo em cima; Superman, 4:50). Só corta palavras iguais às da seguinte,
+    /// depois das da própria fala.
+    /// </summary>
+    internal static string SemVizinha(string ouvido, string texto, string seguinte)
+    {
+        ArgumentNullException.ThrowIfNull(ouvido);
+        ArgumentNullException.ThrowIfNull(texto);
+        ArgumentNullException.ThrowIfNull(seguinte);
+        var brutas = ouvido.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var proprias = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        var outra = PalavrasSemAcento(seguinte);
+        for (var k = Math.Max(1, proprias); k < brutas.Length; k++)
+        {
+            var resto = PalavrasSemAcento(string.Join(' ', brutas[k..]));
+            if (resto.Count > 0 && resto.Count <= outra.Count && resto.SequenceEqual(outra.Take(resto.Count)))
+            {
+                return string.Join(' ', brutas[..k]);
+            }
+        }
+
+        return ouvido;
     }
 
     /// <summary>Letras mínimas de uma palavra da amostra para contar como vazamento ("do", "a" e "é" não contam).</summary>
@@ -448,7 +529,7 @@ internal static partial class CriterioAvaliacao
 
         // O mesmo som escrito de outro jeito ou em outras palavras ("kryptoniano" e "Kriptoniano", "aparte" e "uma parte").
         var som = Som(brutas[^1].Split('-')[^1]);
-        return som.Length >= 5 && Som(ouvido.Replace('-', ' ')).Replace(" ", string.Empty, StringComparison.Ordinal).EndsWith(som, StringComparison.Ordinal)
+        return (ouvidas.Count > 0 && Som(ouvidas[^1]) == som) || (som.Length >= 5 && Som(ouvido.Replace('-', ' ')).Replace(" ", string.Empty, StringComparison.Ordinal).EndsWith(som, StringComparison.Ordinal))
             ? null
             : ultimaBruta;
     }
@@ -462,6 +543,8 @@ internal static partial class CriterioAvaliacao
     {
         ["tá"] = "está", ["tô"] = "estou", ["tava"] = "estava", ["tavam"] = "estavam", ["tamo"] = "estamos",
         ["pra"] = "para", ["pro"] = "para o", ["pros"] = "para os", ["prum"] = "para um", ["pruma"] = "para uma",
+        ["0"] = "zero", ["1"] = "um", ["2"] = "dois", ["3"] = "três", ["4"] = "quatro", ["5"] = "cinco", ["6"] = "seis", ["7"] = "sete",
+        ["8"] = "oito", ["9"] = "nove", ["10"] = "dez", ["11"] = "onze", ["12"] = "doze",
         ["cê"] = "você", ["ocê"] = "você", ["cês"] = "vocês", ["né"] = "não é", ["num"] = "não",
     };
 

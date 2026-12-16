@@ -142,6 +142,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [InlineData("Ele está aqui.", "Ele esta aqui.")]            // palavra curta: o acento muda a palavra
     [InlineData("Você tá olhando o quê?", "O que você está olhando?")]
     [InlineData("A secretaria fechou.", "A secretaria fechou.")]
+    [InlineData("Colôno!", "Colono!")] // o acento está na sílaba que já é a forte
     public void Acento_trocado_nao_pega_palavra_curta_nem_texto_igual(string ouvido, string texto) =>
         Assert.Null(CriterioAvaliacao.AcentoTrocado(ouvido, texto));
 
@@ -181,6 +182,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [InlineData("Eu falei com a Annette.", "Eu falei com o Annete.", null)] // nome próprio
     [InlineData("E se vier o Kriptoniano?", "E se vier o kryptoniano?", null)] // o mesmo som, outra grafia
     [InlineData("Não, foi uma parte.", "Não, foi um aparte.", null)]
+    [InlineData("Se desce.", "se desse.", null)] // o mesmo som
     [InlineData("O governo não é bem intencionado.", "O governo não é bem-intencionado.", null)]
     [InlineData("Mais grave que machucar as costas num caca?", "Mais grave que machucar as costas num cacto?", "cacto")]
     public void Fim_nao_ouvido(string ouvido, string texto, string? esperada) =>
@@ -448,6 +450,47 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.True(t[3] < CriterioAvaliacao.TimbreMinimo);
         Assert.Null(t[4]);
     }
+
+    [Fact]
+    public void Genero_de_uma_fala_solta_segue_o_personagem_so_se_a_voz_e_dele()
+    {
+        var falas = Enumerable.Range(0, 9).Select(i => Fala(i, i * 3, (i * 3) + 2) with { Falante = i < 5 ? 0 : 1 }).ToList();
+        float[][] vetores = [[1, 0], [1, 0.1f], [0.9f, 0.1f], [0.1f, 1], [1, 0], [0, 1], [0.1f, 1], [0, 0.9f], [0, 1]];
+        // A 3ª fala é do personagem 0, mas o modelo a leu como mulher; a 4ª tem a voz do personagem 1.
+        double?[] mulher = [0.02, 0.01, 0.99, 0.98, 0.03, 0.97, 0.99, 0.96, 0.98];
+
+        var g = AvaliacaoDublagem.GeneroDoPersonagem(falas, vetores, mulher);
+
+        Assert.Equal(0.03, g[2]);
+        Assert.Equal(0.98, g[3]);
+    }
+
+    [Fact]
+    public void Trecho_do_ator_nao_entra_na_fala_seguinte()
+    {
+        // Superman, 2:15: a dublada seguinte atrasou 0,143 s; o ator começou antes do fim dublado desta.
+        List<FalaDublada> falas = [Fala(0, 135.91, 136.893), Fala(1, 136.893, 139.043) with { Atraso = 0.143 }];
+
+        Assert.Equal(136.75, AvaliacaoDublagem.JanelaOriginal(falas, 0, 0.05).Ate, 3);
+        Assert.Equal(138.95, AvaliacaoDublagem.JanelaOriginal(falas, 1, 0.05).Ate, 3);
+    }
+
+    [Theory]
+    [InlineData("Onde? Eu não vou.", "Onde?", "Eu não vou dizer isso.", "Onde?")]
+    [InlineData("Onde? Vão.", "Onde?", "Eu não vou dizer isso.", "Onde? Vão.")]
+    [InlineData("Eu vou.", "Eu vou.", "Eu vou também.", "Eu vou.")]
+    public void Comeco_da_fala_seguinte_sai_do_que_foi_ouvido(string ouvido, string texto, string seguinte, string esperado) =>
+        Assert.Equal(esperado, CriterioAvaliacao.SemVizinha(ouvido, texto, seguinte));
+
+    [Theory]
+    [InlineData("Quais?", "Kwai.", "Kwai.", true)]
+    [InlineData("Me Tchig.", "Mitig,", "Mitig,", true)]
+    [InlineData("Obrigado.", "Kwai.", "Kwai.", false)]
+    [InlineData("Por 1.", "Por um.", "By one.", true)]
+    [InlineData("Hum?", "Hm?", "Hmm?", true)]
+    [InlineData("Quais?", "Cais.", "Dock.", false)] // traduzida: continua valendo o texto
+    public void Palavra_estrangeira_numero_e_interjeicao_nao_reprovam(string ouvido, string texto, string original, bool passa) =>
+        Assert.Equal(passa, CriterioAvaliacao.Concordancia(ouvido, texto, original) >= CriterioAvaliacao.ConcordanciaGrave);
 
     [Fact]
     public void Dublagem_reprovada_vai_para_o_nome_de_revisao()

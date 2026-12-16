@@ -504,6 +504,15 @@ internal static partial class RevisaoTraducao
         return problemas;
     }
 
+    /// <summary>
+    /// A versão nova nega duas vezes na mesma oração e a completa não: "Não gosta disso." alongada virou "Não é que não gosta
+    /// disso." (Derry, 3:35), que diz o contrário.
+    /// </summary>
+    internal static bool NegacaoDobrada(string completa, string nova) => DuasNegacoes().IsMatch(nova) && !DuasNegacoes().IsMatch(completa);
+
+    [GeneratedRegex(@"\bnão\b[^,.!?;:…]*\b(?:não|nunca|jamais)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DuasNegacoes();
+
     /// <summary>Até quantas palavras a fala usa a versão enxuta (<see cref="Enxuta"/>) sem pedir outra ao modelo.</summary>
     internal const int PalavrasEnxuta = 7;
 

@@ -2655,6 +2655,7 @@ internal sealed partial class Dublador(
             : RevisaoTraducao.ConteudoFaltando(completa, longa).Count > 0 ? "perdeu palavra de conteúdo"
             : RevisaoTraducao.ConteudoNovo(completa, longa).Count > 1 ? "mais de uma palavra de conteúdo nova"
             : RevisaoTraducao.MuletasNovas(completa, longa).Count > 0 ? "muleta nova"
+            : RevisaoTraducao.NegacaoDobrada(completa, longa) ? "negação dobrada"
             : Fecha(completa) != Fecha(longa) ? "pontuação do fim mudou"
             : "repetição, número novo, resposta do modelo, abreviação ou termo faltando";
     }
@@ -2671,6 +2672,11 @@ internal sealed partial class Dublador(
     internal static bool AceitarLonga(string original, string completa, string longa, int maximoNovas)
     {
         if (string.IsNullOrWhiteSpace(longa))
+        {
+            return false;
+        }
+
+        if (RevisaoTraducao.NegacaoDobrada(completa, longa))
         {
             return false;
         }

@@ -663,9 +663,10 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      os idiomas), ritmo e pausas, ausência de monotonia, fidelidade e qualidade geral, mais os problemas achados e se há
      problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
      dublada uma palavra do texto com outro acento, como "delegácia" —, voz de mulher em fala de homem ou o contrário, timbre que
-     muda no meio do personagem, fala cortada ou acelerada 1,4× ou mais, voz que fala palavras da frase da amostra de
+     muda no meio do personagem (só em fala de 1,8 s ou mais: abaixo disso a medida reprova a voz do próprio ator), fala cortada ou acelerada 1,4× ou mais, voz que fala palavras da frase da amostra de
      referência que não estão no texto, última palavra do texto que não se ouve no fim). A grafia de um mesmo som ("Kwai" e
-     "Quai"), o título todo em maiúsculas e a interjeição escrita de outro jeito não contam como erro da voz, e a fala com
+     "Quai"), o título todo em maiúsculas, a interjeição escrita de outro jeito, o número em algarismo, a palavra que não foi traduzida e o
+     começo da fala vizinha não contam como erro da voz, e a fala com
      outra pessoa por cima fica sem timbre e gênero medidos. **Emoção e ênfase ficam sem nota**: variação
      de tom e de volume não é emoção, e nenhum modelo de emoção foi validado para a dublagem. **Liberação pelos defeitos medidos**
      (escolha do usuário depois da calibração, 2026-11-29: o UTMOS não acompanhou o ouvido dele): nenhuma fala com
