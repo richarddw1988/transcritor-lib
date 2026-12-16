@@ -2708,6 +2708,7 @@ internal sealed partial class Dublador(
             && RevisaoTraducao.ConteudoNovo(completa, longa).Count <= 1
             && RevisaoTraducao.MuletasNovas(completa, longa).Count == 0
             && Fecha(completa) == Fecha(longa)
+            && (!palavras.Contains("se") || RevisaoTraducao.Palavras(completa).Contains("se")) // "já sumiu" → "já se sumiu"
             && !palavras.Zip(palavras.Skip(1)).Any(p => p.First == p.Second && !RevisaoTraducao.Palavras(completa).Zip(RevisaoTraducao.Palavras(completa).Skip(1)).Any(c => c.First == p.First && c.Second == p.Second))
             && !RevisaoTraducao.TemRepeticao(longa)
             && !RevisaoTraducao.TemNumeroNovo(completa, longa)

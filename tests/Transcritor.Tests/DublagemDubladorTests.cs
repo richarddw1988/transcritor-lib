@@ -939,6 +939,8 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Estou feliz.", "Eu estou feliz, sim.", false)]
     [InlineData("Eles querem vir?", "Será que eles querem vir, então?", false)]
     [InlineData("Eles querem vir?", "Será que eles querem vir?", true)]
+    [InlineData("Que já sumiu, aliás.", "Que já se sumiu, aliás.", false)] // Superman, 4:41
+    [InlineData("Ele se foi.", "Ele já se foi.", true)]
     [InlineData("Né, você viu?", "Né, você viu isso aí?", false)] // "aí" novo; "né" e "viu" já estavam
     public void Versao_longa_so_entra_com_o_mesmo_sentido(string completa, string longa, bool aceita) =>
         Assert.Equal(aceita, Dublador.AceitarLonga("So let us go now.", completa, longa, 3));

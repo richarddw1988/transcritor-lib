@@ -170,7 +170,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("Tô curioso.", false, null, "Tô curioso.")]
     [InlineData("Sou soldado.", false, true, "Sou soldado.")]
     [InlineData("Ele tá cansado.", false, true, "Ele tá cansado.")]
-    [InlineData("Tô sendo sincera com todo mundo.", false, false, "Tô sendo sincera com todo mundo.")]
+    [InlineData("Tô sendo sincera com todo mundo.", false, false, "Tô sendo sincero com todo mundo.")]
+    [InlineData("Como eu tô sendo desonesto?", false, true, "Como eu tô sendo desonesta?")] // Superman, 2:18
+    [InlineData("Não sou eu que tô sendo entrevistado, Superman.", false, true, "Não sou eu que tô sendo entrevistada, Superman.")]
     public void Genero_de_quem_ouve_e_de_quem_fala(string texto, bool ouvinteFeminino, bool? falanteFeminino, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Generos(texto, ouvinteFeminino, falanteFeminino));
 

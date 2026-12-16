@@ -704,9 +704,9 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// Adjetivo ou particípio de quem fala, depois de verbo que só serve à 1ª pessoa ("tô", "estou", "sou", "fiquei", "me
-    /// sinto"). Só os adjetivos da lista e os terminados em -ado/-ido, para não trocar substantivo ("sou soldado").
+    /// sinto"), também com "sendo" no meio ("Como eu tô sendo desonesta?", Superman, 2:18). Só os adjetivos da lista e os terminados em -ado/-ido, para não trocar substantivo ("sou soldado").
     /// </summary>
-    [GeneratedRegex(@"\b((?:tô|estou|sou|fiquei|fico|me sinto|me senti) (?:(?:muito|tão|bem|meio|mais|só|super|quase|um pouco) )?)(curios|cansad|brav|pront|preocupad|sozinh|ocupad|confus|louc|doid|maluc|mort|séri|segur|nervos|orgulhos|furios|ansios|honest|sincer|fart|cert|satisfeit|velh|nov|(?!sold|marid|part|pec)\p{L}{2,}[ai]d)[oa]\b(?![-/(])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b((?:tô|estou|sou|fiquei|fico|me sinto|me senti) (?:sendo )?(?:(?:muito|tão|bem|meio|mais|só|super|quase|um pouco) )?)(curios|cansad|brav|pront|preocupad|sozinh|ocupad|confus|louc|doid|maluc|mort|séri|segur|nervos|orgulhos|furios|ansios|honest|desonest|sincer|fart|cert|satisfeit|velh|nov|(?!sold|marid|part|pec)\p{L}{2,}[ai]d)[oa]\b(?![-/(])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DeQuemFala();
 
     /// <summary>Duas palavras separadas por barra ("Ele/Ela", "e/ou", "km/h").</summary>
