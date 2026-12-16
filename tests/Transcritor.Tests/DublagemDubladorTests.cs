@@ -1615,7 +1615,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var pedido = new PedidoDublagem(
             Path.Combine(_pasta.Caminho, "filme.mkv"),
             // A 1ª fala tem 4 s (referência do ator: de 3 a 10 s); a 2ª, 2 s.
-            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 5, "Oi, mãe, tudo bem?", "Hi, mom, how are you?"), F(6, 8, "Tudo bem?", "All good?")]),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 5, "Oi, mãe, tudo bem?", "Hi, mom, how are you?") with { Palavras = [new("Oi, mãe,", 1, 3, 0.9), new("tudo bem?", 3, 5, 0.9)] }, F(6, 8, "Tudo bem?", "All good?")]),
             "en");
         await dublador.DublarAsync(pedido, null, CancellationToken.None);
         return (voz, conversor);
@@ -2306,6 +2306,10 @@ public sealed class DublagemDubladorTests : IDisposable
             new([41], 156.83, 157.1, "Thank you.", "Obrigada.", null),
         };
 
+        Assert.Equal((155.72, 156.6), Dublador.TrechoDaImpressao(unidades, [0]));
+
+        // A fala da lib vai além das palavras (silêncio, ou a voz da fala vizinha): valem as palavras.
+        unidades[0] = unidades[0] with { Inicio = 155.0, Fim = 158 };
         Assert.Equal((155.72, 156.6), Dublador.TrechoDaImpressao(unidades, [0]));
         Assert.Equal((156.83, 157.1), Dublador.TrechoDaImpressao(unidades, [1])); // sem palavras: o da fala
     }

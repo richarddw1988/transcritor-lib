@@ -1069,7 +1069,8 @@ internal sealed partial class Dublador(
         for (var k = 0; k < frases.Count; k++)
         {
             var (inicio, fim) = trechos[k];
-            var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
+            var wav = await ffmpeg.RecortarAsync(
+                    midia, faixa, Math.Max(0, inicio - FolgaImpressao), Math.Max(0.3, fim - inicio + (2 * FolgaImpressao)), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             if (guardarVoz && fim - inicio is >= VozAtorMinima and <= VozAtorMaxima)
             {
@@ -1110,18 +1111,23 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>
-    /// Trecho em que a impressão de voz de uma frase é medida: o das palavras dela no reconhecimento, somado ao das falas
-    /// dubladas. O começo e o fim ajustados pela voz deixavam fala curta com 0,2 s ("Trauma averted.", da Kelly, em 2:35 do
-    /// Malcolm), e a semelhança com os personagens virava ruído (0,17 com a Kelly; medida nas palavras inteiras, 0,8 s, 0,29),
-    /// e a fala ia para a estagiária.
+    /// Trecho em que a impressão de voz de uma frase é medida: o das palavras dela no reconhecimento
+    /// (sem palavras, o da fala), recortado com <see cref="FolgaImpressao"/> de cada lado. O começo e o fim ajustados pela voz deixavam fala
+    /// curta com 0,2 s ("Trauma averted.", da Kelly, em 2:35 do Malcolm), e a semelhança com os personagens virava ruído; o
+    /// trecho da fala somado ao das palavras, usado até 2026-12-16, pegava silêncio e a voz vizinha. Pares de falas curtas
+    /// com a voz certa (mesma pessoa ou não, pela voz da dublagem profissional; docs/modelos.md): Derry 0,73 → 0,80, Malcolm
+    /// 0,88 → 0,93.
     /// </summary>
     internal static (double Inicio, double Fim) TrechoDaImpressao(IReadOnlyList<Unidade> unidades, IReadOnlyList<int> frase)
     {
         var palavras = frase.SelectMany(i => unidades[i].Palavras).ToList();
         var inicio = frase.Min(i => unidades[i].Inicio);
         var fim = frase.Max(i => unidades[i].Fim);
-        return palavras.Count == 0 ? (inicio, fim) : (Math.Min(inicio, palavras.Min(p => p.Inicio)), Math.Max(fim, palavras.Max(p => p.Fim)));
+        return palavras.Count == 0 ? (inicio, fim) : (palavras.Min(p => p.Inicio), palavras.Max(p => p.Fim));
     }
+
+    /// <summary>Folga (segundos) de cada lado do trecho ao recortar o áudio da impressão de voz.</summary>
+    internal const double FolgaImpressao = 0.1;
 
     /// <summary>
     /// Frases cantadas pela legenda embutida no idioma falado (<see cref="Cantadas"/>); vazio sem legenda ou com
