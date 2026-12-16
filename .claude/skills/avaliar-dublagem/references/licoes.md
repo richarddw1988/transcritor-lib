@@ -363,3 +363,12 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Teste a régua na voz do ator antes de consertar a voz** (2026-12-16): 16 das 23 falas graves do Superman e do Derry eram erro da
   conferência. O timbre (ECAPA) abaixo de 1,8 s reprova o próprio ator em até metade das falas. Ao mudar o critério, as contagens
   antigas deixam de valer: diga que a queda é da régua.
+- **Conferência com folga fixa ouve o vizinho** (2026-12-16): "Eles vão voltar?" e "Treinando" foram reprovadas ou acusadas de som a
+  mais por causa da fala ao lado. Desde o critério 8 a folga para na fala vizinha. E o Whisper escreve "O que você" ou "E o que você"
+  quando a voz diz "Que que você": palavra a mais no que ele ouviu não prova som a mais na voz.
+- **Confira cada ponto da avaliação de outra IA** (2026-12-16) no áudio e nos dados antes de corrigir ou de dizer "confirmado": ela
+  acertou a voz trocada, a raiz e o sujeito que falta; o "fazendo" cortado era do nosso recorte; o som extra não se confirmou; e
+  decidir quem fala pelo diálogo, dica dela, piorou (21 de 33 contra 23).
+- **Alongar também muda o sentido** (2026-12-16): "Aqueles olhos amarelos" virou "Aqueles são olhos amarelos". Frase sem verbo não vira
+  afirmação (`RevisaoTraducao`). Compare a dublada com a cena e a legenda do vídeo, não só com a transcrição, que pode estar errada.
+- Grupo de duas falas com um homem e uma mulher se separa (`Falantes`): a semelhança de um sussurro curto junta gente diferente.

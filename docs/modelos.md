@@ -2167,6 +2167,10 @@ Sobram 6: "Não sei se é crítica." (Superman, 0:07: não cabe no tempo e sai c
 centro das atenções." (9:27), "Eles vão voltar?" (Derry, 3:44: o Whisper ouve um "Vão." a mais, com voz de homem), "Aqueles são olhos
 amarelos." (6:55: voz de mulher; na dublagem profissional é de homem) e "Não, eu não sei." (2:30), que está certa e o modelo do sentido reprova.
 
+**Critério versão 8 (2026-12-16).** "Eles vão voltar?" também era erro da régua: o recorte da conferência tinha folga fixa e pegava o começo da
+fala do homem que responde. Agora a folga para na fala vizinha. Pelo mesmo motivo "Treinando." tinha sido ouvido "É treinando Tô". As contagens
+das versões 7 e 8 não se comparam.
+
 **Calibração no PC (2026-11-29, critério versão 1; as mesmas versões do teste do Qwen).**
 
 | Versão do Malcolm | Falas | Situação | Naturalidade | Geral | Reprovadas | Graves | UTMOS mediano | s/fala |
