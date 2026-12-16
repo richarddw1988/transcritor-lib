@@ -173,4 +173,20 @@ public sealed class DublagemRevisaoTests
     [InlineData("Um, no.", "Um, não.", "Um, não.")]
     public void Hesitacao_do_ingles_nao_vira_numeral(string original, string traducao, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Hesitacao(original, traducao));
+
+    [Theory]
+    [InlineData("Eu não tô bravo.", "Não tô bravo.")]
+    [InlineData("Eu fiz.", "Fiz.")]
+    [InlineData("Onde tá o botão?", "Cadê o botão?")]
+    [InlineData("Bem, você não pode sair.", "Bem, não pode sair.")]
+    [InlineData("Eles disseram isso?", "Disseram isso?")]
+    [InlineData("Ele não tá bravo.", null)]
+    [InlineData("Eu só... já tá tarde.", null)]
+    [InlineData("Eu não.", null)]
+    [InlineData("Você e eu.", null)]
+    [InlineData("Nós dois, então.", null)]
+    [InlineData("A gente vai mesmo fazer isso?", null)]
+    [InlineData("Você tava roubando dinheiro da igreja!", null)]
+    public void Enxuta_tira_so_o_pronome_que_o_verbo_ja_diz(string texto, string? esperada) =>
+        Assert.Equal(esperada, RevisaoTraducao.Enxuta(texto));
 }

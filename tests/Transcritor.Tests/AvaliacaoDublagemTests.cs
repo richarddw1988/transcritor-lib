@@ -237,6 +237,20 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Fact]
+    public void Partes_da_mesma_frase_sao_conferidas_juntas()
+    {
+        var falas = new[]
+        {
+            Fala(0, 0, 1) with { Parte = 1 }, Fala(0, 1, 2) with { Parte = 2 }, Fala(1, 2, 3), Fala(2, 3, 4) with { Parte = 1 }, Fala(3, 4, 5) with { Parte = 1 },
+        };
+
+        Assert.Equal(2, AvaliacaoDublagem.FimDaFrase(falas, 0));
+        Assert.Equal(3, AvaliacaoDublagem.FimDaFrase(falas, 2));
+        Assert.Equal(4, AvaliacaoDublagem.FimDaFrase(falas, 3));
+        Assert.Equal(5, AvaliacaoDublagem.FimDaFrase(falas, 4));
+    }
+
+    [Fact]
     public void Fala_com_outra_pessoa_por_cima_nao_tem_timbre_nem_genero_medidos()
     {
         var falas = new[] { Fala(0, 0, 2), Fala(1, 1.7, 3), Fala(2, 3, 4) };

@@ -151,6 +151,18 @@ internal sealed class AvaliacaoDublagem(
         }
     }
 
+    /// <summary>Índice depois da última parte da frase que começa em <paramref name="i"/> (só ela, se não foi dividida).</summary>
+    internal static int FimDaFrase(IReadOnlyList<FalaDublada> falas, int i)
+    {
+        var ate = i + 1;
+        while (falas[i].Parte > 0 && ate < falas.Count && falas[ate].Parte > falas[ate - 1].Parte && falas[ate].Frases.SequenceEqual(falas[i].Frases))
+        {
+            ate++;
+        }
+
+        return ate;
+    }
+
     /// <summary>A fala divide mais de 0,05 s com a anterior ou com a seguinte.</summary>
     internal static bool Cruzada(IReadOnlyList<FalaDublada> falas, int i) =>
         (i > 0 && falas[i - 1].Fim > falas[i].Inicio + 0.05) || (i + 1 < falas.Count && falas[i].Fim > falas[i + 1].Inicio + 0.05);
@@ -395,13 +407,21 @@ internal sealed class AvaliacaoDublagem(
 
         try
         {
-            for (var i = 0; i < falas.Count; i++)
+            var ate = 0;
+            for (var i = 0; i < falas.Count; i = ate)
             {
-                var p = new PedidoSentido(falas[i].Original, falas[i].Texto, origem, destino);
+                // Frase dividida é conferida inteira, e o resultado vale para todas as partes: cada língua põe as palavras
+                // em outra ordem ("To eat, | to grow" e "Comer, crescer, | pra sobreviver"), e o corte no meio parecia
+                // sentido perdido.
+                ate = FimDaFrase(falas, i);
+                var partes = falas.Skip(i).Take(ate - i).ToList();
+                var p = new PedidoSentido(
+                    string.Join(' ', partes.Select(f => f.Original)), string.Join(' ', partes.Select(f => f.Texto)), origem, destino);
                 var chave = Hash($"{adaptador.Identificador}|sentido{VersaoSentido}|{p.Original}|{p.Texto}|{origem}|{destino}");
-                saida[i] = await CacheAsync<RespostaSentido>("sentido", chave, async () =>
+                var igual = await CacheAsync<RespostaSentido>("sentido", chave, async () =>
                     new RespostaSentido(await adaptador.ConferirSentidoAsync(p, cancellationToken).ConfigureAwait(false)), cancellationToken)
                     .ConfigureAwait(false) is { } r ? r.Igual : null;
+                Array.Fill(saida, igual, i, ate - i);
             }
         }
         catch (ServicoIndisponivelException)

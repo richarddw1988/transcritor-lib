@@ -254,4 +254,25 @@ public class MontadorFrasesTests
         Assert.Equal("Os 1.400 do U.S.-China d'água com 8% e 15-year-old.", frase.Texto);
         Assert.Equal(9, frase.Palavras.Count);
     }
+
+    [Fact]
+    public void Maiuscula_de_palavra_comum_no_meio_comeca_a_fala_de_outra_pessoa()
+    {
+        // Superman, 3:08 e Derry, 9:20 e 9:22: o Whisper juntou duas pessoas sem pontuação.
+        Assert.Equal(
+            ["I don't know doing good", "Is that really how you feel?"],
+            Textos(Bruta(Palavras(1, "I", "don't", "know", "doing", "good", "Is", "that", "really", "how", "you", "feel?"))));
+        Assert.Equal(["What are you doing the root", "He was smoking."], Textos(Bruta(Palavras(1, "What", "are", "you", "doing", "the", "root", "He", "was", "smoking."))));
+        Assert.Equal(["I'm a medicine woman", "No, you're not."], Textos(Bruta(Palavras(1, "I'm", "a", "medicine", "woman", "No,", "you're", "not."))));
+    }
+
+    [Theory]
+    [InlineData("Are you scared of the Kollu?")]
+    [InlineData("OH MY GOD WHAT HAPPENED?!")]
+    [InlineData("[\"Rock You Like A Hurricane\" continues playing]")]
+    [InlineData("I'm sorry that That wasn't supposed to...")]
+    [InlineData("I Can deliver you quicker than this.")]
+    [InlineData("Today, the Secretary of Defense said he was gonna look.")]
+    public void Nome_titulo_e_palavra_repetida_com_maiuscula_nao_cortam(string texto) =>
+        Assert.Equal([texto], Textos(Bruta(Palavras(1, texto.Split(' ')))));
 }

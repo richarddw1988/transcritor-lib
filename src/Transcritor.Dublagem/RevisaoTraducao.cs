@@ -498,6 +498,33 @@ internal static partial class RevisaoTraducao
         return problemas;
     }
 
+    /// <summary>Até quantas palavras a fala usa a versão enxuta (<see cref="Enxuta"/>) sem pedir outra ao modelo.</summary>
+    internal const int PalavrasEnxuta = 7;
+
+    /// <summary>
+    /// A fala sem o que se pode calar sem mexer no resto: o pronome de quem fala, que o verbo já diz ("Eu não tô bravo." →
+    /// "Não tô bravo."), e "onde está o" → "cadê o". Na fala curta o modelo troca a palavra que importa: no Superman
+    /// (2026-12-16) deu "Não raivo.", "Feito." ("Eu fiz.") e "Onde o botão?". "Ele", "ela" e "a gente" ficam (e "você" em "você tava"), porque o verbo não os
+    /// distingue de "eu". Nula quando não há nada a tirar.
+    /// </summary>
+    internal static string? Enxuta(string texto)
+    {
+        var nova = OndeEsta().Replace(texto.Trim(), m => m.Groups[1].Value == "O" ? "Cadê" : "cadê");
+        nova = PronomeDeQuemFala().Replace(nova, "$1");
+        if (nova == texto.Trim())
+        {
+            return null;
+        }
+
+        return char.IsUpper(texto.Trim()[0]) ? char.ToUpperInvariant(nova[0]) + nova[1..] : nova;
+    }
+
+    [GeneratedRegex(@"\b([Oo])nde (?:é que )?(?:está|tá)(?= (?:[ao]s?|meu|minha|seu|sua)\b)", RegexOptions.CultureInvariant)]
+    private static partial Regex OndeEsta();
+
+    [GeneratedRegex(@"^((?:(?:não|sim|mas|e|bem|ah|então),? )?)(?:eu|vocês|eles|elas|nós(?! (?:dois|duas|três)\b)|você(?! (?:se|era|\p{L}*(?:ava|ia))\b)) (?=\p{L}+)(?!(?:e|ou|só|mesm[oa]s?|também|que|aqui|aí|com|sem|de|do|da|é|já|nunca|sempre|tod[oa]s)\b)(?!não[.!?…]*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PronomeDeQuemFala();
+
     /// <summary>
     /// A versão curta tem jeito de texto escrito que a completa não tem: futuro de uma palavra só ("Serão só pássaros.",
     /// "Mas estaremos seguros."), pronome depois do verbo ("Assustá-los?") ou "a que" no lugar do nome ("a que podia

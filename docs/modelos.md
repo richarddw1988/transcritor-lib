@@ -2095,6 +2095,45 @@ mas na múltipla escolha o texto certo ficou em primeiro.
 Nada mais mudou: nota de emoção 0,33 nas duas (diferença +0,001; IC 90% −0,001 a 0,003), furos 15 e 14, atraso médio 0,03 e
 0,08 s, volume e tom iguais. Por palavra, não medido.
 
+**Falas que perdiam o sentido (2026-12-16).** As 14 que a conferência marcava nos mesmos 20 minutos, lidas uma a uma contra a
+legenda: 6 estavam certas, 5 vinham da transcrição (fala de duas pessoas colada ou mal ouvida) e 3 da tradução. A
+transcrição usada nos testes era de 2026-11-30; refeita com a lib atual, a maior parte se resolve sozinha (Derry, 9:20:
+"What are you doing the root He was smoking." → "What are you doing?" / "The root, he was smoking."). Mudou na lib:
+
+- `MontadorFrases` 10: maiúscula de palavra comum no meio da frase, sem pontuação antes, começa outra frase (28 casos nas
+  6.020 frases de 27 transcrições guardadas, antes dos filtros de título e caixa alta; lidos um a um, quase todos eram fala colada).
+- A conferência de sentido julga a frase dividida inteira. Por partes, marcava "To eat," / "Comer, crescer," como erro.
+- "off the record" → "em off" no glossário do Cli (saía "fora do assunto").
+
+Testado e descartado (`gemma3:12b`, 343 falas e 51 erros plantados: 36 com o texto de outra fala, 15 sem o "não"):
+
+| Conferência | Falas reais reprovadas | Texto de outra fala, pego | Sem o "não", pego |
+|---|---|---|---|
+| **Atual (fala isolada)** | 17 | 35 de 36 | 7 de 15 |
+| Com as falas vizinhas e o motivo antes da resposta | 4 | 30 de 36 | 5 de 15 |
+
+A segunda reprova menos porque deixa passar erro ("Eu não tava" como "I wasn't representing anybody…"). Traduzir de novo as
+17 reprovadas, com a cena, também não serviu: 7 continuaram reprovadas e várias das aprovadas pioraram ("Eat up." → "Devora!").
+A transcrição nova perde uma fala do Superman (3:08, "I wasn't representing anybody…", dita por cima da outra pessoa).
+
+| 20 min, mesma régua (`avaliar-dublagem`, voz separada do filme) | PR 40 | + sentido | + PR 41 |
+|---|---|---|---|
+| Graves (Superman + Derry) | 41 (23 + 18) | 33 (19 + 14) | 33 (18 + 15) |
+| Sem o sentido do original | 12 (10 + 2) | 5 (4 + 1) | 5 (4 + 1) |
+| Falas cortadas no fim | 3 | 3 | 1 |
+| Furos (`medir.py`, contra a transcrição nova) | 34 (19 + 15) | 23 (16 + 7) | 23 (16 + 7) |
+| Nota de emoção (205 falas) | 0,31 | 0,37 | 0,39 |
+
+A emoção sobe 0,07 do PR 40 para a última coluna (IC 90% 0,006 a 0,133); cada passo sozinho fica dentro do acaso. A
+correlação de tom do `medir.py` no Derry desce de 0,41 para 0,16 e 0,20, enquanto o tom do juiz de emoção, dentro do personagem,
+sobe (0,44 → 0,54 → 0,56). Não foi medido quanto vem de refazer a transcrição e quanto das regras novas.
+
+**Fala curta enxuta (2026-12-16).** Na fala de até 7 palavras, o `gemma3:12b` trocava a palavra que importa ao encurtar: "Eu não
+tô bravo." → "Não raivo.", "Eu fiz." → "Feito.", "Onde tá o botão?" → "Onde o botão?". Em português, a lib agora tira primeiro só
+o pronome que o verbo já diz (`RevisaoTraducao.Enxuta`: "Não tô bravo.", "Fiz.", "Cadê o botão?"), sem chamar o modelo. Nos
+mesmos 20 minutos, 19 falas usam essa versão; mudaram 14 textos, nenhuma passou a grave, e os graves da própria `dublar` foram de 24
+para 23.
+
 **Calibração no PC (2026-11-29, critério versão 1; as mesmas versões do teste do Qwen).**
 
 | Versão do Malcolm | Falas | Situação | Naturalidade | Geral | Reprovadas | Graves | UTMOS mediano | s/fala |
