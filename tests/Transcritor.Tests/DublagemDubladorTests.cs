@@ -1102,6 +1102,9 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Vou para o mercado e para os amigos.", "Vou pra o mercado e pra os amigos.", "Vou pro mercado e pros amigos.")]
     [InlineData("Apenas", "Só.", "Só")] // pedaço de frase continua pedaço
     [InlineData("nunca tive muita fé.", "Nunca tive muita fé.", "nunca tive muita fé.")]
+    [InlineData("O que você está fazendo?", "Que que você tá fazendo?", "O que você tá fazendo?")]
+    [InlineData("Ei, o que houve aqui?", "Ei, que que houve aqui?", "Ei, o que houve aqui?")]
+    [InlineData("O que é isso?", "O que que é isso?", "O que que é isso?")] // "o que que" fica
     public void Fala_no_jeito_falado_e_acertada(string traducao, string falada, string esperado) =>
         Assert.Equal(esperado, Dublador.AjustarFalada(traducao, falada));
 

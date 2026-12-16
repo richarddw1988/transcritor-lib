@@ -944,11 +944,16 @@ internal sealed partial class Dublador(
     /// <summary>
     /// Acertos na fala do jeito falado: "pra a"/"pra o" viram "pra"/"pro" (o modelo escreveu "tocar pra a realeza"), e o
     /// pedaço de frase continua pedaço (sem ponto no fim nem maiúscula no começo se a tradução não tinha: "Apenas" virou
-    /// "Só.").
+    /// "Só."). "Que que você" volta a "O que você" quando a tradução diz "o que": a sílaba repetida soa como tropeço na voz gerada.
     /// </summary>
     internal static string AjustarFalada(string traducao, string falada)
     {
         var t = PraArtigo().Replace(falada, m => m.Groups[1].Value + m.Groups[2].Value.ToLowerInvariant() + m.Groups[3].Value);
+        if (OQue().IsMatch(traducao))
+        {
+            t = QueQue().Replace(t, m => char.IsUpper(m.Value[0]) ? "O que" : "o que");
+        }
+
         static bool Fecha(string s) => s.TrimEnd().TrimEnd('"', '\'', '”', '’') is { Length: > 0 } f && ".!?…".Contains(f[^1], StringComparison.Ordinal);
         if (!Fecha(traducao))
         {
@@ -962,6 +967,13 @@ internal sealed partial class Dublador(
 
         return t.Trim();
     }
+
+    [GeneratedRegex(@"\bo que\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OQue();
+
+    /// <summary>"Que que" sem o "o" antes ("o que que" fica).</summary>
+    [GeneratedRegex(@"(?<!\bo )\bque que\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex QueQue();
 
     /// <summary>"pra a", "pra o", "pra as", "pra os" (grupo 1: "pra"/"Pra" sem o "a" final; 2: o artigo; 3: o espaço depois).</summary>
     [GeneratedRegex(@"\b([Pp]r)a (a|as|o|os)(\s)", RegexOptions.CultureInvariant)]
