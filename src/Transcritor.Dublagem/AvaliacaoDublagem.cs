@@ -49,6 +49,13 @@ internal sealed class AvaliacaoDublagem(
     /// <summary>Voz mais curta que isto (s) não entra na comparação de timbre: o ECAPA precisa de ~1 s.</summary>
     internal const double VozMinimaTimbre = 1.0;
 
+    /// <summary>
+    /// Fala mais curta que isto (s) não é julgada pelo timbre (só entra na média do personagem). Medido nas vozes reais do
+    /// Superman e do Derry (2026-12-16), com a mesma conta: de 0,95 a 1,3 s, 41 das 80 falas do próprio ator ficavam abaixo de
+    /// <see cref="CriterioAvaliacao.TimbreMinimo"/>; de 1,3 a 1,8 s, 17 de 58; de 1,8 s em diante, 3 de 73.
+    /// </summary>
+    internal const double FalaMinimaTimbre = 1.8;
+
     /// <summary>Versão do pedido de sentido (entra na chave do cache).</summary>
     private const int VersaoSentido = 1;
 
@@ -98,7 +105,8 @@ internal sealed class AvaliacaoDublagem(
             {
                 var f = falas[i];
                 trechosDublados[i] = Trecho(dublada, f.Inicio - o.Margem, f.Fim + o.Margem);
-                trechosOriginais[i] = Trecho(original, f.Inicio - f.Atraso - o.Margem, f.Fim - f.Atraso + o.Margem);
+                var (de, ate) = JanelaOriginal(falas, i, o.Margem);
+                trechosOriginais[i] = Trecho(original, de, ate);
             }
 
             var medidas = await MedirAsync(trechosDublados, trechosOriginais, progresso, cancellationToken).ConfigureAwait(false);
@@ -120,12 +128,17 @@ internal sealed class AvaliacaoDublagem(
                 // Com outra pessoa falando por cima (EncaixeTempo.SobreposicaoMaxima), o trecho tem as duas vozes: timbre e
                 // gênero seriam da mistura.
                 var cruzada = Cruzada(falas, i);
+                if (cruzada && i + 1 < falas.Count && transcritos[i] is { } comVizinha)
+                {
+                    transcritos[i] = CriterioAvaliacao.SemVizinha(comVizinha, falas[i].Texto, falas[i + 1].Texto);
+                }
+
                 var m = new MedidasFala
                 {
                     Dublada = medidas[i].Dublada,
                     Original = medidas[i].Original,
                     Transcrito = transcritos[i],
-                    Concordancia = transcritos[i] is { } t ? CriterioAvaliacao.Concordancia(t, falas[i].Texto) : null,
+                    Concordancia = transcritos[i] is { } t ? CriterioAvaliacao.Concordancia(t, falas[i].Texto, falas[i].Original) : null,
                     SentidoIgual = sentidos[i],
                     SilabasPorSegundo = medidas[i].Dublada!.VozSegundos > 0 ? Math.Round(silabas / medidas[i].Dublada!.VozSegundos, 2) : null,
                     MulherDublada = cruzada ? null : mulherDublada[i],
@@ -161,6 +174,23 @@ internal sealed class AvaliacaoDublagem(
         }
 
         return ate;
+    }
+
+    /// <summary>
+    /// Onde a fala está no áudio original, sem entrar na fala seguinte: a dublada que atrasa empurra o fim da anterior, e o
+    /// trecho do ator pegava o começo da outra pessoa ("No, no." do Superman, 2:15, levava o "Now" da fala seguinte e o
+    /// gênero saía do vizinho).
+    /// </summary>
+    internal static (double De, double Ate) JanelaOriginal(IReadOnlyList<FalaDublada> falas, int i, double margem)
+    {
+        var f = falas[i];
+        var (inicio, fim) = (f.Inicio - f.Atraso, f.Fim - f.Atraso);
+        if (i + 1 < falas.Count && falas[i + 1].Inicio - falas[i + 1].Atraso is var seguinte && seguinte > inicio + 0.2 && seguinte < fim + margem)
+        {
+            return (inicio - margem, seguinte);
+        }
+
+        return (inicio - margem, fim + margem);
     }
 
     /// <summary>A fala divide mais de 0,05 s com a anterior ou com a seguinte.</summary>
@@ -269,6 +299,7 @@ internal sealed class AvaliacaoDublagem(
         var mulherDublada = new double?[n];
         var mulherOriginal = new double?[n];
         var vetores = new float[]?[n];
+        var doAtor = new float[]?[n];
         if (impressao is null)
         {
             return (mulherDublada, mulherOriginal, new double?[n]);
@@ -287,7 +318,10 @@ internal sealed class AvaliacaoDublagem(
 
                 if (medidas[i].Original is { VozSegundos: >= VozMinimaTimbre })
                 {
-                    mulherOriginal[i] = (await ImpressaoAsync(originais[i], cancellationToken).ConfigureAwait(false)).Genero?.Mulher;
+                    var a = await ImpressaoAsync(originais[i], cancellationToken).ConfigureAwait(false);
+                    // Voz de criança não é de homem nem de mulher: com mulher 0,04 e criança 0,96, a fala contava como de homem.
+                    mulherOriginal[i] = a.Genero is { Crianca: > 0.5 } ? null : a.Genero?.Mulher;
+                    doAtor[i] = [.. a.Vetor];
                 }
             }
         }
@@ -301,7 +335,73 @@ internal sealed class AvaliacaoDublagem(
             await DescarregarAsync(impressao, cancellationToken).ConfigureAwait(false);
         }
 
-        return (mulherDublada, mulherOriginal, Timbres(falas, vetores));
+        var timbres = Timbres(falas, vetores);
+        for (var i = 0; i < n; i++)
+        {
+            if (falas[i].Fim - falas[i].Inicio < FalaMinimaTimbre)
+            {
+                timbres[i] = null;
+            }
+        }
+
+        return (mulherDublada, GeneroDoPersonagem(falas, doAtor, mulherOriginal), timbres);
+    }
+
+    /// <summary>
+    /// Chance de mulher do ator em cada fala. O modelo erra uma fala solta (no Derry, 3:27, deu mulher 0,99 a um homem): quando
+    /// a voz dela é mais parecida com as outras do mesmo personagem que com as de qualquer outro, vale a mediana do
+    /// personagem. Se não é, a fala pode ser de outra pessoa, e vale a medida dela.
+    /// </summary>
+    internal static double?[] GeneroDoPersonagem(IReadOnlyList<FalaDublada> falas, IReadOnlyList<float[]?> vetores, IReadOnlyList<double?> mulher)
+    {
+        ArgumentNullException.ThrowIfNull(falas);
+        ArgumentNullException.ThrowIfNull(vetores);
+        ArgumentNullException.ThrowIfNull(mulher);
+        double?[] saida = [.. mulher];
+        var proprias = Timbres(falas, vetores);
+        var grupos = Enumerable.Range(0, falas.Count).Where(i => vetores[i] is { Length: > 0 }).GroupBy(i => falas[i].Falante ?? 0)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        for (var i = 0; i < falas.Count; i++)
+        {
+            if (mulher[i] is null || proprias[i] is not { } propria)
+            {
+                continue;
+            }
+
+            var eu = falas[i].Falante ?? 0;
+            if (grupos.Where(g => g.Key != eu).Any(g => Semelhanca(vetores[i]!, g.Value.Select(k => vetores[k]!)) >= propria))
+            {
+                continue;
+            }
+
+            var valores = grupos[eu].Select(k => mulher[k]).OfType<double>().Order().ToList();
+            saida[i] = valores[valores.Count / 2];
+        }
+
+        return saida;
+    }
+
+    /// <summary>Semelhança (cosseno) de um vetor com a soma dos outros; -1 sem norma.</summary>
+    private static double Semelhanca(float[] v, IEnumerable<float[]> outros)
+    {
+        var soma = new double[v.Length];
+        foreach (var o in outros)
+        {
+            for (var k = 0; k < soma.Length; k++)
+            {
+                soma[k] += o[k];
+            }
+        }
+
+        double produto = 0, normaSoma = 0, normaV = 0;
+        for (var k = 0; k < soma.Length; k++)
+        {
+            produto += soma[k] * v[k];
+            normaSoma += soma[k] * soma[k];
+            normaV += (double)v[k] * v[k];
+        }
+
+        return normaSoma <= 0 || normaV <= 0 ? -1 : produto / Math.Sqrt(normaSoma * normaV);
     }
 
     /// <summary>

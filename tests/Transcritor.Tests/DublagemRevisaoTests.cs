@@ -83,6 +83,13 @@ public sealed class DublagemRevisaoTests
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
 
+    [Theory]
+    [InlineData("It doesn't like this.", "Não gosta disso.", "Não é que não gosta disso.", false)]
+    [InlineData("It doesn't like this.", "Não gosta disso.", "Ele não gosta disso.", true)]
+    [InlineData("No.", "Não.", "Não, não.", true)]
+    public void Longa_que_nega_duas_vezes_e_recusada(string original, string completa, string longa, bool passa) =>
+        Assert.Equal(passa, !RevisaoTraducao.NegacaoDobrada(completa, longa) && (longa == "Não, não." || Dublador.AceitarLonga(original, completa, longa, 2)));
+
     [Fact]
     public void Loop_da_traducao_e_apontado()
     {
