@@ -78,6 +78,18 @@ public sealed class DublagemVozGeradaTests
         Assert.Equal([-20, -22, -21, -27], niveis.Select(n => n!.Value));
     }
 
+    [Theory]
+    [InlineData(23.85, 24.05, 23.6, 24.3)] // "How?": a janela da transcrição caía no silêncio; cresce 0,25 s de cada lado
+    [InlineData(0.1, 0.5, 0, 0.75)] // não passa do começo da mídia
+    [InlineData(10, 12, 10, 12)] // fala longa: a janela é a dela
+    public void Volume_da_fala_curta_e_medido_numa_janela_maior(double inicio, double fim, double de, double ate)
+    {
+        var (a, b) = Dublador.JanelaNivel(inicio, fim);
+
+        Assert.Equal(de, a, 3);
+        Assert.Equal(ate, b, 3);
+    }
+
     [Fact]
     public void Apara_o_silencio_das_pontas_e_deixa_a_margem()
     {
