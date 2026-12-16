@@ -109,7 +109,14 @@ def main():
         p += ["", f"**Cena {c + 1}, dublagem profissional**", ""]
         linhas = [f"| {em(c, 1, a)} | {tx} |" for a, _, tx in prof if i <= a < f]
         p += (["| Começa em | Fala |", "|---|---|", *linhas] if linhas else ["Sem legenda: escreva o que ouvir."]) + [""]
-    p += ["# Mapa do áudio 2", "", "\"Voz\" é o número do personagem que o programa deu à fala. Em negrito, o que mudou.", ""]
+    p += ["# Mapa do áudio 2", "", "\"Voz\" é o personagem que o programa deu à fala: homem (H), mulher (M) ou criança (C) e um número. O número não é o mesmo "
+          "no ANTES e no DEPOIS. Em negrito, a fala que mudou de texto ou de personagem.", ""]
+    # O número do personagem muda de uma rodada para outra: casa pelo personagem de antes que mais divide falas com ele.
+    votos = {}
+    for x in depois:
+        votos.setdefault(x["falante"], []).append(min(antes, key=lambda y: abs(y["inicio"] - x["inicio"]))["falante"])
+    era = {k: max(set(v), key=v.count) for k, v in votos.items()}
+    voz = lambda x: {"male": "H", "female": "M", "child": "C"}.get(x.get("voz"), "") + str(x["falante"])
     for c, (i, f, _) in enumerate(cenas):
         p += [f"**Cena {c + 1}**", "", "| ANTES começa em | Voz | ANTES | DEPOIS começa em | Voz | DEPOIS |", "|---|---|---|---|---|---|"]
         # Casa pela frase de origem: as duas rodadas podem dividir as falas de outro jeito.
@@ -120,10 +127,10 @@ def main():
             par = min((q for q, y in enumerate(a) if q not in usados and abs(y["inicio"] - x["inicio"]) < 1), key=lambda q: abs(a[q]["inicio"] - x["inicio"]), default=None)
             usados.add(par)
             y = a[par] if par is not None else None
-            mudou = "**" if y is None or (y["texto"], y["falante"]) != (x["texto"], x["falante"]) else ""
-            esq = f"{em(c, 0, y['inicio'])} | {y['falante']} | {y['texto']}" if y else "não existia | |"
-            linhas.append((x["inicio"], f"| {esq} | {em(c, 1, x['inicio'])} | {x['falante']} | {mudou}{x['texto']}{mudou} |"))
-        linhas += [(y["inicio"], f"| {em(c, 0, y['inicio'])} | {y['falante']} | {y['texto']} | **saiu** | | |") for q, y in enumerate(a) if q not in usados]
+            mudou = "**" if y is None or (y["texto"], y["falante"], y.get("voz")) != (x["texto"], era[x["falante"]], x.get("voz")) else ""
+            esq = f"{em(c, 0, y['inicio'])} | {voz(y)} | {y['texto']}" if y else "não existia | |"
+            linhas.append((x["inicio"], f"| {esq} | {em(c, 1, x['inicio'])} | {voz(x)} | {mudou}{x['texto']}{mudou} |"))
+        linhas += [(y["inicio"], f"| {em(c, 0, y['inicio'])} | {voz(y)} | {y['texto']} | **saiu** | | |") for q, y in enumerate(a) if q not in usados]
         p += [x for _, x in sorted(linhas)] + [""]
     p += ["# O que eu já sei", ""] + [f"{n}. {x}" for n, x in enumerate(pedido["sabemos"], 1)] + ["", FECHO]
     (saida / "prompt-com-mapa-dos-audios.md").write_text("\n".join(p), encoding="utf-8")
