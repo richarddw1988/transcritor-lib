@@ -2737,6 +2737,16 @@ internal sealed partial class Dublador(
                 continue;
             }
 
+            if (Idiomas.Normalizar(destino) == Idiomas.Portugues && RevisaoTraducao.Enxuta(u.Texto) is { } enxuta
+                && (enxuta.Length <= maximo || RevisaoTraducao.Palavras(u.Texto).Count <= RevisaoTraducao.PalavrasEnxuta))
+            {
+                tentativas.Add($"{enxuta} → aceita (enxuta)");
+                unidades[i] = u with { Texto = enxuta, Encurtada = true, Completa = u.Texto };
+                aceitas.Add(i);
+                Registrar(true);
+                continue;
+            }
+
             IReadOnlyList<string> perdidas = [];
             var curta = await adaptador!.EncurtarAsync(new PedidoEncurtar(u.Original, u.Texto, origem, destino, maximo), cancellationToken)
                 .ConfigureAwait(false);
