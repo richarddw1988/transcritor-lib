@@ -2137,7 +2137,8 @@ para 23.
 **O que sobrou da rodada (2026-12-16).** "I'm curious." de uma mulher saía "Tô curioso." (Derry, 9:25): o adjetivo depois de "tô",
 "estou", "sou", "fiquei", "fico" e "me sinto" agora segue a voz de quem fala. Nos relatórios guardados em `dados/`, muda 2 falas, as
 duas certas. "A raiz, ele tava fumando." não vira mais "A raiz fumava.": a versão curta que tira o "ele" depois de um tópico é
-recusada. Sem redublagem própria: só testes e os textos guardados. A fala do Superman aos 3:08 continua perdida, porque é dita por
+recusada. Redublados os mesmos 20 minutos, só essas duas das 344 falas mudaram de texto, e as contagens de problemas graves (23), sem
+sentido (5) e cortadas (1) ficaram iguais. A fala do Superman aos 3:08 continua perdida, porque é dita por
 cima da outra pessoa e o Whisper transcreve só uma.
 
 **Calibração no PC (2026-11-29, critério versão 1; as mesmas versões do teste do Qwen).**
