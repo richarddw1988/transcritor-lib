@@ -210,7 +210,7 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
    com o motivo.
 
 Problema grave: sentido trocado, voz que não diz o texto (chrF < 0,5), voz de mulher em fala de homem (ou o contrário),
-timbre diferente das outras falas do personagem, fala cortada, ou acelerada 1,4× ou mais; a voz que fala palavras da
+timbre diferente das outras falas do personagem (fala de 1,8 s ou mais), fala cortada, ou acelerada 1,4× ou mais; a voz que fala palavras da
 frase da amostra de referência que não estão no texto (o OmniVoice às vezes continua o texto da referência: "Os
 materiais do curso, você vai…"; `VazamentoReferencia`) e a última palavra do texto que o Whisper não ouviu no fim
 (`FimNaoOuvido`), desde 2026-12-07.

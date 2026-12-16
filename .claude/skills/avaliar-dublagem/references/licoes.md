@@ -359,3 +359,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   inventou ("Kwai") e voz que o gerador não fez ("Não se preocupe", ganho pedido no teto de 15 dB).
 - Para achar a causa sem GPU: `furos.py` roda na mistura dublada (faixa 0 do `.mkv`) e no canal central do original; o
   `ganho` de cada fala no `dublagem.json` mostra o volume que a lib aplicou (−9 em palavra solta = janela no silêncio).
+
+- **Teste a régua na voz do ator antes de consertar a voz** (2026-12-16): 16 das 23 falas graves do Superman e do Derry eram erro da
+  conferência. O timbre (ECAPA) abaixo de 1,8 s reprova o próprio ator em até metade das falas. Ao mudar o critério, as contagens
+  antigas deixam de valer: diga que a queda é da régua.
