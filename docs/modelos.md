@@ -2116,6 +2116,24 @@ A segunda reprova menos porque deixa passar erro ("Eu não tava" como "I wasn't 
 17 reprovadas, com a cena, também não serviu: 7 continuaram reprovadas e várias das aprovadas pioraram ("Eat up." → "Devora!").
 A transcrição nova perde uma fala do Superman (3:08, "I wasn't representing anybody…", dita por cima da outra pessoa).
 
+| 20 min, mesma régua (`avaliar-dublagem`, voz separada do filme) | PR 40 | + sentido | + PR 41 |
+|---|---|---|---|
+| Graves (Superman + Derry) | 41 (23 + 18) | 33 (19 + 14) | 33 (18 + 15) |
+| Sem o sentido do original | 12 (10 + 2) | 5 (4 + 1) | 5 (4 + 1) |
+| Falas cortadas no fim | 3 | 3 | 1 |
+| Furos (`medir.py`, contra a transcrição nova) | 34 (19 + 15) | 23 (16 + 7) | 23 (16 + 7) |
+| Nota de emoção (205 falas) | 0,31 | 0,37 | 0,39 |
+
+A emoção sobe 0,07 do PR 40 para a última coluna (IC 90% 0,006 a 0,133); cada passo sozinho fica dentro do acaso. A
+correlação de tom do `medir.py` no Derry desce de 0,41 para 0,16 e 0,20, enquanto o tom do juiz de emoção, dentro do personagem,
+sobe (0,44 → 0,54 → 0,56). Não foi medido quanto vem de refazer a transcrição e quanto das regras novas.
+
+**Fala curta enxuta (2026-12-16).** Na fala de até 7 palavras, o `gemma3:12b` trocava a palavra que importa ao encurtar: "Eu não
+tô bravo." → "Não raivo.", "Eu fiz." → "Feito.", "Onde tá o botão?" → "Onde o botão?". Em português, a lib agora tira primeiro só
+o pronome que o verbo já diz (`RevisaoTraducao.Enxuta`: "Não tô bravo.", "Fiz.", "Cadê o botão?"), sem chamar o modelo. Nos
+mesmos 20 minutos, 19 falas usam essa versão; mudaram 14 textos, nenhuma passou a grave, e os graves da própria `dublar` foram de 24
+para 23.
+
 **Calibração no PC (2026-11-29, critério versão 1; as mesmas versões do teste do Qwen).**
 
 | Versão do Malcolm | Falas | Situação | Naturalidade | Geral | Reprovadas | Graves | UTMOS mediano | s/fala |

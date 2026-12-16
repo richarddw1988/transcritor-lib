@@ -602,6 +602,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      recusado e sem etiqueta no fim ("sabia?", "né?"). Sem personagens, a forma dos dois gêneros
      ("tê-lo(a)", "bem-vindo/a") fica com a masculina. Uma fala nunca entra mais de 0,5 s na seguinte, então o atraso
      não se acumula (a tentativa anterior, fora da lib, chegou a 25 s de atraso). `--sem-encurtar` pula a reescrita.
+     Na fala de até 7 palavras em português, a lib tira primeiro só o pronome que o verbo já diz ("Eu não tô bravo." → "Não
+     tô bravo.") e troca "onde está o" por "cadê o"; o modelo só reescreve quando não há isso a tirar.
   5. **Fundo**: em faixa com canal central (filmes 5.1/7.1) a voz original sai pelo separador (Demucs) e ficam a
      música e os efeitos; em estéreo e mono (curso, aula) sai só a dublagem (`Fundo = Filmes`). Num curso o fundo
      separado é quase só resto da voz original: mesmo limpo, o usuário ouviu "o inglês no fundo", que sumiu sem o
