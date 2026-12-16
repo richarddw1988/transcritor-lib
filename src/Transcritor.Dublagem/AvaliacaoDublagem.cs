@@ -104,7 +104,8 @@ internal sealed class AvaliacaoDublagem(
             for (var i = 0; i < falas.Count; i++)
             {
                 var f = falas[i];
-                trechosDublados[i] = Trecho(dublada, f.Inicio - o.Margem, f.Fim + o.Margem);
+                var (deDublada, ateDublada) = JanelaDublada(falas, i, o.Margem);
+                trechosDublados[i] = Trecho(dublada, deDublada, ateDublada);
                 var (de, ate) = JanelaOriginal(falas, i, o.Margem);
                 trechosOriginais[i] = Trecho(original, de, ate);
             }
@@ -174,6 +175,27 @@ internal sealed class AvaliacaoDublagem(
         }
 
         return ate;
+    }
+
+    /// <summary>
+    /// Onde a fala está na dublada, com a margem sem entrar nas vizinhas que não se cruzam com ela: em "Eles vão voltar?"
+    /// (Derry, 3:44) a margem pegava 0,15 s do "Ah" do homem que responde, o Whisper ouvia "Vão." a mais e o gênero saía de homem.
+    /// </summary>
+    internal static (double De, double Ate) JanelaDublada(IReadOnlyList<FalaDublada> falas, int i, double margem)
+    {
+        var f = falas[i];
+        var (de, ate) = (f.Inicio - margem, f.Fim + margem);
+        if (i > 0 && falas[i - 1].Fim <= f.Inicio + 0.001)
+        {
+            de = Math.Max(de, Math.Min(f.Inicio, falas[i - 1].Fim));
+        }
+
+        if (i + 1 < falas.Count && falas[i + 1].Inicio >= f.Fim - 0.001)
+        {
+            ate = Math.Min(ate, Math.Max(f.Fim, falas[i + 1].Inicio));
+        }
+
+        return (de, ate);
     }
 
     /// <summary>

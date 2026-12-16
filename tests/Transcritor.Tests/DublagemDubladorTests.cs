@@ -1823,6 +1823,24 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0.30, true)] // "Those yellow eyes." (homem sussurrando) e "You gotta be kidding me." (mulher), no Derry
+    [InlineData(0.36, false)] // a mesma pessoa, com uma leitura errada do modelo
+    public void Par_com_um_homem_e_uma_mulher_so_fica_junto_se_a_voz_for_bem_parecida(double semelhanca, bool separa)
+    {
+        var s = (float)semelhanca;
+        var resto = (float)Math.Sqrt(1 - (semelhanca * semelhanca));
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 20).Select(i => new Impressao([0, 0, 1], 110, 10 + i, new GeneroVoz(0.01, 0.99, 0))));
+        imp.Add(new Impressao([1, 0, 0], 230, 18, new GeneroVoz(0.99, 0.01, 0)));
+        imp.Add(new Impressao([s, resto, 0], null, 20, new GeneroVoz(0.08, 0.88, 0.04)));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Select(_ => 2.0)]);
+
+        Assert.Equal(separa, rotulos[20] != rotulos[21]);
+        Assert.Equal(!separa, lista[rotulos[21]].Feminino);
+    }
+
+    [Theory]
     [InlineData(152, 3)] // o grito "All right, all right, all right." da Kelly, na cena dela: mesma voz
     [InlineData(50, 4)] // longe da cena: outro personagem pequeno
     public void Personagens_pequenos_parecidos_da_mesma_cena_viram_um(double inicioGrito, int personagens)

@@ -122,6 +122,14 @@ internal static class Falantes
     /// </summary>
     internal const double SeparacaoGenero = 0.28;
 
+    /// <summary>
+    /// O mesmo limite para o grupo de só duas falas, uma de cada gênero: não há maioria que diga qual leitura errou, e a
+    /// semelhança de um par só é ruidosa. No Derry (10 min), "Those yellow eyes." (homem sussurrando, 6:55) ficou com "You gotta
+    /// be kidding me." (mulher, 0:18) por 0,30 e ganhou voz de mulher. Não vale para os grupos maiores: com 0,33 em todos, o
+    /// velho do Derry perdia falas para um grupo de mulher por uma leitura errada (2026-12-16).
+    /// </summary>
+    internal const double SeparacaoGeneroPar = 0.33;
+
     /// <summary>Número do falante de cada fala e os falantes, em ordem da primeira fala.</summary>
     /// <param name="impressoes">Impressão de cada fala, na ordem.</param>
     /// <param name="duracoes">Duração de cada fala (segundos).</param>
@@ -385,7 +393,7 @@ internal static class Falantes
             var baixas = comModelo
                 ? grupo.Where(i => duracoes[i] >= DuracaoMinima && impressoes[i].Genero is { Homem: >= ChanceClara }).ToList()
                 : grupo.Where(i => impressoes[i].F0 is { } f && f is >= TomMinimo and <= TomBaixo).ToList();
-            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= SeparacaoGenero)
+            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= (grupo.Count == 2 ? SeparacaoGeneroPar : SeparacaoGenero))
             {
                 continue;
             }
