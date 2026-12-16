@@ -655,7 +655,8 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      gravar, a lib separa a voz do ator da música e usa a trilha só com a voz dublada, recorta cada fala nas duas (com
      0,15 s antes e depois) e mede no próprio áudio: naturalidade (UTMOS, serviço `avaliador`), faixa de tom, faixa de
      intensidade e pausas da dublada e do ator; gênero e timbre da voz (modelos do `dublador`); o que a voz diz (Whisper,
-     no Speaches) contra o texto; e se o texto dublado tem o sentido do original (`gemma3:12b`, só texto). Daí saem
+     no Speaches) contra o texto; e se o texto dublado tem o sentido do original (`gemma3:12b`, só texto; a frase dividida em partes é
+     conferida inteira). Daí saem
      notas de 0 a 10 em naturalidade, entonação e intensidade (comparadas com o ator, com folga para a diferença entre
      os idiomas), ritmo e pausas, ausência de monotonia, fidelidade e qualidade geral, mais os problemas achados e se há
      problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
@@ -825,6 +826,9 @@ O JSON (contrato estável; ler com `JsonTranscricao.LerAsync`):
   `InfoArquivo.Faixa`). Num filme com faixa original e dublada, diz a qual faixa as frases pertencem. Não aparece em
   JSON gravado antes deste campo (nem em resultado tirado do cache gravado antes dele).
 - Frase = sentença completa (não corta em "Mrs." nem no meio da sentença); `traducao` só quando a saída pede.
+  Palavra comum do inglês com maiúscula no meio, sem pontuação antes, começa outra frase ("…doing good" | "Is that really
+  how you feel?"): é o Whisper juntando a fala de duas pessoas. Título entre aspas ou colchetes e legenda toda em
+  maiúsculas não são cortados.
   Uma pausa de 1,5 s fecha a frase, a não ser que ela ainda não tenha acabado: com a próxima palavra em minúscula, ou
   a anterior uma palavra de ligação ("I", "and", "just", "the"…; "eu", "e", "mas"…) sem pontuação final, pausas de até
   4 s não fecham ("I" [1,6 s] "never had much faith…" sai numa frase só). Só em transcrição pontuada. Nos Malcolm
@@ -1170,7 +1174,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `KeepAlive` | `10m` | Quanto o Ollama mantém o modelo na memória |
 | `Timeout` | `00:05:00` | Tempo máximo de uma chamada |
 | `CaminhoCachePalavras` | `%LOCALAPPDATA%\Transcritor\cache\palavras.json` | Cache de palavras |
-| `Glossario` | vazio | Termos com tradução fixa (nomes, títulos, termos técnicos), cada um com `Origem` (pt ou en), `Termo` e `Traducao`. Ver abaixo |
+| `Glossario` | vazio na lib; no Cli, "off the record" → "em off" | Termos com tradução fixa (nomes, títulos, termos técnicos), cada um com `Origem` (pt ou en), `Termo` e `Traducao`. Ver abaixo |
 
 Glossário — exemplo no `appsettings.json`:
 ```json
@@ -1185,7 +1189,8 @@ Glossário — exemplo no `appsettings.json`:
   traduz de novo com o termo já trocado no texto; se ainda assim não vier, fica a 1ª tradução.
 - Palavra pedida igual a um termo (ex.: `palavra "Giant Peach"`) devolve a tradução fixa sem chamar o modelo.
 - Mudar o glossário invalida o cache de tradução dos arquivos e das palavras.
-- Por variável de ambiente: `TRANSCRITOR_Transcritor__Traducao__Glossario__0__Termo=Giant Peach` (e `__Origem`, `__Traducao`).
+- Por variável de ambiente: `TRANSCRITOR_Transcritor__Traducao__Glossario__1__Termo=Giant Peach` (e `__Origem`, `__Traducao`;
+  o índice 0 é o termo que já vem no `appsettings.json` do Cli).
 
 **`Transcritor:TempoReal`**
 

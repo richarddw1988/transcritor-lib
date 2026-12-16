@@ -348,3 +348,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   maiúsculas ou interjeição. Antes de mexer na voz, dê ao Whisper a escolha entre o texto certo, o que ele ouviu e outras falas.
 - **Compare versões com o mesmo critério e a mesma trilha:** reavalie as duas com `avaliar-dublagem`; a queda de 48 para 29 graves
   era quase toda da régua, e o ganho da voz foi de 48 para 43.
+- **Refaça a transcrição antes de caçar erro de tradução** (2026-12-16): 5 das 14 falas sem sentido vinham de um JSON de
+  16 dias antes, que a lib atual já transcreve certo. O JSON ao lado da mídia não diz com que versão foi feito.
+- A avaliação que a `dublar` grava usa a voz antes da mixagem; a da `avaliar-dublagem`, a voz separada do filme. As contagens
+  de graves das duas não se comparam (a mesma versão deu 35 e 43).

@@ -12,6 +12,8 @@ namespace Transcritor.Arquivo;
 /// <item>Termina também numa pausa longa (<see cref="PausaQueFechaFrase"/>), para fala sem pontuação; mas não quando a
 /// frase ainda não acabou: a próxima palavra em minúscula, ou a anterior uma palavra de ligação sem pontuação final ("I" [1,6 s] "never had much faith…", "Just" [3,2 s] "so you know…"), a pausa de até
 /// <see cref="PausaQueNaoFechaFraseAberta"/> não fecha (só em transcrição pontuada).</item>
+/// <item>Termina antes de palavra comum do inglês com maiúscula no meio da frase, sem pontuação antes ("…doing good" |
+/// "Is that really how you feel?"): o Whisper juntou as falas de duas pessoas (<see cref="FalaColada"/>).</item>
 /// <item>Termina onde muda a origem das palavras: as do reconhecimento têm confiança, as que vieram do texto de uma
 /// legenda (<c>OpcoesArquivo.UsarLegenda</c>) não; a legenda é outra fala ("I think so he put in for a leave" + "Towel!"
 /// saía como uma frase só).</item>
@@ -27,7 +29,7 @@ namespace Transcritor.Arquivo;
 internal static class MontadorFrases
 {
     /// <summary>Muda quando a regra de montagem muda; entra na chave do cache.</summary>
-    public const int Versao = 9;
+    public const int Versao = 10;
 
     public static readonly TimeSpan PausaQueFechaFrase = TimeSpan.FromSeconds(1.5);
     public static readonly TimeSpan DuracaoMaxima = TimeSpan.FromSeconds(30);
@@ -51,6 +53,18 @@ internal static class MontadorFrases
         // português
         "eu", "e", "mas", "então", "só", "o", "os", "as", "um", "uma", "de", "do", "da", "dos", "das", "em", "no", "na",
         "que", "se", "com", "por", "para", "pra", "meu", "minha", "porque", "é",
+    };
+
+    /// <summary>
+    /// Palavras do inglês que só levam maiúscula no começo da frase. Sem "I", artigos e preposições, que aparecem em
+    /// nomes e títulos.
+    /// </summary>
+    private static readonly HashSet<string> SoNoComeco = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "he", "she", "it", "we", "you", "they", "this", "that", "is", "are", "was", "do", "does", "did", "can", "could",
+        "will", "would", "should", "have", "has", "what", "why", "how", "where", "when", "who", "no", "yes", "not", "but", "so",
+        "if", "because", "well", "okay", "there", "here", "he's", "she's", "it's", "we're", "you're", "they're", "that's",
+        "what's", "don't",
     };
 
     private static readonly char[] PontuacaoFinal = ['.', '?', '!', '…'];
@@ -140,7 +154,8 @@ internal static class MontadorFrases
                 || TerminaSentenca(palavra.Texto, proxima.Texto)
                 || (proxima.Inicio - palavra.Fim >= PausaQueFechaFrase.TotalSeconds
                     && !(pontuada && FraseAberta(palavra.Texto, proxima.Texto, proxima.Inicio - palavra.Fim)))
-                || (palavra.Confianca is null) != (proxima.Confianca is null);
+                || (palavra.Confianca is null) != (proxima.Confianca is null)
+                || FalaColada(atual, proxima.Texto);
 
             // "Chapter" [pausa] "Three It was...": o número fica com o título, e o título fecha a frase.
             if (proxima is not null && atual.Count == 1 && EPalavraTitulo(palavra.Texto) && ENumero(proxima.Texto))
@@ -160,6 +175,29 @@ internal static class MontadorFrases
         }
 
         return frases;
+    }
+
+    /// <summary>
+    /// <paramref name="proxima"/> começa outra fala, colada pelo Whisper na de <paramref name="atual"/> sem pontuação: no
+    /// Superman, "…good I don't know doing good Is that really how you feel?" são duas pessoas, e a tradução perdia a
+    /// pergunta. Nas 27 transcrições guardadas (6.020 frases, com repetição de mídia) a maiúscula no meio é quase sempre
+    /// isso. Ficam de fora a fala toda em maiúsculas (legenda), o trecho entre aspas ou colchetes (título de música), a
+    /// palavra repetida ("that That") e a fala de uma palavra só antes ("I" [1,2 s] "Can").
+    /// </summary>
+    internal static bool FalaColada(IReadOnlyList<Palavra> atual, string proxima)
+    {
+        static string Limpa(string t) => t.Trim().Trim('"', '\'', '(', ')', '“', '”', '‘', '’', '.', ',', '?', '!', '…', ':', ';').Replace('’', '\'');
+        if (atual.Count < 2 || proxima.Length == 0 || !char.IsUpper(proxima[0]) || !SoNoComeco.Contains(Limpa(proxima)))
+        {
+            return false;
+        }
+
+        var anterior = atual[^1].Texto;
+        return anterior.Length > 0 && char.IsLetterOrDigit(anterior[^1])
+            && !string.Equals(Limpa(anterior), Limpa(proxima), StringComparison.OrdinalIgnoreCase)
+            && (proxima.Count(char.IsLetter) < 2 || proxima.Any(char.IsLower))
+            && atual.Any(p => p.Texto.Any(char.IsLower))
+            && !atual.Any(p => p.Texto.StartsWith('[') || p.Texto.StartsWith('♪') || p.Texto.TrimStart('(').StartsWith('"') || p.Texto.StartsWith('“'));
     }
 
     private static bool TerminaEmPontuacaoFinal(string texto)
