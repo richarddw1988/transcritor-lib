@@ -684,8 +684,13 @@ internal static partial class RevisaoTraducao
         }
 
         saida = Obrigado().Replace(saida, m => m.Groups[1].Value + "brigad" + (f ? "a" : "o") + m.Groups[2].Value);
-        return DeQuemFala().Replace(saida, m => m.Groups[1].Value + m.Groups[2].Value + (f ? "a" : "o"));
+        saida = DeQuemFala().Replace(saida, m => m.Groups[1].Value + m.Groups[2].Value + (f ? "a" : "o"));
+        return f && ouvinteFeminino ? NosDois().Replace(saida, "$1 duas") : saida;
     }
+
+    /// <summary>"Nós dois" dito por uma mulher a outra é "nós duas" ("The two of us, then.", Derry, 0:26).</summary>
+    [GeneratedRegex(@"\b(nós) dois\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NosDois();
 
     private static bool Terminacao(string palavra) => palavra.EndsWith('a') || palavra.EndsWith("as", StringComparison.Ordinal);
 
