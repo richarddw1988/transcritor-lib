@@ -58,6 +58,7 @@ o clone, porque o projeto do compose tem nome fixo). Deve terminar com "Ambiente
 | Medir a atuação do ator (tom, volume, ênfase, pausas, ritmo; mapa de atuação) | `transferir-prosodia` (`juiz.perfil_ator`, `conjunto_atuacao.py`, `bancada_atuacao.py`; na lib, `MapaDeAtuacao`) |
 | Avaliar a emoção da dublagem sem ouvir (contra a dublagem profissional da mesma fala; por palavra, contra o ator) | `avaliar-dublagem` (`scripts/juiz_emocao.py`, `--palavras`) |
 | Tradução/adaptação para a dublagem: gênero de quem fala e de quem ouve, ênfase, sílabas por trecho, testar outro LLM ou instrução | `avaliar-dublagem` (`scripts/traducao_medida.py`) |
+| Mandar um antes/depois da nossa dublagem (sempre em pacote: original inglês + profissional, nossa antes + depois, prompt com mapa) | `avaliar-dublagem` (`scripts/pacote_antes_depois.py`) |
 | Mandar qualquer coisa para o usuário ouvir e escolher | `pagina-escuta-cega` (só depois do juiz) |
 | Treinar/medir adaptador de emoção, curva ou ritmo do OmniVoice | `treinar-voz-emocao` |
 | Antes de pôr a GPU para trabalhar (serviço, treino, dublagem, medição) | `gpu-compartilhada` |
