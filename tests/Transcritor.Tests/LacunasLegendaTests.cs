@@ -340,6 +340,70 @@ public sealed class LacunasLegendaTests
     }
 
     [Fact]
+    public void Virgula_so_do_Whisper_sai_e_a_da_legenda_fica()
+    {
+        // Derry, 9:21: com a vírgula virou "A raiz, ele tava fumando.".
+        ItemLegenda[] itens = [new(1, 560.0, 562.4, ["What are you doing?", "The root he was smoking."]), new(2, 563.0, 565.0, ["Well, I know."])];
+        Palavra[] palavras =
+        [
+            new(" What", 560.0, 560.2, 0.9), new(" are", 560.2, 560.3, 0.9), new(" you", 560.3, 560.4, 0.9), new(" doing?", 560.4, 560.8, 0.9),
+            new(" The", 561.0, 561.1, 0.9), new(" root,", 561.1, 561.4, 0.48), new(" he", 561.4, 561.5, 0.9), new(" was", 561.5, 561.7, 0.9),
+            new(" smoking.", 561.7, 562.2, 0.9), new(" Well,", 563.1, 563.4, 0.9), new(" I", 563.4, 563.5, 0.9), new(" know.", 563.5, 563.9, 0.9),
+        ];
+
+        Assert.Equal(
+            " What are you doing? The root he was smoking. Well, I know.",
+            string.Concat(LacunasLegenda.Corrigir(itens, palavras).Select(p => p.Texto)));
+    }
+
+    [Fact]
+    public void Comeco_errado_de_fala_curta_fica_com_o_da_legenda()
+    {
+        ItemLegenda[] itens = [new(1, 74.908, 75.993, ["The Western Wood."])];
+        Palavra[] palavras = [new(" It's", 74.9, 75.1, 0.565), new(" a", 75.1, 75.15, 0.927), new(" western", 75.15, 75.32, 0.609), new(" wood.", 75.32, 75.78, 0.984)];
+
+        Assert.Equal(" The western wood.", string.Concat(LacunasLegenda.Corrigir(itens, palavras).Select(p => p.Texto)));
+
+        // Ouvido com confiança: fica o do Whisper.
+        Palavra[] certas = [new(" The", 60, 60.2, 0.95), new(" end.", 60.2, 60.5, 0.95), .. palavras.Select(p => p with { Confianca = 0.95 })];
+        Assert.Equal(certas, LacunasLegenda.Corrigir(itens, certas));
+    }
+
+    [Fact]
+    public void Frase_que_a_legenda_nao_tem_sai_se_e_inventada_ou_copia_da_vizinha()
+    {
+        // Derry, 6:29 e 6:48: "Eles, eu não quero." e "Como abelhas em fila." eram dublados.
+        ItemLegenda[] itens =
+        [
+            new(1, 389.18, 390.181, ["By one."]), new(2, 391.308, 392.309, ["By one."]),
+            new(3, 405.655, 407.657, ["pierced the men through their heads."]), new(4, 409.868, 411.369, ["Just like stringing beads."]),
+        ];
+        Palavra[] palavras =
+        [
+            new(" By", 389.13, 389.28, 0.989), new(" one.", 389.28, 389.6, 0.998),
+            new(" They", 389.84, 390.06, 0.629), new(" I", 390.88, 391.38, 0.144), new(" don't", 391.38, 391.6, 0.755), new(" want.", 391.6, 391.7, 0.896),
+            new(" By", 391.9, 392.0, 0.9), new(" one.", 392.0, 392.3, 0.9),
+            new(" Like", 407.94, 408.19, 0.801), new(" stringy", 410.08, 410.68, 0.712), new(" bees.", 410.68, 410.8, 0.424),
+            new(" Just", 410.84, 410.9, 0.9), new(" like", 410.9, 411.0, 0.9), new(" stringing", 411.0, 411.2, 0.9), new(" beads.", 411.2, 411.36, 0.9),
+        ];
+
+        Assert.Equal(" By one. By one. Just like stringing beads.", string.Concat(LacunasLegenda.Corrigir(itens, palavras).Select(p => p.Texto)));
+    }
+
+    [Fact]
+    public void Palavra_repetida_que_a_legenda_resume_fica()
+    {
+        ItemLegenda[] itens = [new(1, 10, 11, ["Marry me?"]), new(2, 11.2, 12, ["No!"])];
+        Palavra[] palavras =
+        [
+            new(" Marry", 10, 10.3, 0.9), new(" me?", 10.3, 10.6, 0.9), new(" No!", 11.2, 11.4, 0.9),
+            new(" No.", 11.5, 11.7, 0.84), new(" No.", 11.8, 11.9, 0.35), new(" No.", 12.0, 12.2, 0.4),
+        ];
+
+        Assert.Equal(palavras, LacunasLegenda.Corrigir(itens, palavras));
+    }
+
+    [Fact]
     public void Palavra_solta_do_Whisper_longe_da_fala_da_lugar_a_da_legenda()
     {
         // Derry: "Hey," em 541,9 (canal central mudo) e "what's wrong?" em 545,0; a legenda põe "Hey, what's wrong?" em 544,9.

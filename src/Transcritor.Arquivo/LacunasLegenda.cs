@@ -15,13 +15,19 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 11;
+    public const int Versao = 12;
 
     /// <summary>
     /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
     /// antes de "Well," virou "Você: Bem," e 1,5 s de silêncio na dublagem.
     /// </summary>
     public const double ConfiancaInventada = 0.3;
+
+    /// <summary>Confiança média abaixo da qual sai a frase de 3 palavras ou mais que nenhuma legenda tem.</summary>
+    public const double ConfiancaFraseInventada = 0.65;
+
+    /// <summary>Confiança de cada palavra abaixo da qual sai a frase que é cópia malfeita da legenda ao lado, já ouvida inteira.</summary>
+    public const double ConfiancaCopia = 0.85;
 
     /// <summary>Maior número de palavras, de cada lado, em que a legenda troca o que o Whisper ouviu.</summary>
     public const int TrocaMaxima = 3;
@@ -314,6 +320,11 @@ internal static class LacunasLegenda
 
         var saida = palavras.Cast<Palavra?>().ToArray();
         TirarInventadas(palavras, ordenados, saida);
+        if (TirarFrasesForaDaLegenda(palavras, ordenados) is { } semFrases && semFrases.Count < palavras.Count)
+        {
+            return Corrigir(itens, semFrases);
+        }
+
         var ouvidas = new HashSet<string>(palavras.Select(p => string.Concat(Normalizar(p.Texto))), StringComparer.Ordinal);
         for (var b = 0; b < palavrasPorBloco.Count; b++)
         {
@@ -363,6 +374,57 @@ internal static class LacunasLegenda
                 }
             }
         }
+    }
+
+    private static bool FechaSentenca(string texto) => texto.TrimEnd().TrimEnd('"', '\'', '”', '’') is { Length: > 0 } t && ".?!…".Contains(t[^1], StringComparison.Ordinal);
+
+    /// <summary>
+    /// Tira a frase inteira do Whisper que a legenda não tem: a inventada com pouca confiança ("They I don't want." no meio
+    /// de "By one.", Derry, 6:29) e a cópia malfeita da fala ao lado, que a legenda só tem uma vez ("Like stringy bees. Just
+    /// like stringing beads.", Derry, 6:48). Palavra repetida ("No. No. No.") fica: a legenda costuma resumir a repetição.
+    /// </summary>
+    private static List<Palavra> TirarFrasesForaDaLegenda(IReadOnlyList<Palavra> palavras, IReadOnlyList<ItemLegenda> itens)
+    {
+        var frases = new List<List<Palavra>> { new() };
+        foreach (var p in palavras)
+        {
+            frases[^1].Add(p);
+            if (FechaSentenca(p.Texto))
+            {
+                frases.Add([]);
+            }
+        }
+
+        frases.RemoveAll(f => f.Count == 0);
+        static string Chave(IEnumerable<Palavra> f) => string.Concat(Normalizar(string.Concat(f.Select(p => p.Texto))));
+        var daLegenda = itens.Select(i => (i.Inicio, i.Fim, Palavras: Normalizar(LegendaSrt.TextoFalado(i)).ToList())).ToList();
+
+        bool ForaDaLegenda(int k)
+        {
+            var f = frases[k];
+            if (f.Count is < 3 or > TrocaLongaMaxima || f.Any(p => p.Confianca is null))
+            {
+                return false;
+            }
+
+            var chaves = f.SelectMany(p => Normalizar(p.Texto)).ToHashSet(StringComparer.Ordinal);
+            var perto = daLegenda.Where(i => i.Inicio < f[^1].Fim + Folga && i.Fim > f[0].Inicio - Folga).SelectMany(i => i.Palavras);
+            if (chaves.Count >= 3 && !perto.Any(chaves.Contains)
+                && f.Any(p => p.Confianca < ConfiancaInventada) && f.Average(p => p.Confianca!.Value) < ConfiancaFraseInventada)
+            {
+                return true;
+            }
+
+            var chave = Chave(f);
+            return f.All(p => p.Confianca < ConfiancaCopia)
+                && new[] { k - 1, k + 1 }.Where(v => v >= 0 && v < frases.Count).Any(v => Chave(frases[v]) is var vizinha && vizinha != chave
+                    && Parecidas(chave, vizinha)
+                    && daLegenda.Any(i => i.Inicio < frases[v][^1].Fim + Folga && i.Fim > frases[v][0].Inicio - Folga && string.Concat(i.Palavras) == vizinha)
+                    && !daLegenda.Any(i => i.Inicio < f[^1].Fim + Folga && i.Fim > f[0].Inicio - Folga && string.Concat(i.Palavras) != vizinha
+                        && Parecidas(chave, string.Concat(i.Palavras))));
+        }
+
+        return [.. frases.Where((_, k) => !ForaDaLegenda(k)).SelectMany(f => f)];
     }
 
     private readonly record struct PalavraLegenda(string Texto, string Chave, int Item);
@@ -445,6 +507,32 @@ internal static class LacunasLegenda
             && legenda[soLegenda[0] - 1].Item == legenda[soLegenda[^1] + 1].Item
             && Math.Abs(soWhisper.Count - soLegenda.Count) <= 1;
 
+        // Começo errado de uma fala curta que a legenda tem inteira: "It's a western wood." no lugar de "The Western Wood."
+        // (Derry, 1:14) virou "É uma madeira ocidental.".
+        bool ComecoDaFala(List<int> soWhisper, List<int> soLegenda)
+        {
+            var item = legenda[soLegenda[0]].Item;
+            var daLegenda = Enumerable.Range(0, m).Where(j => legenda[j].Item == item).ToList();
+            var resto = daLegenda.Skip(soLegenda.Count).ToList();
+            return daLegenda[0] == soLegenda[0] && soLegenda.All(j => legenda[j].Item == item) && resto.Count >= 2
+                && resto.All(j => pares.Any(p => p.L == j))
+                && (soWhisper[0] == 0 || FechaSentenca(palavras[indices[soWhisper[0] - 1]].Texto))
+                && !soWhisper.Any(i => FechaSentenca(palavras[indices[i]].Texto))
+                && soWhisper.Any(i => palavras[indices[i]].Confianca is < ConfiancaFraseInventada);
+        }
+
+        // Vírgula que só o Whisper pôs no meio de palavras que a legenda escreve seguidas: "The root, he was smoking." no
+        // lugar de "The root he was smoking." (Derry, 9:21) virou "A raiz, ele tava fumando.".
+        for (var k = 0; k + 1 < pares.Count; k++)
+        {
+            var ((w, l), (wSeguinte, lSeguinte)) = (pares[k], pares[k + 1]);
+            if (wSeguinte == w + 1 && lSeguinte == l + 1 && legenda[l].Item == legenda[lSeguinte].Item && char.IsLetterOrDigit(legenda[l].Texto[^1])
+                && palavras[indices[w]] is var comVirgula && comVirgula.Texto.TrimEnd().EndsWith(','))
+            {
+                saida[indices[w]] = comVirgula with { Texto = comVirgula.Texto.TrimEnd()[..^1], Ouvida = comVirgula.Ouvida ?? comVirgula.Texto.Trim() };
+            }
+        }
+
         for (var k = 0; k <= pares.Count; k++)
         {
             var (w0, l0) = k == 0 ? (-1, -1) : pares[k - 1];
@@ -467,7 +555,8 @@ internal static class LacunasLegenda
                 && (soLegenda.Count >= soWhisper.Count
                     || soWhisper.All(i => palavras[indices[i]].Confianca is < ConfiancaInventada)
                     || Parecidas(string.Concat(soWhisper.Select(i => chaves[i])), string.Concat(soLegenda.Select(j => legenda[j].Chave)))
-                    || soLegenda.Any(j => NomeNaoOuvido(legenda[j], ouvidas))))
+                    || soLegenda.Any(j => NomeNaoOuvido(legenda[j], ouvidas))
+                    || ComecoDaFala(soWhisper, soLegenda)))
                 || TrocaLonga(soWhisper, soLegenda))
             {
                 // Cada palavra do Whisper fica com a sua fatia das palavras da legenda; com menos palavras na legenda,
