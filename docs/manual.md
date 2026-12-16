@@ -523,7 +523,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      curta escrita na mesma legenda que uma longa, sem travessão de diálogo, fica com o personagem da longa ("I'm
      happy," junto de "I'm successful,"); sem longa, as curtas da mesma legenda ficam juntas ("Trauma averted. Thank
      you."). Com os personagens, o gênero da tradução concorda: a forma dos dois gêneros ("tê-lo(a)", "Ele/Ela") vira a
-     de quem ouve (o personagem da fala vizinha de outro personagem) e "obrigado" vira o de quem fala. O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
+     de quem ouve (o personagem da fala vizinha de outro personagem) e "obrigado" e o adjetivo depois de "tô", "estou", "sou" ou "fiquei" ("Tô curiosa.") viram o de quem fala. O relatório traz o personagem de cada fala (`falante`). Um grupo pequeno (menos de 5% das falas) só vai para um
      personagem maior se for parecido (semelhança 0,15) e da mesma cena (a menos de 60 s de uma fala dele); longe dela
      precisa de 0,25, senão fica com voz própria (no Malcolm a entrevistadora do início ia para a filha, 9 min depois). No AMI (400 trechos, 11 pessoas) saíram 11 grupos, 99,5% das
      falas na pessoa certa e o gênero certo nas 11; `--voz-por-personagem` força, `--uma-voz` desliga. A mesma pessoa

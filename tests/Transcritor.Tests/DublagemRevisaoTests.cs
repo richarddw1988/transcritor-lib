@@ -61,6 +61,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("I don't want to go.", "Eu não quero ir.", "Quero ir.")]
     [InlineData("We did it.", "A gente conseguiu.", "Consegui.")]
     [InlineData("I told her.", "Eu contei para ela.", "Você contou para ela.")]
+    [InlineData("The root, he was smoking.", "A raiz, ele tava fumando.", "A raiz fumava.")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
         Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -72,6 +73,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("Você sabe que eu não vou.", "Cê sabe que não vou.")]
     [InlineData("Nós vamos conseguir.", "A gente consegue.")]
     [InlineData("Eu nunca disse isso.", "Não disse isso.")]
+    [InlineData("Olha, ele disse que não vem.", "Disse que não vem.")]
     [InlineData("Ela quebrou meu celular.", "Quebrou meu celular.")]
     [InlineData("O senhor está me ouvindo?", "Está me ouvindo?")]
     [InlineData("Você quer saber como eu fiz isso?", "Quer saber como fiz?")]
@@ -135,6 +137,13 @@ public sealed class DublagemRevisaoTests
     [InlineData("Obrigado.", false, true, "Obrigada.")] // a Kelly agradecendo
     [InlineData("Muito obrigada!", false, false, "Muito obrigado!")]
     [InlineData("Obrigado.", false, null, "Obrigado.")]
+    [InlineData("Tô curioso.", false, true, "Tô curiosa.")] // Derry, 9:25
+    [InlineData("Eu tô muito cansada.", true, false, "Eu tô muito cansado.")]
+    [InlineData("Fiquei preocupado.", false, true, "Fiquei preocupada.")]
+    [InlineData("Tô curioso.", false, null, "Tô curioso.")]
+    [InlineData("Sou soldado.", false, true, "Sou soldado.")]
+    [InlineData("Ele tá cansado.", false, true, "Ele tá cansado.")]
+    [InlineData("Tô sendo sincera com todo mundo.", false, false, "Tô sendo sincera com todo mundo.")]
     public void Genero_de_quem_ouve_e_de_quem_fala(string texto, bool ouvinteFeminino, bool? falanteFeminino, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Generos(texto, ouvinteFeminino, falanteFeminino));
 
