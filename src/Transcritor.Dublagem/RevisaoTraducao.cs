@@ -501,6 +501,11 @@ internal static partial class RevisaoTraducao
             problemas.Add($"tirou \"{topico.Groups[1].Value}\" e trocou quem faz a ação");
         }
 
+        if (TirouOVerbo(completa, curta))
+        {
+            problemas.Add("deixou a frase sem verbo");
+        }
+
         // "Tô curiosa." → "Curiosa." (Derry, 9:25): sem o verbo, parece falar do outro. Só quando nada mais mudou: das 325
         // curtas aceitas e guardadas em dados/ (2026-12-16), é a única.
         var inteira = Palavras(completa).SkipWhile(p => p == "eu").ToList();
@@ -510,6 +515,25 @@ internal static partial class RevisaoTraducao
         }
 
         return problemas;
+    }
+
+    private static readonly HashSet<string> DeLigacao = new(StringComparer.Ordinal)
+    {
+        "é", "são", "era", "eram", "foi", "será", "tá", "está", "tão", "estão", "tava", "estava", "tem", "têm", "fica",
+    };
+
+    /// <summary>
+    /// A curta só tirou palavras, e uma delas é o verbo que liga o sujeito ao resto: "O acampamento tá perto." → "Acampamento
+    /// perto." (Derry, 3:53), "Onde está o botão?" → "Onde botão?" (Superman). Conta quando sobra palavra dos dois lados do
+    /// verbo; "Isso é engraçado?" → "Engraçado?" e "É verdade." → "Verdade." são jeito de falar e passam.
+    /// </summary>
+    private static bool TirouOVerbo(string completa, string curta)
+    {
+        var todas = Palavras(completa);
+        var sobra = Palavras(curta);
+        var v = todas.FindIndex(DeLigacao.Contains);
+        return v is > 0 and <= 3 && sobra.All(todas.Contains) && !sobra.Any(p => DeLigacao.Contains(p) || VerboEu(p))
+            && todas.Take(v).Any(p => p.Length > 3 && p != "isso" && sobra.Contains(p)) && todas.Skip(v + 1).Any(sobra.Contains);
     }
 
     /// <summary>

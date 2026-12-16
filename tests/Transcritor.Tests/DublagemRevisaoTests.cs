@@ -63,6 +63,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("I told her.", "Eu contei para ela.", "Você contou para ela.")]
     [InlineData("The root, he was smoking.", "A raiz, ele tava fumando.", "A raiz fumava.")]
     [InlineData("I'm curious.", "Tô curiosa.", "Curiosa.")]
+    [InlineData("Camp is near.", "O acampamento tá perto.", "Acampamento perto.")]
+    [InlineData("Where's the button?", "Onde está o botão?", "Onde o botão?")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
         Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -83,6 +85,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("Isso foi fora do assunto.", "Não era pra falar isso.")]
     [InlineData("Eu não tô bravo.", "Não tô bravo.")]
     [InlineData("É, tô parecendo diferente.", "Pareço diferente.")]
+    [InlineData("Isso é engraçado?", "Engraçado?")]
+    [InlineData("É verdade.", "Verdade.")]
+    [InlineData("Onde está o botão?", "Cadê o botão?")]
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
 
