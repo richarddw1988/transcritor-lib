@@ -165,4 +165,12 @@ public sealed class DublagemRevisaoTests
         Assert.Empty(RevisaoTraducao.TermosFaltando(en, pt, "No settings.json, use Claude Sonnet 4.5 no servidor MCP."));
         Assert.Equal(["settings.json", "4.5"], RevisaoTraducao.TermosFaltando(en, pt, "Use o Claude Sonnet no servidor MCP."));
     }
+
+    [Theory]
+    [InlineData("Um...", "Um...", "Hum...")]
+    [InlineData("Uh, um...", "Uh, um...", "Hum...")]
+    [InlineData("One.", "Um.", "Um.")]
+    [InlineData("Um, no.", "Um, não.", "Um, não.")]
+    public void Hesitacao_do_ingles_nao_vira_numeral(string original, string traducao, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.Hesitacao(original, traducao));
 }

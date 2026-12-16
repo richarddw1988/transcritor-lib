@@ -1,7 +1,11 @@
 namespace Transcritor.Dublagem;
 
 /// <summary>Fala a encaixar: onde o original começa e quanto a fala dublada dura no ritmo natural.</summary>
-internal sealed record ItemEncaixe(double Inicio, double Fim, double DuracaoNatural);
+internal sealed record ItemEncaixe(double Inicio, double Fim, double DuracaoNatural)
+{
+    /// <summary>Quem fala; nulo quando não se sabe.</summary>
+    public int? Falante { get; init; }
+}
 
 /// <summary>Onde e com que duração a fala entra na trilha.</summary>
 /// <param name="Inicio">Início na trilha (segundos).</param>
@@ -22,12 +26,26 @@ internal sealed record Encaixe(double Inicio, double Duracao, double Aceleracao,
 /// acelerando até <see cref="OpcoesDublagem.AceleracaoMaxima"/>; se não der, pode invadir a seguinte
 /// em até <see cref="OpcoesDublagem.AtrasoMaximo"/> acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/>; o que
 /// ainda sobra é cortado. Como nenhuma fala passa do início da seguinte + o atraso máximo, a seguinte nunca começa mais
-/// atrasada que isso.
+/// atrasada que isso. Quando a seguinte é de outra pessoa, a fala termina por cima dela em vez de ser cortada
+/// (<see cref="SobreposicaoMaxima"/>), como os atores fizeram no original.
 /// </summary>
 internal static class EncaixeTempo
 {
     /// <summary>Aceleração tão pequena que não vale gerar a fala de novo (não se ouve).</summary>
     internal const double Tolerancia = 1.03;
+
+    /// <summary>
+    /// Quanto do fim da fala pode soar por cima da fala de outra pessoa, depois do atraso máximo, em vez de ser cortado
+    /// (segundos). No Superman, 7 das 8 falas cortadas eram de quem foi interrompido por outra pessoa: "Não sei se é
+    /// crítica." saía "Não sei", "Já é tarde." saía "Já é ta".
+    /// </summary>
+    internal const double SobreposicaoMaxima = 0.6;
+
+    /// <summary>
+    /// Voz mais curta que isto (segundos) não é acelerada se, no ritmo natural, termina antes da fala seguinte: ganha
+    /// menos de 0,1 s e perde a palavra ("Como?" de 0,26 s acelerado para 0,23 s com 0,9 s de silêncio depois).
+    /// </summary>
+    internal const double VozCurta = 0.5;
 
     internal static IReadOnlyList<Encaixe> Calcular(IReadOnlyList<ItemEncaixe> itens, double duracaoTotal, OpcoesDublagem opcoes)
     {
@@ -50,7 +68,11 @@ internal static class EncaixeTempo
             var boca = Math.Min(livre, item.Fim - inicio + opcoes.FolgaFim);
             var razao = boca > 0 ? natural / boca : double.MaxValue;
             Encaixe e;
-            if (boca > 0 && razao >= opcoes.DesaceleracaoMaxima && razao <= opcoes.AceleracaoMaxima)
+            if (natural <= VozCurta && razao > 1 && natural <= livre)
+            {
+                e = new(inicio, natural, 1, false);
+            }
+            else if (boca > 0 && razao >= opcoes.DesaceleracaoMaxima && razao <= opcoes.AceleracaoMaxima)
             {
                 // Termina junto com a boca; tão perto do natural que não se ouve a diferença, fica natural.
                 e = razao is >= 1 / Tolerancia and <= Tolerancia ? new(inicio, natural, 1, false) : new(inicio, boca, razao, false);
@@ -97,10 +119,28 @@ internal static class EncaixeTempo
                 }
             }
 
-            saida.Add(e);
+            // A seguinte começa onde começaria com esta cortada; só o som das duas se cruza.
             fimAnterior = e.Inicio + e.Duracao;
+            if (e.Cortada && e.Duracao > 0 && PodeSobrepor(itens, i, e))
+            {
+                e = e with { Duracao = e.DuracaoGerada, Cortada = false };
+            }
+
+            saida.Add(e);
         }
 
         return saida;
+    }
+
+    /// <summary>O fim da fala cabe por cima da seguinte, de outra pessoa, sem chegar à próxima fala de quem está falando.</summary>
+    private static bool PodeSobrepor(IReadOnlyList<ItemEncaixe> itens, int i, Encaixe e)
+    {
+        if (i + 1 >= itens.Count || itens[i].Falante is not { } quem || itens[i + 1].Falante is not { } outro || quem == outro
+            || e.DuracaoGerada - e.Duracao > SobreposicaoMaxima)
+        {
+            return false;
+        }
+
+        return i + 2 >= itens.Count || e.Inicio + e.DuracaoGerada <= itens[i + 2].Inicio;
     }
 }

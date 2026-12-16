@@ -1,6 +1,6 @@
 # Especificação: modelos de IA usados e testados
 
-Última atualização: 2026-12-15 (adaptador v22, treinado com o alvo no volume certo, vira o padrão da voz da dublagem no lugar do v17, e a lib passa a mandar o nível da fala do ator (`NivelAtor`): nota de emoção 0,23 → 0,33; juiz de emoção validado em 2.046 falas de 13 títulos e com nota por palavra, pelo `faster-whisper-small` na CPU; adaptador v21, que recebe o nível da fala do ator, medido e não adotado; 3 títulos do treino com a voz em inglês desalinhada; Nemotron 3 Nano Omni da API da NVIDIA provado como juiz de áudio e não adotado; juiz de emoção passa a medir ativação e dominância com o WavLM do Odyssey 2024, MIT, no lugar do audeering msp-dim: ator × profissional 0,81 contra 0,73, notas ator 0,66, atual 0,22, v28e 0,18; adaptador v20, treinado com sussurro real, não adotado: 40/66 aprovadas contra 54/66 do v17; sussurro do ator medido na voz separada do fundo; juiz de emoção sem escuta contra a dublagem profissional, `juiz_emocao.py`: a lib segue a interpretação profissional com nota 0,15, 25% do que o ator original segue, e achata a ativação pela metade; bancadas que clonam a própria fala profissional não servem para medir emoção; tom do ator medido até 650 Hz, como no treino da curva; na bancada o v17 não sobe a voz com a curva corrigida; intenção: `gemma3-intencao-v2` em teste, MUStARD++ 0,865 contra 0,786; modelos da API da NVIDIA comparados como rotuladores; em 2026-12-13: fim seco da voz gerada: limite calibrado na dublagem profissional, `EvitarFimSeco` em teste; troca longa do Whisper corrigida pela legenda; sussurro com a voz do próprio personagem, `SussurroDoAtor`, em teste: referência com a interpretação sussurrada e detecção calibrada em legendas para surdos; trava de ideia perdida na fala encurtada e na reescrita, `RevisarNaturalidade` ligada por padrão; emoção lida do áudio do ator: a classe não é confiável, a intensidade e o sussurro sim; em 2026-12-12: naturalidade da tradução completa pelo gemma3:12b, por comparação em pares; fim das falas medido na dublagem profissional; em 2026-12-11: escolha da fala encurtada pela nota de contexto do gemma3:12b: na lib, desligada por padrão; ativação da voz pelo audeering msp-dim: a lib atual acompanha o ator com r 0,48, a v28e com 0,41 e a profissional com 0,82; modelos de áudio para ler a atuação, Qwen-Audio-3.1-Jev-Tiny e MOSS-Audio-4B-Instruct, medidos contra o emotion2vec+ e o gemma3-intencao: não adotados; **Hy-MT3 7B vira o tradutor das frases do arquivo e da dublagem**, no lugar do translategemma:12b: omissões 2/151, 5/163 e 6/145 contra 21, 15 e 16 em MK2, Malcolm e Thunderbolts, preferido às cegas nos três; Hy-MT3 7B medido na tradução do MK2 contra o translategemma:12b, 0,31 s/frase na GPU; Qwen4-35B-A3B em 4 e 3 bits medido em tradução, adaptação, intenção e código, não adotado na lib; conferência do idioma em 3 amostras com a marca da faixa; adaptador v17 vira o padrão da voz da dublagem, no lugar do v7, e a lib passa a mandar a curva do ator; Whisper LoRA não adotado). **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
+Última atualização: 2026-12-15 (conferência da dublagem na versão 6, pelo som; adaptador v22, treinado com o alvo no volume certo, vira o padrão da voz da dublagem no lugar do v17, e a lib passa a mandar o nível da fala do ator (`NivelAtor`): nota de emoção 0,23 → 0,33; juiz de emoção validado em 2.046 falas de 13 títulos e com nota por palavra, pelo `faster-whisper-small` na CPU; adaptador v21, que recebe o nível da fala do ator, medido e não adotado; 3 títulos do treino com a voz em inglês desalinhada; Nemotron 3 Nano Omni da API da NVIDIA provado como juiz de áudio e não adotado; juiz de emoção passa a medir ativação e dominância com o WavLM do Odyssey 2024, MIT, no lugar do audeering msp-dim: ator × profissional 0,81 contra 0,73, notas ator 0,66, atual 0,22, v28e 0,18; adaptador v20, treinado com sussurro real, não adotado: 40/66 aprovadas contra 54/66 do v17; sussurro do ator medido na voz separada do fundo; juiz de emoção sem escuta contra a dublagem profissional, `juiz_emocao.py`: a lib segue a interpretação profissional com nota 0,15, 25% do que o ator original segue, e achata a ativação pela metade; bancadas que clonam a própria fala profissional não servem para medir emoção; tom do ator medido até 650 Hz, como no treino da curva; na bancada o v17 não sobe a voz com a curva corrigida; intenção: `gemma3-intencao-v2` em teste, MUStARD++ 0,865 contra 0,786; modelos da API da NVIDIA comparados como rotuladores; em 2026-12-13: fim seco da voz gerada: limite calibrado na dublagem profissional, `EvitarFimSeco` em teste; troca longa do Whisper corrigida pela legenda; sussurro com a voz do próprio personagem, `SussurroDoAtor`, em teste: referência com a interpretação sussurrada e detecção calibrada em legendas para surdos; trava de ideia perdida na fala encurtada e na reescrita, `RevisarNaturalidade` ligada por padrão; emoção lida do áudio do ator: a classe não é confiável, a intensidade e o sussurro sim; em 2026-12-12: naturalidade da tradução completa pelo gemma3:12b, por comparação em pares; fim das falas medido na dublagem profissional; em 2026-12-11: escolha da fala encurtada pela nota de contexto do gemma3:12b: na lib, desligada por padrão; ativação da voz pelo audeering msp-dim: a lib atual acompanha o ator com r 0,48, a v28e com 0,41 e a profissional com 0,82; modelos de áudio para ler a atuação, Qwen-Audio-3.1-Jev-Tiny e MOSS-Audio-4B-Instruct, medidos contra o emotion2vec+ e o gemma3-intencao: não adotados; **Hy-MT3 7B vira o tradutor das frases do arquivo e da dublagem**, no lugar do translategemma:12b: omissões 2/151, 5/163 e 6/145 contra 21, 15 e 16 em MK2, Malcolm e Thunderbolts, preferido às cegas nos três; Hy-MT3 7B medido na tradução do MK2 contra o translategemma:12b, 0,31 s/frase na GPU; Qwen4-35B-A3B em 4 e 3 bits medido em tradução, adaptação, intenção e código, não adotado na lib; conferência do idioma em 3 amostras com a marca da faixa; adaptador v17 vira o padrão da voz da dublagem, no lugar do v7, e a lib passa a mandar a curva do ator; Whisper LoRA não adotado). **Mantenha este arquivo em dia** sempre que um modelo, uma imagem, um padrão de
 configuração ou uma medição mudar (ver [CLAUDE.md](../CLAUDE.md)). Índice dos treinos feitos aqui (dados, testes, pesos, cópias): [treino.md](treino.md).
 
 Todos os modelos rodam **localmente**, em contêineres Docker, na GPU. Nenhum dado sai da máquina (também a avaliação da
@@ -2054,7 +2054,7 @@ precisaria de notas humanas que não existem.
 
 Como a lib mede (manual, 4.10, item 8; [dublagem.md](dublagem.md)): a voz do ator vem separada da música pelo Demucs, e a
 dublada é a trilha só com a voz que o `dublar` guarda. Cada fala vai como dois trechos de 16 kHz (0,15 s antes e
-depois). Notas (`CriterioAvaliacao`, versão 5, com o aviso "fim seco", que não reprova; só informativas, a liberação é pelos problemas graves):
+depois). Notas (`CriterioAvaliacao`, versão 6, com o aviso "fim seco", que não reprova; só informativas, a liberação é pelos problemas graves):
 
 | Nota | Medida | Regra |
 |---|---|---|
@@ -2063,13 +2063,37 @@ depois). Notas (`CriterioAvaliacao`, versão 5, com o aviso "fim seco", que não
 | Intensidade | faixa de intensidade (p90 − p10, dB) | o mesmo, com esperado entre 3 e 10 dB |
 | Sem monotonia | faixa de tom da própria fala | 1 semitom = 0, 3 semitons = 10 |
 | Ritmo | sílabas por segundo, aceleração do encaixe, maior pausa | 10, menos 3 por sílaba/s fora de 3,5–7,5, 20 por ponto de aceleração acima de 1,15, 5 por segundo de pausa acima de 0,7 s (ou da do ator + 0,4) |
-| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2; versão 4 (2026-12-04): palavra de 6 letras ou mais ouvida com outro acento ("delegácia" no lugar de "delegacia", v34, 3:05; o chrF dava 10) limita a 4 e é grave. Nas 12 dublagens do Malcolm guardadas acha só essa e "ultrapássemos" (7:41), nenhum homógrafo |
+| Fidelidade | chrF entre o que o Whisper ouviu e o texto (versão 2: sem formas faladas e nomes próprios); sentido pelo `gemma3:12b` | 0,4 = 0, 0,9 = 10; sentido trocado limita a 2; versão 4 (2026-12-04): palavra de 6 letras ou mais ouvida com outro acento ("delegácia" no lugar de "delegacia", v34, 3:05; o chrF dava 10) limita a 4 e é grave. Nas 12 dublagens do Malcolm guardadas acha só essa e "ultrapássemos" (7:41), nenhum homógrafo; versão 6 (2026-12-15): compara também pelo som, com os nomes, e vale a maior das duas |
 | Emoção, ênfase | — | sem nota (sem modelo validado) |
 | Geral | média das notas medidas acima | — |
 
 Fala com menos de 0,8 s de voz fica sem entonação, intensidade e monotonia. Problema grave: sentido trocado, chrF < 0,5,
 gênero trocado (chance ≥ 0,75 de um lado e ≤ 0,25 do outro), timbre com semelhança < 0,45 com as outras falas do
 personagem, fala cortada ou acelerada 1,4×.
+
+**Critério versão 6 e fala interrompida (2026-12-15).** Das 19 falas em que "a voz não diz o texto" (v22, 10 min de Derry e
+10 de Superman), 14 eram erro da conferência e 5 da voz, pela prova de múltipla escolha com o `large-v3` (o texto certo, o
+ouvido e até 30 outros) e pela leitura caso a caso:
+
+- **Da conferência:** grafia de um mesmo som ("Kwai"/"Quai", "kryptoniano"/"Kriptoniano"), título em maiúsculas lido
+  como nome próprio ("Os Homens Pelas Cabeças" dava 0,03), interjeição ("Ah."/"Hã?"). Agora a comparação também é feita
+  pelo som. Nas 686 falas do v17 e do v22, as abaixo de 0,5 caem de 36 para 13. Trocando de propósito a voz de uma fala
+  pelo texto de outra (67.106 pares), 91 passam (62 no chrF simples), quase todas com as mesmas palavras ("Vamos
+  embora." × "Vamos.").
+- **Da voz:** 2 eram cortadas por quem interrompe e 3 são palavra solta de 0,2 a 0,7 s ("Como?", "Hum?", e "Um...", que
+  era a hesitação do inglês lida como numeral e virou "Hum...").
+
+| 20 min (343 falas) | Antes | Depois |
+|---|---|---|
+| Falas cortadas no fim | 8 | 3 |
+| Graves na avaliação da própria `dublar` | 48 | 29 (recalculado com o critério final; a rodada deu 35) |
+| Graves com o mesmo critério nas duas, na voz separada da mistura | 48 | 43 |
+
+A segunda linha é quase toda correção da conferência; a terceira é o ganho da voz. Continuam erradas: "Não sei se é
+crítica." (0:07, sobra mais do que cabe por cima da seguinte), "Como?" (0:24) e "Hum?" (3:55). "Onde?" (4:50) segue marcada,
+mas na múltipla escolha o texto certo ficou em primeiro.
+Nada mais mudou: nota de emoção 0,33 nas duas (diferença +0,001; IC 90% −0,001 a 0,003), furos 15 e 14, atraso médio 0,03 e
+0,08 s, volume e tom iguais. Por palavra, não medido.
 
 **Calibração no PC (2026-11-29, critério versão 1; as mesmas versões do teste do Qwen).**
 

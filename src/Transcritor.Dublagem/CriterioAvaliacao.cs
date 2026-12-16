@@ -15,7 +15,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 5;
+    internal const int Versao = 6;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -268,15 +268,26 @@ internal static partial class CriterioAvaliacao
     /// Quanto o que o Whisper ouviu bate com o texto (<see cref="Chrf"/>), sem contar o que não é erro da voz: as formas
     /// faladas que o Whisper escreve por extenso ("tá" → "está", "pra" → "para") e os nomes próprios, que ele escreve de
     /// outro jeito (na v21 do Malcolm: "Elizabeth" → "Elisabeto", "Annette" → "a NET", "Huge Mart" → "Udmart"). Nome é a
-    /// palavra com maiúscula fora do começo da frase, nos dois textos.
+    /// palavra com maiúscula fora do começo da frase, nos dois textos. Também não conta a grafia de um mesmo som
+    /// (<see cref="Som"/>: "Kwai" e "Quai", "kryptoniano" e "Kriptoniano"), o título que o Whisper escreve todo com
+    /// maiúsculas ("Os Homens Pelas Cabeças") nem a interjeição escrita de outro jeito ("Ah." e "Hã?").
     /// </summary>
     internal static double Concordancia(string ouvido, string texto)
     {
         ArgumentNullException.ThrowIfNull(ouvido);
         ArgumentNullException.ThrowIfNull(texto);
-        return Chrf(Normalizar(ouvido), Normalizar(texto));
+        var (o, t) = (Som(Normalizar(ouvido, true)), Som(Normalizar(texto, true)));
+        var escrita = Chrf(Normalizar(ouvido, false), Normalizar(texto, false));
+        if (Interjeicoes.Contains(o) && Interjeicoes.Contains(t))
+        {
+            return 1;
+        }
 
-        static string Normalizar(string t)
+        // Palavra de até 4 letras cabe por acaso dentro de outra fala ("Bom dia" tem o "ondi" de "Onde"): só vale inteira.
+        string Junto(string s) => s.Replace(" ", string.Empty, StringComparison.Ordinal);
+        return Junto(t).Length > 4 || Junto(o) == Junto(t) ? Math.Max(escrita, Chrf(o, t)) : escrita;
+
+        static string Normalizar(string t, bool comNomes)
         {
             var palavras = new List<string>();
             var inicioFrase = true;
@@ -285,7 +296,7 @@ internal static partial class CriterioAvaliacao
                 var palavra = SemPontuacao().Replace(bruta, string.Empty);
                 var nome = !inicioFrase && palavra.Length > 0 && char.IsUpper(palavra[0]);
                 inicioFrase = bruta.EndsWith('.') || bruta.EndsWith('!') || bruta.EndsWith('?') || bruta.EndsWith('…');
-                if (palavra.Length == 0 || nome)
+                if (palavra.Length == 0 || (nome && !comNomes))
                 {
                     continue;
                 }
@@ -297,6 +308,48 @@ internal static partial class CriterioAvaliacao
             return string.Join(' ', palavras);
         }
     }
+
+    /// <summary>Interjeições de uma sílaba, já pelo som (<see cref="Som"/>): entre elas a grafia do Whisper é sorte.</summary>
+    private static readonly HashSet<string> Interjeicoes = new(StringComparer.Ordinal) { "a", "an", "e", "en", "i", "o", "u", "un", "on" };
+
+    /// <summary>
+    /// O texto pelo som aproximado do português, sem acento: "k", "qu" e "c" iguais, "w" = "u", "y" = "i", "h" mudo, letra
+    /// dobrada uma vez, "m" no fim = "n", e "o"/"e" no fim da palavra = "u"/"i". O acento trocado é de <see cref="AcentoTrocado"/>.
+    /// </summary>
+    internal static string Som(string texto)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        return string.Join(' ', texto.ToLowerInvariant().Replace("ã", "an", StringComparison.Ordinal).Replace("ç", "ss", StringComparison.Ordinal)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Palavra).Where(p => p.Length > 0));
+
+        static string Palavra(string bruta)
+        {
+            var p = string.Concat(PalavrasSemAcento(bruta));
+            p = QuE().Replace(p, "k").Replace("qu", "ku", StringComparison.Ordinal).Replace("ch", "x", StringComparison.Ordinal)
+                .Replace("ph", "f", StringComparison.Ordinal);
+            p = CSuave().Replace(p, "s").Replace('c', 'k').Replace('w', 'u').Replace('y', 'i');
+            p = HMudo().Replace(p, string.Empty);
+            p = Dobrada().Replace(p, "$1");
+            if (p.EndsWith('m'))
+            {
+                p = p[..^1] + "n";
+            }
+
+            return p.Length < 2 ? (p == "o" ? "u" : p) : p[^1] switch { 'o' => p[..^1] + "u", 'e' => p[..^1] + "i", _ => p };
+        }
+    }
+
+    [GeneratedRegex("qu(?=[ei])")]
+    private static partial Regex QuE();
+
+    [GeneratedRegex("c(?=[ei])")]
+    private static partial Regex CSuave();
+
+    [GeneratedRegex("(?<![ln])h")]
+    private static partial Regex HMudo();
+
+    [GeneratedRegex(@"(.)\1+")]
+    private static partial Regex Dobrada();
 
     /// <summary>Palavra mais curta que isto (letras) não entra em <see cref="AcentoTrocado"/>: "e"/"é", "esta"/"está".</summary>
     internal const int AcentoTrocadoLetras = 6;
@@ -388,7 +441,16 @@ internal static partial class CriterioAvaliacao
         var ouvidas = PalavrasSemAcento(string.Join(' ', ouvido.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(w => Faladas.GetValueOrDefault(SemPontuacao().Replace(w, string.Empty).ToLowerInvariant(), w))));
         string Raiz(string p) => p[..Math.Min(4, p.Length)];
-        return ouvidas.TakeLast(3).Any(w => Raiz(w) == Raiz(ultima)) ? null : ultimaBruta;
+        if (ouvidas.TakeLast(3).Any(w => Raiz(w) == Raiz(ultima)))
+        {
+            return null;
+        }
+
+        // O mesmo som escrito de outro jeito ou em outras palavras ("kryptoniano" e "Kriptoniano", "aparte" e "uma parte").
+        var som = Som(brutas[^1].Split('-')[^1]);
+        return som.Length >= 5 && Som(ouvido.Replace('-', ' ')).Replace(" ", string.Empty, StringComparison.Ordinal).EndsWith(som, StringComparison.Ordinal)
+            ? null
+            : ultimaBruta;
     }
 
     private static List<string> PalavrasSemAcento(string t) =>

@@ -88,6 +88,31 @@ public sealed class DublagemEncaixeTests
     }
 
     [Fact]
+    public void Fala_interrompida_por_outra_pessoa_termina_por_cima_dela_em_vez_de_ser_cortada()
+    {
+        // Superman, 0:07: "Não sei se é crítica." com 0,38 s até a outra pessoa responder.
+        ItemEncaixe[] itens = [new(7.77, 8.15, 1.6) { Falante = 1 }, new(8.15, 8.84, 0.6) { Falante = 2 }, new(10, 11, 0.9) { Falante = 1 }];
+        var e = EncaixeTempo.Calcular(itens, 20, Opcoes);
+
+        Assert.False(e[0].Cortada);
+        Assert.Equal(1.6 / 1.3, e[0].Duracao, 3);
+        Assert.Equal(8.65, e[1].Inicio, 3); // a seguinte não atrasa mais por isso
+
+        // Da mesma pessoa, ou com a próxima fala de quem está falando logo depois, continua cortada.
+        Assert.True(EncaixeTempo.Calcular([itens[0], itens[1] with { Falante = 1 }, itens[2]], 20, Opcoes)[0].Cortada);
+        Assert.True(EncaixeTempo.Calcular([itens[0], itens[1], itens[2] with { Inicio = 8.7 }], 20, Opcoes)[0].Cortada);
+    }
+
+    [Fact]
+    public void Voz_muito_curta_com_silencio_depois_nao_e_acelerada()
+    {
+        var e = EncaixeTempo.Calcular([new(10, 10.2, 0.26), new(11, 12, 0.9)], 20, Opcoes);
+
+        Assert.Equal(1, e[0].Aceleracao);
+        Assert.Equal(0.26, e[0].Duracao, 3);
+    }
+
+    [Fact]
     public void Atraso_nunca_passa_do_maximo_em_sequencia_apertada()
     {
         var aleatorio = new Random(7);

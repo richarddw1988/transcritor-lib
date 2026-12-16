@@ -117,6 +117,9 @@ internal sealed class AvaliacaoDublagem(
                 }
 
                 var silabas = CriterioAvaliacao.Silabas(falas[i].Texto);
+                // Com outra pessoa falando por cima (EncaixeTempo.SobreposicaoMaxima), o trecho tem as duas vozes: timbre e
+                // gênero seriam da mistura.
+                var cruzada = Cruzada(falas, i);
                 var m = new MedidasFala
                 {
                     Dublada = medidas[i].Dublada,
@@ -125,9 +128,9 @@ internal sealed class AvaliacaoDublagem(
                     Concordancia = transcritos[i] is { } t ? CriterioAvaliacao.Concordancia(t, falas[i].Texto) : null,
                     SentidoIgual = sentidos[i],
                     SilabasPorSegundo = medidas[i].Dublada!.VozSegundos > 0 ? Math.Round(silabas / medidas[i].Dublada!.VozSegundos, 2) : null,
-                    MulherDublada = mulherDublada[i],
+                    MulherDublada = cruzada ? null : mulherDublada[i],
                     MulherOriginal = mulherOriginal[i],
-                    Timbre = timbre[i],
+                    Timbre = cruzada ? null : timbre[i],
                     QuedaFinal = pedido.VozDublada is null ? null : QuedaFinal(dublada, falas, i),
                 };
                 notas[i] = CriterioAvaliacao.Notas(falas[i], m, emocoes[i]);
@@ -147,6 +150,10 @@ internal sealed class AvaliacaoDublagem(
             }
         }
     }
+
+    /// <summary>A fala divide mais de 0,05 s com a anterior ou com a seguinte.</summary>
+    internal static bool Cruzada(IReadOnlyList<FalaDublada> falas, int i) =>
+        (i > 0 && falas[i - 1].Fim > falas[i].Inicio + 0.05) || (i + 1 < falas.Count && falas[i].Fim > falas[i + 1].Inicio + 0.05);
 
     /// <summary>
     /// A voz de uma faixa a 16 kHz, sem a música e os efeitos (pelo separador; sem ele, a faixa misturada). A voz do
