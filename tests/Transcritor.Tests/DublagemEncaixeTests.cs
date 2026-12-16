@@ -104,6 +104,21 @@ public sealed class DublagemEncaixeTests
     }
 
     [Fact]
+    public void Corte_pequeno_deixa_a_fala_inteira_por_cima_da_seguinte()
+    {
+        // Superman, 6:25: "Nada." da mesma pessoa da seguinte, passando uns centésimos do limite.
+        ItemEncaixe[] itens = [new(10, 10.1, 1.14) { Falante = 0 }, new(10.1, 12.5, 2.0) { Falante = 0 }];
+        var e = EncaixeTempo.Calcular(itens, 20, Opcoes);
+
+        Assert.False(e[0].Cortada);
+        Assert.Equal(e[0].DuracaoGerada, e[0].Duracao, 3);
+        Assert.InRange(e[0].Inicio + e[0].Duracao - e[1].Inicio, 0, EncaixeTempo.CortePequeno);
+
+        // Corte maior continua cortando.
+        Assert.True(EncaixeTempo.Calcular([itens[0] with { DuracaoNatural = 1.4 }, itens[1]], 20, Opcoes)[0].Cortada);
+    }
+
+    [Fact]
     public void Voz_muito_curta_com_silencio_depois_nao_e_acelerada()
     {
         var e = EncaixeTempo.Calcular([new(10, 10.2, 0.26), new(11, 12, 0.9)], 20, Opcoes);
@@ -133,7 +148,8 @@ public sealed class DublagemEncaixeTests
             Assert.InRange(e[i].Aceleracao, 0.85 - 1e-9, 1.3 + 1e-9);
             if (i > 0)
             {
-                Assert.True(e[i].Inicio >= e[i - 1].Inicio + e[i - 1].Duracao - 1e-9, "falas sobrepostas");
+                // Só a fala com corte pequeno (EncaixeTempo.CortePequeno) passa um pouco por cima da seguinte.
+                Assert.True(e[i].Inicio >= e[i - 1].Inicio + e[i - 1].Duracao - EncaixeTempo.CortePequeno - 1e-9, "falas sobrepostas");
             }
         }
     }

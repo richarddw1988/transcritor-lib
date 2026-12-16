@@ -352,3 +352,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   16 dias antes, que a lib atual já transcreve certo. O JSON ao lado da mídia não diz com que versão foi feito.
 - A avaliação que a `dublar` grava usa a voz antes da mixagem; a da `avaliar-dublagem`, a voz separada do filme. As contagens
   de graves das duas não se comparam (a mesma versão deu 35 e 43).
+- **Furos em palavra solta** (2026-12-16): o `furos.py` pedia 0,2 s de cobertura, e "How?" tem 0,15–0,25 s de voz: 18 dos
+  29 furos do v22 (Derry + Superman) eram a régua. Agora o mínimo é metade da voz original quando ela é curta (29 → 17).
+  Dos que sobram, os de verdade: volume (a janela da transcrição na palavra solta cai no silêncio e a lib baixava a voz
+  até 9 dB; corrigido em `Dublador.JanelaNivel`), começo da dublada uns décimos depois da boca, palavra que o Whisper
+  inventou ("Kwai") e voz que o gerador não fez ("Não se preocupe", ganho pedido no teto de 15 dB).
+- Para achar a causa sem GPU: `furos.py` roda na mistura dublada (faixa 0 do `.mkv`) e no canal central do original; o
+  `ganho` de cada fala no `dublagem.json` mostra o volume que a lib aplicou (−9 em palavra solta = janela no silêncio).

@@ -3501,6 +3501,22 @@ internal sealed partial class Dublador(
             .ToArray();
     }
 
+    /// <summary>Fala original mais curta que isto (segundos) tem o volume medido com <see cref="MargemNivelCurta"/> de cada lado.</summary>
+    internal const double FalaCurtaNivel = 1.0;
+
+    /// <summary>
+    /// Quanto a janela do volume da fala curta cresce de cada lado (segundos). O tempo da transcrição numa palavra solta
+    /// erra em uns décimos e a janela caía no silêncio: no Superman, "How?" (0:24 e 1:13) media 26 e 30 dB abaixo do normal
+    /// das falas, e a voz dublada saía 9 dB mais baixa ("Como?" quase mudo); com 0,25 s de cada lado, +1,5 e +0,2 dB. Nas
+    /// 108 falas de até duas palavras do Derry e do Superman (v22b), as que ficariam mais de 6 dB abaixo da dublagem
+    /// profissional passam de 2 para 0.
+    /// </summary>
+    internal const double MargemNivelCurta = 0.25;
+
+    /// <summary>Janela (segundos) em que se mede o volume da fala original (<see cref="FalaCurtaNivel"/>).</summary>
+    internal static (double Inicio, double Fim) JanelaNivel(double inicio, double fim) =>
+        fim - inicio < FalaCurtaNivel ? (Math.Max(0, inicio - MargemNivelCurta), fim + MargemNivelCurta) : (inicio, fim);
+
     private static async Task<double?[]> NiveisOriginaisAsync(string pcm, List<Unidade> unidades, CancellationToken cancellationToken)
     {
         const int taxa = TaxaOriginal;
@@ -3508,8 +3524,9 @@ internal sealed partial class Dublador(
         await using var arquivo = new FileStream(pcm, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
         for (var i = 0; i < unidades.Count; i++)
         {
-            var de = (long)(unidades[i].Inicio * taxa) * 2;
-            var tamanho = (int)Math.Max(0, Math.Min(arquivo.Length - de, (long)((unidades[i].Fim - unidades[i].Inicio) * taxa) * 2));
+            var (inicio, fim) = JanelaNivel(unidades[i].Inicio, unidades[i].Fim);
+            var de = (long)(inicio * taxa) * 2;
+            var tamanho = (int)Math.Max(0, Math.Min(arquivo.Length - de, (long)((fim - inicio) * taxa) * 2));
             if (tamanho < 2 || de < 0)
             {
                 continue;
