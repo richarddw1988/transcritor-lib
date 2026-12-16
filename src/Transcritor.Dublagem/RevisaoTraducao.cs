@@ -495,6 +495,12 @@ internal static partial class RevisaoTraducao
         }
 
         problemas.AddRange(depois.Except(antes).Select(p => $"pôs \"{p}\""));
+        // "A raiz, ele tava fumando." → "A raiz fumava." (Derry, 9:21): sem o "ele", quem faz a ação passa a ser a raiz.
+        if (TopicoAntesDoSujeito().Match(completa) is { Success: true } topico && !Palavras(curta).Contains(topico.Groups[1].Value.ToLowerInvariant()))
+        {
+            problemas.Add($"tirou \"{topico.Groups[1].Value}\" e trocou quem faz a ação");
+        }
+
         return problemas;
     }
 
@@ -524,6 +530,9 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"^((?:(?:não|sim|mas|e|bem|ah|então),? )?)(?:eu|vocês|eles|elas|nós(?! (?:dois|duas|três)\b)|você(?! (?:se|era|\p{L}*(?:ava|ia))\b)) (?=\p{L}+)(?!(?:e|ou|só|mesm[oa]s?|também|que|aqui|aí|com|sem|de|do|da|é|já|nunca|sempre|tod[oa]s)\b)(?!não[.!?…]*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PronomeDeQuemFala();
+
+    [GeneratedRegex(@"^\s*(?:[ao]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?|meus?|minhas?|seus?|suas?) [^,.!?]+, (eles?|elas?) \p{L}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TopicoAntesDoSujeito();
 
     /// <summary>
     /// A versão curta tem jeito de texto escrito que a completa não tem: futuro de uma palavra só ("Serão só pássaros.",
@@ -592,11 +601,12 @@ internal static partial class RevisaoTraducao
     /// <summary>
     /// Concorda o gênero da fala: a forma dos dois gêneros que o tradutor põe ("tê-lo(a)", "bem-vindo/a", "Ele/Ela") vira a
     /// de quem ouve (a voz lia "tê-lo a"; no Malcolm, "estamos felizes em tê-lo(a) conosco" é dito a uma mulher), e
-    /// "obrigado" vira o de quem fala ("Thank you." da Kelly saía "Obrigado."). O tradutor não sabe quem fala nem com quem.
+    /// "obrigado" e o adjetivo depois do verbo na 1ª pessoa viram o de quem fala ("Thank you." da Kelly saía "Obrigado."; no
+    /// Derry, 9:25, "I'm curious." de uma mulher saía "Tô curioso."). O tradutor não sabe quem fala nem com quem.
     /// </summary>
     /// <param name="texto">Tradução.</param>
     /// <param name="ouvinteFeminino">Quem ouve é mulher (a pessoa da fala vizinha de outro personagem).</param>
-    /// <param name="falanteFeminino">Quem fala é mulher; nulo não mexe no "obrigado".</param>
+    /// <param name="falanteFeminino">Quem fala é mulher; nulo não mexe na forma de quem fala.</param>
     internal static string Generos(string texto, bool ouvinteFeminino, bool? falanteFeminino)
     {
         var saida = DoisGeneros().Replace(texto, m =>
@@ -616,9 +626,13 @@ internal static partial class RevisaoTraducao
             var feminina = Terminacao(b) && !Terminacao(a) ? b : Terminacao(a) && !Terminacao(b) ? a : b;
             return ouvinteFeminino ? feminina : feminina == a ? b : a;
         });
-        return falanteFeminino is { } f
-            ? Obrigado().Replace(saida, m => m.Groups[1].Value + "brigad" + (f ? "a" : "o") + m.Groups[2].Value)
-            : saida;
+        if (falanteFeminino is not { } f)
+        {
+            return saida;
+        }
+
+        saida = Obrigado().Replace(saida, m => m.Groups[1].Value + "brigad" + (f ? "a" : "o") + m.Groups[2].Value);
+        return DeQuemFala().Replace(saida, m => m.Groups[1].Value + m.Groups[2].Value + (f ? "a" : "o"));
     }
 
     private static bool Terminacao(string palavra) => palavra.EndsWith('a') || palavra.EndsWith("as", StringComparison.Ordinal);
@@ -635,6 +649,13 @@ internal static partial class RevisaoTraducao
     /// <summary>"Obrigado", "obrigada", "obrigados", "obrigadas".</summary>
     [GeneratedRegex(@"\b([Oo])brigad[oa](s?)\b", RegexOptions.CultureInvariant)]
     private static partial Regex Obrigado();
+
+    /// <summary>
+    /// Adjetivo ou particípio de quem fala, depois de verbo que só serve à 1ª pessoa ("tô", "estou", "sou", "fiquei", "me
+    /// sinto"). Só os adjetivos da lista e os terminados em -ado/-ido, para não trocar substantivo ("sou soldado").
+    /// </summary>
+    [GeneratedRegex(@"\b((?:tô|estou|sou|fiquei|fico|me sinto|me senti) (?:(?:muito|tão|bem|meio|mais|só|super|quase|um pouco) )?)(curios|cansad|brav|pront|preocupad|sozinh|ocupad|confus|louc|doid|maluc|mort|séri|segur|nervos|orgulhos|furios|ansios|honest|sincer|fart|cert|satisfeit|velh|nov|(?!sold|marid|part|pec)\p{L}{2,}[ai]d)[oa]\b(?![-/(])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DeQuemFala();
 
     /// <summary>Duas palavras separadas por barra ("Ele/Ela", "e/ou", "km/h").</summary>
     [GeneratedRegex(@"\b(\p{L}+)/(\p{L}+)\b", RegexOptions.CultureInvariant)]
