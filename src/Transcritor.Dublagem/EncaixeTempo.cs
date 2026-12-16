@@ -42,6 +42,13 @@ internal static class EncaixeTempo
     internal const double SobreposicaoMaxima = 0.6;
 
     /// <summary>
+    /// Corte tão pequeno (segundos) que a fala sai inteira, mesmo passando do limite: as duas se somam nesse pedaço, que
+    /// fica na cauda da voz. No Superman (v22b), "Nada." (6:25) passava 0,04 s do limite e o corte, com o fade de
+    /// <see cref="TrilhaVoz.Fade"/>, comia o fim da vogal.
+    /// </summary>
+    internal const double CortePequeno = 0.1;
+
+    /// <summary>
     /// Voz mais curta que isto (segundos) não é acelerada se, no ritmo natural, termina antes da fala seguinte: ganha
     /// menos de 0,1 s e perde a palavra ("Como?" de 0,26 s acelerado para 0,23 s com 0,9 s de silêncio depois).
     /// </summary>
@@ -121,7 +128,7 @@ internal static class EncaixeTempo
 
             // A seguinte começa onde começaria com esta cortada; só o som das duas se cruza.
             fimAnterior = e.Inicio + e.Duracao;
-            if (e.Cortada && e.Duracao > 0 && PodeSobrepor(itens, i, e))
+            if (e.Cortada && e.Duracao > 0 && ((i + 1 < itens.Count && e.DuracaoGerada - e.Duracao <= CortePequeno) || PodeSobrepor(itens, i, e)))
             {
                 e = e with { Duracao = e.DuracaoGerada, Cortada = false };
             }

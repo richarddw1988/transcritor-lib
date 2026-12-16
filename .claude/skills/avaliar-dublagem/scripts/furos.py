@@ -53,7 +53,9 @@ for a, b, fala in falas_legenda(args[0]):
     coberto = sum(max(0, min(fb, r["fim"]) - max(fa, r["inicio"])) for r in rel)
     som = (ed[int(fa*100):int(fb*100)] > voz - 12).mean()
     motivo = None
-    if coberto < 0.2: motivo = "sem fala dublada"
+    # Palavra solta ("How?", 0,15-0,25 s de voz) nunca chegava a 0,2 s de cobertura mesmo com a dublada em cima dela:
+    # 18 dos 29 furos do v22 (Derry + Superman) eram isso. O mínimo vira metade da voz original quando ela é curta.
+    if coberto < min(0.2, 0.5 * (fb - fa)): motivo = "sem fala dublada"
     elif coberto / (fb - fa) < 0.5: motivo = f"fala dublada cobre só {100*coberto/(fb-fa):.0f}%"
     elif som < 0.25: motivo = f"fala dublada sem som de voz ({100*som:.0f}% do tempo)"
     if motivo: furos.append((a, b, fa, fb, motivo, " ".join(fala.split()[:3])))
