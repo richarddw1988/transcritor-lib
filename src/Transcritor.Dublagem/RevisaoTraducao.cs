@@ -513,6 +513,17 @@ internal static partial class RevisaoTraducao
     [GeneratedRegex(@"\bnão\b[^,.!?;:…]*\b(?:não|nunca|jamais)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DuasNegacoes();
 
+    /// <summary>
+    /// A versão nova pôs "é", "são", "era"... numa fala sem verbo de ligação: "Aqueles olhos amarelos." alongada virou "Aqueles
+    /// são olhos amarelos." (Derry, 6:55), e "Maturin, a grande tartaruga," virou "Maturin, ele é uma grande tartaruga,". O "é
+    /// que" de pergunta não conta ("Que que você sabe?" → "Que é que você sabe?"). Nas 45 alongadas guardadas em
+    /// <c>dados/</c> (2026-12-16), recusa 5, todas ruins.
+    /// </summary>
+    internal static bool VirouAfirmacao(string completa, string nova) => VerboDeLigacao().IsMatch(nova) && !VerboDeLigacao().IsMatch(completa);
+
+    [GeneratedRegex(@"\b(?:é(?! que\b)|são|era|eram|foi|foram|está|estão|tá|estava|estavam|tava|tavam)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VerboDeLigacao();
+
     /// <summary>Até quantas palavras a fala usa a versão enxuta (<see cref="Enxuta"/>) sem pedir outra ao modelo.</summary>
     internal const int PalavrasEnxuta = 7;
 

@@ -90,6 +90,18 @@ public sealed class DublagemRevisaoTests
     public void Longa_que_nega_duas_vezes_e_recusada(string original, string completa, string longa, bool passa) =>
         Assert.Equal(passa, !RevisaoTraducao.NegacaoDobrada(completa, longa) && (longa == "Não, não." || Dublador.AceitarLonga(original, completa, longa, 2)));
 
+    [Theory]
+    [InlineData("Those yellow eyes.", "Aqueles olhos amarelos.", "Aqueles são olhos amarelos.", true)]
+    [InlineData("Maturin, the great turtle,", "Maturin, a grande tartaruga,", "Maturin, ele é uma grande tartaruga,", true)]
+    [InlineData("What do you know?", "Que que você sabe?", "Que é que você sabe?", false)]
+    [InlineData("It's my root, my turtle.", "É a minha raiz, a minha tartaruga.", "É a minha raiz, é a minha tartaruga.", false)]
+    [InlineData("I'm so happy.", "Tô feliz.", "Eu tô tão feliz.", false)]
+    public void Longa_que_vira_afirmacao_e_recusada(string original, string completa, string longa, bool recusa)
+    {
+        Assert.Equal(recusa, RevisaoTraducao.VirouAfirmacao(completa, longa));
+        Assert.False(recusa && Dublador.AceitarLonga(original, completa, longa, 3));
+    }
+
     [Fact]
     public void Loop_da_traducao_e_apontado()
     {

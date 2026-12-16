@@ -2656,6 +2656,7 @@ internal sealed partial class Dublador(
             : RevisaoTraducao.ConteudoNovo(completa, longa).Count > 1 ? "mais de uma palavra de conteúdo nova"
             : RevisaoTraducao.MuletasNovas(completa, longa).Count > 0 ? "muleta nova"
             : RevisaoTraducao.NegacaoDobrada(completa, longa) ? "negação dobrada"
+            : RevisaoTraducao.VirouAfirmacao(completa, longa) ? "virou afirmação"
             : Fecha(completa) != Fecha(longa) ? "pontuação do fim mudou"
             : "repetição, número novo, resposta do modelo, abreviação ou termo faltando";
     }
@@ -2676,7 +2677,7 @@ internal sealed partial class Dublador(
             return false;
         }
 
-        if (RevisaoTraducao.NegacaoDobrada(completa, longa))
+        if (RevisaoTraducao.NegacaoDobrada(completa, longa) || RevisaoTraducao.VirouAfirmacao(completa, longa))
         {
             return false;
         }
