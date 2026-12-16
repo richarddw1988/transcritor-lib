@@ -3299,6 +3299,11 @@ internal sealed partial class Dublador(
         int? semente = null, CurvaAtuacao? curva = null)
     {
         instrucao ??= referencia?.Instrucao;
+        if (Idiomas.Normalizar(idioma) == Idiomas.Portugues)
+        {
+            texto = RevisaoTraducao.NomesParaVoz(texto);
+        }
+
         var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, (semente is null ? instrucao : $"{instrucao}#{semente}") + MarcaCurva(curva));
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
         var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");

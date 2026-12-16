@@ -153,6 +153,14 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
 
     [Theory]
+    [InlineData("Maneese, vai pra casa.", "Maníse, vai pra casa.")] // Derry, 0:22
+    [InlineData("Cadê o Reese e a Lee?", "Cadê o Ríse e a Lí?")]
+    [InlineData("Veem? Preencha, compreende e reeleja.", "Veem? Preencha, compreende e reeleja.")]
+    [InlineData("Leem muito. Reenvie. Compreender é bom.", "Leem muito. Reenvie. Compreender é bom.")]
+    public void Nome_com_ee_e_escrito_como_se_fala(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.NomesParaVoz(texto));
+
+    [Theory]
     [InlineData("Estamos felizes em tê-lo(a) conosco.", false, null, "Estamos felizes em tê-lo conosco.")]
     [InlineData("Estamos felizes em tê-lo(a) conosco.", true, null, "Estamos felizes em tê-la conosco.")] // dito a uma mulher
     [InlineData("Bem-vindo/a, caro(a) amigo(s)!", true, null, "Bem-vinda, cara amigo!")]

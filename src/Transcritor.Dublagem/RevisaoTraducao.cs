@@ -76,6 +76,16 @@ internal static partial class RevisaoTraducao
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
 
+    /// <summary>
+    /// Nome com "ee" do inglês escrito como se fala, só no texto que vai para a voz (a legenda fica como está): "Maneese" saía
+    /// "Manenise" nas 6 sementes, e "Maníse" sai certo nas 6 (Derry, 0:22; na dublagem profissional o Whisper ouve "Manice"). Só palavra
+    /// com maiúscula em que o "ee" está no fim ("Reese", "Lee"): "Preencha" e "Veem" ficam.
+    /// </summary>
+    internal static string NomesParaVoz(string texto) => NomeComEe().Replace(texto, "$1í$2");
+
+    [GeneratedRegex(@"\b(\p{Lu}\p{Ll}*)ee((?:[bcdfgklnprstvxz]{0,2}e?|ch))\b", RegexOptions.CultureInvariant)]
+    private static partial Regex NomeComEe();
+
     private static readonly HashSet<string> Hesitacoes = new(StringComparer.OrdinalIgnoreCase) { "um", "umm", "uh", "er", "erm" };
 
     /// <summary>
