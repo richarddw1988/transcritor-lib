@@ -239,21 +239,29 @@ internal static class Falantes
         var centroides = grupos.Select(g => Centroide(impressoes, g)).ToList();
         var femininos = grupos.Select(g => Feminino(impressoes, g, duracoes)).ToList();
         var ligadas = Enumerable.Range(0, n).Where(i => rotulos[i] < 0 && mesmaPessoa is { } m && m[i] >= 0 && m[i] != i).ToList();
+        // Entre falas curtas da mesma legenda, decide a de voz mais clara, não a mais longa: "In training. I'm curious." (Derry,
+        // 9:23) é da curandeira (0,43 com outra fala dela em "I'm curious."), e "In training.", 0,01 s mais longa e parecida
+        // com ninguém (0,14), levava as duas para quem perguntou. Pares com fala curta: Derry 0,79 → 0,81, Malcolm 0,91 → 0,91.
         for (var i = 0; i < n; i++)
         {
             if (rotulos[i] < 0 && !ligadas.Contains(i))
             {
-                var v = impressoes[i].Vetor;
-                var todos = Enumerable.Range(0, centroides.Count).ToList();
-                var perto = todos.MaxBy(g => Produto(v, centroides[g]));
-                var mesmos = impressoes[i].Genero is { } genero && (genero.Homem >= ChanceClara || genero.Homem <= 1 - ChanceClara)
-                    ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
-                    : [];
-                var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
-                var semelhanca = Produto(v, centroides[perto]);
-                var margem = semelhanca < SemelhancaFraca && impressoes[i].Genero is { Homem: <= GeneroCerto or >= 1 - GeneroCerto } ? MargemGeneroCerto : MargemGenero;
-                rotulos[i] = Produto(v, centroides[mesmo]) >= semelhanca - margem ? mesmo : perto;
+                rotulos[i] = DaVoz(ligadas.Where(j => mesmaPessoa![j] == i).Append(i).MaxBy(j => centroides.Max(c => Produto(impressoes[j].Vetor, c))));
             }
+        }
+
+        int DaVoz(int i)
+        {
+            var v = impressoes[i].Vetor;
+            var todos = Enumerable.Range(0, centroides.Count).ToList();
+            var perto = todos.MaxBy(g => Produto(v, centroides[g]));
+            var mesmos = impressoes[i].Genero is { } genero && (genero.Homem >= ChanceClara || genero.Homem <= 1 - ChanceClara)
+                ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
+                : [];
+            var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
+            var semelhanca = Produto(v, centroides[perto]);
+            var margem = semelhanca < SemelhancaFraca && impressoes[i].Genero is { Homem: <= GeneroCerto or >= 1 - GeneroCerto } ? MargemGeneroCerto : MargemGenero;
+            return Produto(v, centroides[mesmo]) >= semelhanca - margem ? mesmo : perto;
         }
 
         // As ligadas pela legenda herdam o personagem da fala delas (que pode ser curta e só agora ter personagem).

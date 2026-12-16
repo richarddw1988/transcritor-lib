@@ -1842,6 +1842,23 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(mulher, lista[rotulos[20]].Feminino);
     }
 
+    [Fact]
+    public void Curtas_da_mesma_legenda_seguem_a_de_voz_mais_clara()
+    {
+        // "In training. I'm curious." (Derry): a 1ª, um pouco mais longa, não se parece com ninguém; a 2ª é da curandeira.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 5).Select(i => new Impressao([1, 0, 0], 230, 10 + i)));
+        imp.AddRange(Enumerable.Range(0, 5).Select(i => new Impressao([0, 1, 0], 230, 30 + i)));
+        imp.Add(new Impressao([0.14f, 0.04f, 0.99f], 230, 40));
+        imp.Add(new Impressao([0.19f, 0.43f, 0.88f], 230, 41));
+
+        var (rotulos, _) = Falantes.Agrupar(
+            imp, [.. imp.Take(10).Select(_ => 2.0), 0.44, 0.43], [.. Enumerable.Repeat(-1, 11), 10]);
+
+        Assert.Equal(rotulos[5], rotulos[10]);
+        Assert.Equal(rotulos[5], rotulos[11]);
+    }
+
     [Theory]
     [InlineData(0.30, true)] // "Those yellow eyes." (homem sussurrando) e "You gotta be kidding me." (mulher), no Derry
     [InlineData(0.36, false)] // a mesma pessoa, com uma leitura errada do modelo
@@ -2284,9 +2301,9 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(rotulos[0], rotulos[8]);
         Assert.Equal("female", lista[rotulos[8]].Atributos);
 
-        // Duas curtas ligadas entre si: a ligada herda o personagem da outra, que foi pela voz.
+        // Duas curtas ligadas entre si: a de voz que não se parece com ninguém herda o personagem da outra, que foi pela voz.
         imp.Add(new Impressao([0.98f, 0.1f, 0], 250, Genero: new GeneroVoz(0.9, 0.1, 0)));
-        imp.Add(new Impressao([0.1f, 0.98f, 0], 250, Genero: new GeneroVoz(0.5, 0.5, 0)));
+        imp.Add(new Impressao([0.1f, 0.2f, 0.97f], 250, Genero: new GeneroVoz(0.5, 0.5, 0)));
         var (rotulos2, _) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.7, 0.9, 0.6], [-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, 9]);
         Assert.Equal(rotulos2[0], rotulos2[9]);
         Assert.Equal(rotulos2[9], rotulos2[10]);
