@@ -501,6 +501,14 @@ internal static partial class RevisaoTraducao
             problemas.Add($"tirou \"{topico.Groups[1].Value}\" e trocou quem faz a ação");
         }
 
+        // "Tô curiosa." → "Curiosa." (Derry, 9:25): sem o verbo, parece falar do outro. Só quando nada mais mudou: das 325
+        // curtas aceitas e guardadas em dados/ (2026-12-16), é a única.
+        var inteira = Palavras(completa).SkipWhile(p => p == "eu").ToList();
+        if (inteira.Count > 1 && inteira[0] is "tô" or "estou" or "sou" && inteira.Skip(1).SequenceEqual(Palavras(curta), StringComparer.Ordinal))
+        {
+            problemas.Add($"tirou \"{inteira[0]}\"");
+        }
+
         return problemas;
     }
 

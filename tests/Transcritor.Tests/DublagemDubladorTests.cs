@@ -1826,6 +1826,23 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0.17, 0.008, true)] // "You gotta be kidding me." (Derry): mulher com quase certeza, e a voz não se parece com ninguém
+    [InlineData(0.17, 0.15, false)] // o modelo não tem quase certeza: vale a voz
+    [InlineData(0.40, 0.008, false)] // a voz se parece de verdade com o personagem
+    public void Fala_curta_sem_voz_parecida_segue_o_genero_quase_certo(double semelhanca, double homem, bool mulher)
+    {
+        var (s, t) = ((float)semelhanca, (float)(semelhanca - 0.1));
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 10).Select(i => new Impressao([0, 0, 1], 110, 10 + i, new GeneroVoz(0.01, 0.99, 0))));
+        imp.AddRange(Enumerable.Range(0, 10).Select(i => new Impressao([1, 0, 0], 230, 30 + i, new GeneroVoz(0.99, 0.01, 0))));
+        imp.Add(new Impressao([t, (float)Math.Sqrt(1 - (s * s) - (t * t)), s], null, 25, new GeneroVoz((float)(1 - homem), (float)homem, 0)));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Take(20).Select(_ => 2.0), 0.7]);
+
+        Assert.Equal(mulher, lista[rotulos[20]].Feminino);
+    }
+
+    [Theory]
     [InlineData(0.30, true)] // "Those yellow eyes." (homem sussurrando) e "You gotta be kidding me." (mulher), no Derry
     [InlineData(0.36, false)] // a mesma pessoa, com uma leitura errada do modelo
     public void Par_com_um_homem_e_uma_mulher_so_fica_junto_se_a_voz_for_bem_parecida(double semelhanca, bool separa)

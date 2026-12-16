@@ -250,7 +250,9 @@ internal static class Falantes
                     ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
                     : [];
                 var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
-                rotulos[i] = Produto(v, centroides[mesmo]) >= Produto(v, centroides[perto]) - MargemGenero ? mesmo : perto;
+                var semelhanca = Produto(v, centroides[perto]);
+                var margem = semelhanca < SemelhancaFraca && impressoes[i].Genero is { Homem: <= GeneroCerto or >= 1 - GeneroCerto } ? MargemGeneroCerto : MargemGenero;
+                rotulos[i] = Produto(v, centroides[mesmo]) >= semelhanca - margem ? mesmo : perto;
             }
         }
 
@@ -497,6 +499,19 @@ internal static class Falantes
     /// it?" e "It's not that hard.", do Malcolm, "BE!", do coro de homens), de 0,10 a 0,24.
     /// </summary>
     internal const double MargemGenero = 0.07;
+
+    /// <summary>
+    /// A margem quando o modelo tem quase certeza do gênero (<see cref="GeneroCerto"/>) e a fala não se parece de verdade com
+    /// ninguém (<see cref="SemelhancaFraca"/>). No Derry, "You gotta be kidding me." (mulher, homem 0,008; semelhança 0,17 com
+    /// o velho) ia para ele. Nas falas curtas do Derry e do Malcolm, de 10 min cada, só ela muda (2026-12-16).
+    /// </summary>
+    internal const double MargemGeneroCerto = 0.15;
+
+    /// <summary>Chance de homem (ou de não ser homem) até a qual o modelo tem quase certeza do gênero da fala.</summary>
+    internal const double GeneroCerto = 0.03;
+
+    /// <summary>Semelhança com o grupo mais parecido abaixo da qual a impressão de uma fala curta diz pouco.</summary>
+    internal const double SemelhancaFraca = 0.3;
 
     /// <summary>
     /// Média das chances de mulher, homem e criança das falas de <see cref="DuracaoMinima"/> ou mais (as curtas só sem
