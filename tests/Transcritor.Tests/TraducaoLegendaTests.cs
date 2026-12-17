@@ -18,7 +18,7 @@ public class TraducaoLegendaTests
     [Fact]
     public void ALegendaViraATraducaoDaFalaQueElaCobre()
     {
-        var (frases, da) = TraducaoLegenda.Aplicar(
+        var (frases, da, trocas) = TraducaoLegenda.Aplicar(
             [Legenda(127.5, 130, "-Você sabe que é bobagem.", "-Eu sei?"), Legenda(130.2, 133, "Justo o governo da Borávia", "é que diz isso?")],
             [
                 Fala(127.6, 129.4, "Yes, but you know that's very silly.", "Sim, mas você sabe que isso é muito bobo."),
@@ -28,12 +28,13 @@ public class TraducaoLegendaTests
 
         Assert.Equal(["Você sabe que é bobagem.", "Eu sei?", "Justo o governo da Borávia é que diz isso?"], frases.Select(f => f.Traducao));
         Assert.Equal([0, 1, 2], da.Order());
+        Assert.Equal([1], trocas); // o travessão: "Eu sei?" é de outra pessoa
     }
 
     [Fact]
     public void FraseComDuasPessoasECortadaOndeALegendaMudaDePessoa()
     {
-        var (frases, da) = TraducaoLegenda.Aplicar(
+        var (frases, da, _) = TraducaoLegenda.Aplicar(
             [Legenda(73.6, 76.5, "Voei com ele para o deserto e eu…"), Legenda(76.8, 78, "E você, o quê?")],
             [Fala(73.6, 77.5, "I flew him out to the desert and I... And you?", "Eu o levei de avião para o deserto e eu... E você?")]);
 
@@ -44,9 +45,32 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void DuasFalasDividemAFraseDaLegendaNaVirgula()
+    {
+        var (frases, da, _) = TraducaoLegenda.Aplicar(
+            [Legenda(62.4, 66, "Depois que eu impedi a guerra,", "fui falar com o Ghurkos.")],
+            [Fala(62.5, 64.5, "After I stopped the war...", "Depois que parei a guerra..."), Fala(65.2, 66.2, "I went to see Ghurkos.", "Fui ver Ghurkos.")]);
+
+        Assert.Equal(["Depois que eu impedi a guerra", "fui falar com o Ghurkos."], frases.Select(f => f.Traducao));
+        Assert.Equal(2, da.Count);
+    }
+
+    [Fact]
+    public void VozesSeparadasPeloTravessaoDaLegenda()
+    {
+        Impressao Voz(double inicio) => new([1, 0], 120, inicio);
+        int[] rotulos = [0, 1, 1, 1, 0];
+
+        // "Eu sei?" (curta) é de outra pessoa que não a da fala anterior: vai para quem mais fala perto.
+        Falantes.SepararPelaTroca([Voz(123), Voz(127), Voz(129), Voz(130), Voz(134)], rotulos, [4, 1.8, 0.4, 3, 1], [2, 4]);
+
+        Assert.Equal([0, 1, 0, 1, 0], rotulos);
+    }
+
+    [Fact]
     public void FalaDoOutroNaMesmaLegendaNaoEntra()
     {
-        var (frases, _) = TraducaoLegenda.Aplicar(
+        var (frases, _, _) = TraducaoLegenda.Aplicar(
             [Legenda(352.6, 353.6, "É isso que faz"), Legenda(353.7, 355.5, "-diante de conflitos.", "-Não fiz nada.")],
             [Fala(353, 355.4, "No, this is what you do every time you're faced with conflict.", "Não, é isso que você faz toda vez que se depara com um conflito.")]);
 
@@ -58,7 +82,7 @@ public class TraducaoLegendaTests
     {
         Frase[] falas = [Fala(1, 2, "Where are you?", "Onde você está?"), Fala(3, 4, "Come here.", "Vem aqui."), Fala(5, 6, "Run!", "Corre!")];
 
-        var (frases, da) = TraducaoLegenda.Aplicar([Legenda(50, 52, "Onde você está?"), Legenda(53, 54, "Vem aqui.")], falas);
+        var (frases, da, _) = TraducaoLegenda.Aplicar([Legenda(50, 52, "Onde você está?"), Legenda(53, 54, "Vem aqui.")], falas);
 
         Assert.Same(falas, frases);
         Assert.Empty(da);

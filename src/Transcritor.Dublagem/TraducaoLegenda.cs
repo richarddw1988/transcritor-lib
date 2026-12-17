@@ -24,6 +24,9 @@ internal static partial class TraducaoLegenda
     /// <summary>Letras em comum (trigramas, 0 a 1) que a fala longa precisa ter com a tradução automática.</summary>
     internal const double SemelhancaLonga = 0.3;
 
+    /// <summary>Parte comum do tempo a partir da qual a fala longa aceita a legenda sem letras em comum ("O que seria brevemente?").</summary>
+    internal const double MesmoMomento = 0.6;
+
     /// <summary>Legenda de fala longa com menos que esta fração do tamanho da tradução automática resumiu a fala.</summary>
     internal const double TamanhoMinimo = 0.5;
 
@@ -38,14 +41,23 @@ internal static partial class TraducaoLegenda
     /// <param name="Fim">Fim, em segundos.</param>
     /// <param name="Texto">A frase.</param>
     /// <param name="OutraPessoa">A frase abre com travessão: é a fala de outra pessoa.</param>
-    internal sealed record Sentenca(double Inicio, double Fim, string Texto, bool OutraPessoa = false);
+    /// <param name="Troca">O travessão não é o primeiro da legenda: quem fala não é quem disse a frase anterior.</param>
+    internal sealed record Sentenca(double Inicio, double Fim, string Texto, bool OutraPessoa = false, bool Troca = false);
+
+    /// <param name="Frases">As frases, com a tradução da legenda onde ela serve.</param>
+    /// <param name="DaLegenda">Índices das frases com a tradução da legenda.</param>
+    /// <param name="Trocas">Índices das frases ditas por outra pessoa que não a da frase anterior, pelo travessão.</param>
+    internal sealed record Resultado(IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda, IReadOnlySet<int> Trocas)
+    {
+        public static Resultado Sem(IReadOnlyList<Frase> frases) => new(frases, new HashSet<int>(), new HashSet<int>());
+    }
 
     /// <summary>
     /// As frases com a tradução da legenda onde ela serve, e os índices dessas frases. A frase em que o reconhecimento juntou
     /// duas pessoas ("I flew him out to the desert and I... And you?") é cortada onde a legenda muda de pessoa. Nada muda
     /// quando a legenda não acompanha a transcrição (<see cref="CoberturaMinima"/>).
     /// </summary>
-    public static (IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda) Aplicar(IReadOnlyList<ItemLegenda> itens, IReadOnlyList<Frase> frases)
+    public static Resultado Aplicar(IReadOnlyList<ItemLegenda> itens, IReadOnlyList<Frase> frases)
     {
         ArgumentNullException.ThrowIfNull(itens);
         ArgumentNullException.ThrowIfNull(frases);
@@ -53,20 +65,58 @@ internal static partial class TraducaoLegenda
         var pares = Alinhar(frases, sentencas).ToDictionary(p => p.Fala);
         var saida = new List<Frase>();
         var daLegenda = new HashSet<int>();
+        var trocas = new HashSet<int>();
         var casadas = 0;
+        var seguinte = -1; // a frase da legenda logo depois da que casou com a fala anterior
         for (var i = 0; i < frases.Count; i++)
         {
             var f = frases[i];
             if (!pares.TryGetValue(i, out var par))
             {
+                seguinte = -1;
                 saida.Add(f);
                 continue;
             }
+
+            if (par.Falas > 1)
+            {
+                // "Depois que eu impedi a guerra, fui falar com o Ghurkos." para "After I stopped the war..." + "I went to see Gurkos."
+                var juntas = frases.Skip(i).Take(par.Falas).ToList();
+                var pedacos = sentencas[par.Legenda].Texto.Split(", ");
+                var textos = juntas.Select((x, k) => pedacos.Length == juntas.Count ? Aceitar(x.Texto, x.Traducao ?? string.Empty, pedacos[k]) : null).ToList();
+                var servem = textos.TrueForAll(t => t is not null);
+                foreach (var (x, pedaco) in juntas.Zip(textos))
+                {
+                    if (servem)
+                    {
+                        casadas++;
+                        daLegenda.Add(saida.Count);
+                    }
+
+                    saida.Add(servem ? x with { Traducao = pedaco } : x);
+                }
+
+                i += par.Falas - 1;
+                seguinte = par.Legenda + 1;
+                continue;
+            }
+
+            if (par.Legenda == seguinte && sentencas[seguinte].Troca)
+            {
+                trocas.Add(saida.Count);
+            }
+
+            seguinte = par.Legenda + par.Quantas;
 
             var partes = sentencas.Skip(par.Legenda).Take(par.Quantas).ToList();
             if (Cortar(f, partes) is { } duas)
             {
                 casadas++;
+                if (partes.Exists(p => p.Troca))
+                {
+                    trocas.Add(saida.Count + 1);
+                }
+
                 foreach (var parte in duas)
                 {
                     daLegenda.Add(saida.Count);
@@ -77,7 +127,7 @@ internal static partial class TraducaoLegenda
             }
 
             var automatica = f.Traducao ?? string.Empty;
-            if (Aceitar(f.Texto, automatica, Aparar(automatica, [.. partes.Select(s => s.Texto)])) is { } texto)
+            if (Aceitar(f.Texto, automatica, Aparar(automatica, [.. partes.Select(s => s.Texto)]), Juntos(f.Inicio, f.Fim, partes[0].Inicio, partes[^1].Fim) >= MesmoMomento) is { } texto)
             {
                 casadas++;
                 daLegenda.Add(saida.Count);
@@ -88,7 +138,7 @@ internal static partial class TraducaoLegenda
             saida.Add(f);
         }
 
-        return casadas >= CoberturaMinima * frases.Count ? (saida, daLegenda) : (frases, new HashSet<int>());
+        return casadas >= CoberturaMinima * frases.Count ? new(saida, daLegenda, trocas) : Resultado.Sem(frases);
     }
 
     /// <summary>
@@ -156,7 +206,7 @@ internal static partial class TraducaoLegenda
                 }
                 else
                 {
-                    saida.Add(new(t, fim, texto, nova));
+                    saida.Add(new(t, fim, texto, nova, nova && t > item.Inicio));
                 }
 
                 t = fim;
@@ -166,8 +216,8 @@ internal static partial class TraducaoLegenda
         return saida;
     }
 
-    /// <summary>Pares de uma fala com uma a três frases da legenda (as falas que dividem uma frase só ficam de fora).</summary>
-    private static List<(int Fala, int Legenda, int Quantas)> Alinhar(IReadOnlyList<Frase> frases, IReadOnlyList<Sentenca> sentencas)
+    /// <summary>Pares de uma fala com uma a três frases da legenda, ou de duas ou três falas com uma.</summary>
+    private static List<(int Fala, int Falas, int Legenda, int Quantas)> Alinhar(IReadOnlyList<Frase> frases, IReadOnlyList<Sentenca> sentencas)
     {
         var (n, m) = (frases.Count, sentencas.Count);
         var valor = new double[n + 1, m + 1];
@@ -201,20 +251,24 @@ internal static partial class TraducaoLegenda
             }
         }
 
-        var pares = new List<(int, int, int)>();
+        var pares = new List<(int, int, int, int)>();
         for (var (i, j) = (n, m); i + j > 0;)
         {
             var (a, b, _) = Pares[passo[i, j]];
             (i, j) = (i - a, j - b);
-            if (a == 1 && b > 0)
+            if (a * b > 0)
             {
-                pares.Add((i, j, b));
+                pares.Add((i, a, j, b));
             }
         }
 
         pares.Reverse();
         return pares;
     }
+
+    /// <summary>Parte comum de dois trechos sobre o tempo total deles (0 a 1).</summary>
+    private static double Juntos(double inicio, double fim, double outroInicio, double outroFim) =>
+        Math.Max(0, Math.Min(fim, outroFim) - Math.Max(inicio, outroInicio)) / Math.Max(0.1, Math.Max(fim, outroFim) - Math.Min(inicio, outroInicio));
 
     private static double Nota(IReadOnlyList<Frase> frases, int i, int a, IReadOnlyList<Sentenca> sentencas, int j, int b)
     {
@@ -232,12 +286,10 @@ internal static partial class TraducaoLegenda
             return double.NegativeInfinity;
         }
 
-        var junto = Math.Max(0, Math.Min(fim, fimLegenda) - Math.Max(inicio, inicioLegenda));
-        var tudo = Math.Max(0.1, Math.Max(fim, fimLegenda) - Math.Min(inicio, inicioLegenda));
         var automatica = string.Join(' ', frases.Skip(i).Take(a).Select(f => f.Traducao ?? f.Texto));
         var legenda = string.Join(' ', sentencas.Skip(j).Take(b).Select(s => s.Texto));
         var tamanho = Math.Min(automatica.Length, legenda.Length) / (double)Math.Max(1, Math.Max(automatica.Length, legenda.Length));
-        return (1.2 * Semelhanca(automatica, legenda)) + (0.8 * junto / tudo) + (0.3 * tamanho) - (0.1 * (a + b - 2)) - (0.1 * distancia);
+        return (1.2 * Semelhanca(automatica, legenda)) + (0.8 * Juntos(inicio, fim, inicioLegenda, fimLegenda)) + (0.3 * tamanho) - (0.1 * (a + b - 2)) - (0.1 * distancia);
     }
 
     /// <summary>
@@ -263,7 +315,7 @@ internal static partial class TraducaoLegenda
     }
 
     /// <summary>O texto da legenda pronto para ser a tradução da fala, ou nulo se ela não diz a fala inteira.</summary>
-    internal static string? Aceitar(string original, string automatica, string legenda)
+    internal static string? Aceitar(string original, string automatica, string legenda, bool mesmoMomento = false)
     {
         var texto = Aspas().Replace(legenda, string.Empty).Replace("…", "...", StringComparison.Ordinal).Trim();
         var interrompida = Interrompida().IsMatch(original);
@@ -296,7 +348,7 @@ internal static partial class TraducaoLegenda
         }
 
         if (RevisaoTraducao.Palavras(automatica).Count >= FalaLonga
-            && (Semelhanca(automatica, texto) < SemelhancaLonga || texto.Length < TamanhoMinimo * automatica.Length))
+            && ((!mesmoMomento && Semelhanca(automatica, texto) < SemelhancaLonga) || texto.Length < TamanhoMinimo * automatica.Length))
         {
             return null;
         }

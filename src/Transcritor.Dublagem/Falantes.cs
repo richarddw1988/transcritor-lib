@@ -142,9 +142,10 @@ internal static class Falantes
     /// a mais perto primeiro, e a fala do personagem que fica. Vale a 1ª candidata de outro personagem, que passa a ser o
     /// da fala que fica; nulo = nenhum.
     /// </param>
+    /// <param name="trocas">Índices das falas ditas por outra pessoa que não a da anterior, pela legenda (<see cref="SepararPelaTroca"/>).</param>
     internal static (int[] Rotulos, IReadOnlyList<Falante> Lista) Agrupar(
         IReadOnlyList<Impressao> impressoes, IReadOnlyList<double> duracoes, IReadOnlyList<int>? mesmaPessoa = null,
-        IReadOnlyList<(IReadOnlyList<int> Falas, int Com)>? juntar = null)
+        IReadOnlyList<(IReadOnlyList<int> Falas, int Com)>? juntar = null, IReadOnlyList<int>? trocas = null)
     {
         var n = impressoes.Count;
         if (n == 0)
@@ -281,6 +282,7 @@ internal static class Falantes
 
         JuntarSoCurtas(impressoes, rotulos, duracoes);
         TrazerParaPresentes(impressoes, rotulos, duracoes);
+        SepararPelaTroca(impressoes, rotulos, duracoes, trocas ?? []);
 
         // Quem ouviu manda: a mesma pessoa gritando ou sussurrando não se junta pela impressão de voz. O momento apontado
         // pode cair no fim da fala vizinha do próprio personagem (na v24, 7:22 caiu em "Yeah, your sex takes me to
@@ -366,6 +368,31 @@ internal static class Falantes
             if (!presentes.Contains(antes[i]) && candidatos.Count > 0)
             {
                 rotulos[i] = candidatos.MaxBy(p => Produto(impressoes[i].Vetor, vozes[p]));
+            }
+        }
+    }
+
+    /// <summary>Distância (segundos) até a fala de outro personagem para ele ser o interlocutor (<see cref="SepararPelaTroca"/>).</summary>
+    internal const double JanelaInterlocutor = 15;
+
+    /// <summary>
+    /// Fala que a legenda marca com travessão como de outra pessoa que não a da anterior, e as duas saíram com a mesma voz: a
+    /// mais curta, se for menor que <see cref="DuracaoMinima"/>, vai para o outro personagem que fala mais perto. No Superman, "I do."
+    /// ("Eu sei?") da Lois saía com a voz dele e "No, no." dele, com a dela; nas outras 12 trocas do Superman e nas 6 do Derry as
+    /// vozes já eram diferentes.
+    /// </summary>
+    internal static void SepararPelaTroca(
+        IReadOnlyList<Impressao> impressoes, int[] rotulos, IReadOnlyList<double> duracoes, IReadOnlyList<int> trocas)
+    {
+        foreach (var i in trocas.Where(i => i > 0 && rotulos[i] == rotulos[i - 1]))
+        {
+            var curta = duracoes[i] <= duracoes[i - 1] ? i : i - 1;
+            var outro = Enumerable.Range(0, rotulos.Length)
+                .Where(j => rotulos[j] != rotulos[curta] && Math.Abs(impressoes[j].Inicio - impressoes[curta].Inicio) <= JanelaInterlocutor)
+                .OrderBy(j => Math.Abs(impressoes[j].Inicio - impressoes[curta].Inicio)).Select(j => (int?)rotulos[j]).FirstOrDefault();
+            if (duracoes[curta] < DuracaoMinima && outro is { } novo)
+            {
+                rotulos[curta] = novo;
             }
         }
     }

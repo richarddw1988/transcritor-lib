@@ -322,6 +322,10 @@ public sealed class DublagemRevisaoTests
     }
 
     [Fact]
+    public void Longa_nao_acrescenta_tambem() =>
+        Assert.False(Dublador.AceitarLonga("replacing one tyrannical regime with another.", "trocou um regime tirânico por outro.", "trocou um regime tirânico por outro também.", 5));
+
+    [Fact]
     public void Longa_nao_desfaz_o_que_o_original_decide() =>
         Assert.False(Dublador.AceitarLonga("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os últimos.", "Posso te entregar mais rápido do que os outros.", 5));
 
