@@ -384,3 +384,6 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   desacelerada, não encurtada.
 - **Perguntar ao gemma se a fala está errada não funciona**, nem com pergunta fechada e só nas suspeitas: ele acha defeito em fala certa.
   Erro que se vê no par inglês/português vira regra em código, conferida antes contra todas as falas guardadas em `dados/`.
+- **O encurtamento desfaz o que outro passo acertou** (2026-12-17): "Senhorita Lane." voltava a "Srta. Lane." e "antes de você | tomar…" virava
+  "assumiu e decidiu…", com a tradução inteira certa. Erro no texto final: leia `.ajustes.json` (`adaptacoes[].tentativas`) antes de mexer
+  na tradução. Só diga que está corrigido depois de ver o texto **final** no `.dublagem.json`.

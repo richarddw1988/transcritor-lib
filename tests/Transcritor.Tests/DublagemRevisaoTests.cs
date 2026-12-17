@@ -69,6 +69,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "Raiz que ele fumava.")]
     [InlineData("Are we really doing this?", "A gente tá mesmo fazendo isso?", "Estamos fazendo?")]
     [InlineData("took matters into your own hands and decided", "tomar as coisas nas próprias mãos e decidir", "assumiu e decidiu")]
+    [InlineData("before you took matters into your own hands and decided", "antes de você tomar as coisas nas mãos e decidir", "assumiu e decidiu")]
     [InlineData("Is that really how you feel?", "É mesmo assim que você se sente?", "Você sente mesmo?")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {

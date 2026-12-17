@@ -3375,7 +3375,8 @@ internal sealed partial class Dublador(
         instrucao ??= referencia?.Instrucao;
         if (Idiomas.Normalizar(idioma) == Idiomas.Portugues)
         {
-            texto = RevisaoTraducao.NomesParaVoz(texto);
+            // Barreira final: abreviação que escapou de algum passo não chega à voz.
+            texto = RevisaoTraducao.NomesParaVoz(RevisaoTraducao.PorExtenso(texto));
         }
 
         var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, (semente is null ? instrucao : $"{instrucao}#{semente}") + MarcaCurva(curva));

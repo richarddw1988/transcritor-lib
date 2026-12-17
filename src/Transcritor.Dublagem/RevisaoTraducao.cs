@@ -81,7 +81,7 @@ internal static partial class RevisaoTraducao
     /// Abreviação que a voz lê errado, por extenso: no Superman, "Srta. Lane" saía "Sinteta Lane" e "dos EUA", "dos éua". Só as
     /// que são do português ("Dr." também é do inglês e fica); o ponto só fica quando também fecha a fala ("Sim, Sr.").
     /// </summary>
-    private static string PorExtenso(string texto) =>
+    internal static string PorExtenso(string texto) =>
         Abreviacao().Replace(texto, m => (m.Groups["t"].Value switch
         {
             "Sr" => "Senhor",
@@ -599,7 +599,8 @@ internal static partial class RevisaoTraducao
 
         // Parte que continua a anterior com o verbo no infinitivo: "antes de você | tomar as coisas nas próprias mãos e decidir..." →
         // "antes de você | assumiu e decidiu..." (Superman, 2:58).
-        if (char.IsLower(completa.TrimStart().FirstOrDefault()) && ditas.Count > 1 && ficaram.Count > 0 && Infinitivo(ditas[0]) && !Infinitivo(ficaram[0]))
+        if (char.IsLower(completa.TrimStart().FirstOrDefault()) && ditas.Count > 1 && ficaram.Count > 0 && (Infinitivo(ditas[0]) ? !Infinitivo(ficaram[0])
+            : ditas[0] is "antes" or "depois" && ditas[1] == "de" && ficaram[0] != ditas[0]))
         {
             problemas.Add($"trocou a forma de \"{ditas[0]}\", que continua a parte anterior");
         }
