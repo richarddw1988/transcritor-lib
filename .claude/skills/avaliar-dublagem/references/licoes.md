@@ -379,3 +379,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **O JSON da transcrição já traz a tradução** (2026-12-16): regra que mexe no texto original depois da transcrição precisa apagar a
   tradução da frase (`NomesLegenda.Trocar`), senão não muda nada no que se ouve. Confira `traducao` no JSON antes de redublar.
 - Fala cortada por outra pessoa para numa palavra inteira ("Não sei."), não no meio dela (`RevisaoTraducao.Interrompida`).
+- **Fala encurtada à toa** (2026-12-17): antes de culpar a tradução, veja o `gatilho` em `.ajustes.json`: "Posso te entregar mais rápido
+  que os outros." tinha 1,75 s de voz para 2,75 s de tempo e foi encurtada só pela conta de sílabas. Voz rápida com tempo sobrando é
+  desacelerada, não encurtada.
+- **Perguntar ao gemma se a fala está errada não funciona**, nem com pergunta fechada e só nas suspeitas: ele acha defeito em fala certa.
+  Erro que se vê no par inglês/português vira regra em código, conferida antes contra todas as falas guardadas em `dados/`.
