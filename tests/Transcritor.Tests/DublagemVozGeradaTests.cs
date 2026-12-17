@@ -117,6 +117,17 @@ public sealed class DublagemVozGeradaTests
         Assert.Equal(sai ? 1 : chiado + 1, TrilhaVoz.Duracao(VozGerada.Aparar(wav, texto)), 2);
     }
 
+    [Theory]
+    [InlineData(0.07, 0.06, "A Floresta Ocidental.", true)] // "A... a Floresta" (Derry, 1:15)
+    [InlineData(0.07, 0.06, "A torre caiu.", false)] // o buraco é do "t"
+    [InlineData(0.3, 0.06, "A Floresta Ocidental.", false)]
+    public void Vogal_dita_duas_vezes_sai(double vogal, double buraco, string texto, bool sai)
+    {
+        var wav = Juntar(Wav(0, vogal, buraco), Wav(0, 1, 0));
+
+        Assert.Equal(sai ? 1 : vogal + buraco + 1, TrilhaVoz.Duracao(VozGerada.Aparar(wav, texto)), 2);
+    }
+
     [Fact]
     public void Ataque_e_o_tempo_ate_a_voz_ser_ouvida()
     {

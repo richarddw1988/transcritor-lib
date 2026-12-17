@@ -675,6 +675,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [InlineData("A nossa.", "Nossa.", null)]
     [InlineData("É minhas ações?", "Minhas ações?", null)]
     [InlineData("Não sei.", "Não sei.", null)]
+    [InlineData("RKA4JL – Você vai esquartejar um urso sozinha?", "Você vai esquartejar um urso sozinha?", null)] // crédito que o Whisper inventa
     [InlineData("Não sou médica", "Sou curandeira.", null)]
     public void Palavra_a_mais_antes_da_fala_aparece(string ouvido, string texto, string? esperada) =>
         Assert.Equal(esperada, CriterioAvaliacao.PalavraAntes(ouvido, texto));

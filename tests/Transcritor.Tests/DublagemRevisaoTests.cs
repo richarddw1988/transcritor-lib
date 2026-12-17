@@ -207,6 +207,17 @@ public sealed class DublagemRevisaoTests
     }
 
     [Fact]
+    public void Curta_que_perde_o_so_e_recusada()
+    {
+        Assert.False(Dublador.AceitarCurta("We were just hunting.", "Só estávamos caçando.", "Caçávamos."));
+        Assert.False(RevisaoTraducao.PerdeuSo("Eu só... já tá tarde.", "Já é tarde."));
+        Assert.Equal("Só caçando.", RevisaoTraducao.Enxuta("Só estávamos caçando."));
+        Assert.Equal("Em treino.", RevisaoTraducao.Enxuta("Em treinamento."));
+        Assert.False(Dublador.AceitarLonga(
+            "I can deliver you quicker than the last ones.", "Posso libertar vocês mais rápido do que os últimos.", "Posso libertar vocês bem mais rápido do que os últimos.", 3));
+    }
+
+    [Fact]
     public void Curta_que_so_junta_as_palavras_e_recusada() => Assert.False(Dublador.AceitarCurta("Why?", "Por quê?", "Porquê?"));
 
     [Theory]
@@ -227,6 +238,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("Você tá se referindo a você na terceira pessoa?", "Você tá falando de você na terceira pessoa?")]
     [InlineData("Ele se refere ao general.", "Ele fala do general.")]
     [InlineData("Hm?", "Hã?")]
+    [InlineData("Eles irão voltar?", "Eles vão voltar?")]
+    [InlineData("O senhor irá à festa.", "O senhor irá à festa.")]
     [InlineData("Voei com ele para o deserto e eu...", "Voei com ele pro deserto e eu...")]
     [InlineData("Olha para as crianças, para a casa e para outra coisa.", "Olha pras crianças, pra casa e pra outra coisa.")]
     [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]

@@ -2935,6 +2935,7 @@ internal sealed partial class Dublador(
             && RevisaoTraducao.ConteudoFaltando(completa, longa).Count == 0
             && RevisaoTraducao.ConteudoNovo(completa, longa).Count <= 1
             && RevisaoTraducao.MuletasNovas(completa, longa).Count == 0
+            && (!palavras.Contains("bem") || RevisaoTraducao.Palavras(completa).Contains("bem")) // "mais rápido" → "bem mais rápido"
             && Fecha(completa) == Fecha(longa)
             && (!palavras.Contains("se") || RevisaoTraducao.Palavras(completa).Contains("se")) // "já sumiu" → "já se sumiu"
             && !palavras.Zip(palavras.Skip(1)).Any(p => p.First == p.Second && !RevisaoTraducao.Palavras(completa).Zip(RevisaoTraducao.Palavras(completa).Skip(1)).Any(c => c.First == p.First && c.Second == p.Second))
@@ -3177,6 +3178,7 @@ internal sealed partial class Dublador(
         && curta.Trim().Length < completa.Trim().Length
         && !RevisaoTraducao.SoJuntou(completa, curta)
         && !RevisaoTraducao.SujeitoPerdido(completa, curta)
+        && !RevisaoTraducao.PerdeuSo(completa, curta)
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)
         && !RevisaoTraducao.TemRepeticao(curta)
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)
