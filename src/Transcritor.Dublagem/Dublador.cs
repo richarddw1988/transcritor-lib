@@ -883,7 +883,7 @@ internal sealed partial class Dublador(
                 }
 
                 // O jeito falado trocava "os últimos" por "os outros" depois do conserto (Derry, 9:51).
-                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.PeloOriginal(u.Original, finais[k]) : finais[k] };
+                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k])) : finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
@@ -2768,11 +2768,15 @@ internal sealed partial class Dublador(
             // Mira 95% do tempo da boca no ritmo natural; o resto o ritmo acerta.
             var fator = Math.Min(AlongamentoMaximo, 0.95 / Math.Max(u.Excesso, 0.01));
             var alvo = Math.Max(1, (int)Math.Round(RevisaoTraducao.Palavras(u.Texto).Count * (fator - 1)));
+
+            // "Olha... Tá sendo desonesta." → "Olha, você está sendo desonesta, Lois." era recusada pelo "está" (Superman, 2:16).
+            string Falada(string? texto) => RevisaoTraducao.ParaFala(
+                _opcoes.Coloquial && destino == Idiomas.Portugues ? RevisaoTraducao.LegendaFalada(texto ?? string.Empty) : texto ?? string.Empty);
             var minimo = Math.Max(1, (int)Math.Round(alvo * 0.7));
             var maximo = Math.Max(2, (int)Math.Round(alvo * 1.3));
             var longa = await adaptador!.AlongarAsync(new PedidoAlongar(u.Original, u.Texto, origem, destino, minimo, maximo), cancellationToken)
                 .ConfigureAwait(false);
-            longa = RevisaoTraducao.ParaFala(longa ?? string.Empty);
+            longa = Falada(longa);
             var tentativas = new List<string> { Tentativa(u, longa, maximo) };
             // Recusada (em 0:36 do Malcolm, pedindo 4 a 6 palavras: "…e tirar esse bebê, então."), pede de novo com uma
             // palavra a menos: em 3 rodadas, 1 ou 2 tentativas deram "…e tirar esse bebê daqui.". Sem nova tentativa a voz
@@ -2783,7 +2787,7 @@ internal sealed partial class Dublador(
                 (minimo, maximo) = (minimo - 1, Math.Max(2, maximo - 1));
                 longa = await adaptador.AlongarAsync(new PedidoAlongar(u.Original, u.Texto, origem, destino, minimo, maximo), cancellationToken)
                     .ConfigureAwait(false);
-                longa = RevisaoTraducao.ParaFala(longa ?? string.Empty);
+                longa = Falada(longa);
                 tentativas.Add(Tentativa(u, longa, maximo));
             }
 

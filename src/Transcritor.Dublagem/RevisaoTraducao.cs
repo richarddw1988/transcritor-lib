@@ -88,7 +88,7 @@ internal static partial class RevisaoTraducao
     /// </param>
     internal static string LegendaFalada(string texto, string original = "") =>
         PronomeAntes().Replace(
-            EstarOuPara().Replace(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto, m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
+            EstarOuPara().Replace(FalaEscrita(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto), m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
             {
                 (var maiuscula, "estou") => maiuscula ? "Tô" : "tô",
                 (var maiuscula, "está") => maiuscula ? "Tá" : "tá",
@@ -100,6 +100,24 @@ internal static partial class RevisaoTraducao
                 (var maiuscula, _) => maiuscula ? "Pra" : "pra",
             }),
             m => $"{m.Groups["quem"].Value} {m.Groups["verbo"].Value} {m.Groups["p"].Value switch { "o" => "ele", "a" => "ela", "os" => "eles", _ => "elas" }}");
+
+    /// <summary>
+    /// "metendo-se" → "se metendo", "afirma que" → "diz que", "se referir a si mesmo" → "falar de si mesmo" e "Hm?" → "Hã?" (a voz
+    /// dizia "Fui.", no Superman, 3:55).
+    /// </summary>
+    internal static string FalaEscrita(string texto) =>
+        Murmurio().IsMatch(texto) ? "Hã?" : Referir().Replace(
+            GerundioPronome().Replace(texto, m => $"{m.Groups["p"].Value} {m.Groups["verbo"].Value}").Replace(" afirma que ", " diz que ", StringComparison.Ordinal),
+            m => $"{(m.Groups["fim"].Value switch { "indo" => "falando", "ir" => "falar", _ => "fala" })} d{m.Groups["a"].Value switch { "a" => "e", "ao" => "o", "aos" => "os", "à" => "a", _ => "as" }}");
+
+    [GeneratedRegex(@"^\s*[Hh]u?m+\?\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex Murmurio();
+
+    [GeneratedRegex(@"(?<=\s)(?<verbo>\w+ndo)-(?<p>me|te|se|nos)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex GerundioPronome();
+
+    [GeneratedRegex(@"(?<=\s)se refer(?<fim>indo|ir|e) (?<a>aos|ao|às|à|a)(?=\s)", RegexOptions.CultureInvariant)]
+    private static partial Regex Referir();
 
     private static string ComVoce(Match m) =>
         $"{m.Groups["raiz"].Value}{m.Groups["v"].Value switch { "á" => "ar", "ê" => "er", _ => "ir" }} {(m.Groups["p"].Length == 2 ? "vocês" : "você")}";
