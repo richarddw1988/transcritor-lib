@@ -158,9 +158,9 @@ FECHO = """# Como o programa trabalha
 
 1. Reconhece a fala em inglês com o Whisper. Quando o vídeo tem legenda em inglês, usa a legenda para corrigir.
 2. Separa quem fala pela voz.
-3. Traduz com um modelo de linguagem local.
+3. Usa a legenda em português do vídeo como tradução. Sem legenda, traduz com um modelo de linguagem local.
 4. Encurta ou alonga a frase para caber no tempo do ator.
-5. Gera a voz em português imitando a voz do ator original e junta com o som de fundo.
+5. Gera a voz em português com uma voz criada pelo programa para cada personagem (pelo gênero e pela idade, não copiada do ator), seguindo a curva de tom, o volume e as pausas do ator, e junta com o som de fundo.
 6. Transcreve a própria dublagem e confere o resultado.
 
 Tudo roda em um computador com placa de vídeo de 12 GB. Não uso serviço pago.
