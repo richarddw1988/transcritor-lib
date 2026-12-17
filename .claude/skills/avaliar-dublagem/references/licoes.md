@@ -374,3 +374,8 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **Alongar também muda o sentido** (2026-12-16): "Aqueles olhos amarelos" virou "Aqueles são olhos amarelos". Frase sem verbo não vira
   afirmação (`RevisaoTraducao`). Compare a dublada com a cena e a legenda do vídeo, não só com a transcrição, que pode estar errada.
 - Grupo de duas falas com um homem e uma mulher se separa (`Falantes`): a semelhança de um sussurro curto junta gente diferente.
+- **A voz lê a abreviação como está** (2026-12-16): "Srta." saiu "Sinteta" e "EUA", "éua". Elas viram extenso em `RevisaoTraducao.ParaFala`,
+  antes de contar as sílabas.
+- **O JSON da transcrição já traz a tradução** (2026-12-16): regra que mexe no texto original depois da transcrição precisa apagar a
+  tradução da frase (`NomesLegenda.Trocar`), senão não muda nada no que se ouve. Confira `traducao` no JSON antes de redublar.
+- Fala cortada por outra pessoa para numa palavra inteira ("Não sei..."), não no meio dela (`RevisaoTraducao.Interrompida`).

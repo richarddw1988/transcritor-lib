@@ -80,6 +80,10 @@ internal sealed partial class Dublador(
             {
                 Frases = await PerguntasPelaLegendaAsync(pedido.Midia, info, falado, pedido.Transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
             };
+            transcricao = transcricao with
+            {
+                Frases = await NomesPelaLegendaAsync(pedido.Midia, info, falado, destino, transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
+            };
             var pcm = Path.Combine(pasta, "original.pcm");
             await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
             BocaOriginal boca;
@@ -221,8 +225,15 @@ internal sealed partial class Dublador(
                 .ConfigureAwait(false);
             var proximaRisada = 0;
             EncaixarNaBoca(unidades, vozes, boca);
-            var encaixes = EncaixeTempo.Calcular(
+            IReadOnlyList<Encaixe> Encaixar() => EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i])) { Falante = falantes?.Rotulos[i] }).ToList(), info.Duracao, _opcoes);
+            var encaixes = Encaixar();
+            if (destino == Idiomas.Portugues && falantes is { } quem
+                && await InterromperAsync(unidades, vozes, encaixes, quem.Rotulos, referencias, destino, cancellationToken).ConfigureAwait(false))
+            {
+                encaixes = Encaixar();
+            }
+
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
             double?[]? niveis = null;
             if (_opcoes.SeguirIntensidade)
@@ -1177,6 +1188,30 @@ internal sealed partial class Dublador(
             : frases;
     }
 
+    /// <summary>
+    /// Frases com os nomes escritos como na legenda embutida no idioma da dublagem (<see cref="NomesLegenda"/>); as mesmas sem
+    /// ela, com legenda no idioma falado (que já acertou os nomes na transcrição) ou com
+    /// <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
+    /// </summary>
+    private async Task<IReadOnlyList<Frase>> NomesPelaLegendaAsync(
+        string midia, InfoMidia info, string falado, string destino, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not null
+            || LacunasLegenda.Escolher(info.Legendas, destino) is not { } legenda)
+        {
+            return frases;
+        }
+
+        var srt = Path.Combine(pasta, "nomes.srt");
+        if (!await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false))
+        {
+            return frases;
+        }
+
+        var itens = Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false));
+        return NomesLegenda.Trocar(frases, NomesLegenda.Achar(itens, frases));
+    }
+
     /// <summary>Maior fala (palavras) procurada fora do tempo do Whisper (<see cref="NoSomDelas"/>).</summary>
     internal const int PalavrasSoltas = 2;
 
@@ -1931,7 +1966,7 @@ internal sealed partial class Dublador(
         var traducoes = await t.TraduzirFrasesAsync(
             transcricao.Frases.Select(f => f.Texto).ToList(), transcricao.Arquivo.Idioma, destino,
             new Progress<double>(p => progresso?.Report(new(EtapaProcessamento.Traduzindo, p))), cancellationToken).ConfigureAwait(false);
-        return transcricao.Frases.Select((f, i) => f with { Traducao = traducoes[i] }).ToList();
+        return transcricao.Frases.Select((f, i) => string.IsNullOrWhiteSpace(f.Traducao) ? f with { Traducao = traducoes[i] } : f).ToList();
     }
 
     /// <summary>Menor pedaço que vai sozinho ao separador (segundos); sobra menor que isso entra no pedaço anterior.</summary>
@@ -2473,6 +2508,40 @@ internal sealed partial class Dublador(
                 progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
             }
         }
+    }
+
+    /// <summary>
+    /// A fala que ainda seria cortada antes da de outra pessoa é de quem foi interrompido: diz só as palavras inteiras que cabem
+    /// (<see cref="RevisaoTraducao.Interrompida"/>), em vez de parar no meio de uma. No Superman (0:07), com 0,36 s antes de
+    /// a Lois entrar, "Não sei se é crítica." saía "Não s-"; agora é "Não sei...". Verdadeiro se alguma mudou.
+    /// </summary>
+    private async Task<bool> InterromperAsync(
+        List<Unidade> unidades, byte[][] vozes, IReadOnlyList<Encaixe> encaixes, int[] rotulos, Func<int, Referencia?> referencias,
+        string destino, CancellationToken cancellationToken)
+    {
+        var mudou = false;
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var e = encaixes[i];
+            if (!e.Cortada || e.DuracaoGerada <= 0 || i + 1 >= unidades.Count || rotulos[i] == rotulos[i + 1]
+                || RevisaoTraducao.Interrompida(unidades[i].Texto, e.Duracao / e.DuracaoGerada) is not { } curta)
+            {
+                continue;
+            }
+
+            var (antes, voz) = (unidades[i], vozes[i]);
+            unidades[i] = antes with { Texto = curta, Encurtada = true, Alongada = false, Completa = antes.Completa ?? antes.Texto };
+            await GerarNaturaisAsync(unidades, referencias, vozes, destino, null, 1, cancellationToken, [i]).ConfigureAwait(false);
+            if (VozGerada.DuracaoAudivel(vozes[i]) is var nova && nova > 0 && nova < VozGerada.DuracaoAudivel(voz))
+            {
+                mudou = true;
+                continue;
+            }
+
+            (unidades[i], vozes[i]) = (antes, voz);
+        }
+
+        return mudou;
     }
 
     /// <summary>

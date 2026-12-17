@@ -67,14 +67,34 @@ internal static partial class RevisaoTraducao
     /// <summary>
     /// Texto pronto para a voz: sem marcação de ênfase que o modelo de tradução às vezes põe ("everything *about* me", no
     /// Malcolm) e que a voz poderia ler, e com espaços repetidos virando um. A forma dos dois gêneros ("tê-lo(a)") fica
-    /// para <see cref="Generos"/>, quando já se sabe com quem a fala é.
+    /// para <see cref="Generos"/>, quando já se sabe com quem a fala é. As abreviações de tratamento e "EUA" saem por extenso
+    /// (<see cref="PorExtenso"/>), aqui e não só na voz, para as sílabas contadas no encaixe serem as que se falam.
     /// </summary>
     internal static string ParaFala(string texto) =>
-        string.Join(' ', texto
+        string.Join(' ', PorExtenso(texto)
             .Replace("*", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal)
             .Replace("~", string.Empty, StringComparison.Ordinal)
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
+
+    /// <summary>
+    /// Abreviação que a voz lê errado, por extenso: no Superman, "Srta. Lane" saía "Sinteta Lane" e "dos EUA", "dos éua". Só as
+    /// que são do português ("Dr." também é do inglês e fica); o ponto só fica quando também fecha a fala ("Sim, Sr.").
+    /// </summary>
+    private static string PorExtenso(string texto) =>
+        Abreviacao().Replace(texto, m => (m.Groups["t"].Value switch
+        {
+            "Sr" => "Senhor",
+            "Sra" => "Senhora",
+            "Srs" => "Senhores",
+            "Sras" => "Senhoras",
+            "Srta" => "Senhorita",
+            "Dra" => "Doutora",
+            _ => "Estados Unidos",
+        }) + (m.Groups["fim"].Success ? "." : string.Empty));
+
+    [GeneratedRegex(@"\b(?:(?<t>Sr|Sra|Srs|Sras|Srta|Dra)(?:(?<fim>\.)(?=\s*$)|\.)|(?<t>EUA)\b)", RegexOptions.CultureInvariant)]
+    private static partial Regex Abreviacao();
 
     /// <summary>
     /// Nome com "ee" do inglês escrito como se fala, só no texto que vai para a voz (a legenda fica como está): "Maneese" saía
@@ -85,6 +105,38 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"\b(\p{Lu}\p{Ll}*)ee((?:[bcdfgklnprstvxz]{0,2}e?|ch))\b", RegexOptions.CultureInvariant)]
     private static partial Regex NomeComEe();
+
+    /// <summary>Palavras que não fecham uma fala interrompida: pedem a palavra seguinte.</summary>
+    private static readonly HashSet<string> Ligacoes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "o", "as", "os", "um", "uma", "e", "é", "ou", "mas", "que", "se", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
+        "por", "pra", "pro", "para", "pelo", "pela", "com", "sem", "ao", "à", "me", "te", "muito", "mais", "seu", "sua", "meu", "minha",
+    };
+
+    /// <summary>
+    /// O começo da fala com as palavras inteiras que cabem em <paramref name="fracao"/> do tempo dela (pelas sílabas), para
+    /// quem foi interrompido: "Não sei se é crítica." com 0,45 vira "Não sei...". Nula se sobram menos de duas palavras.
+    /// </summary>
+    internal static string? Interrompida(string texto, double fracao)
+    {
+        var palavras = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var total = palavras.Sum(CriterioAvaliacao.Silabas);
+        var (n, soma) = (0, 0);
+        while (n < palavras.Length && soma + CriterioAvaliacao.Silabas(palavras[n]) <= fracao * total)
+        {
+            soma += CriterioAvaliacao.Silabas(palavras[n++]);
+        }
+
+        static string Limpa(string p) => p.TrimEnd(',', '.', ';', ':', '!', '?', '…', '-', '–', '—');
+        while (n > 0 && Ligacoes.Contains(Limpa(palavras[n - 1])))
+        {
+            n--;
+        }
+
+        return n < 2 || n == palavras.Length
+            ? null
+            : Limpa(string.Join(' ', palavras.Take(n))) + (texto.TrimEnd().EndsWith('?') ? "?" : "...");
+    }
 
     private static readonly HashSet<string> Hesitacoes = new(StringComparer.OrdinalIgnoreCase) { "um", "umm", "uh", "er", "erm" };
 

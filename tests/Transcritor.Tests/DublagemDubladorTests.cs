@@ -2393,6 +2393,22 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal("female", Assert.Single(lista3).Atributos);
     }
 
+    [Theory]
+    [InlineData(0, 1)] // Superman: "Okay." e "What did you mean by that?" eram outra mulher, e são da Lois
+    [InlineData(1, 3)] // duas mulheres igualmente parecidas (Derry): fica com voz própria
+    public void Personagem_so_de_falas_curtas_vai_para_a_unica_voz_parecida(int empate, int esperado)
+    {
+        static Impressao Fala(float a, float b, float c, double inicio) => new([a, b, c], 220, inicio, new(0.95, 0.05, 0));
+        var imp = Enumerable.Range(0, 60).Select(i => empate == 1 && i % 2 == 1 ? Fala(0, 0, 1, i * 3) : Fala(1, 0, 0, i * 3)).ToList();
+        var lado = empate == 1 ? 0.6f : 0;
+        imp.AddRange([Fala(0.1f, 0.995f, empate == 1 ? 0.1f : 0, 20), Fala(0.6f, 0.75f, lado, 40), Fala(0.6f, 0.75f, lado, 60)]);
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. Enumerable.Repeat(2.0, 60), 1.1, 0.4, 0.4]);
+
+        Assert.Equal(esperado, lista.Count);
+        Assert.Equal(empate == 1, rotulos[61] != rotulos[0]);
+    }
+
     [Fact]
     public void Genero_pelo_quartil_de_baixo_resiste_aos_erros_do_tom_para_cima()
     {

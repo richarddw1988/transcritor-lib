@@ -370,6 +370,19 @@ public sealed class LacunasLegendaTests
     }
 
     [Fact]
+    public void Sujeito_que_o_whisper_completou_no_comeco_da_fala_curta_sai()
+    {
+        // Derry, 1:23: virou "Nós somos só colonos.".
+        Palavra[] palavras = [new(" No.", 82.9, 83.2, 0.9), new(" We're", 83.83, 84.08, 0.884), new(" just", 84.08, 84.2, 0.999), new(" settlers.", 84.2, 84.64, 0.971)];
+
+        Assert.Equal(" No. Just settlers.", string.Concat(LacunasLegenda.Corrigir([new(1, 82.8, 85, ["No. Just settlers."])], palavras).Select(p => p.Texto)));
+
+        // A legenda que também tem o sujeito, ou que resume o resto, não tira nada.
+        Assert.Equal(palavras, LacunasLegenda.Corrigir([new(1, 82.8, 85, ["No. We're just settlers."])], palavras));
+        Assert.Contains("We're", string.Concat(LacunasLegenda.Corrigir([new(1, 82.8, 85, ["No. Settlers."])], palavras).Select(p => p.Texto)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Frase_que_a_legenda_nao_tem_sai_se_e_inventada_ou_copia_da_vizinha()
     {
         // Derry, 6:29 e 6:48: "Eles, eu não quero." e "Como abelhas em fila." eram dublados.

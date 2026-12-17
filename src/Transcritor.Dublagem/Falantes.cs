@@ -279,6 +279,8 @@ internal static class Falantes
             rotulos[i] = Enumerable.Range(0, centroides.Count).MaxBy(g => Produto(impressoes[i].Vetor, centroides[g]));
         }
 
+        JuntarSoCurtas(impressoes, rotulos, duracoes);
+
         // Quem ouviu manda: a mesma pessoa gritando ou sussurrando não se junta pela impressão de voz. O momento apontado
         // pode cair no fim da fala vizinha do próprio personagem (na v24, 7:22 caiu em "Yeah, your sex takes me to
         // paradise", do Hal, e "GET YOUR STICK", de 7:22,6, ficou de fora): vale a fala mais perto de outro personagem.
@@ -319,6 +321,42 @@ internal static class Falantes
             })
             .ToList();
         return (finais, lista);
+    }
+
+    /// <summary>Personagem só de falas mais curtas que isto (segundos) pode ser pedaço de outro (<see cref="JuntarSoCurtas"/>).</summary>
+    internal const double SoCurtas = 1.6;
+
+    /// <summary>Semelhança das vozes médias a partir da qual o personagem só de falas curtas se junta ao outro.</summary>
+    internal const double JuncaoSoCurtas = 0.35;
+
+    /// <summary>Quanto o mais parecido precisa passar do segundo, para não escolher entre dois quase iguais.</summary>
+    internal const double FolgaSoCurtas = 0.1;
+
+    /// <summary>
+    /// Personagem com poucas falas, todas curtas, vai para o do mesmo gênero de voz média parecida, se nenhum outro chega
+    /// perto. No Superman, "Okay.", "What did you mean by that?" e mais quatro da Lois formavam outra mulher (0,40 com a Lois, 0,21
+    /// com a seguinte). No Derry e no Malcolm não junta ninguém: o mais perto disso, no Derry, empata entre duas mulheres
+    /// (0,35 e 0,34).
+    /// </summary>
+    private static void JuntarSoCurtas(IReadOnlyList<Impressao> impressoes, int[] rotulos, IReadOnlyList<double> duracoes)
+    {
+        var grupos = Enumerable.Range(0, rotulos.Length).GroupBy(i => rotulos[i]).ToDictionary(g => g.Key, g => g.ToList());
+        var vozes = grupos.ToDictionary(g => g.Key, g => Normalizado(Centroide(impressoes, g.Value)));
+        var pequenos = grupos.Where(g => g.Value.Count <= FracaoMinima * rotulos.Length && g.Value.All(i => duracoes[i] < SoCurtas)).Select(g => g.Key).ToList();
+        foreach (var p in pequenos)
+        {
+            var feminino = Feminino(impressoes, grupos[p], duracoes);
+            var outros = grupos.Keys.Where(g => !pequenos.Contains(g) && Feminino(impressoes, grupos[g], duracoes) == feminino)
+                .Select(g => (Grupo: g, Semelhanca: Produto(vozes[p], vozes[g]))).OrderByDescending(x => x.Semelhanca).ToList();
+            if (outros.Count > 0 && outros[0].Semelhanca >= JuncaoSoCurtas
+                && (outros.Count == 1 || outros[0].Semelhanca - outros[1].Semelhanca >= FolgaSoCurtas))
+            {
+                foreach (var i in grupos[p])
+                {
+                    rotulos[i] = outros[0].Grupo;
+                }
+            }
+        }
     }
 
     /// <summary>Distância máxima (segundos) de um momento apontado por quem ouviu até a fala dele.</summary>

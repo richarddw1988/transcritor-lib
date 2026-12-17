@@ -153,6 +153,26 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
 
     [Theory]
+    [InlineData("Não sei se é crítica.", 0.45, "Não sei...")] // Superman, 0:07
+    [InlineData("O secretário de Defesa?", 0.8, "O secretário?")]
+    [InlineData("O secretário de Defesa?", 0.3, null)]
+    [InlineData("Já é tarde.", 0.6, null)]
+    [InlineData("Eu vou, mas depois.", 0.7, "Eu vou...")]
+    [InlineData("Tudo bem.", 1, null)]
+    public void Fala_interrompida_para_numa_palavra_inteira(string texto, double fracao, string? esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.Interrompida(texto, fracao));
+
+    [Theory]
+    [InlineData("Srta. Lane.", "Senhorita Lane.")] // Superman, 0:02
+    [InlineData("Ou algum oficial dos EUA antes", "Ou algum oficial dos Estados Unidos antes")] // Superman, 2:55
+    [InlineData("Sim, Sr.", "Sim, Senhor.")]
+    [InlineData("O que foi, Sra.?", "O que foi, Senhora?")]
+    [InlineData("O Sr. e a Sra. Kent", "O Senhor e a Senhora Kent")]
+    [InlineData("Dr. Silva e os EUAs", "Dr. Silva e os EUAs")]
+    public void Abreviacao_que_a_voz_le_errado_sai_por_extenso(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
+
+    [Theory]
     [InlineData("Maneese, vai pra casa.", "Maníse, vai pra casa.")] // Derry, 0:22
     [InlineData("Cadê o Reese e a Lee?", "Cadê o Ríse e a Lí?")]
     [InlineData("Veem? Preencha, compreende e reeleja.", "Veem? Preencha, compreende e reeleja.")]
