@@ -70,7 +70,7 @@ def main():
     for c in pedido["cenas"]:
         i, f = c["inicio"], c["fim"]
         for x in antes + depois:
-            if x["fim"] > i and x["inicio"] < f:
+            if x["fim"] > c["inicio"] and x["inicio"] < c["fim"]:
                 i, f = min(i, x["inicio"] - FOLGA), max(f, x["fim"] + FOLGA)
         cenas.append((max(0, i), f, c["contexto"]))
 
