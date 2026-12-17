@@ -144,7 +144,7 @@ def main():
     print(f"{len(cenas)} cenas, {max(b for _, _, b in blocos.values()):.0f} s, em {saida}")
 
 
-ABERTURA = """Você é diretor de dublagem no Brasil, fala inglês fluente e entende de tradução automática e voz sintética. Estou criando um programa que dubla vídeos sozinho, do inglês para o português do Brasil. Preciso que você ouça dois áudios, diga o que ainda está errado na dublagem do programa e explique como corrigir.
+ABERTURA = """Você é diretor de dublagem no Brasil, fala inglês fluente e entende de tradução automática e voz sintética. Estou criando um programa que dubla vídeos sozinho, do inglês para o português do Brasil. Preciso que você ouça dois áudios, diga o que ainda está errado na dublagem do programa, como deveria soar e a causa provável.
 
 # Os arquivos
 
