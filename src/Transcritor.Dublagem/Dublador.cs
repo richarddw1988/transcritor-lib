@@ -3099,6 +3099,7 @@ internal sealed partial class Dublador(
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
         && !RevisaoTraducao.SoJuntou(completa, curta)
+        && !RevisaoTraducao.SujeitoPerdido(completa, curta)
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)
         && !RevisaoTraducao.TemRepeticao(curta)
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)

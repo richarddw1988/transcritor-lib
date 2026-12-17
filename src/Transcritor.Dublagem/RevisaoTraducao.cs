@@ -79,7 +79,7 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// A legenda escrita no jeito falado, só com as trocas que não mudam o sentido: "estou" → "tô", "está" → "tá", "estava" → "tava",
-    /// "isto" → "isso", "para" → "pra" e "eu o prendi" → "eu prendi ele". A IA que ouviu o Superman apontou oito falas da legenda que soam lidas;
+    /// "isto" → "isso", "para" → "pra" ("para o" → "pro") e "eu o prendi" → "eu prendi ele". A IA que ouviu o Superman apontou oito falas da legenda que soam lidas;
     /// as outras pedem reescrita, que o modelo já estragou antes.
     /// </summary>
     /// <param name="texto">O texto da legenda.</param>
@@ -94,6 +94,9 @@ internal static partial class RevisaoTraducao
                 (var maiuscula, "está") => maiuscula ? "Tá" : "tá",
                 (var maiuscula, "estava") => maiuscula ? "Tava" : "tava",
                 (var maiuscula, "isto") => maiuscula ? "Isso" : "isso",
+                (var maiuscula, "para o") => maiuscula ? "Pro" : "pro",
+                (var maiuscula, "para os") => maiuscula ? "Pros" : "pros",
+                (var maiuscula, "para as") => maiuscula ? "Pras" : "pras",
                 (var maiuscula, _) => maiuscula ? "Pra" : "pra",
             }),
             m => $"{m.Groups["quem"].Value} {m.Groups["verbo"].Value} {m.Groups["p"].Value switch { "o" => "ele", "a" => "ela", "os" => "eles", _ => "elas" }}");
@@ -109,11 +112,22 @@ internal static partial class RevisaoTraducao
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex VoceObjeto();
 
+    /// <summary>
+    /// A curta tirou quem faz a ação: "Meus pais me mandaram aqui quando bebê pra salvar minha vida." virou "Me trouxeram bebê pra
+    /// salvar minha vida." (Superman, 4:47). Só com possessivo no começo, que é sempre sujeito ou assunto da fala.
+    /// </summary>
+    internal static bool SujeitoPerdido(string completa, string curta) =>
+        SujeitoPossessivo().Match(completa) is { Success: true } m
+        && !Regex.IsMatch(curta, $@"\b{Regex.Escape(m.Groups["quem"].Value)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    [GeneratedRegex(@"^\W*(?:meu|minha|nosso|nossa|seu|sua)s? (?<quem>\w{3,}) (?=\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SujeitoPossessivo();
+
     /// <summary>A versão curta só tirou o espaço ("Por quê?" → "Porquê?", no Derry): não encurta e fica errada.</summary>
     internal static bool SoJuntou(string completa, string curta) =>
         completa.Replace(" ", string.Empty, StringComparison.Ordinal).Equals(curta.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava|[Ii]sto)\b|\b[Pp]ara(?= \w)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava|[Ii]sto)\b|\b[Pp]ara(?: (?:os?|as?)\b)?(?= \w)", RegexOptions.CultureInvariant)]
     private static partial Regex EstarOuPara();
 
     [GeneratedRegex(@"\b(?<quem>[Ee]u|[Vv]ocê|[Ee]l[ea]|[Aa] gente) (?<p>[oa]s?) (?<verbo>(?![mst]eu\b)\w{1,}(?:ei|ou|eu|iu|i))\b", RegexOptions.CultureInvariant)]

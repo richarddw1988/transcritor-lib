@@ -198,6 +198,15 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto, original));
 
     [Fact]
+    public void Curta_que_perde_o_sujeito_e_recusada()
+    {
+        const string original = "They sent me here as a baby to save my life.";
+        const string completa = "Meus pais me mandaram aqui quando bebê pra salvar minha vida.";
+        Assert.False(Dublador.AceitarCurta(original, completa, "Me trouxeram bebê pra salvar minha vida."));
+        Assert.True(Dublador.AceitarCurta(original, completa, "Meus pais me mandaram bebê pra salvar minha vida."));
+    }
+
+    [Fact]
     public void Curta_que_so_junta_as_palavras_e_recusada() => Assert.False(Dublador.AceitarCurta("Why?", "Por quê?", "Porquê?"));
 
     [Theory]
@@ -213,6 +222,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("Não estou fugindo dela.", "Não tô fugindo dela.")]
     [InlineData("Está tudo registrado.", "Tá tudo registrado.")]
     [InlineData("Isto é meu, não seu.", "Isso é meu, não seu.")]
+    [InlineData("Voei com ele para o deserto e eu...", "Voei com ele pro deserto e eu...")]
+    [InlineData("Olha para as crianças, para a casa e para outra coisa.", "Olha pras crianças, pra casa e pra outra coisa.")]
     [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]
     [InlineData("Ele o meu pai. Estamos aqui.", "Ele o meu pai. Estamos aqui.")]
     [InlineData("Para!", "Para!")]
