@@ -62,6 +62,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("We did it.", "A gente conseguiu.", "Consegui.")]
     [InlineData("I told her.", "Eu contei para ela.", "Você contou para ela.")]
     [InlineData("The root, he was smoking.", "A raiz, ele tava fumando.", "A raiz fumava.")]
+    [InlineData("I'm curious.", "Tô curiosa.", "Curiosa.")]
+    [InlineData("Camp is near.", "O acampamento tá perto.", "Acampamento perto.")]
+    [InlineData("Where's the button?", "Onde está o botão?", "Onde o botão?")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
         Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -80,6 +83,11 @@ public sealed class DublagemRevisaoTests
     [InlineData("Você sabe do que eu tava falando?", "Sabe do que falei?")]
     [InlineData("Tomara que a gente possa usar isso.", "Espero que possamos usar isso.")]
     [InlineData("Isso foi fora do assunto.", "Não era pra falar isso.")]
+    [InlineData("Eu não tô bravo.", "Não tô bravo.")]
+    [InlineData("É, tô parecendo diferente.", "Pareço diferente.")]
+    [InlineData("Isso é engraçado?", "Engraçado?")]
+    [InlineData("É verdade.", "Verdade.")]
+    [InlineData("Onde está o botão?", "Cadê o botão?")]
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
 
@@ -89,6 +97,18 @@ public sealed class DublagemRevisaoTests
     [InlineData("No.", "Não.", "Não, não.", true)]
     public void Longa_que_nega_duas_vezes_e_recusada(string original, string completa, string longa, bool passa) =>
         Assert.Equal(passa, !RevisaoTraducao.NegacaoDobrada(completa, longa) && (longa == "Não, não." || Dublador.AceitarLonga(original, completa, longa, 2)));
+
+    [Theory]
+    [InlineData("Those yellow eyes.", "Aqueles olhos amarelos.", "Aqueles são olhos amarelos.", true)]
+    [InlineData("Maturin, the great turtle,", "Maturin, a grande tartaruga,", "Maturin, ele é uma grande tartaruga,", true)]
+    [InlineData("What do you know?", "Que que você sabe?", "Que é que você sabe?", false)]
+    [InlineData("It's my root, my turtle.", "É a minha raiz, a minha tartaruga.", "É a minha raiz, é a minha tartaruga.", false)]
+    [InlineData("I'm so happy.", "Tô feliz.", "Eu tô tão feliz.", false)]
+    public void Longa_que_vira_afirmacao_e_recusada(string original, string completa, string longa, bool recusa)
+    {
+        Assert.Equal(recusa, RevisaoTraducao.VirouAfirmacao(completa, longa));
+        Assert.False(recusa && Dublador.AceitarLonga(original, completa, longa, 3));
+    }
 
     [Fact]
     public void Loop_da_traducao_e_apontado()
@@ -133,6 +153,14 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
 
     [Theory]
+    [InlineData("Maneese, vai pra casa.", "Maníse, vai pra casa.")] // Derry, 0:22
+    [InlineData("Cadê o Reese e a Lee?", "Cadê o Ríse e a Lí?")]
+    [InlineData("Veem? Preencha, compreende e reeleja.", "Veem? Preencha, compreende e reeleja.")]
+    [InlineData("Leem muito. Reenvie. Compreender é bom.", "Leem muito. Reenvie. Compreender é bom.")]
+    public void Nome_com_ee_e_escrito_como_se_fala(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.NomesParaVoz(texto));
+
+    [Theory]
     [InlineData("Estamos felizes em tê-lo(a) conosco.", false, null, "Estamos felizes em tê-lo conosco.")]
     [InlineData("Estamos felizes em tê-lo(a) conosco.", true, null, "Estamos felizes em tê-la conosco.")] // dito a uma mulher
     [InlineData("Bem-vindo/a, caro(a) amigo(s)!", true, null, "Bem-vinda, cara amigo!")]
@@ -150,7 +178,11 @@ public sealed class DublagemRevisaoTests
     [InlineData("Tô curioso.", false, null, "Tô curioso.")]
     [InlineData("Sou soldado.", false, true, "Sou soldado.")]
     [InlineData("Ele tá cansado.", false, true, "Ele tá cansado.")]
-    [InlineData("Tô sendo sincera com todo mundo.", false, false, "Tô sendo sincera com todo mundo.")]
+    [InlineData("Tô sendo sincera com todo mundo.", false, false, "Tô sendo sincero com todo mundo.")]
+    [InlineData("Nós dois, então.", true, true, "Nós duas, então.")] // Derry, 0:26: uma mulher com outra
+    [InlineData("Nós dois, então.", false, true, "Nós dois, então.")]
+    [InlineData("Como eu tô sendo desonesto?", false, true, "Como eu tô sendo desonesta?")] // Superman, 2:18
+    [InlineData("Não sou eu que tô sendo entrevistado, Superman.", false, true, "Não sou eu que tô sendo entrevistada, Superman.")]
     public void Genero_de_quem_ouve_e_de_quem_fala(string texto, bool ouvinteFeminino, bool? falanteFeminino, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Generos(texto, ouvinteFeminino, falanteFeminino));
 

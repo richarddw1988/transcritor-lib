@@ -475,6 +475,17 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.Equal(138.95, AvaliacaoDublagem.JanelaOriginal(falas, 1, 0.05).Ate, 3);
     }
 
+    [Fact]
+    public void Margem_da_dublada_nao_entra_na_fala_vizinha()
+    {
+        // Derry, 3:44: a resposta do homem começa onde a pergunta acaba.
+        List<FalaDublada> falas = [Fala(0, 223.87, 224.8), Fala(1, 224.835, 225.948), Fala(2, 225.948, 227.331), Fala(3, 227.2, 228)];
+
+        Assert.Equal((224.8, 225.948), AvaliacaoDublagem.JanelaDublada(falas, 1, 0.15));
+        Assert.Equal(227.481, AvaliacaoDublagem.JanelaDublada(falas, 2, 0.15).Ate, 3); // cruzada: a margem fica
+        Assert.Equal(228.15, AvaliacaoDublagem.JanelaDublada(falas, 3, 0.15).Ate, 3);
+    }
+
     [Theory]
     [InlineData("Onde? Eu não vou.", "Onde?", "Eu não vou dizer isso.", "Onde?")]
     [InlineData("Onde? Vão.", "Onde?", "Eu não vou dizer isso.", "Onde? Vão.")]

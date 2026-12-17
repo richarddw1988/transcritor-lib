@@ -76,6 +76,16 @@ internal static partial class RevisaoTraducao
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
 
+    /// <summary>
+    /// Nome com "ee" do inglês escrito como se fala, só no texto que vai para a voz (a legenda fica como está): "Maneese" saía
+    /// "Manenise" nas 6 sementes, e "Maníse" sai certo nas 6 (Derry, 0:22; na dublagem profissional o Whisper ouve "Manice"). Só palavra
+    /// com maiúscula em que o "ee" está no fim ("Reese", "Lee"): "Preencha" e "Veem" ficam.
+    /// </summary>
+    internal static string NomesParaVoz(string texto) => NomeComEe().Replace(texto, "$1í$2");
+
+    [GeneratedRegex(@"\b(\p{Lu}\p{Ll}*)ee((?:[bcdfgklnprstvxz]{0,2}e?|ch))\b", RegexOptions.CultureInvariant)]
+    private static partial Regex NomeComEe();
+
     private static readonly HashSet<string> Hesitacoes = new(StringComparer.OrdinalIgnoreCase) { "um", "umm", "uh", "er", "erm" };
 
     /// <summary>
@@ -501,7 +511,39 @@ internal static partial class RevisaoTraducao
             problemas.Add($"tirou \"{topico.Groups[1].Value}\" e trocou quem faz a ação");
         }
 
+        if (TirouOVerbo(completa, curta))
+        {
+            problemas.Add("deixou a frase sem verbo");
+        }
+
+        // "Tô curiosa." → "Curiosa." (Derry, 9:25): sem o verbo, parece falar do outro. Só quando nada mais mudou: das 325
+        // curtas aceitas e guardadas em dados/ (2026-12-16), é a única.
+        var inteira = Palavras(completa).SkipWhile(p => p == "eu").ToList();
+        if (inteira.Count > 1 && inteira[0] is "tô" or "estou" or "sou" && inteira.Skip(1).SequenceEqual(Palavras(curta), StringComparer.Ordinal))
+        {
+            problemas.Add($"tirou \"{inteira[0]}\"");
+        }
+
         return problemas;
+    }
+
+    private static readonly HashSet<string> DeLigacao = new(StringComparer.Ordinal)
+    {
+        "é", "são", "era", "eram", "foi", "será", "tá", "está", "tão", "estão", "tava", "estava", "tem", "têm", "fica",
+    };
+
+    /// <summary>
+    /// A curta só tirou palavras, e uma delas é o verbo que liga o sujeito ao resto: "O acampamento tá perto." → "Acampamento
+    /// perto." (Derry, 3:53), "Onde está o botão?" → "Onde botão?" (Superman). Conta quando sobra palavra dos dois lados do
+    /// verbo; "Isso é engraçado?" → "Engraçado?" e "É verdade." → "Verdade." são jeito de falar e passam.
+    /// </summary>
+    private static bool TirouOVerbo(string completa, string curta)
+    {
+        var todas = Palavras(completa);
+        var sobra = Palavras(curta);
+        var v = todas.FindIndex(DeLigacao.Contains);
+        return v is > 0 and <= 3 && sobra.All(todas.Contains) && !sobra.Any(p => DeLigacao.Contains(p) || VerboEu(p))
+            && todas.Take(v).Any(p => p.Length > 3 && p != "isso" && sobra.Contains(p)) && todas.Skip(v + 1).Any(sobra.Contains);
     }
 
     /// <summary>
@@ -512,6 +554,17 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"\bnão\b[^,.!?;:…]*\b(?:não|nunca|jamais)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DuasNegacoes();
+
+    /// <summary>
+    /// A versão nova pôs "é", "são", "era"... numa fala sem verbo de ligação: "Aqueles olhos amarelos." alongada virou "Aqueles
+    /// são olhos amarelos." (Derry, 6:55), e "Maturin, a grande tartaruga," virou "Maturin, ele é uma grande tartaruga,". O "é
+    /// que" de pergunta não conta ("Que que você sabe?" → "Que é que você sabe?"). Nas 45 alongadas guardadas em
+    /// <c>dados/</c> (2026-12-16), recusa 5, todas ruins.
+    /// </summary>
+    internal static bool VirouAfirmacao(string completa, string nova) => VerboDeLigacao().IsMatch(nova) && !VerboDeLigacao().IsMatch(completa);
+
+    [GeneratedRegex(@"\b(?:é(?! que\b)|são|era|eram|foi|foram|está|estão|tá|estava|estavam|tava|tavam)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VerboDeLigacao();
 
     /// <summary>Até quantas palavras a fala usa a versão enxuta (<see cref="Enxuta"/>) sem pedir outra ao modelo.</summary>
     internal const int PalavrasEnxuta = 7;
@@ -641,8 +694,13 @@ internal static partial class RevisaoTraducao
         }
 
         saida = Obrigado().Replace(saida, m => m.Groups[1].Value + "brigad" + (f ? "a" : "o") + m.Groups[2].Value);
-        return DeQuemFala().Replace(saida, m => m.Groups[1].Value + m.Groups[2].Value + (f ? "a" : "o"));
+        saida = DeQuemFala().Replace(saida, m => m.Groups[1].Value + m.Groups[2].Value + (f ? "a" : "o"));
+        return f && ouvinteFeminino ? NosDois().Replace(saida, "$1 duas") : saida;
     }
+
+    /// <summary>"Nós dois" dito por uma mulher a outra é "nós duas" ("The two of us, then.", Derry, 0:26).</summary>
+    [GeneratedRegex(@"\b(nós) dois\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NosDois();
 
     private static bool Terminacao(string palavra) => palavra.EndsWith('a') || palavra.EndsWith("as", StringComparison.Ordinal);
 
@@ -661,9 +719,9 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// Adjetivo ou particípio de quem fala, depois de verbo que só serve à 1ª pessoa ("tô", "estou", "sou", "fiquei", "me
-    /// sinto"). Só os adjetivos da lista e os terminados em -ado/-ido, para não trocar substantivo ("sou soldado").
+    /// sinto"), também com "sendo" no meio ("Como eu tô sendo desonesta?", Superman, 2:18). Só os adjetivos da lista e os terminados em -ado/-ido, para não trocar substantivo ("sou soldado").
     /// </summary>
-    [GeneratedRegex(@"\b((?:tô|estou|sou|fiquei|fico|me sinto|me senti) (?:(?:muito|tão|bem|meio|mais|só|super|quase|um pouco) )?)(curios|cansad|brav|pront|preocupad|sozinh|ocupad|confus|louc|doid|maluc|mort|séri|segur|nervos|orgulhos|furios|ansios|honest|sincer|fart|cert|satisfeit|velh|nov|(?!sold|marid|part|pec)\p{L}{2,}[ai]d)[oa]\b(?![-/(])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b((?:tô|estou|sou|fiquei|fico|me sinto|me senti) (?:sendo )?(?:(?:muito|tão|bem|meio|mais|só|super|quase|um pouco) )?)(curios|cansad|brav|pront|preocupad|sozinh|ocupad|confus|louc|doid|maluc|mort|séri|segur|nervos|orgulhos|furios|ansios|honest|desonest|sincer|fart|cert|satisfeit|velh|nov|(?!sold|marid|part|pec)\p{L}{2,}[ai]d)[oa]\b(?![-/(])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DeQuemFala();
 
     /// <summary>Duas palavras separadas por barra ("Ele/Ela", "e/ou", "km/h").</summary>

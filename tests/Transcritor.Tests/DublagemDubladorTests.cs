@@ -939,6 +939,8 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Estou feliz.", "Eu estou feliz, sim.", false)]
     [InlineData("Eles querem vir?", "Será que eles querem vir, então?", false)]
     [InlineData("Eles querem vir?", "Será que eles querem vir?", true)]
+    [InlineData("Que já sumiu, aliás.", "Que já se sumiu, aliás.", false)] // Superman, 4:41
+    [InlineData("Ele se foi.", "Ele já se foi.", true)]
     [InlineData("Né, você viu?", "Né, você viu isso aí?", false)] // "aí" novo; "né" e "viu" já estavam
     public void Versao_longa_so_entra_com_o_mesmo_sentido(string completa, string longa, bool aceita) =>
         Assert.Equal(aceita, Dublador.AceitarLonga("So let us go now.", completa, longa, 3));
@@ -1102,6 +1104,9 @@ public sealed class DublagemDubladorTests : IDisposable
     [InlineData("Vou para o mercado e para os amigos.", "Vou pra o mercado e pra os amigos.", "Vou pro mercado e pros amigos.")]
     [InlineData("Apenas", "Só.", "Só")] // pedaço de frase continua pedaço
     [InlineData("nunca tive muita fé.", "Nunca tive muita fé.", "nunca tive muita fé.")]
+    [InlineData("O que você está fazendo?", "Que que você tá fazendo?", "O que você tá fazendo?")]
+    [InlineData("Ei, o que houve aqui?", "Ei, que que houve aqui?", "Ei, o que houve aqui?")]
+    [InlineData("O que é isso?", "O que que é isso?", "O que que é isso?")] // "o que que" fica
     public void Fala_no_jeito_falado_e_acertada(string traducao, string falada, string esperado) =>
         Assert.Equal(esperado, Dublador.AjustarFalada(traducao, falada));
 
@@ -1615,7 +1620,7 @@ public sealed class DublagemDubladorTests : IDisposable
         var pedido = new PedidoDublagem(
             Path.Combine(_pasta.Caminho, "filme.mkv"),
             // A 1ª fala tem 4 s (referência do ator: de 3 a 10 s); a 2ª, 2 s.
-            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 5, "Oi, mãe, tudo bem?", "Hi, mom, how are you?"), F(6, 8, "Tudo bem?", "All good?")]),
+            new ResultadoTranscricao(new InfoArquivo("h", 30, "pt"), [F(1, 5, "Oi, mãe, tudo bem?", "Hi, mom, how are you?") with { Palavras = [new("Oi, mãe,", 1, 3, 0.9), new("tudo bem?", 3, 5, 0.9)] }, F(6, 8, "Tudo bem?", "All good?")]),
             "en");
         await dublador.DublarAsync(pedido, null, CancellationToken.None);
         return (voz, conversor);
@@ -1820,6 +1825,58 @@ public sealed class DublagemDubladorTests : IDisposable
 
         Assert.Equal(personagens, lista.Count);
         Assert.Equal(personagens == 2, rotulos[^1] == rotulos[40]);
+    }
+
+    [Theory]
+    [InlineData(0.17, 0.008, true)] // "You gotta be kidding me." (Derry): mulher com quase certeza, e a voz não se parece com ninguém
+    [InlineData(0.17, 0.15, false)] // o modelo não tem quase certeza: vale a voz
+    [InlineData(0.40, 0.008, false)] // a voz se parece de verdade com o personagem
+    public void Fala_curta_sem_voz_parecida_segue_o_genero_quase_certo(double semelhanca, double homem, bool mulher)
+    {
+        var (s, t) = ((float)semelhanca, (float)(semelhanca - 0.1));
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 10).Select(i => new Impressao([0, 0, 1], 110, 10 + i, new GeneroVoz(0.01, 0.99, 0))));
+        imp.AddRange(Enumerable.Range(0, 10).Select(i => new Impressao([1, 0, 0], 230, 30 + i, new GeneroVoz(0.99, 0.01, 0))));
+        imp.Add(new Impressao([t, (float)Math.Sqrt(1 - (s * s) - (t * t)), s], null, 25, new GeneroVoz((float)(1 - homem), (float)homem, 0)));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Take(20).Select(_ => 2.0), 0.7]);
+
+        Assert.Equal(mulher, lista[rotulos[20]].Feminino);
+    }
+
+    [Fact]
+    public void Curtas_da_mesma_legenda_seguem_a_de_voz_mais_clara()
+    {
+        // "In training. I'm curious." (Derry): a 1ª, um pouco mais longa, não se parece com ninguém; a 2ª é da curandeira.
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 5).Select(i => new Impressao([1, 0, 0], 230, 10 + i)));
+        imp.AddRange(Enumerable.Range(0, 5).Select(i => new Impressao([0, 1, 0], 230, 30 + i)));
+        imp.Add(new Impressao([0.14f, 0.04f, 0.99f], 230, 40));
+        imp.Add(new Impressao([0.19f, 0.43f, 0.88f], 230, 41));
+
+        var (rotulos, _) = Falantes.Agrupar(
+            imp, [.. imp.Take(10).Select(_ => 2.0), 0.44, 0.43], [.. Enumerable.Repeat(-1, 11), 10]);
+
+        Assert.Equal(rotulos[5], rotulos[10]);
+        Assert.Equal(rotulos[5], rotulos[11]);
+    }
+
+    [Theory]
+    [InlineData(0.30, true)] // "Those yellow eyes." (homem sussurrando) e "You gotta be kidding me." (mulher), no Derry
+    [InlineData(0.36, false)] // a mesma pessoa, com uma leitura errada do modelo
+    public void Par_com_um_homem_e_uma_mulher_so_fica_junto_se_a_voz_for_bem_parecida(double semelhanca, bool separa)
+    {
+        var s = (float)semelhanca;
+        var resto = (float)Math.Sqrt(1 - (semelhanca * semelhanca));
+        var imp = new List<Impressao>();
+        imp.AddRange(Enumerable.Range(0, 20).Select(i => new Impressao([0, 0, 1], 110, 10 + i, new GeneroVoz(0.01, 0.99, 0))));
+        imp.Add(new Impressao([1, 0, 0], 230, 18, new GeneroVoz(0.99, 0.01, 0)));
+        imp.Add(new Impressao([s, resto, 0], null, 20, new GeneroVoz(0.08, 0.88, 0.04)));
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. imp.Select(_ => 2.0)]);
+
+        Assert.Equal(separa, rotulos[20] != rotulos[21]);
+        Assert.Equal(!separa, lista[rotulos[21]].Feminino);
     }
 
     [Theory]
@@ -2246,9 +2303,9 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(rotulos[0], rotulos[8]);
         Assert.Equal("female", lista[rotulos[8]].Atributos);
 
-        // Duas curtas ligadas entre si: a ligada herda o personagem da outra, que foi pela voz.
+        // Duas curtas ligadas entre si: a de voz que não se parece com ninguém herda o personagem da outra, que foi pela voz.
         imp.Add(new Impressao([0.98f, 0.1f, 0], 250, Genero: new GeneroVoz(0.9, 0.1, 0)));
-        imp.Add(new Impressao([0.1f, 0.98f, 0], 250, Genero: new GeneroVoz(0.5, 0.5, 0)));
+        imp.Add(new Impressao([0.1f, 0.2f, 0.97f], 250, Genero: new GeneroVoz(0.5, 0.5, 0)));
         var (rotulos2, _) = Falantes.Agrupar(imp, [.. imp.Take(8).Select(_ => 2.0), 0.7, 0.9, 0.6], [-1, -1, -1, -1, -1, -1, -1, -1, 0, -1, 9]);
         Assert.Equal(rotulos2[0], rotulos2[9]);
         Assert.Equal(rotulos2[9], rotulos2[10]);
@@ -2288,6 +2345,10 @@ public sealed class DublagemDubladorTests : IDisposable
             new([41], 156.83, 157.1, "Thank you.", "Obrigada.", null),
         };
 
+        Assert.Equal((155.72, 156.6), Dublador.TrechoDaImpressao(unidades, [0]));
+
+        // A fala da lib vai além das palavras (silêncio, ou a voz da fala vizinha): valem as palavras.
+        unidades[0] = unidades[0] with { Inicio = 155.0, Fim = 158 };
         Assert.Equal((155.72, 156.6), Dublador.TrechoDaImpressao(unidades, [0]));
         Assert.Equal((156.83, 157.1), Dublador.TrechoDaImpressao(unidades, [1])); // sem palavras: o da fala
     }

@@ -115,6 +115,20 @@ public sealed class DublagemVozGeradaTests
         Assert.Equal(1, VozGerada.DuracaoAudivel(Wav(0.12, 1, 0.2)), 2);
     }
 
+    [Theory]
+    [InlineData(0.08, 0.02, 0.1, "Não é seguro.", true)] // ruído baixo, pausa e a voz
+    [InlineData(0.08, 0.02, 0.1, "Está tudo bem.", false)] // o chiado pode ser do "s" de "Está"
+    [InlineData(0.08, 0.02, 0.03, "Não é seguro.", false)] // pausa curta: fechamento de consoante
+    [InlineData(0.3, 0.02, 0.1, "Não é seguro.", false)] // longo demais para ruído
+    [InlineData(0.12, 0.2, 0.1, "É, não é seguro.", false)] // forte e grave: é palavra
+    public void Ruido_solto_antes_da_voz_sai(double ruido, double volume, double pausa, string texto, bool sai)
+    {
+        var wav = Juntar(Wav(0, ruido, pausa, volume), Wav(0, 1, 0));
+
+        Assert.Equal(sai ? 1 + VozGerada.Margem : ruido + pausa + 1, TrilhaVoz.Duracao(VozGerada.Aparar(wav, texto)), 2);
+        Assert.Equal(ruido + pausa + 1, TrilhaVoz.Duracao(VozGerada.Aparar(wav)), 2); // sem o texto, não mexe
+    }
+
     [Fact]
     public void Sem_voz_nao_apara()
     {

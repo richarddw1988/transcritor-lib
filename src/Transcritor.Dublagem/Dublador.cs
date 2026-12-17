@@ -944,11 +944,16 @@ internal sealed partial class Dublador(
     /// <summary>
     /// Acertos na fala do jeito falado: "pra a"/"pra o" viram "pra"/"pro" (o modelo escreveu "tocar pra a realeza"), e o
     /// pedaço de frase continua pedaço (sem ponto no fim nem maiúscula no começo se a tradução não tinha: "Apenas" virou
-    /// "Só.").
+    /// "Só."). "Que que você" volta a "O que você" quando a tradução diz "o que": a sílaba repetida soa como tropeço na voz gerada.
     /// </summary>
     internal static string AjustarFalada(string traducao, string falada)
     {
         var t = PraArtigo().Replace(falada, m => m.Groups[1].Value + m.Groups[2].Value.ToLowerInvariant() + m.Groups[3].Value);
+        if (OQue().IsMatch(traducao))
+        {
+            t = QueQue().Replace(t, m => char.IsUpper(m.Value[0]) ? "O que" : "o que");
+        }
+
         static bool Fecha(string s) => s.TrimEnd().TrimEnd('"', '\'', '”', '’') is { Length: > 0 } f && ".!?…".Contains(f[^1], StringComparison.Ordinal);
         if (!Fecha(traducao))
         {
@@ -962,6 +967,13 @@ internal sealed partial class Dublador(
 
         return t.Trim();
     }
+
+    [GeneratedRegex(@"\bo que\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OQue();
+
+    /// <summary>"Que que" sem o "o" antes ("o que que" fica).</summary>
+    [GeneratedRegex(@"(?<!\bo )\bque que\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex QueQue();
 
     /// <summary>"pra a", "pra o", "pra as", "pra os" (grupo 1: "pra"/"Pra" sem o "a" final; 2: o artigo; 3: o espaço depois).</summary>
     [GeneratedRegex(@"\b([Pp]r)a (a|as|o|os)(\s)", RegexOptions.CultureInvariant)]
@@ -1069,7 +1081,8 @@ internal sealed partial class Dublador(
         for (var k = 0; k < frases.Count; k++)
         {
             var (inicio, fim) = trechos[k];
-            var wav = await ffmpeg.RecortarAsync(midia, faixa, inicio, Math.Max(0.3, fim - inicio), 16000, 1, temporario, cancellationToken, central)
+            var wav = await ffmpeg.RecortarAsync(
+                    midia, faixa, Math.Max(0, inicio - FolgaImpressao), Math.Max(0.3, fim - inicio + (2 * FolgaImpressao)), 16000, 1, temporario, cancellationToken, central)
                 .ConfigureAwait(false);
             if (guardarVoz && fim - inicio is >= VozAtorMinima and <= VozAtorMaxima)
             {
@@ -1110,18 +1123,23 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>
-    /// Trecho em que a impressão de voz de uma frase é medida: o das palavras dela no reconhecimento, somado ao das falas
-    /// dubladas. O começo e o fim ajustados pela voz deixavam fala curta com 0,2 s ("Trauma averted.", da Kelly, em 2:35 do
-    /// Malcolm), e a semelhança com os personagens virava ruído (0,17 com a Kelly; medida nas palavras inteiras, 0,8 s, 0,29),
-    /// e a fala ia para a estagiária.
+    /// Trecho em que a impressão de voz de uma frase é medida: o das palavras dela no reconhecimento
+    /// (sem palavras, o da fala), recortado com <see cref="FolgaImpressao"/> de cada lado. O começo e o fim ajustados pela voz deixavam fala
+    /// curta com 0,2 s ("Trauma averted.", da Kelly, em 2:35 do Malcolm), e a semelhança com os personagens virava ruído; o
+    /// trecho da fala somado ao das palavras, usado até 2026-12-16, pegava silêncio e a voz vizinha. Pares de falas curtas
+    /// com a voz certa (mesma pessoa ou não, pela voz da dublagem profissional; docs/modelos.md): Derry 0,73 → 0,80, Malcolm
+    /// 0,88 → 0,93.
     /// </summary>
     internal static (double Inicio, double Fim) TrechoDaImpressao(IReadOnlyList<Unidade> unidades, IReadOnlyList<int> frase)
     {
         var palavras = frase.SelectMany(i => unidades[i].Palavras).ToList();
         var inicio = frase.Min(i => unidades[i].Inicio);
         var fim = frase.Max(i => unidades[i].Fim);
-        return palavras.Count == 0 ? (inicio, fim) : (Math.Min(inicio, palavras.Min(p => p.Inicio)), Math.Max(fim, palavras.Max(p => p.Fim)));
+        return palavras.Count == 0 ? (inicio, fim) : (palavras.Min(p => p.Inicio), palavras.Max(p => p.Fim));
     }
+
+    /// <summary>Folga (segundos) de cada lado do trecho ao recortar o áudio da impressão de voz.</summary>
+    internal const double FolgaImpressao = 0.1;
 
     /// <summary>
     /// Frases cantadas pela legenda embutida no idioma falado (<see cref="Cantadas"/>); vazio sem legenda ou com
@@ -2656,6 +2674,7 @@ internal sealed partial class Dublador(
             : RevisaoTraducao.ConteudoNovo(completa, longa).Count > 1 ? "mais de uma palavra de conteúdo nova"
             : RevisaoTraducao.MuletasNovas(completa, longa).Count > 0 ? "muleta nova"
             : RevisaoTraducao.NegacaoDobrada(completa, longa) ? "negação dobrada"
+            : RevisaoTraducao.VirouAfirmacao(completa, longa) ? "virou afirmação"
             : Fecha(completa) != Fecha(longa) ? "pontuação do fim mudou"
             : "repetição, número novo, resposta do modelo, abreviação ou termo faltando";
     }
@@ -2676,7 +2695,7 @@ internal sealed partial class Dublador(
             return false;
         }
 
-        if (RevisaoTraducao.NegacaoDobrada(completa, longa))
+        if (RevisaoTraducao.NegacaoDobrada(completa, longa) || RevisaoTraducao.VirouAfirmacao(completa, longa))
         {
             return false;
         }
@@ -2689,6 +2708,7 @@ internal sealed partial class Dublador(
             && RevisaoTraducao.ConteudoNovo(completa, longa).Count <= 1
             && RevisaoTraducao.MuletasNovas(completa, longa).Count == 0
             && Fecha(completa) == Fecha(longa)
+            && (!palavras.Contains("se") || RevisaoTraducao.Palavras(completa).Contains("se")) // "já sumiu" → "já se sumiu"
             && !palavras.Zip(palavras.Skip(1)).Any(p => p.First == p.Second && !RevisaoTraducao.Palavras(completa).Zip(RevisaoTraducao.Palavras(completa).Skip(1)).Any(c => c.First == p.First && c.Second == p.Second))
             && !RevisaoTraducao.TemRepeticao(longa)
             && !RevisaoTraducao.TemNumeroNovo(completa, longa)
@@ -3279,10 +3299,15 @@ internal sealed partial class Dublador(
         int? semente = null, CurvaAtuacao? curva = null)
     {
         instrucao ??= referencia?.Instrucao;
+        if (Idiomas.Normalizar(idioma) == Idiomas.Portugues)
+        {
+            texto = RevisaoTraducao.NomesParaVoz(texto);
+        }
+
         var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, (semente is null ? instrucao : $"{instrucao}#{semente}") + MarcaCurva(curva));
         var pastaCache = _opcoes.PastaCache ?? Path.Combine(Path.GetTempPath(), "transcritor-dublagem-cache");
         var arquivo = Path.Combine(pastaCache, chave[..2], chave + ".wav");
-        byte[] Pronta(byte[] bruto) => VozGerada.EncurtarPausas(VozGerada.Aparar(bruto), _opcoes.PausaMaxima);
+        byte[] Pronta(byte[] bruto) => VozGerada.EncurtarPausas(VozGerada.Aparar(bruto, texto), _opcoes.PausaMaxima);
 
         if (File.Exists(arquivo))
         {

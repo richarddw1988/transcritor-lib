@@ -138,6 +138,11 @@ fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuaç
 - Commit em português, com os números no corpo. Push só se o usuário pedir.
 - Responda ponto a ponto do que o usuário apontou (o que mudou, o que não deu e por quê), com os números da tabela.
 
+**Todo áudio de antes/depois da nossa dublagem vai em pacote** (regra do usuário, 2026-12-16, sem ele precisar pedir):
+um áudio do original em inglês e da dublagem profissional, um da nossa dublagem antes e depois, e um prompt com o mapa
+dos dois que pede dicas de correção. Gere com `scripts/pacote_antes_depois.py` (formato do pedido no começo do script),
+leia o prompt antes de mandar e confira no áudio cada ponto que a IA apontar antes de corrigir.
+
 ## 7. Limpar
 
 Ao fim de cada rodada (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. As versões dubladas ficam em

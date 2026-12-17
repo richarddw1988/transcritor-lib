@@ -8,7 +8,7 @@ namespace Transcritor.Dublagem;
 /// começo e 0,19 s no fim, em 200 falas do Malcolm: sem tirar, a voz entra depois da boca e cada fala perde ~0,4 s do
 /// tempo dela) e acerta o volume para seguir a intensidade da fala original.
 /// </summary>
-internal static class VozGerada
+internal static partial class VozGerada
 {
     /// <summary>Quadro abaixo do pico menos isto (dB) conta como silêncio.</summary>
     internal const double LimiarSilencio = 35;
@@ -18,8 +18,17 @@ internal static class VozGerada
 
     private const double Quadro = 0.01;
 
-    /// <summary>WAV 16 bits mono sem o silêncio das pontas (mantém <see cref="Margem"/>); sem voz, devolve o mesmo.</summary>
-    internal static byte[] Aparar(byte[] wav)
+    /// <summary>Duração máxima (segundos) do ruído solto no começo (<see cref="FimDoRuido"/>); mais longo pode ser palavra.</summary>
+    internal const double RuidoMaximo = 0.15;
+
+    /// <summary>Silêncio mínimo (segundos) entre o ruído solto e a voz: o fechamento de um "p" ou "t" é mais curto.</summary>
+    internal const double PausaDepoisDoRuido = 0.05;
+
+    /// <summary>
+    /// WAV 16 bits mono sem o silêncio das pontas (mantém <see cref="Margem"/>); sem voz, devolve o mesmo. Com o
+    /// <paramref name="texto"/>, sai também o ruído solto antes da fala (<see cref="FimDoRuido"/>).
+    /// </summary>
+    internal static byte[] Aparar(byte[] wav, string? texto = null)
     {
         var (amostras, taxa) = Ler(wav);
         var h = Math.Max(1, (int)(Quadro * taxa));
@@ -49,11 +58,68 @@ internal static class VozGerada
             return wav;
         }
 
+        if (texto is not null && !ComecaComChiado().IsMatch(texto))
+        {
+            primeiro = FimDoRuido(amostras, energia, h, primeiro);
+        }
+
         var margem = (int)(Margem * taxa);
         var de = Math.Max(0, (primeiro * h) - margem);
         var ate = Math.Min(amostras.Length, ((ultimo + 1) * h) + margem);
         return de == 0 && ate == amostras.Length ? wav : Escrever(amostras.AsSpan(de, ate - de), taxa);
     }
+
+    /// <summary>
+    /// Quadro em que a voz começa de verdade, quando antes dela há um ruído solto: até <see cref="RuidoMaximo"/> de som, depois
+    /// <see cref="PausaDepoisDoRuido"/> ou mais de silêncio, bem mais baixo que a voz e agudo como um "s" (ou quase inaudível).
+    /// O OmniVoice faz isso em cerca de 5% das vozes: "ss-Não é seguro." (Derry, 3:42). Sem ele, <paramref name="primeiro"/>.
+    /// </summary>
+    private static int FimDoRuido(short[] amostras, double[] energia, int h, int primeiro)
+    {
+        var pico = energia.Max();
+        var limiar = pico * Math.Pow(10, -LimiarSilencio / 10);
+        var pausa = (int)Math.Round(PausaDepoisDoRuido / Quadro);
+        var fim = primeiro;
+        while (true)
+        {
+            while (fim < energia.Length && energia[fim] > limiar)
+            {
+                fim++;
+            }
+
+            var volta = fim;
+            while (volta < energia.Length && energia[volta] <= limiar)
+            {
+                volta++;
+            }
+
+            if (volta >= energia.Length || fim - primeiro > RuidoMaximo / Quadro)
+            {
+                return primeiro;
+            }
+
+            if (volta - fim < pausa)
+            {
+                fim = volta;
+                continue;
+            }
+
+            var nivel = 10 * Math.Log10(energia.AsSpan(primeiro, fim - primeiro).ToArray().Max() / pico);
+            double som = 0, diferenca = 0;
+            for (var i = Math.Max(1, primeiro * h); i < fim * h; i++)
+            {
+                double d = amostras[i] - amostras[i - 1];
+                som += (double)amostras[i] * amostras[i];
+                diferenca += d * d;
+            }
+
+            return nivel <= -20 || (nivel <= -10 && diferenca >= 0.5 * som) ? volta : primeiro;
+        }
+    }
+
+    /// <summary>Texto que começa com som de "s", "x", "ch" ou "j" ("Está", "Sim", "Ele" não): o chiado solto pode ser dele.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\W*(h?[eéê]?[sxz]|c[eéêiíh]|ç|j|g[eéêií]|p?s)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ComecaComChiado();
 
     /// <summary>Nível (<see cref="Nivel(byte[])"/>, dBFS) abaixo do qual o áudio gerado não é fala: a fala fica de −17 a −28.</summary>
     internal const double NivelSemFala = -40;

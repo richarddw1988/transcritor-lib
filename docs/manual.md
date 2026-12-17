@@ -233,7 +233,10 @@ dotnet run --project src/Transcritor.Cli -- arquivo C:\videos\aula.mp4 --saida A
   viram menos só se soarem parecido com a legenda ("want to" → "wanna") ou se a legenda tiver um nome com maiúscula que
   o Whisper não escreveu em lugar nenhum ("Let me take." → "Mitig," no Derry; a palavra seguinte fica com a minúscula
   da legenda, "Mitig, what were…"). Frases que o Whisper inventa na música
-  ("Transcription by CastingWords", "Thanks for watching") saem quando a legenda por perto não as diz, e a palavra que a
+  ("Transcription by CastingWords", "Thanks for watching") saem quando a legenda por perto não as diz. Sai também a vírgula que só o
+  Whisper pôs entre palavras seguidas da legenda ("The root, he was smoking" → "The root he was smoking") e a frase de 3 a
+  6 palavras que a legenda não tem, se for pouco confiável ou cópia malfeita da vizinha ("Like stringy bees." antes de
+  "Just like stringing beads."). A palavra que a
   legenda acrescenta não entra de novo se o Whisper acabou de dizê-la ("So So what"), a não ser que a dele esteja
   solta, mais de 1,5 s antes da fala: aí sai a dele e fica a da legenda, no tempo certo ("Hey," 3 s adiantado). Legenda de imagem (PGS, VobSub)
   não é lida.

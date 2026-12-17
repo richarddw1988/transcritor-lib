@@ -122,6 +122,14 @@ internal static class Falantes
     /// </summary>
     internal const double SeparacaoGenero = 0.28;
 
+    /// <summary>
+    /// O mesmo limite para o grupo de só duas falas, uma de cada gênero: não há maioria que diga qual leitura errou, e a
+    /// semelhança de um par só é ruidosa. No Derry (10 min), "Those yellow eyes." (homem sussurrando, 6:55) ficou com "You gotta
+    /// be kidding me." (mulher, 0:18) por 0,30 e ganhou voz de mulher. Não vale para os grupos maiores: com 0,33 em todos, o
+    /// velho do Derry perdia falas para um grupo de mulher por uma leitura errada (2026-12-16).
+    /// </summary>
+    internal const double SeparacaoGeneroPar = 0.33;
+
     /// <summary>Número do falante de cada fala e os falantes, em ordem da primeira fala.</summary>
     /// <param name="impressoes">Impressão de cada fala, na ordem.</param>
     /// <param name="duracoes">Duração de cada fala (segundos).</param>
@@ -231,19 +239,29 @@ internal static class Falantes
         var centroides = grupos.Select(g => Centroide(impressoes, g)).ToList();
         var femininos = grupos.Select(g => Feminino(impressoes, g, duracoes)).ToList();
         var ligadas = Enumerable.Range(0, n).Where(i => rotulos[i] < 0 && mesmaPessoa is { } m && m[i] >= 0 && m[i] != i).ToList();
+        // Entre falas curtas da mesma legenda, decide a de voz mais clara, não a mais longa: "In training. I'm curious." (Derry,
+        // 9:23) é da curandeira (0,43 com outra fala dela em "I'm curious."), e "In training.", 0,01 s mais longa e parecida
+        // com ninguém (0,14), levava as duas para quem perguntou. Pares com fala curta: Derry 0,79 → 0,81, Malcolm 0,91 → 0,91.
         for (var i = 0; i < n; i++)
         {
             if (rotulos[i] < 0 && !ligadas.Contains(i))
             {
-                var v = impressoes[i].Vetor;
-                var todos = Enumerable.Range(0, centroides.Count).ToList();
-                var perto = todos.MaxBy(g => Produto(v, centroides[g]));
-                var mesmos = impressoes[i].Genero is { } genero && (genero.Homem >= ChanceClara || genero.Homem <= 1 - ChanceClara)
-                    ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
-                    : [];
-                var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
-                rotulos[i] = Produto(v, centroides[mesmo]) >= Produto(v, centroides[perto]) - MargemGenero ? mesmo : perto;
+                rotulos[i] = DaVoz(ligadas.Where(j => mesmaPessoa![j] == i).Append(i).MaxBy(j => centroides.Max(c => Produto(impressoes[j].Vetor, c))));
             }
+        }
+
+        int DaVoz(int i)
+        {
+            var v = impressoes[i].Vetor;
+            var todos = Enumerable.Range(0, centroides.Count).ToList();
+            var perto = todos.MaxBy(g => Produto(v, centroides[g]));
+            var mesmos = impressoes[i].Genero is { } genero && (genero.Homem >= ChanceClara || genero.Homem <= 1 - ChanceClara)
+                ? todos.Where(g => femininos[g] == genero.Homem < ChanceClara).ToList()
+                : [];
+            var mesmo = mesmos.Count > 0 ? mesmos.MaxBy(g => Produto(v, centroides[g])) : perto;
+            var semelhanca = Produto(v, centroides[perto]);
+            var margem = semelhanca < SemelhancaFraca && impressoes[i].Genero is { Homem: <= GeneroCerto or >= 1 - GeneroCerto } ? MargemGeneroCerto : MargemGenero;
+            return Produto(v, centroides[mesmo]) >= semelhanca - margem ? mesmo : perto;
         }
 
         // As ligadas pela legenda herdam o personagem da fala delas (que pode ser curta e só agora ter personagem).
@@ -385,7 +403,7 @@ internal static class Falantes
             var baixas = comModelo
                 ? grupo.Where(i => duracoes[i] >= DuracaoMinima && impressoes[i].Genero is { Homem: >= ChanceClara }).ToList()
                 : grupo.Where(i => impressoes[i].F0 is { } f && f is >= TomMinimo and <= TomBaixo).ToList();
-            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= SeparacaoGenero)
+            if (altas.Count == 0 || baixas.Count == 0 || Media(impressoes, altas, baixas) >= (grupo.Count == 2 ? SeparacaoGeneroPar : SeparacaoGenero))
             {
                 continue;
             }
@@ -489,6 +507,19 @@ internal static class Falantes
     /// it?" e "It's not that hard.", do Malcolm, "BE!", do coro de homens), de 0,10 a 0,24.
     /// </summary>
     internal const double MargemGenero = 0.07;
+
+    /// <summary>
+    /// A margem quando o modelo tem quase certeza do gênero (<see cref="GeneroCerto"/>) e a fala não se parece de verdade com
+    /// ninguém (<see cref="SemelhancaFraca"/>). No Derry, "You gotta be kidding me." (mulher, homem 0,008; semelhança 0,17 com
+    /// o velho) ia para ele. Nas falas curtas do Derry e do Malcolm, de 10 min cada, só ela muda (2026-12-16).
+    /// </summary>
+    internal const double MargemGeneroCerto = 0.15;
+
+    /// <summary>Chance de homem (ou de não ser homem) até a qual o modelo tem quase certeza do gênero da fala.</summary>
+    internal const double GeneroCerto = 0.03;
+
+    /// <summary>Semelhança com o grupo mais parecido abaixo da qual a impressão de uma fala curta diz pouco.</summary>
+    internal const double SemelhancaFraca = 0.3;
 
     /// <summary>
     /// Média das chances de mulher, homem e criança das falas de <see cref="DuracaoMinima"/> ou mais (as curtas só sem
