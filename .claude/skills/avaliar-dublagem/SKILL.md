@@ -144,6 +144,10 @@ dos dois que pede dicas de correção. Gere com `scripts/pacote_antes_depois.py`
 leia o prompt antes de mandar. O prompt pede dicas para os pontos que continuam errados (`abertos`, um por um) e lista o que já
 foi testado e falhou (`testados`), para a IA não repetir (pedido do usuário, 2026-12-17). Confira no áudio cada ponto que a IA apontar antes de corrigir.
 
+**Regra de texto vale para qualquer vídeo, nunca para uma fala** (regra do usuário, 2026-12-17: "genérico, nada engessado"). Antes de
+pôr uma troca em `RevisaoTraducao`, rode `scripts/medir_regras.py`: ele conta cada regra nas legendas de outros títulos. A que só pega a
+cena que a originou não entra; o ponto fica em aberto e é dito ao usuário.
+
 ## 7. Limpar
 
 Ao fim de cada rodada (CLAUDE.md, "Como trabalhar"): ao fim de cada rodada, rode `.\scripts\checar-espaco.ps1`, deixe o que a rodada criou na pasta do assunto dentro de `dados\` (ver `docs/manual.md`, seção 3, "A pasta dados"), remova os contêineres parados e as imagens de teste daquela rodada e liste ao usuário o que sobrou e quanto ocupa; apagar o que custa horas para refazer, ou um modelo, continua pedindo o OK dele. As versões dubladas ficam em

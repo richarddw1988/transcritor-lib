@@ -124,7 +124,7 @@ internal sealed partial class Dublador(
                     continue;
                 }
 
-                unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, RevisaoTraducao.ComparativoConcorda(antes.Texto, u.Texto)) };
+                unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, u.Texto) };
             }
 
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
@@ -888,11 +888,6 @@ internal sealed partial class Dublador(
                     continue;
                 }
 
-                if (RevisaoTraducao.PerdeuLogo(u.Texto, finais[k]))
-                {
-                    finais[k] = u.Texto;
-                }
-
                 if (_opcoes.RevisarNaturalidade && finais[k] != u.Texto && !NaoLiteral(u.Intencao)
                     && await adaptador.PreferirAsync(new PedidoPreferir(u.Original, finais[k], u.Texto, destino), cancellationToken).ConfigureAwait(false)
                         < 1 - PreferenciaClara)
@@ -901,7 +896,7 @@ internal sealed partial class Dublador(
                     finais[k] = u.Texto;
                 }
 
-                // O jeito falado trocava "os últimos" por "os outros" depois do conserto (Derry, 9:51).
+                // O jeito falado às vezes desfaz o conserto.
                 unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k])) : finais[k] };
             }
 
@@ -1855,13 +1850,6 @@ internal sealed partial class Dublador(
                 {
                     texto = string.Empty; // sem tradução a fala fica sem dublagem, melhor que a voz ler a resposta do modelo
                 }
-            }
-
-            if (tradutor is not null && destino == Idiomas.Portugues && RevisaoTraducao.SemDeTodos(f.Texto) is { } semTodos
-                && await tradutor.TraduzirFraseAsync(new PedidoTraducaoFrase(semTodos, origem, destino, [], []), cancellationToken)
-                    .ConfigureAwait(false) is var direta && RevisaoTraducao.Problema(semTodos, direta, null) is null)
-            {
-                texto = RevisaoTraducao.ComLogo(direta);
             }
 
             var pedacos = await TraduzirPorPedacosAsync(i, f, texto, origem, destino, problema, cancellationToken).ConfigureAwait(false);
