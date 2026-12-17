@@ -105,12 +105,16 @@ internal static partial class RevisaoTraducao
     /// <summary>
     /// Nome com "ee" do inglês escrito como se fala, só no texto que vai para a voz (a legenda fica como está): "Maneese" saía
     /// "Manenise" nas 6 sementes, e "Maníse" sai certo nas 6 (Derry, 0:22; na dublagem profissional o Whisper ouve "Manice"). Só palavra
-    /// com maiúscula em que o "ee" está no fim ("Reese", "Lee"): "Preencha" e "Veem" ficam.
+    /// com maiúscula em que o "ee" está no fim ("Reese", "Lee"): "Preencha" e "Veem" ficam. Nome sem acento terminado em consoante e "u" ganha o acento que o português dá
+    /// a essas palavras ("Peru", "urubu"): "Kollu" saía "Colo" nas 16 sementes, e "Kollú" sai "Colú" nas 8, como no original.
     /// </summary>
-    internal static string NomesParaVoz(string texto) => NomeComEe().Replace(texto, "$1í$2");
+    internal static string NomesParaVoz(string texto) => NomeEmU().Replace(NomeComEe().Replace(texto, "$1í$2"), "$1ú");
 
     [GeneratedRegex(@"\b(\p{Lu}\p{Ll}*)ee((?:[bcdfgklnprstvxz]{0,2}e?|ch))\b", RegexOptions.CultureInvariant)]
     private static partial Regex NomeComEe();
+
+    [GeneratedRegex(@"\b(\p{Lu}(?:(?<![AEIOU])[a-z]*[aeiou][a-z]*|(?<=[AEIOU])[a-z]*)[bcdfgjklmnprstvxz])u\b", RegexOptions.CultureInvariant)]
+    private static partial Regex NomeEmU();
 
     /// <summary>Palavras que não fecham uma fala interrompida: pedem a palavra seguinte.</summary>
     private static readonly HashSet<string> Ligacoes = new(StringComparer.OrdinalIgnoreCase)

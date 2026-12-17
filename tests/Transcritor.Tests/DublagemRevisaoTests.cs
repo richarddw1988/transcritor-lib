@@ -191,6 +191,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("Cadê o Reese e a Lee?", "Cadê o Ríse e a Lí?")]
     [InlineData("Veem? Preencha, compreende e reeleja.", "Veem? Preencha, compreende e reeleja.")]
     [InlineData("Leem muito. Reenvie. Compreender é bom.", "Leem muito. Reenvie. Compreender é bom.")]
+    [InlineData("Você tem medo dos Kollu?", "Você tem medo dos Kollú?")] // Derry, 1:21
+    [InlineData("Tu viu? Meu Deus, chegou. Saiu daqui, Grou.", "Tu viu? Meu Deus, chegou. Saiu daqui, Grou.")]
+    [InlineData("Vênu e o urubu.", "Vênu e o urubu.")]
     public void Nome_com_ee_e_escrito_como_se_fala(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.NomesParaVoz(texto));
 
