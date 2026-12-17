@@ -10,7 +10,11 @@ pedido.json:
   {"midia": "x.mkv", "faixa_ingles": "0:2", "faixa_profissional": "0:1", "legenda_profissional": "0:4",
    "antes": "dub45/x.mkv", "depois": "dub47/x.mkv",          (cada um com o .dublagem.json ao lado)
    "cenas": [{"inicio": 207.5, "fim": 222, "contexto": "o que acontece na cena"}],
-   "sabemos": ["o que mudou e o que continua errado, um item por linha do mapa que importa"]}
+   "mudou": ["o que mudou nesta rodada, com a fala"],
+   "abertos": ["cada ponto que continua errado, com a fala em inglês, a nossa e a certa"],
+   "testados": ["o que já foi testado e não serviu, com o resultado medido, para a IA não sugerir de novo"]}
+O prompt pede dicas só para os "abertos" (pedido do usuário, 2026-12-17). Antes de listar, confira no .dublagem.json do DEPOIS se a
+fala ainda está errada.
 A cena cresce sozinha para não cortar uma fala no começo ou no fim (a IA acusou um corte que era do recorte).
 Sem "legenda_profissional", o mapa manda a IA escrever o que ouvir. Confira o prompt antes de mandar.
 """
@@ -132,7 +136,10 @@ def main():
             linhas.append((x["inicio"], f"| {esq} | {em(c, 1, x['inicio'])} | {voz(x)} | {mudou}{x['texto']}{mudou} |"))
         linhas += [(y["inicio"], f"| {em(c, 0, y['inicio'])} | {voz(y)} | {y['texto']} | **saiu** | | |") for q, y in enumerate(a) if q not in usados]
         p += [x for _, x in sorted(linhas)] + [""]
-    p += ["# O que eu já sei", ""] + [f"{n}. {x}" for n, x in enumerate(pedido["sabemos"], 1)] + ["", FECHO]
+    p += ["# O que mudou nesta rodada", ""] + [f"- {x}" for x in pedido["mudou"]] + [""]
+    p += ["# O que continua errado", "", "É para estes pontos que eu preciso de dicas.", ""] + [f"{n}. {x}" for n, x in enumerate(pedido["abertos"], 1)]
+    p += ["", "# O que já testei e não funcionou", "", "Não sugira de novo, a não ser que mude algo que explique por que agora daria certo.", ""]
+    p += [f"- {x}" for x in pedido["testados"]] + ["", FECHO]
     (saida / "prompt-com-mapa-dos-audios.md").write_text("\n".join(p), encoding="utf-8")
     print(f"{len(cenas)} cenas, {max(b for _, _, b in blocos.values()):.0f} s, em {saida}")
 
@@ -162,18 +169,18 @@ Tudo roda em um computador com placa de vídeo de 12 GB. Não uso serviço pago.
 
 Primeiro confirme que você consegue ouvir: escreva as primeiras palavras do bloco 1 de cada áudio. Se não conseguir, diga isso e pare. Não responda só pelos mapas.
 
-**Parte 1. Cada fala do mapa do áudio 2, na versão DEPOIS:**
-- o que o ator diz em inglês, e quem diz;
-- a tradução está certa, pouco natural ou errada, e por quê;
-- uma fala melhor, natural no Brasil e com duração parecida com a do inglês, quando precisar;
-- problemas na voz: pessoa errada, emoção diferente do ator, ritmo, palavra cortada, som extra, volume;
-- sua certeza: alta, média ou baixa.
+**Parte 1. Dicas para o que continua errado.** Para cada ponto numerado da lista "O que continua errado":
+- ouça a fala nos dois áudios e diga se ela está mesmo errada no DEPOIS;
+- escreva como ela deveria ficar, natural no Brasil e com duração parecida com a do inglês;
+- diga em qual das 6 etapas o erro nasce;
+- explique como corrigir o tipo de erro, e não só esta frase: a regra, o pedido ao modelo ou a medida, com um exemplo pronto para eu testar;
+- diga que falas certas essa correção pode estragar e como eu testo.
 
-**Parte 2. Antes e depois:** cada mudança melhorou, piorou ou não resolveu? Alguma estragou outra coisa?
+Se não souber resolver um ponto, escreva isso em vez de dar uma dica genérica.
 
-**Parte 3. Como corrigir:** para cada erro que sobrou, diga em qual das 6 etapas ele nasceu, qual mudança resolve o tipo de erro (não só esta frase), que efeito ruim essa mudança pode causar e como eu testo se funcionou.
+**Parte 2. Antes e depois.** Cada item de "O que mudou nesta rodada" melhorou, piorou ou não resolveu?
 
-**Parte 4. O que melhorar:** quero que cada fala tenha o sentido da cena, a voz da pessoa certa, a emoção do ator e soe como um brasileiro falaria. O que falta para chegar lá? Liste até 5 melhorias, da mais importante para a menos importante. Diga também o que já está bom e não devo mudar.
+**Parte 3. Erros novos.** Liste só os erros que você ouviu no DEPOIS e que não estão nas listas acima, com o tempo, a fala certa e a dica de correção.
 
 Separe o que você ouviu do que está supondo.
 """
