@@ -243,7 +243,7 @@ internal sealed partial class Dublador(
             var proximaRisada = 0;
             for (var i = 0; i + 1 < unidades.Count; i++)
             {
-                if (unidades[i + 1].Inicio - unidades[i].Fim < EncaixeTempo.Respiro)
+                if (unidades[i + 1].Inicio - unidades[i].Fim < TraducaoLegenda.PausaColada)
                 {
                     vozes[i] = VozGerada.EncurtarChiadoFinal(vozes[i]);
                 }

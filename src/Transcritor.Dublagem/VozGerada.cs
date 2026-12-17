@@ -146,7 +146,7 @@ internal static partial class VozGerada
         bool Agudo(int q) => VozGerada.Agudo(amostras, energia, h, q);
     }
 
-    /// <summary>Quanto dura (segundos) o "s" do fim da fala, no máximo, quando a seguinte vem colada (<see cref="EncurtarChiadoFinal"/>).</summary>
+    /// <summary>Quanto dura (segundos) o "s" do fim da fala, no máximo, quando a seguinte vem a menos de <see cref="TraducaoLegenda.PausaColada"/> (<see cref="EncurtarChiadoFinal"/>).</summary>
     internal const double ChiadoFinalMaximo = 0.14;
 
     /// <summary>

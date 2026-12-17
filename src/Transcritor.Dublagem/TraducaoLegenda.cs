@@ -107,7 +107,8 @@ internal static partial class TraducaoLegenda
                     servem = textos.TrueForAll(t => t is not null);
                 }
 
-                if (servem && juntas.Count == 2 && juntas[1].Inicio - juntas[0].Fim is >= -0.05 and < PausaColada && textos.Exists(t => RevisaoTraducao.Palavras(t!).Count == 1))
+                if (servem && juntas.Count == 2 && juntas[1].Inicio - juntas[0].Fim is >= -0.05 and < PausaColada 
+                    && RevisaoTraducao.Palavras(textos[0]!).Count == 1 && RevisaoTraducao.Palavras(juntas[0].Texto).Count <= 2)
                 {
                     // "Right. Come on then." para "Então, vamos.": a palavra gerada sozinha saía partida e solta da outra (Derry, 1:28).
                     casadas += 2;
@@ -178,6 +179,18 @@ internal static partial class TraducaoLegenda
             if (Aceitar(f.Texto, automatica, Aparar(automatica, [.. partes.Select(s => s.Texto)]), Juntos(f.Inicio, f.Fim, partes[0].Inicio, partes[^1].Fim) >= MesmoMomento) is { } texto)
             {
                 casadas++;
+                if (i > 0 && !pares.ContainsKey(i - 1) && saida.Count > 0 && saida[^1] is var antes && antes == frases[i - 1]
+                    && f.Inicio - antes.Fim is >= -0.05 and < PausaColada && RevisaoTraducao.Palavras(antes.Texto).Count <= 2
+                    && partes[0].Inicio <= antes.Fim && texto.Split(' ', 2) is [var primeira, _] && primeira.EndsWith(',')
+                    && f.Texto.Count(c => c == ',') < texto.Count(c => c == ','))
+                {
+                    // "Right." sem par e "Come on then." com "Então, vamos.": a palavra da frente é a fala curta colada (Derry, 1:28). A vírgula a
+                    // mais na legenda é a do pedaço da anterior: em "Chase it! Wait, Jade.", "Espera, Jade." é só da segunda.
+                    daLegenda.Add(saida.Count - 1);
+                    saida[^1] = f with { Inicio = antes.Inicio, Texto = $"{antes.Texto} {f.Texto}", Traducao = texto, Palavras = [.. antes.Palavras, .. f.Palavras] };
+                    continue;
+                }
+
                 if (i > 0 && !pares.ContainsKey(i - 1) && saida.Count > 0 && saida[^1] == frases[i - 1]
                     && f.Inicio - frases[i - 1].Fim < PausaDividida && DividirComAnterior(frases[i - 1], f, texto) is { } divididas)
                 {
@@ -208,8 +221,12 @@ internal static partial class TraducaoLegenda
         };
     }
 
-    /// <summary>Pausa (segundos) abaixo da qual duas falas de uma frase só da legenda são uma fala, se uma delas tem uma palavra.</summary>
-    internal const double PausaColada = 0.1;
+    /// <summary>
+    /// Pausa (segundos) abaixo da qual duas falas de uma frase só da legenda são uma fala, se a primeira é curta ("Right.", "Oi!") e
+    /// vira uma palavra (a palavra solta no fim, como "Yeah.", costuma ser a resposta de outra pessoa). Medida nos
+    /// tempos da transcrição: "Right." e "Come on then." têm 0,25 s entre elas (Derry, 1:28).
+    /// </summary>
+    internal const double PausaColada = 0.3;
 
     /// <summary>Pausa máxima (segundos) entre a palavra solta e a fala que a repete.</summary>
     internal const double PausaRepetida = 0.5;
