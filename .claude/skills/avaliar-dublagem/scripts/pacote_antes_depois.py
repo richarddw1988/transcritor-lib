@@ -169,18 +169,17 @@ Tudo roda em um computador com placa de vídeo de 12 GB. Não uso serviço pago.
 
 Primeiro confirme que você consegue ouvir: escreva as primeiras palavras do bloco 1 de cada áudio. Se não conseguir, diga isso e pare. Não responda só pelos mapas.
 
-**Parte 1. Dicas para o que continua errado.** Para cada ponto numerado da lista "O que continua errado":
+**Parte 1. O que continua errado.** Para cada ponto numerado da lista "O que continua errado":
 - ouça a fala nos dois áudios e diga se ela está mesmo errada no DEPOIS;
 - escreva como ela deveria ficar, natural no Brasil e com duração parecida com a do inglês;
-- diga em qual das 6 etapas o erro nasce;
-- explique como corrigir o tipo de erro, e não só esta frase: a regra, o pedido ao modelo ou a medida, com um exemplo pronto para eu testar;
-- diga que falas certas essa correção pode estragar e como eu testo.
+- diga a causa provável: em qual das 6 etapas o erro nasce e o que você ouviu que aponta para isso;
+- diga, em palavras simples, o que eu poderia melhorar para esse tipo de erro sumir.
 
-Se não souber resolver um ponto, escreva isso em vez de dar uma dica genérica.
+Não escreva código, expressão regular nem limite numérico: você não vê o programa, e a regra eu faço aqui. Se não souber a causa, escreva isso em vez de dar uma dica genérica.
 
 **Parte 2. Antes e depois.** Cada item de "O que mudou nesta rodada" melhorou, piorou ou não resolveu?
 
-**Parte 3. Erros novos.** Liste só os erros que você ouviu no DEPOIS e que não estão nas listas acima, com o tempo, a fala certa e a dica de correção.
+**Parte 3. Erros novos.** Liste só os erros que você ouviu no DEPOIS e que não estão nas listas acima, com o tempo, como a fala deveria soar e a causa provável.
 
 Separe o que você ouviu do que está supondo.
 """
