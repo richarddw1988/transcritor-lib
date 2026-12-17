@@ -106,10 +106,18 @@ internal static partial class RevisaoTraducao
     /// dizia "Fui.", no Superman, 3:55).
     /// </summary>
     internal static string FalaEscrita(string texto) =>
-        Murmurio().IsMatch(texto) ? "Hã?" : Futuro().Replace(Referir().Replace(
+        Murmurio().IsMatch(texto) ? "Hã?" : FuturoDeLegenda().Replace(Futuro().Replace(Referir().Replace(
             GerundioPronome().Replace(texto, m => $"{m.Groups["p"].Value} {m.Groups["verbo"].Value}").Replace(" afirma que ", " diz que ", StringComparison.Ordinal),
             m => $"{(m.Groups["fim"].Value switch { "indo" => "falando", "ir" => "falar", _ => "fala" })} d{m.Groups["a"].Value switch { "a" => "e", "ao" => "o", "aos" => "os", "à" => "a", _ => "as" }}"),
-            m => m.Value switch { "irão" => "vão", "irá" => "vai", "irei" => "vou", _ => "vamos" });
+            m => m.Value switch { "irão" => "vão", "irá" => "vai", "irei" => "vou", _ => "vamos" }).Replace(" quanto a isso", " sobre isso", StringComparison.Ordinal), m =>
+            $"vai {(m.Groups["p"].Success ? m.Groups["p"].Value + " " : string.Empty)}{(m.Groups["v"].Value switch { "fa" => "fazer", "di" => "dizer", "tra" => "trazer", var v => v + "r" })}");
+
+    /// <summary>
+    /// "causará" → "vai causar", "se tornará" → "vai se tornar", "fará" → "vai fazer". Só a forma em "-á", que não se confunde com o
+    /// passado ("tirei") nem com o presente ("queremos"); "será" fica, porque também é dúvida ("Será que...").
+    /// </summary>
+    [GeneratedRegex(@"\b(?:(?<p>me|te|se|nos) )?(?!(?:será|irá|pará|cará)\b)(?<v>\p{Ll}+[aei]|fa|di|tra)rá\b", RegexOptions.CultureInvariant)]
+    private static partial Regex FuturoDeLegenda();
 
     /// <summary>"Eles irão voltar?" → "Eles vão voltar?" (Derry, 3:45).</summary>
     [GeneratedRegex(@"\b(?:irão|irá|irei|iremos)(?= \p{L}+[aeio]r\b)", RegexOptions.CultureInvariant)]
