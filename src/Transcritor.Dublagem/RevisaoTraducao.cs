@@ -88,7 +88,7 @@ internal static partial class RevisaoTraducao
     /// </param>
     internal static string LegendaFalada(string texto, string original = "") =>
         PronomeAntes().Replace(
-            EstarOuPara().Replace(FalaEscrita(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto), m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
+            EstarOuPara().Replace(FalaEscrita(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto, original), m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
             {
                 (var maiuscula, "estou") => maiuscula ? "Tô" : "tô",
                 (var maiuscula, "está") => maiuscula ? "Tá" : "tá",
@@ -106,14 +106,48 @@ internal static partial class RevisaoTraducao
     /// "vai causar". "Hm?" vira "Hã?", porque a voz não sabe dizer murmúrio sem vogal. Troca de uma palavra ou expressão só não entra
     /// aqui: ver <see cref="PeloOriginal"/>.
     /// </summary>
-    internal static string FalaEscrita(string texto) =>
-        Murmurio().IsMatch(texto)
-            ? "Hã?"
-            : FuturoDeLegenda().Replace(
+    /// <param name="texto">O texto em português.</param>
+    /// <param name="original">A fala em inglês: só com futuro nela "estaremos" vira "vamos estar" (<see cref="FuturoDoOriginal"/>).</param>
+    internal static string FalaEscrita(string texto, string original = "")
+    {
+        if (Murmurio().IsMatch(texto))
+        {
+            return "Hã?";
+        }
+
+        if (FuturoNoOriginal().IsMatch(original))
+        {
+            texto = FuturoDoOriginal().Replace(texto, m =>
+            {
+                var ir = m.Groups["t"].Value switch { "ei" => "vou", "ão" => "vão", _ => "vamos" };
+                var verbo = m.Groups["v"].Value.ToLowerInvariant() switch { "fa" => "fazer", "di" => "dizer", "tra" => "trazer", var v => v + "r" };
+                ir = char.IsUpper(m.Value[0]) ? char.ToUpperInvariant(ir[0]) + ir[1..] : ir;
+                return $"{ir} {(m.Groups["p"].Success ? m.Groups["p"].Value.ToLowerInvariant() + " " : string.Empty)}{verbo}";
+            });
+        }
+
+        return EmUm().Replace(
+            FuturoDeLegenda().Replace(
                 Futuro().Replace(
                     GerundioPronome().Replace(texto, m => $"{m.Groups["p"].Value} {m.Groups["verbo"].Value}"),
                     m => m.Value switch { "irão" => "vão", "irá" => "vai", "irei" => "vou", _ => "vamos" }),
-                m => $"vai {(m.Groups["p"].Success ? m.Groups["p"].Value + " " : string.Empty)}{(m.Groups["v"].Value switch { "fa" => "fazer", "di" => "dizer", "tra" => "trazer", var v => v + "r" })}");
+                m => $"vai {(m.Groups["p"].Success ? m.Groups["p"].Value + " " : string.Empty)}{(m.Groups["v"].Value switch { "fa" => "fazer", "di" => "dizer", "tra" => "trazer", var v => v + "r" })}"),
+            m => m.Value[0] == 'E' ? "Num" : "num");
+    }
+
+    [GeneratedRegex(@"\b(?:will|won't|shall|gonna|going to)\b|'ll\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FuturoNoOriginal();
+
+    /// <summary>
+    /// "Estaremos", "voltarei", "perceberão". Sozinhas confundem com outras formas ("queremos", "tirei", "camarão"), por isso só valem com
+    /// "will" ou "going to" no inglês: em Malcolm e Mortal Kombat 2 (2026-12-17), 31 falas assim, todas futuro de verdade.
+    /// </summary>
+    [GeneratedRegex(@"\b(?:(?<p>me|te|se|nos|lhe) )?(?<!\b[oa]s? )(?!(?:queremos|iremos|irei|irão)\b)(?<v>\p{L}+[aei]|fa|di|tra)r(?<t>ei|emos|ão)\b(?!-)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FuturoDoOriginal();
+
+    /// <summary>"em um carro" → "num carro". Antes de tempo fica: "em uma hora" é daqui a uma hora.</summary>
+    [GeneratedRegex(@"\b[Ee]m um(?=a?\b)(?!a? (?:segund|minut|hora|dia|semana|m[êe]s|ano|instante|momento))", RegexOptions.CultureInvariant)]
+    private static partial Regex EmUm();
 
     /// <summary>
     /// "causará" → "vai causar", "se tornará" → "vai se tornar", "fará" → "vai fazer". Só a forma em "-á", que não se confunde com o

@@ -241,6 +241,14 @@ internal sealed partial class Dublador(
             var risadas = await RisadasAsync(risadasOriginais, unidades, referencias, falantes?.Rotulos, medidasFalas, vozes, destino, cancellationToken)
                 .ConfigureAwait(false);
             var proximaRisada = 0;
+            for (var i = 0; i + 1 < unidades.Count; i++)
+            {
+                if (unidades[i + 1].Inicio - unidades[i].Fim < EncaixeTempo.Respiro)
+                {
+                    vozes[i] = VozGerada.EncurtarChiadoFinal(vozes[i]);
+                }
+            }
+
             EncaixarNaBoca(unidades, vozes, boca);
             IReadOnlyList<Encaixe> Encaixar() => EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i])) { Falante = falantes?.Rotulos[i] }).ToList(), info.Duracao, _opcoes);
@@ -897,7 +905,7 @@ internal sealed partial class Dublador(
                 }
 
                 // O jeito falado às vezes desfaz o conserto.
-                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k])) : finais[k] };
+                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k]), u.Original) : finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));

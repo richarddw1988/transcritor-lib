@@ -227,6 +227,17 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, CriterioAvaliacao.PalavraDepois(ouvido, texto));
 
     [Theory]
+    [InlineData("But we'll be safe.", "Mas estaremos seguros.", "Mas vamos estar seguros.")]
+    [InlineData("I'm gonna be happy about this.", "Ficarei feliz por isso.", "Vou ficar feliz por isso.")]
+    [InlineData("They will never bow to you.", "Eles nunca se curvarão a você.", "Eles nunca vão se curvar a você.")]
+    [InlineData("What do we want?", "O que queremos?", "O que queremos?")]
+    [InlineData("I took it off.", "Eu tirei.", "Eu tirei.")]
+    [InlineData("You hit a car.", "Você bateu em um carro.", "Você bateu num carro.")]
+    [InlineData("Back in an hour.", "Volto em uma hora.", "Volto em uma hora.")]
+    public void Futuro_de_legenda_segue_o_do_ingles(string original, string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.FalaEscrita(texto, original));
+
+    [Theory]
     [InlineData("E eu o prendi num cacto.", "E eu prendi ele num cacto.")] // Superman, 1:18
     [InlineData("Não estou fugindo dela.", "Não tô fugindo dela.")]
     [InlineData("Está tudo registrado.", "Tá tudo registrado.")]

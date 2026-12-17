@@ -34,6 +34,25 @@ public sealed class DublagemVozGeradaTests
         return c;
     }
 
+    [Fact]
+    public void Chiado_do_fim_e_encurtado_e_a_vogal_fica()
+    {
+        // Vogal de 0,5 s e "s" de 0,3 s (amostras que trocam de sinal a cada passo: só agudo).
+        var amostras = new short[(int)(0.8 * Taxa)];
+        for (var i = 0; i < amostras.Length; i++)
+        {
+            amostras[i] = i < 0.5 * Taxa ? (short)(9000 * Math.Sin(2 * Math.PI * 220 * i / Taxa)) : (short)(i % 2 == 0 ? 3000 : -3000);
+        }
+
+        var wav = VozGerada.Escrever(amostras, Taxa);
+        Assert.Equal(0.5 + VozGerada.ChiadoFinalMaximo, VozGerada.Ler(VozGerada.EncurtarChiadoFinal(wav)).Amostras.Length / (double)Taxa, 0.02);
+
+        var curto = VozGerada.Escrever(amostras.AsSpan(0, (int)(0.6 * Taxa)), Taxa);
+        Assert.Same(curto, VozGerada.EncurtarChiadoFinal(curto));
+        var vogal = VozGerada.Escrever(amostras.AsSpan(0, (int)(0.5 * Taxa)), Taxa);
+        Assert.Same(vogal, VozGerada.EncurtarChiadoFinal(vogal));
+    }
+
     /// <summary>Junta os WAVs (mesmo formato) num só.</summary>
     private static byte[] Juntar(params byte[][] wavs)
     {

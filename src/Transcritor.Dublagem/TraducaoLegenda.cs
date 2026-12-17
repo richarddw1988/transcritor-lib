@@ -107,6 +107,23 @@ internal static partial class TraducaoLegenda
                     servem = textos.TrueForAll(t => t is not null);
                 }
 
+                if (servem && juntas.Count == 2 && juntas[1].Inicio - juntas[0].Fim is >= -0.05 and < PausaColada && textos.Exists(t => RevisaoTraducao.Palavras(t!).Count == 1))
+                {
+                    // "Right. Come on then." para "Então, vamos.": a palavra gerada sozinha saía partida e solta da outra (Derry, 1:28).
+                    casadas += 2;
+                    daLegenda.Add(saida.Count);
+                    saida.Add(juntas[1] with
+                    {
+                        Inicio = juntas[0].Inicio,
+                        Texto = $"{juntas[0].Texto} {juntas[1].Texto}",
+                        Traducao = $"{textos[0]} {textos[1]}",
+                        Palavras = [.. juntas[0].Palavras, .. juntas[1].Palavras],
+                    });
+                    i++;
+                    seguinte = par.Legenda + 1;
+                    continue;
+                }
+
                 foreach (var (x, pedaco) in juntas.Zip(textos))
                 {
                     if (pedaco is not null)
@@ -190,6 +207,9 @@ internal static partial class TraducaoLegenda
             PorCima = [.. lidas.Where(s => s.PorCima && !s.Texto.EndsWith('…') && daLegenda.Any(i => saida[i].Inicio < s.Inicio && saida[i].Fim > s.Inicio))],
         };
     }
+
+    /// <summary>Pausa (segundos) abaixo da qual duas falas de uma frase só da legenda são uma fala, se uma delas tem uma palavra.</summary>
+    internal const double PausaColada = 0.1;
 
     /// <summary>Pausa máxima (segundos) entre a palavra solta e a fala que a repete.</summary>
     internal const double PausaRepetida = 0.5;
