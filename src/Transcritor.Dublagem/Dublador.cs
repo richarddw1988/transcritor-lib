@@ -358,6 +358,7 @@ internal sealed partial class Dublador(
                         Emocao = u.Emocao,
                         Intencao = u.Intencao?.Tipo,
                         ChanceNaoLiteral = u.Intencao?.ChanceNaoLiteral,
+                        DaLegenda = u.DaLegenda && !u.Encurtada && !u.Alongada,
                     });
                     progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((i + 1) * 100.0 / unidades.Count, 1)));
                 }

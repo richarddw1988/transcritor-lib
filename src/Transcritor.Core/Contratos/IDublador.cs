@@ -130,6 +130,11 @@ public sealed record FalaDublada(
 
     /// <summary>Chance de a fala original não ser literal (1 − chance de sincero), com a intenção ligada; nula sem ela.</summary>
     public double? ChanceNaoLiteral { get; init; }
+
+    /// <summary>
+    /// O texto é o da legenda embutida no idioma da dublagem (<c>OpcoesDublagem.TraducaoDaLegenda</c>), sem encurtar nem alongar.
+    /// </summary>
+    public bool DaLegenda { get; init; }
 }
 
 /// <summary>Resultado da dublagem.</summary>

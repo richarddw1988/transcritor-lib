@@ -2195,6 +2195,8 @@ amarelos." (6:55: voz de mulher; na dublagem profissional é de homem) e "Não, 
 fala do homem que responde. Agora a folga para na fala vizinha. Pelo mesmo motivo "Treinando." tinha sido ouvido "É treinando Tô". As contagens
 das versões 7 e 8 não se comparam.
 
+**Critério versão 10 (2026-12-17).** A fala com o texto da legenda em português (`TraducaoDaLegenda`) não passa pela conferência do sentido, que compara com a fala solta: no Superman com a legenda, 10 das 16 graves eram legenda certa ("Brevemente.", "Não estou fugindo dela.", "Eu sei?"). Não se compara com as contagens das versões anteriores.
+
 **Critério versão 9 (2026-12-17).** Palavra a mais antes da fala vira problema grave: "Sou curandeira." saiu "Não sou curandeira" (Derry, 9:22) e
 passava, porque o resto estava certo (concordância 0,95). Das 3.562 falas conferidas no Derry e no Superman em todas as rodadas, 66 têm alguma
 palavra antes; artigo, "eu", "e", "é" e interjeição não contam, porque o Whisper costuma completá-los. As contagens das versões 8 e 9 não se comparam.

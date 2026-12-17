@@ -808,6 +808,20 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Fact]
+    public async Task O_texto_da_legenda_nao_passa_pela_conferencia_do_sentido()
+    {
+        var adaptador = new FakeAdaptadorSentido(false);
+        var falas = new[] { Fala(0, 1, 2, "A very small amount.", "Brevemente.") with { DaLegenda = true }, Fala(1, 3, 5) };
+
+        var r = await CriarAvaliacao(new FakeMedidor(), Ffmpeg(), new FakeMotor(Ouvido("Brevemente.")), adaptador).AvaliarAsync(
+            new PedidoAvaliacao("filme.mkv", "d.mkv", "en", "pt", falas) { VozDublada = _pasta.Arquivo("d.mkv.voz.wav", "x") }, null, CancellationToken.None);
+
+        Assert.Single(adaptador.Pedidos); // só a fala com a tradução automática
+        Assert.True(r.Falas[0].Notas!.Medidas!.SentidoIgual);
+        Assert.False(r.Falas[1].Notas!.Medidas!.SentidoIgual);
+    }
+
+    [Fact]
     public async Task Mede_a_voz_do_ator_na_faixa_do_idioma_falado_e_a_voz_dublada_guardada_pelo_dublar()
     {
         var medidor = new FakeMedidor();
