@@ -51,7 +51,7 @@ public class TraducaoLegendaTests
             [Legenda(62.4, 66, "Depois que eu impedi a guerra,", "fui falar com o Ghurkos.")],
             [Fala(62.5, 64.5, "After I stopped the war...", "Depois que parei a guerra..."), Fala(65.2, 66.2, "I went to see Ghurkos.", "Fui ver Ghurkos.")]);
 
-        Assert.Equal(["Depois que eu impedi a guerra", "fui falar com o Ghurkos."], frases.Select(f => f.Traducao));
+        Assert.Equal(["Depois que eu impedi a guerra,", "fui falar com o Ghurkos."], frases.Select(f => f.Traducao));
         Assert.Equal(2, da.Count);
     }
 

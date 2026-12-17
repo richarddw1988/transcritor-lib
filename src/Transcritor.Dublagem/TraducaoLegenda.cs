@@ -82,7 +82,7 @@ internal static partial class TraducaoLegenda
             {
                 // "Depois que eu impedi a guerra, fui falar com o Ghurkos." para "After I stopped the war..." + "I went to see Gurkos."
                 var juntas = frases.Skip(i).Take(par.Falas).ToList();
-                var pedacos = sentencas[par.Legenda].Texto.Split(", ");
+                var pedacos = DepoisDaVirgula().Split(sentencas[par.Legenda].Texto);
                 var textos = juntas.Select((x, k) => pedacos.Length == juntas.Count ? Aceitar(x.Texto, x.Traducao ?? string.Empty, pedacos[k]) : null).ToList();
                 var servem = textos.TrueForAll(t => t is not null);
                 foreach (var (x, pedaco) in juntas.Zip(textos))
@@ -369,6 +369,9 @@ internal static partial class TraducaoLegenda
         var (x, y) = (Trigramas(a), Trigramas(b));
         return x.Count == 0 || y.Count == 0 ? 0 : 2.0 * x.Count(y.Contains) / (x.Count + y.Count);
     }
+
+    [GeneratedRegex(@"(?<=,) ", RegexOptions.CultureInvariant)]
+    private static partial Regex DepoisDaVirgula();
 
     [GeneratedRegex(@"^\s*[-–—]", RegexOptions.CultureInvariant)]
     private static partial Regex Travessao();
