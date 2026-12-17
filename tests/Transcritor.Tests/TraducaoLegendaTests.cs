@@ -104,6 +104,7 @@ public class TraducaoLegendaTests
 
         Assert.Equal(0, Dublador.QuemInterrompe(unidades, [1, 0, 0], 188.7));
         Assert.Null(Dublador.QuemInterrompe(unidades, [0, 0, 0], 188.7)); // ninguém mais falou
+        Assert.Equal(0, Dublador.QuemInterrompe(unidades, [1, 0, 0], 196, (0, 190.3))); // já interrompeu há pouco
         Assert.Null(Dublador.QuemInterrompe(unidades, [1, 0, 0], 198)); // a outra pessoa falou há muito tempo
 
         short[] trilha = [10, 10, 32000];
@@ -138,6 +139,17 @@ public class TraducaoLegendaTests
         Assert.Equal([1, 2, 3, 4], da.Order());
         Assert.Equal([4], juntas);
         Assert.Equal((237.21, 240.59), (frases[2].Inicio, frases[2].Fim));
+    }
+
+    [Fact]
+    public void DuasPalavrasSoltasQueALegendaEscreveJuntasViramUmaFala()
+    {
+        var (frases, _, _, _) = TraducaoLegenda.Aplicar(
+            [Legenda(289.62, 290.62, "Aqui onde?"), Legenda(290.75, 292.83, "Não vou dizer isso.")],
+            [Fala(290.43, 290.6, "Here?", "Aqui?"), Fala(290.81, 291, "Where?", "Onde?"), Fala(291.01, 292, "I'm not gonna say that.", "Não vou dizer isso.")]);
+
+        Assert.Equal(["Aqui onde?", "Não vou dizer isso."], frases.Select(f => f.Traducao));
+        Assert.Equal((290.43, 291), (frases[0].Inicio, frases[0].Fim));
     }
 
     [Fact]

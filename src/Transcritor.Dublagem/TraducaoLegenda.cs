@@ -196,7 +196,8 @@ internal static partial class TraducaoLegenda
 
     /// <summary>
     /// "No." + "No, it's just a thing..." numa fala só, quando a legenda diz "Não" uma vez: a palavra solta tem 0,1 s, saía com a voz
-    /// do outro personagem e repetida (Superman, 3:57 e 5:48).
+    /// do outro personagem e repetida (Superman, 3:57 e 5:48). Também "Here?" + "Where?", que a legenda escreve "Aqui onde?": a frase
+    /// inteira ia para a primeira, e a segunda repetia o "Onde?" (4:50).
     /// </summary>
     private static List<Frase> JuntarRepetidas(IReadOnlyList<Frase> frases, IReadOnlyList<Sentenca> sentencas)
     {
@@ -210,6 +211,20 @@ internal static partial class TraducaoLegenda
                 && RevisaoTraducao.Palavras(unica.Texto) is { Count: > 2 } daLegenda && daLegenda[1] != dita)
             {
                 saida[^1] = f with { Inicio = solta.Inicio, Texto = $"{solta.Texto} {f.Texto}", Palavras = [.. solta.Palavras, .. f.Palavras] };
+                continue;
+            }
+
+            if (saida.Count > 0 && saida[^1] is var uma && f.Inicio - uma.Fim is >= 0 and < PausaRepetida
+                && RevisaoTraducao.Palavras(uma.Traducao ?? string.Empty) is [var primeira] && RevisaoTraducao.Palavras(f.Traducao ?? string.Empty) is [var segunda]
+                && sentencas.Any(s => Math.Min(s.Fim, f.Fim) > Math.Max(s.Inicio, uma.Inicio) && RevisaoTraducao.Palavras(s.Texto) is [var a, var b] && a == primeira && b == segunda))
+            {
+                saida[^1] = f with
+                {
+                    Inicio = uma.Inicio,
+                    Texto = $"{uma.Texto} {f.Texto}",
+                    Traducao = $"{uma.Traducao} {f.Traducao}",
+                    Palavras = [.. uma.Palavras, .. f.Palavras],
+                };
                 continue;
             }
 

@@ -2620,9 +2620,10 @@ internal sealed partial class Dublador(
         Func<int, Referencia?> referencias, string destino, string pasta, CancellationToken cancellationToken)
     {
         var saida = new List<(byte[], PorCimaAjuste)>();
+        (int Fala, double Fim)? ultima = null;
         foreach (var f in falas)
         {
-            if (QuemInterrompe(unidades, rotulos, f.Inicio) is not { } j || referencias(j) is not { Wav.Length: > 0 } referencia)
+            if (QuemInterrompe(unidades, rotulos, f.Inicio, ultima) is not { } j || referencias(j) is not { Wav.Length: > 0 } referencia)
             {
                 continue;
             }
@@ -2641,6 +2642,7 @@ internal sealed partial class Dublador(
             }
 
             var mediana = VozGerada.Mediana(vozes.Where((_, i) => rotulos[i] == rotulos[j]).Select(VozGerada.Nivel));
+            ultima = (j, f.Inicio + TrilhaVoz.Duracao(wav));
             saida.Add((
                 VozGerada.Ganho(wav, mediana - nivel + volumes.GetValueOrDefault(rotulos[j])),
                 new(Math.Round(f.Inicio, 3), Math.Round(f.Inicio + TrilhaVoz.Duracao(wav), 3), texto, rotulos[j], Math.Round(Math.Max(1, ritmo), 3))));
@@ -2649,12 +2651,17 @@ internal sealed partial class Dublador(
         return saida;
     }
 
-    /// <summary>A última fala, antes de <paramref name="inicio"/>, de quem não está falando nele; nulo se não há uma perto.</summary>
-    internal static int? QuemInterrompe(IReadOnlyList<Unidade> unidades, int[] rotulos, double inicio)
+    /// <summary>
+    /// A última fala, antes de <paramref name="inicio"/>, de quem não está falando nele; nulo se não há uma perto. Quem acabou de
+    /// interromper a mesma pessoa (<paramref name="ultima"/>) também conta como perto: "E fiz o bem." vem 5 s depois de "Só representei
+    /// a mim mesmo.", mas mais de 10 s depois da última fala inteira do Superman.
+    /// </summary>
+    internal static int? QuemInterrompe(IReadOnlyList<Unidade> unidades, int[] rotulos, double inicio, (int Fala, double Fim)? ultima = null)
     {
         var falando = Enumerable.Range(0, unidades.Count).LastOrDefault(i => unidades[i].Inicio <= inicio, -1);
         var outra = falando < 0 ? -1 : Enumerable.Range(0, falando).LastOrDefault(i => rotulos[i] != rotulos[falando], -1);
-        return outra >= 0 && inicio - unidades[outra].Fim <= DistanciaPorCima ? outra : null;
+        return outra >= 0 && (inicio - unidades[outra].Fim <= DistanciaPorCima
+            || (ultima is { } u && u.Fala == outra && inicio - u.Fim <= DistanciaPorCima)) ? outra : null;
     }
 
     /// <summary>
