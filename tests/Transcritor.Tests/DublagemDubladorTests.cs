@@ -2413,6 +2413,20 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(empate == 1, rotulos[61] != rotulos[0]);
     }
 
+    [Theory]
+    [InlineData(0.3f, 0)] // Superman: "How?" da Lois ia para uma mulher que só aparece minutos depois
+    [InlineData(0.6f, 1)] // bem parecida com a de longe: fica com ela
+    public void Fala_curta_de_quem_nao_esta_na_cena_vai_para_quem_esta(float comADeLonge, int esperado)
+    {
+        static Impressao Fala(float a, float b, float c, double inicio) => new([a, b, c], 220, inicio, new(0.95, 0.05, 0));
+        var imp = Enumerable.Range(0, 20).Select(i => Fala(1, 0, 0, i * 3)).Concat(Enumerable.Range(0, 20).Select(i => Fala(0, 1, 0, 500 + (i * 3)))).ToList();
+        imp.Add(Fala(0.1f, comADeLonge, MathF.Sqrt(0.99f - (comADeLonge * comADeLonge)), 30));
+
+        var (rotulos, _) = Falantes.Agrupar(imp, [.. Enumerable.Repeat(2.0, 40), 0.2]);
+
+        Assert.Equal(rotulos[esperado * 20], rotulos[40]);
+    }
+
     [Fact]
     public void Genero_pelo_quartil_de_baixo_resiste_aos_erros_do_tom_para_cima()
     {

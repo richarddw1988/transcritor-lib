@@ -148,8 +148,11 @@ public sealed class OpcoesTraducao
     /// <summary>Quanto tempo o Ollama mantém o modelo na memória depois do uso (formato do Ollama: "10m", "0", "-1").</summary>
     public string KeepAlive { get; set; } = "10m";
 
-    /// <summary>Tempo máximo de uma chamada (inclui carregar o modelo na 1ª vez).</summary>
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// Tempo máximo de uma chamada (inclui carregar o modelo na 1ª vez). O gemma3:12b costuma carregar em 45 a 80 s, mas duas vezes
+    /// passou de 5 min (2026-12-16 e 17) e derrubou uma dublagem já no meio.
+    /// </summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(20);
 
     /// <summary>
     /// SQLite do dicionário inglês ↔ português (gerado por <c>transcritor dicionario importar</c>). Quando existe, a

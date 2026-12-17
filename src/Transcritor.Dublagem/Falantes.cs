@@ -280,6 +280,7 @@ internal static class Falantes
         }
 
         JuntarSoCurtas(impressoes, rotulos, duracoes);
+        TrazerParaPresentes(impressoes, rotulos, duracoes);
 
         // Quem ouviu manda: a mesma pessoa gritando ou sussurrando não se junta pela impressão de voz. O momento apontado
         // pode cair no fim da fala vizinha do próprio personagem (na v24, 7:22 caiu em "Yeah, your sex takes me to
@@ -321,6 +322,46 @@ internal static class Falantes
             })
             .ToList();
         return (finais, lista);
+    }
+
+    /// <summary>Fala mais curta que isto (segundos) pode ir para quem está na cena (<see cref="TrazerParaPresentes"/>).</summary>
+    internal const double CurtaAusente = 0.8;
+
+    /// <summary>A fala parecida com o personagem dela a partir disto fica com ele, mesmo longe das outras dele.</summary>
+    internal const double SemelhancaAusente = 0.45;
+
+    /// <summary>Distância (segundos) até uma fala longa do personagem para ele contar como presente na cena.</summary>
+    internal const double JanelaPresente = 60;
+
+    /// <summary>
+    /// Fala curta de um personagem que não tem fala longa por perto, e pouco parecida com ele, vai para o mais parecido do
+    /// mesmo gênero que tem. No Superman, "How?", "And?", "So..." e "No?" da Lois saíam com a voz de uma mulher que só aparece
+    /// minutos depois (0,27 a 0,40), e quatro falas curtas de homem, com a do robô. No Derry muda 2 falas e a nota contra as
+    /// vozes da dublagem profissional fica igual (0,895/0,839 → 0,897/0,838).
+    /// </summary>
+    private static void TrazerParaPresentes(IReadOnlyList<Impressao> impressoes, int[] rotulos, IReadOnlyList<double> duracoes)
+    {
+        var grupos = Enumerable.Range(0, rotulos.Length).GroupBy(i => rotulos[i]).ToDictionary(g => g.Key, g => g.ToList());
+        var vozes = grupos.ToDictionary(g => g.Key, g => Normalizado(Centroide(impressoes, g.Value)));
+        var femininos = grupos.ToDictionary(g => g.Key, g => Feminino(impressoes, g.Value, duracoes));
+        var antes = rotulos.ToArray();
+        for (var i = 0; i < antes.Length; i++)
+        {
+            if (duracoes[i] >= CurtaAusente || Produto(impressoes[i].Vetor, vozes[antes[i]]) >= SemelhancaAusente)
+            {
+                continue;
+            }
+
+            var presentes = Enumerable.Range(0, antes.Length)
+                .Where(j => j != i && duracoes[j] >= CurtaAusente && Math.Abs(impressoes[j].Inicio - impressoes[i].Inicio) < JanelaPresente)
+                .Select(j => antes[j]).ToHashSet();
+            var feminino = impressoes[i].Genero is { Homem: >= ChanceClara or <= 1 - ChanceClara } g ? g.Homem < ChanceClara : femininos[antes[i]];
+            var candidatos = presentes.Where(p => femininos[p] == feminino).ToList();
+            if (!presentes.Contains(antes[i]) && candidatos.Count > 0)
+            {
+                rotulos[i] = candidatos.MaxBy(p => Produto(impressoes[i].Vetor, vozes[p]));
+            }
+        }
     }
 
     /// <summary>Personagem só de falas mais curtas que isto (segundos) pode ser pedaço de outro (<see cref="JuntarSoCurtas"/>).</summary>
