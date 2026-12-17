@@ -2428,6 +2428,19 @@ public sealed class DublagemDubladorTests : IDisposable
     }
 
     [Fact]
+    public void Curtas_parecidas_entre_si_nao_puxam_a_voz_media_de_quem_esta_longe()
+    {
+        // Superman: as quatro curtas da Lois pesavam tanto quanto as longas da outra mulher e ficavam com ela.
+        static Impressao Fala(float a, float b, float c, double inicio) => new([a, b, c], 220, inicio, new(0.95, 0.05, 0));
+        var imp = Enumerable.Range(0, 20).Select(i => Fala(1, 0, 0, i * 3)).Concat(Enumerable.Range(0, 5).Select(i => Fala(0, 1, 0, 500 + (i * 3)))).ToList();
+        imp.AddRange(Enumerable.Range(0, 5).Select(i => Fala(0.1f, 0.3f, 0.95f, 10 + (i * 5))));
+
+        var (rotulos, _) = Falantes.Agrupar(imp, [.. Enumerable.Repeat(2.0, 25), .. Enumerable.Repeat(0.2, 5)]);
+
+        Assert.All(Enumerable.Range(25, 5), i => Assert.Equal(rotulos[0], rotulos[i]));
+    }
+
+    [Fact]
     public void Genero_pelo_quartil_de_baixo_resiste_aos_erros_do_tom_para_cima()
     {
         // O homem do 1º minuto do Malcolm: tom medido de 80 a 277 Hz (mediana acima de 165 Hz).

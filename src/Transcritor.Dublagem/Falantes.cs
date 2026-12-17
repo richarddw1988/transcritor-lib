@@ -325,7 +325,10 @@ internal static class Falantes
     }
 
     /// <summary>Fala mais curta que isto (segundos) pode ir para quem está na cena (<see cref="TrazerParaPresentes"/>).</summary>
-    internal const double CurtaAusente = 0.8;
+    internal const double CurtaAusente = 0.35;
+
+    /// <summary>Fala a partir disto (segundos) mostra que o personagem está na cena.</summary>
+    internal const double LongaPresente = 0.8;
 
     /// <summary>A fala parecida com o personagem dela a partir disto fica com ele, mesmo longe das outras dele.</summary>
     internal const double SemelhancaAusente = 0.45;
@@ -336,13 +339,14 @@ internal static class Falantes
     /// <summary>
     /// Fala curta de um personagem que não tem fala longa por perto, e pouco parecida com ele, vai para o mais parecido do
     /// mesmo gênero que tem. No Superman, "How?", "And?", "So..." e "No?" da Lois saíam com a voz de uma mulher que só aparece
-    /// minutos depois (0,27 a 0,40), e quatro falas curtas de homem, com a do robô. No Derry muda 2 falas e a nota contra as
-    /// vozes da dublagem profissional fica igual (0,895/0,839 → 0,897/0,838).
+    /// minutos depois, e quatro falas curtas de homem, com a do robô. A voz média é pesada pela duração: sem o peso, as próprias
+    /// curtas puxavam a média do personagem errado para perto delas (0,43 a 0,58 no lugar de 0,27 a 0,40) e nada mudava. Com
+    /// falas de até 0,8 s, o Derry trocava "We have to go." de mulher (ouvido pela IA em 2026-12-17).
     /// </summary>
     private static void TrazerParaPresentes(IReadOnlyList<Impressao> impressoes, int[] rotulos, IReadOnlyList<double> duracoes)
     {
         var grupos = Enumerable.Range(0, rotulos.Length).GroupBy(i => rotulos[i]).ToDictionary(g => g.Key, g => g.ToList());
-        var vozes = grupos.ToDictionary(g => g.Key, g => Normalizado(Centroide(impressoes, g.Value)));
+        var vozes = grupos.ToDictionary(g => g.Key, g => Normalizado(VozPesada(impressoes, g.Value, duracoes)));
         var femininos = grupos.ToDictionary(g => g.Key, g => Feminino(impressoes, g.Value, duracoes));
         var antes = rotulos.ToArray();
         for (var i = 0; i < antes.Length; i++)
@@ -353,7 +357,7 @@ internal static class Falantes
             }
 
             var presentes = Enumerable.Range(0, antes.Length)
-                .Where(j => j != i && duracoes[j] >= CurtaAusente && Math.Abs(impressoes[j].Inicio - impressoes[i].Inicio) < JanelaPresente)
+                .Where(j => j != i && duracoes[j] >= LongaPresente && Math.Abs(impressoes[j].Inicio - impressoes[i].Inicio) < JanelaPresente)
                 .Select(j => antes[j]).ToHashSet();
             var feminino = impressoes[i].Genero is { Homem: >= ChanceClara or <= 1 - ChanceClara } g ? g.Homem < ChanceClara : femininos[antes[i]];
             var candidatos = presentes.Where(p => femininos[p] == feminino).ToList();
@@ -669,6 +673,21 @@ internal static class Falantes
     {
         var n = Math.Sqrt(v.Sum(x => (double)x * x));
         return n == 0 ? v : [.. v.Select(x => (float)(x / n))];
+    }
+
+    /// <summary>Soma das impressões, cada uma pesada pela duração da fala.</summary>
+    private static float[] VozPesada(IReadOnlyList<Impressao> impressoes, List<int> membros, IReadOnlyList<double> duracoes)
+    {
+        var c = new float[impressoes[membros[0]].Vetor.Length];
+        foreach (var i in membros)
+        {
+            for (var k = 0; k < c.Length; k++)
+            {
+                c[k] += (float)(impressoes[i].Vetor[k] * duracoes[i]);
+            }
+        }
+
+        return c;
     }
 
     private static float[] Centroide(IReadOnlyList<Impressao> impressoes, List<int> membros)

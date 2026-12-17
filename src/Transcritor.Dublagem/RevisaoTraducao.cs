@@ -606,6 +606,18 @@ internal static partial class RevisaoTraducao
             problemas.Add($"trocou a forma de \"{ditas[0]}\", que continua a parte anterior");
         }
 
+        // "A gente vai mesmo fazer isso?" → "Fazer isso mesmo?" (Derry, 1:19): a pergunta fica sem quem faz.
+        if (curta.TrimEnd().EndsWith('?') && ditas.Count > 0 && ficaram.Count > 0 && Infinitivo(ficaram[0]) && !Infinitivo(ditas[0]))
+        {
+            problemas.Add("começou a pergunta pelo infinitivo");
+        }
+
+        // "Não tá parecendo tão ruim." → "Não parece ruim.": diz outra coisa. "Tão" de "estão" não vem depois de "não" com verbo.
+        if (NaoTao().IsMatch(completa) && !ficaram.Any(p => p is "tão" or "tanto" or "assim" or "muito"))
+        {
+            problemas.Add("tirou o \"tão\"");
+        }
+
         // "É mesmo assim que você se sente?" → "Você sente mesmo?" (Superman, 3:18).
         if (SentirSe().IsMatch(completa) && Sentir().IsMatch(curta) && !SentirSe().IsMatch(curta))
         {
@@ -622,6 +634,9 @@ internal static partial class RevisaoTraducao
 
         return problemas;
     }
+
+    [GeneratedRegex(@"\bn(?:ão \p{L}+(?: \p{L}+)?|em) tão \p{L}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NaoTao();
 
     private static bool Infinitivo(string palavra) =>
         palavra.Length > 2 && palavra is not ("por" or "mar" or "lugar" or "qualquer" or "quer" or "mulher" or "par") && palavra[^1] == 'r' && palavra[^2] is ('a' or 'e' or 'i');
@@ -734,6 +749,28 @@ internal static partial class RevisaoTraducao
             texto = Madeira().Replace(texto, m => (m.Value[0] == 'M' ? "F" : "f") + "loresta" + (m.Value.EndsWith('s') ? "s" : string.Empty));
         }
 
+        // Do Derry 4 (2026-12-17); nas 3.641 falas guardadas em dados/, só as daquelas cenas mudam.
+        if (IssoEMeu().IsMatch(original))
+        {
+            texto = EsseNoComeco().Replace(texto, m => m.Value[0] == 'E' ? "Isso" : "isso");
+        }
+
+        if (UltimosNoOriginal().IsMatch(original))
+        {
+            texto = OsOutros().Replace(texto, "os últimos");
+        }
+
+        if (EnfiarContas().IsMatch(original))
+        {
+            texto = ColarContas().Replace(texto, "enfiar");
+        }
+
+        // "I come or I tell.": quem vai junto, em português, diz "eu vou". "I come from..." e "I come here every Friday." ficam.
+        if (VouJunto().IsMatch(original))
+        {
+            texto = EuVenho().Replace(texto, m => m.Value[0] == 'E' ? "Eu vou" : "eu vou");
+        }
+
         return BichoNoOriginal().IsMatch(original) && VerboSemSujeito().IsMatch(texto)
             ? "Ele " + char.ToLower(texto[0], CultureInfo.InvariantCulture) + texto[1..]
             : texto;
@@ -741,6 +778,30 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"\b(?:(?:north|south|east|west)(?:ern)? woods?|(?:in|into|through|roam(?:ed|s)?) the woods)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Floresta();
+
+    [GeneratedRegex(@"^\s*(?:that's|that is|this is) (?:mine|yours|ours)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IssoEMeu();
+
+    [GeneratedRegex(@"^ess[ea](?= é (?:meu|minha|seu|sua|noss[oa])\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EsseNoComeco();
+
+    [GeneratedRegex(@"\bthan the last (?:ones|guys|people)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UltimosNoOriginal();
+
+    [GeneratedRegex(@"\bos outros\b", RegexOptions.CultureInvariant)]
+    private static partial Regex OsOutros();
+
+    [GeneratedRegex(@"\bstring(?:ing)? (?:\p{L}+ )?(?:beads|pearls)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EnfiarContas();
+
+    [GeneratedRegex(@"\bcolar(?= (?:contas|miçangas|pérolas)\b)", RegexOptions.CultureInvariant)]
+    private static partial Regex ColarContas();
+
+    [GeneratedRegex(@"\bI come(?:,? or\b| with (?:you|them|him|her)\b|\s*[.!]?\s*$)", RegexOptions.CultureInvariant)]
+    private static partial Regex VouJunto();
+
+    [GeneratedRegex(@"\beu venho\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EuVenho();
 
     [GeneratedRegex(@"\bmadeiras?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Madeira();

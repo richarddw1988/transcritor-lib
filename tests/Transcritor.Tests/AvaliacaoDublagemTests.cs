@@ -667,6 +667,18 @@ public sealed class AvaliacaoDublagemTests : IDisposable
         Assert.All(interno.Pedidos[2].Correcoes!, c => Assert.Equal(3000, c.Semente));
     }
 
+    [Theory]
+    [InlineData("Não sou curandeira", "Sou curandeira.", "nao")]
+    [InlineData("Diz nossa aldeia precisa de carne.", "Nossa aldeia precisa de carne.", "diz")]
+    [InlineData("Se eu estou criando uma distração.", "Eu tô criando uma... distração.", "se")]
+    [InlineData("Eu não vou poder.", "Não vou poder.", null)]
+    [InlineData("A nossa.", "Nossa.", null)]
+    [InlineData("É minhas ações?", "Minhas ações?", null)]
+    [InlineData("Não sei.", "Não sei.", null)]
+    [InlineData("Não sou médica", "Sou curandeira.", null)]
+    public void Palavra_a_mais_antes_da_fala_aparece(string ouvido, string texto, string? esperada) =>
+        Assert.Equal(esperada, CriterioAvaliacao.PalavraAntes(ouvido, texto));
+
     [Fact]
     public void Versao_da_fala_aprovada_ganha_e_entre_reprovadas_a_de_menos_problemas()
     {

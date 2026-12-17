@@ -667,7 +667,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
      dublada uma palavra do texto com outro acento, como "delegácia" —, voz de mulher em fala de homem ou o contrário, timbre que
      muda no meio do personagem (só em fala de 1,8 s ou mais: abaixo disso a medida reprova a voz do próprio ator), fala cortada ou acelerada 1,4× ou mais, voz que fala palavras da frase da amostra de
-     referência que não estão no texto, última palavra do texto que não se ouve no fim). A grafia de um mesmo som ("Kwai" e
+     referência que não estão no texto, última palavra do texto que não se ouve no fim, palavra a mais antes da fala). A grafia de um mesmo som ("Kwai" e
      "Quai"), o título todo em maiúsculas, a interjeição escrita de outro jeito, o número em algarismo, a palavra que não foi traduzida e o
      começo da fala vizinha não contam como erro da voz, e a fala com
      outra pessoa por cima fica sem timbre e gênero medidos. **Emoção e ênfase ficam sem nota**: variação

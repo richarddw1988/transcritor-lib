@@ -68,6 +68,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Entrego mais rápido que os outros.")]
     [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "Raiz que ele fumava.")]
     [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "A raiz que fumava.")]
+    [InlineData("Are we really doing this?", "A gente vai mesmo fazer isso?", "Fazer isso mesmo?")]
+    [InlineData("Doesn't look so bad.", "Não tá parecendo tão ruim.", "Não parece ruim.")]
     [InlineData("Are we really doing this?", "A gente tá mesmo fazendo isso?", "Estamos fazendo?")]
     [InlineData("took matters into your own hands and decided", "tomar as coisas nas próprias mãos e decidir", "assumiu e decidiu")]
     [InlineData("before you took matters into your own hands and decided", "antes de você tomar as coisas nas mãos e decidir", "assumiu e decidiu")]
@@ -98,6 +100,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("Não faça isso.", "Não faça!")]
     [InlineData("tomar as coisas nas mãos e decidir sozinho", "agir e decidir sozinho")]
     [InlineData("É assim que você se sente?", "Se sente assim?")]
+    [InlineData("Eles não tão com fome.", "Não tão com fome.")]
     [InlineData("Ela está nos homens que me viram.", "Ela tá nos homens que me viram.")]
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -255,6 +258,13 @@ public sealed class DublagemRevisaoTests
     [InlineData("It likes the meat.", "Ele gosta da carne.", "Ele gosta da carne.")]
     [InlineData("It's not safe.", "Não é seguro.", "Não é seguro.")]
     [InlineData("It smells like fish.", "Cheira a peixe.", "Cheira a peixe.")]
+    [InlineData("That's mine, not yours.", "Esse é meu, não é seu.", "Isso é meu, não é seu.")]
+    [InlineData("That's my brother.", "Esse é meu irmão.", "Esse é meu irmão.")]
+    [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Posso te entregar mais rápido que os últimos.")]
+    [InlineData("Just like stringing beads.", "Igual colar miçangas.", "Igual enfiar miçangas.")]
+    [InlineData("I come or I tell.", "Eu venho ou eu aviso.", "Eu vou ou eu aviso.")]
+    [InlineData("I come from a planet called Krypton.", "Eu venho de um planeta chamado Krypton.", "Eu venho de um planeta chamado Krypton.")]
+    [InlineData("I come here every Friday.", "Eu venho aqui toda sexta.", "Eu venho aqui toda sexta.")]
     public void Floresta_e_sujeito_do_bicho_vem_do_original(string original, string traducao, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.PeloOriginal(original, traducao));
 

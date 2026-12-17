@@ -15,7 +15,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 8;
+    internal const int Versao = 9;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -156,6 +156,12 @@ internal static partial class CriterioAvaliacao
 
         if (m.Transcrito is { } ouvidoTexto)
         {
+            if (PalavraAntes(ouvidoTexto, fala.Texto) is { } antes)
+            {
+                fidelidade = Math.Min(fidelidade ?? PalavraAntesNota, PalavraAntesNota);
+                Grave($"som a mais antes da fala (ouvido: \"{antes}\")");
+            }
+
             var vazadas = VazamentoReferencia(ouvidoTexto, fala.Texto);
             if (vazadas.Count > 0)
             {
@@ -472,6 +478,29 @@ internal static partial class CriterioAvaliacao
         }
 
         return ouvido;
+    }
+
+    /// <summary>Fidelidade máxima da fala com uma palavra a mais no começo.</summary>
+    internal const double PalavraAntesNota = 5;
+
+    /// <summary>O que o Whisper põe por conta própria antes de uma fala inteira certa ("Nossa." → "A nossa.", "Não vou..." → "Eu não vou...").</summary>
+    private static readonly HashSet<string> AntesSemErro = new(StringComparer.Ordinal) { "eu", "a", "o", "as", "os", "e", "ah", "ai", "oh" };
+
+    /// <summary>
+    /// Uma ou duas palavras que a voz disse antes da fala, quando todo o resto está certo: "Sou curandeira." saiu "Não sou
+    /// curandeira" e "A raiz que fumava.", "e a raiz que fumava" (Derry, 9:22; a IA ouviu "Vandô" e "Zia"). O chrF dava 0,95 a
+    /// 0,98 e a fala passava. A palavra que só o Whisper costuma completar (artigo, "eu", "é", interjeição) não conta, e o "e" solto
+    /// também não: fica 1 fala em 100 no Derry e no Superman.
+    /// </summary>
+    internal static string? PalavraAntes(string ouvido, string texto)
+    {
+        static List<string> Ditas(string t) => PalavrasSemAcento(string.Join(' ', t.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => Faladas.GetValueOrDefault(SemPontuacao().Replace(w, string.Empty).ToLowerInvariant(), w))));
+        var (o, t) = (Ditas(ouvido), Ditas(texto));
+        var sobra = o.Count - t.Count;
+        return t.Count > 0 && sobra is 1 or 2 && o.Skip(sobra).SequenceEqual(t) && o.Take(sobra).Any(p => !AntesSemErro.Contains(p))
+            ? string.Join(' ', o.Take(sobra))
+            : null;
     }
 
     /// <summary>Letras mínimas de uma palavra da amostra para contar como vazamento ("do", "a" e "é" não contam).</summary>

@@ -387,3 +387,7 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
 - **O encurtamento desfaz o que outro passo acertou** (2026-12-17): "Senhorita Lane." voltava a "Srta. Lane." e "antes de você | tomar…" virava
   "assumiu e decidiu…", com a tradução inteira certa. Erro no texto final: leia `.ajustes.json` (`adaptacoes[].tentativas`) antes de mexer
   na tradução. Só diga que está corrigido depois de ver o texto **final** no `.dublagem.json`.
+- **Som a mais antes da fala** (2026-12-17): a IA ouviu "Vandô sou curandeira" e a nossa conferência já tinha ouvido "Não sou curandeira", mas a
+  nota de concordância (0,95) deixava passar. Antes de duvidar da IA, leia `transcrito` no `.avaliacao.json`.
+- **Regra de voz medida em Python e escrita em C#**: confira se as duas contas são a mesma (média com ou sem peso) e se a fala mudou no
+  `.dublagem.json` novo. A das falas curtas foi dada como pronta e não mudou nenhuma da Lois.
