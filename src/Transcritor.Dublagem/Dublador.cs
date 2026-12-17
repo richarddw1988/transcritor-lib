@@ -941,7 +941,7 @@ internal sealed partial class Dublador(
     /// abreviação ou muleta nova, com os nomes e termos da tradução e sem trocar negação ou pessoa.
     /// </summary>
     internal static bool AceitarNatural(string original, string traducao, string nova) =>
-        RevisaoTraducao.PeloOriginal(original, nova) == nova &&
+        RevisaoTraducao.PeloOriginal(original, nova) == nova && !RevisaoTraducao.TemTratamentoAbreviado(nova) &&
         !string.IsNullOrWhiteSpace(nova)
         && nova.Trim().Length <= MaximoNatural(original, traducao)
         && nova.Trim().Length >= FaladaMinima * traducao.Trim().Length
@@ -3016,7 +3016,7 @@ internal sealed partial class Dublador(
     /// não vou dizer isso."), nem trazer jeito de texto escrito (<see cref="RevisaoTraducao.FormaEscritaNova"/>). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
-        RevisaoTraducao.PeloOriginal(original, curta) == curta &&
+        RevisaoTraducao.PeloOriginal(original, curta) == curta && !RevisaoTraducao.TemTratamentoAbreviado(curta) &&
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)

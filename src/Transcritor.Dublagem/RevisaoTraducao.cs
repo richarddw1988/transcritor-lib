@@ -93,6 +93,12 @@ internal static partial class RevisaoTraducao
             _ => "Estados Unidos",
         }) + (m.Groups["fim"].Success ? "." : string.Empty));
 
+    /// <summary>
+    /// A fala reescrita voltou a abreviar o tratamento ou "EUA": "Senhorita Lane." não cabia, e o modelo a encurtou para "Srta. Lane.",
+    /// que a voz lê "Sinteta" (Superman, 0:02).
+    /// </summary>
+    internal static bool TemTratamentoAbreviado(string texto) => Abreviacao().IsMatch(texto);
+
     [GeneratedRegex(@"\b(?:(?<t>Sr|Sra|Srs|Sras|Srta|Dra)(?:(?<fim>\.)(?=\s*$)|\.)|(?<t>EUA)\b)", RegexOptions.CultureInvariant)]
     private static partial Regex Abreviacao();
 
@@ -591,6 +597,19 @@ internal static partial class RevisaoTraducao
             problemas.Add("tirou \"isso\"");
         }
 
+        // Parte que continua a anterior com o verbo no infinitivo: "antes de você | tomar as coisas nas próprias mãos e decidir..." →
+        // "antes de você | assumiu e decidiu..." (Superman, 2:58).
+        if (char.IsLower(completa.TrimStart().FirstOrDefault()) && ditas.Count > 1 && ficaram.Count > 0 && Infinitivo(ditas[0]) && !Infinitivo(ficaram[0]))
+        {
+            problemas.Add($"trocou a forma de \"{ditas[0]}\", que continua a parte anterior");
+        }
+
+        // "É mesmo assim que você se sente?" → "Você sente mesmo?" (Superman, 3:18).
+        if (SentirSe().IsMatch(completa) && Sentir().IsMatch(curta) && !SentirSe().IsMatch(curta))
+        {
+            problemas.Add("tirou o \"se\" de \"sentir-se\"");
+        }
+
         // "Tô curiosa." → "Curiosa." (Derry, 9:25): sem o verbo, parece falar do outro. Só quando nada mais mudou: das 325
         // curtas aceitas e guardadas em dados/ (2026-12-16), é a única.
         var inteira = Palavras(completa).SkipWhile(p => p == "eu").ToList();
@@ -601,6 +620,15 @@ internal static partial class RevisaoTraducao
 
         return problemas;
     }
+
+    private static bool Infinitivo(string palavra) =>
+        palavra.Length > 2 && palavra is not ("por" or "mar" or "lugar" or "qualquer" or "quer" or "mulher" or "par") && palavra[^1] == 'r' && palavra[^2] is ('a' or 'e' or 'i');
+
+    [GeneratedRegex(@"\b(?:se|me|te|nos) s[ei]nt\p{L}*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SentirSe();
+
+    [GeneratedRegex(@"\bs[ei]nt(?:e|o|es|em|iu|ia|indo|ir|imos)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Sentir();
 
     private static readonly HashSet<string> PronomesObjeto = new(StringComparer.Ordinal) { "te", "me", "nos", "você", "vocês", "mim", "gente" };
 

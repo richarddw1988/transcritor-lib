@@ -68,6 +68,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Entrego mais rápido que os outros.")]
     [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "Raiz que ele fumava.")]
     [InlineData("Are we really doing this?", "A gente tá mesmo fazendo isso?", "Estamos fazendo?")]
+    [InlineData("took matters into your own hands and decided", "tomar as coisas nas próprias mãos e decidir", "assumiu e decidiu")]
+    [InlineData("Is that really how you feel?", "É mesmo assim que você se sente?", "Você sente mesmo?")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
         Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -92,6 +94,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("É verdade.", "Verdade.")]
     [InlineData("Onde está o botão?", "Cadê o botão?")]
     [InlineData("Não faça isso.", "Não faça!")]
+    [InlineData("tomar as coisas nas mãos e decidir sozinho", "agir e decidir sozinho")]
+    [InlineData("É assim que você se sente?", "Se sente assim?")]
     [InlineData("Ela está nos homens que me viram.", "Ela tá nos homens que me viram.")]
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -251,6 +255,10 @@ public sealed class DublagemRevisaoTests
     [InlineData("It smells like fish.", "Cheira a peixe.", "Cheira a peixe.")]
     public void Floresta_e_sujeito_do_bicho_vem_do_original(string original, string traducao, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.PeloOriginal(original, traducao));
+
+    [Fact]
+    public void Curta_nao_volta_a_abreviar_o_tratamento() =>
+        Assert.False(Dublador.AceitarCurta("Miss Lane.", "Senhorita Lane.", "Srta. Lane."));
 
     [Fact]
     public void Bom_de_quem_fala_concorda()
