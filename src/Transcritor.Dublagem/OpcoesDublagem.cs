@@ -153,6 +153,12 @@ public sealed class OpcoesDublagem
     public bool RevisarNaturalidade { get; set; } = true;
 
     /// <summary>
+    /// Usa a legenda embutida no idioma da dublagem, quando a mídia tem uma, como tradução das falas que ela cobre
+    /// (docs/modelos.md). A fala sem par na legenda, ou que ela resume demais, fica com a tradução automática.
+    /// </summary>
+    public bool TraducaoDaLegenda { get; set; } = true;
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

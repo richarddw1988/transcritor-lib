@@ -1,0 +1,84 @@
+using Transcritor.Core.Legendas;
+using Transcritor.Core.Modelos;
+using Transcritor.Dublagem;
+
+namespace Transcritor.Tests;
+
+public class TraducaoLegendaTests
+{
+    private static Frase Fala(double inicio, double fim, string texto, string traducao)
+    {
+        var palavras = texto.Split(' ');
+        var passo = (fim - inicio) / palavras.Length;
+        return new Frase(inicio, fim, texto, traducao, [.. palavras.Select((p, i) => new Palavra(p, inicio + (i * passo), inicio + ((i + 1) * passo)))]);
+    }
+
+    private static ItemLegenda Legenda(double inicio, double fim, params string[] linhas) => new(1, inicio, fim, linhas);
+
+    [Fact]
+    public void ALegendaViraATraducaoDaFalaQueElaCobre()
+    {
+        var (frases, da) = TraducaoLegenda.Aplicar(
+            [Legenda(127.5, 130, "-Você sabe que é bobagem.", "-Eu sei?"), Legenda(130.2, 133, "Justo o governo da Borávia", "é que diz isso?")],
+            [
+                Fala(127.6, 129.4, "Yes, but you know that's very silly.", "Sim, mas você sabe que isso é muito bobo."),
+                Fala(129.5, 130, "I do.", "Eu acho."),
+                Fala(130.1, 133, "The Baravian government of all people is saying this?", "O governo de todos os povos de Baravia está dizendo isso?"),
+            ]);
+
+        Assert.Equal(["Você sabe que é bobagem.", "Eu sei?", "Justo o governo da Borávia é que diz isso?"], frases.Select(f => f.Traducao));
+        Assert.Equal([0, 1, 2], da.Order());
+    }
+
+    [Fact]
+    public void FraseComDuasPessoasECortadaOndeALegendaMudaDePessoa()
+    {
+        var (frases, da) = TraducaoLegenda.Aplicar(
+            [Legenda(73.6, 76.5, "Voei com ele para o deserto e eu…"), Legenda(76.8, 78, "E você, o quê?")],
+            [Fala(73.6, 77.5, "I flew him out to the desert and I... And you?", "Eu o levei de avião para o deserto e eu... E você?")]);
+
+        Assert.Equal(["I flew him out to the desert and I...", "And you?"], frases.Select(f => f.Texto));
+        Assert.Equal(["Voei com ele para o deserto e eu...", "E você, o quê?"], frases.Select(f => f.Traducao));
+        Assert.Equal(frases[0].Palavras[^1].Fim, frases[0].Fim);
+        Assert.Equal(2, da.Count);
+    }
+
+    [Fact]
+    public void FalaDoOutroNaMesmaLegendaNaoEntra()
+    {
+        var (frases, _) = TraducaoLegenda.Aplicar(
+            [Legenda(352.6, 353.6, "É isso que faz"), Legenda(353.7, 355.5, "-diante de conflitos.", "-Não fiz nada.")],
+            [Fala(353, 355.4, "No, this is what you do every time you're faced with conflict.", "Não, é isso que você faz toda vez que se depara com um conflito.")]);
+
+        Assert.Equal("É isso que faz diante de conflitos.", frases[0].Traducao);
+    }
+
+    [Fact]
+    public void LegendaDeOutraVersaoDoVideoNaoServe()
+    {
+        Frase[] falas = [Fala(1, 2, "Where are you?", "Onde você está?"), Fala(3, 4, "Come here.", "Vem aqui."), Fala(5, 6, "Run!", "Corre!")];
+
+        var (frases, da) = TraducaoLegenda.Aplicar([Legenda(50, 52, "Onde você está?"), Legenda(53, 54, "Vem aqui.")], falas);
+
+        Assert.Same(falas, frases);
+        Assert.Empty(da);
+    }
+
+    [Theory]
+    [InlineData("And?", "E então?", "E?", null)] // a voz não fala uma vogal sozinha
+    [InlineData("Superman.", "Superman.", "Um super…", null)] // a palavra dividida entre duas pessoas
+    [InlineData("It's just, um...", "É só que, hm...", "É que…", "É que...")]
+    [InlineData("Recently, you've come under a lot of fire.", "Recentemente, você tem sofrido muitas críticas.", "Recentemente, tem recebido muitas críticas…", "Recentemente, tem recebido muitas críticas.")]
+    [InlineData("That was off the record.", "Isso foi em off.", "Isso foi \"em off\".", "Isso foi em off.")]
+    [InlineData("Yes, but the results of you acting alone will cause more problems.", "Sim, mas os resultados de você agir sozinho causarão mais problemas.", "Só piora.", null)]
+    public void AceitaSoALegendaQueDizAFalaInteira(string original, string automatica, string legenda, string? esperado) =>
+        Assert.Equal(esperado, TraducaoLegenda.Aceitar(original, automatica, legenda));
+
+    [Fact]
+    public void AbreviacaoNaoAcabaAFraseEElaSegueNaLegendaSeguinte()
+    {
+        var frases = TraducaoLegenda.Sentencas([Legenda(0, 2, "Srta. Lane, você interagiu"), Legenda(2.1, 4, "com o presidente? -Sim.")]);
+
+        Assert.Equal("Srta. Lane, você interagiu com o presidente?", frases[0].Texto);
+    }
+}

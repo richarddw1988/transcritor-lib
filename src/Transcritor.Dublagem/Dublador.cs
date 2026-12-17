@@ -94,7 +94,8 @@ internal sealed partial class Dublador(
 
             transcricao = transcricao with { Frases = NoSomDelas(transcricao.Frases, boca) };
             var frases = await TraduzirFaltantesAsync(transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
-            var unidades = await RevisarAsync(frases, falado, destino, cancellationToken).ConfigureAwait(false);
+            (frases, var daLegenda) = await TraducaoDaLegendaAsync(pedido.Midia, info, destino, frases, pasta, cancellationToken).ConfigureAwait(false);
+            var unidades = await RevisarAsync(frases, falado, destino, cancellationToken, daLegenda).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
 
             // Canto (legenda com ♪) fica na voz original, como na dublagem profissional; só com o fundo separado, que é
@@ -105,7 +106,8 @@ internal sealed partial class Dublador(
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             for (var i = 0; i < unidades.Count && destino == Idiomas.Portugues; i++)
             {
-                unidades[i] = unidades[i] with { Texto = RevisaoTraducao.PeloOriginal(unidades[i].Original, RevisaoTraducao.Hesitacao(unidades[i].Original, unidades[i].Texto)) };
+                var u = unidades[i];
+                unidades[i] = u with { Texto = RevisaoTraducao.PeloOriginal(u.Original, u.DaLegenda ? u.Texto : RevisaoTraducao.Hesitacao(u.Original, u.Texto)) };
             }
 
             await IntencoesAsync(unidades, falado, cancellationToken).ConfigureAwait(false);
@@ -115,6 +117,11 @@ internal sealed partial class Dublador(
             for (var i = 1; i < unidades.Count && destino == Idiomas.Portugues; i++)
             {
                 var (antes, u) = (unidades[i - 1], unidades[i]);
+                if (u.DaLegenda)
+                {
+                    continue;
+                }
+
                 unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, RevisaoTraducao.ComparativoConcorda(antes.Texto, u.Texto)) };
             }
 
@@ -815,6 +822,11 @@ internal sealed partial class Dublador(
         for (var c = 0; c < cenas.Count; c++)
         {
             var cena = cenas[c];
+            if (cena.All(i => unidades[i].DaLegenda))
+            {
+                continue;
+            }
+
             var originais = cena.Select(i => unidades[i].Original).ToList();
             var traducoes = cena.Select(i => unidades[i].Texto).ToList();
             var falas = await adaptador.FalarAsync(new PedidoFalado(originais, traducoes, origem, destino), cancellationToken).ConfigureAwait(false);
@@ -851,6 +863,11 @@ internal sealed partial class Dublador(
                 // O jeito falado às vezes quebra o que estava certo ("Mitig, o que eram aquelas coisas?" → "Mitig, que era
                 // aquelas coisas?"): se a tradução ganha dele na comparação, ela volta. A fala com intenção fica.
                 var u = unidades[cena[k]];
+                if (u.DaLegenda)
+                {
+                    continue;
+                }
+
                 if (RevisaoTraducao.PerdeuLogo(u.Texto, finais[k]))
                 {
                     finais[k] = u.Texto;
@@ -892,7 +909,7 @@ internal sealed partial class Dublador(
         for (var i = 0; i < unidades.Count; i++)
         {
             var u = unidades[i];
-            if (NaoLiteral(u.Intencao) || RevisaoTraducao.Palavras(u.Texto).Count < 2)
+            if (u.DaLegenda || NaoLiteral(u.Intencao) || RevisaoTraducao.Palavras(u.Texto).Count < 2)
             {
                 continue;
             }
@@ -1224,6 +1241,24 @@ internal sealed partial class Dublador(
 
         var itens = Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false));
         return NomesLegenda.Trocar(frases, NomesLegenda.Achar(itens, frases));
+    }
+
+    /// <summary>
+    /// Frases com a tradução da legenda embutida no idioma da dublagem (<see cref="TraducaoLegenda"/>) e os índices delas; as
+    /// mesmas sem legenda, com <see cref="OpcoesDublagem.TraducaoDaLegenda"/> ou <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
+    /// </summary>
+    private async Task<(IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda)> TraducaoDaLegendaAsync(
+        string midia, InfoMidia info, string destino, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.TraducaoDaLegenda || !opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, destino) is not { } legenda)
+        {
+            return (frases, new HashSet<int>());
+        }
+
+        var srt = Path.Combine(pasta, "traducao.srt");
+        return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
+            ? TraducaoLegenda.Aplicar(Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)), frases)
+            : (frases, new HashSet<int>());
     }
 
     /// <summary>Maior fala (palavras) procurada fora do tempo do Whisper (<see cref="NoSomDelas"/>).</summary>
@@ -1750,12 +1785,19 @@ internal sealed partial class Dublador(
     /// Junta e revisa as frases (<see cref="RevisaoTraducao"/>): tradução que copiou a seguinte vira uma fala só com as
     /// duas; com outro problema, é traduzida de novo sem as vizinhas.
     /// </summary>
-    internal async Task<List<Unidade>> RevisarAsync(IReadOnlyList<Frase> frases, string origem, string destino, CancellationToken cancellationToken)
+    internal async Task<List<Unidade>> RevisarAsync(
+        IReadOnlyList<Frase> frases, string origem, string destino, CancellationToken cancellationToken, IReadOnlySet<int>? daLegenda = null)
     {
         var unidades = new List<Unidade>();
         for (var i = 0; i < frases.Count; i++)
         {
             var f = frases[i];
+            if (daLegenda?.Contains(i) == true)
+            {
+                unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, RevisaoTraducao.ParaFala(f.Traducao!), null) { Palavras = f.Palavras, DaLegenda = true });
+                continue;
+            }
+
             if (i > 0 && RevisaoTraducao.RepeticaoInventada(frases[i - 1], f))
             {
                 continue;
@@ -3745,6 +3787,9 @@ internal sealed partial class Dublador(
         /// (<see cref="TraduzirPorPedacosAsync"/>); cada pedaço pode ser de uma pessoa. 0 = frase inteira.
         /// </summary>
         public int Pedaco { get; init; }
+
+        /// <summary>A tradução veio da legenda (<see cref="TraducaoLegenda"/>): o jeito falado e as regras de texto não mexem nela.</summary>
+        public bool DaLegenda { get; init; }
 
         public bool Encurtada { get; init; }
 
