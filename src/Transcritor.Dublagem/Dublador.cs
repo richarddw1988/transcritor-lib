@@ -190,7 +190,8 @@ internal sealed partial class Dublador(
                     {
                         var limite = curtaNaBoca ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite;
                         razaoCompleta = Math.Max(razaoCompleta, limite * ExcessoDeSilabas(
-                            unidades[i].Completa ?? unidades[i].Texto, VozGerada.DuracaoAudivel(completas[i]), tempo, _opcoes.SilabasPorSegundoMaximas));
+                            unidades[i].Completa ?? unidades[i].Texto, VozGerada.DuracaoAudivel(completas[i]), tempo, _opcoes.SilabasPorSegundoMaximas,
+                            _opcoes.DesaceleracaoMaxima));
                     }
 
                     var usar = UsarCurta(razaoCompleta, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
@@ -2513,7 +2514,7 @@ internal sealed partial class Dublador(
     /// <summary>
     /// A fala que ainda seria cortada antes da de outra pessoa é de quem foi interrompido: diz só as palavras inteiras que cabem
     /// (<see cref="RevisaoTraducao.Interrompida"/>), em vez de parar no meio de uma. No Superman (0:07), com 0,36 s antes de
-    /// a Lois entrar, "Não sei se é crítica." saía "Não s-"; agora é "Não sei...". Verdadeiro se alguma mudou.
+    /// a Lois entrar, "Não sei se é crítica." saía "Não s-"; agora é "Não sei.". Verdadeiro se alguma mudou.
     /// </summary>
     private async Task<bool> InterromperAsync(
         List<Unidade> unidades, byte[][] vozes, IReadOnlyList<Encaixe> encaixes, int[] rotulos, Func<int, Referencia?> referencias,
@@ -2569,7 +2570,7 @@ internal sealed partial class Dublador(
             var duracao = VozGerada.DuracaoAudivel(vozes[i]);
             var tempo = Curta(unidades[i]) ? Boca(unidades, i, duracaoTotal) : TempoSemEncurtar(unidades, i, duracaoTotal);
             var porTempo = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
-            var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas);
+            var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas, _opcoes.DesaceleracaoMaxima);
             var excesso = Math.Max(porTempo, porSilabas);
             if (excesso > 1)
             {
@@ -2590,16 +2591,18 @@ internal sealed partial class Dublador(
     /// <summary>
     /// Quanto a fala passa de <paramref name="maximas"/> sílabas por segundo depois do encaixe (1 = no limite; 0 sem limite):
     /// a voz que cabe acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/> ainda pode sair atropelada, se já era
-    /// rápida. Encaixada, ela dura o tempo disponível (ou a duração natural, se cabe sem acelerar).
+    /// rápida. Encaixada, ela dura o tempo disponível ou, se sobra tempo, a duração no ritmo mais lento permitido
+    /// (<paramref name="desaceleracao"/>): "Posso te entregar mais rápido que os outros." tinha 1,75 s de voz para 2,75 s de
+    /// tempo e virava "Entrego mais rápido que os outros.", que soa como propaganda de frete (Derry, 9:51).
     /// </summary>
-    internal static double ExcessoDeSilabas(string texto, double duracao, double tempo, double? maximas)
+    internal static double ExcessoDeSilabas(string texto, double duracao, double tempo, double? maximas, double desaceleracao = 1)
     {
         if (maximas is not { } max || max <= 0 || duracao <= 0 || tempo <= 0)
         {
             return 0;
         }
 
-        return CriterioAvaliacao.Silabas(texto) / Math.Min(duracao, tempo) / max;
+        return CriterioAvaliacao.Silabas(texto) / Math.Min(duracao / (desaceleracao > 0 ? desaceleracao : 1), tempo) / max;
     }
 
     /// <summary>

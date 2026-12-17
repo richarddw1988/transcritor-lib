@@ -1137,6 +1137,10 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(esperado, Dublador.ExcessoDeSilabas(texto, duracao, tempo, maximas), 2);
 
     [Fact]
+    public void Fala_rapida_com_tempo_sobrando_e_desacelerada_em_vez_de_encurtada() =>
+        Assert.True(Dublador.ExcessoDeSilabas("Posso te entregar mais rápido que os outros.", 1.74, 2.75, 8, 0.9) < 1);
+
+    [Fact]
     public async Task Fala_que_cabe_acelerando_mas_sairia_atropelada_e_encurtada()
     {
         // A voz falsa fala 15 caracteres/s: 28 caracteres = 1,87 s, que cabem nos ~2 s da boca sem acelerar; 9 sílabas em

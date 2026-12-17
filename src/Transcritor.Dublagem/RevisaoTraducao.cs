@@ -115,7 +115,8 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// O começo da fala com as palavras inteiras que cabem em <paramref name="fracao"/> do tempo dela (pelas sílabas), para
-    /// quem foi interrompido: "Não sei se é crítica." com 0,45 vira "Não sei...". Nula se sobram menos de duas palavras.
+    /// quem foi interrompido: "Não sei se é crítica." com 0,45 vira "Não sei.". Nula se sobram menos de duas palavras. Ponto, não
+    /// reticências: com "..." a voz arrastava ("Não sei..." a 2 sílabas por segundo, sem caber de novo).
     /// </summary>
     internal static string? Interrompida(string texto, double fracao)
     {
@@ -135,7 +136,7 @@ internal static partial class RevisaoTraducao
 
         return n < 2 || n == palavras.Length
             ? null
-            : Limpa(string.Join(' ', palavras.Take(n))) + (texto.TrimEnd().EndsWith('?') ? "?" : "...");
+            : Limpa(string.Join(' ', palavras.Take(n))) + (texto.TrimEnd().EndsWith('?') ? "?" : ".");
     }
 
     private static readonly HashSet<string> Hesitacoes = new(StringComparer.OrdinalIgnoreCase) { "um", "umm", "uh", "er", "erm" };
@@ -182,7 +183,7 @@ internal static partial class RevisaoTraducao
 
     private static readonly HashSet<string> AbreviacoesConversa = new(StringComparer.OrdinalIgnoreCase)
     {
-        "vc", "vcs", "pq", "tb", "tbm", "td", "tds", "mt", "mto", "msm", "hj", "blz", "vlw", "qdo", "cmg", "ctg", "dps", "obg",
+        "q", "vc", "vcs", "pq", "tb", "tbm", "td", "tds", "mt", "mto", "msm", "hj", "blz", "vlw", "qdo", "cmg", "ctg", "dps", "obg",
     };
 
     /// <summary>
@@ -194,7 +195,7 @@ internal static partial class RevisaoTraducao
     {
         var p = texto.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (p.Any(x => x.Trim(',', '.', '!', '?', ';', ':', '"', '“', '”', '(', ')', '…') is var n
-            && n.Any(char.IsLower) && AbreviacoesConversa.Contains(n))) // "TB" e "MT", em maiúsculas, são sigla
+            && (n.Any(char.IsLower) || n == "Q") && AbreviacoesConversa.Contains(n))) // "TB" e "MT", em maiúsculas, são sigla; "Q quer dizer?" não
         {
             return true;
         }
@@ -568,6 +569,28 @@ internal static partial class RevisaoTraducao
             problemas.Add("deixou a frase sem verbo");
         }
 
+        // Três perdas que deixam a fala telegráfica ou com outro sentido (avaliação do Derry 3); das 281 curtas aceitas e
+        // guardadas em dados/ (2026-12-17), só 5 caem aqui.
+        var ditas = Palavras(completa);
+        var ficaram = Palavras(curta);
+        // "Posso te entregar mais rápido que os outros." → "Entrego mais rápido que os outros.": a ameaça vira propaganda.
+        if (ditas.FirstOrDefault(p => p is "te" or "me") is { } objeto && !ficaram.Any(PronomesObjeto.Contains))
+        {
+            problemas.Add($"tirou \"{objeto}\"");
+        }
+
+        // "A raiz que ele tava fumando." → "Raiz que ele fumava."; "O acampamento tá perto." → "Acampamento perto."
+        if (ditas.Count > 1 && ficaram.Count > 1 && ditas[0] is "o" or "a" or "os" or "as" && ficaram[0] == ditas[1])
+        {
+            problemas.Add($"tirou o artigo \"{ditas[0]}\"");
+        }
+
+        // "A gente tá mesmo fazendo isso?" → "Estamos fazendo?": fazer o quê? ("Não faça isso." → "Não faça!" continua valendo.)
+        if (ditas.Count > 1 && ditas[^1] == "isso" && ditas[^2] is "fazer" or "fazendo" && !ficaram.Contains("isso"))
+        {
+            problemas.Add("tirou \"isso\"");
+        }
+
         // "Tô curiosa." → "Curiosa." (Derry, 9:25): sem o verbo, parece falar do outro. Só quando nada mais mudou: das 325
         // curtas aceitas e guardadas em dados/ (2026-12-16), é a única.
         var inteira = Palavras(completa).SkipWhile(p => p == "eu").ToList();
@@ -578,6 +601,8 @@ internal static partial class RevisaoTraducao
 
         return problemas;
     }
+
+    private static readonly HashSet<string> PronomesObjeto = new(StringComparer.Ordinal) { "te", "me", "nos", "você", "vocês", "mim", "gente" };
 
     private static readonly HashSet<string> DeLigacao = new(StringComparer.Ordinal)
     {

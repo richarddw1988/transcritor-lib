@@ -87,7 +87,7 @@ internal static partial class NomesLegenda
 
     /// <summary>
     /// O nome da legenda e a semelhança com o ouvido. O adjetivo do inglês é comparado sem o final e volta com ele: "Baravian"
-    /// contra "Borávia" dá "Borávian", que o tradutor escreve "boraviano".
+    /// contra "Borávia" dá "Boravian", sem o acento: com ele, o tradutor escrevia "borávio" e "Boráviano".
     /// </summary>
     internal static (string Nome, double Semelhanca) Comparar(string ouvido, string nome)
     {
@@ -99,9 +99,10 @@ internal static partial class NomesLegenda
         }
 
         var (raiz, plural) = (m.Groups["raiz"].Value, m.Groups["s"].Value);
+        var semAcento = SemAcento(nome);
         var candidatos = nome.EndsWith("ia", StringComparison.Ordinal)
-            ? (Raiz: raiz + "ia", Nome: nome + "n" + plural)
-            : (Raiz: raiz, Nome: nome + "ian" + plural);
+            ? (Raiz: raiz + "ia", Nome: semAcento + "n" + plural)
+            : (Raiz: raiz, Nome: semAcento + "ian" + plural);
         var s = Semelhanca(Chave(candidatos.Raiz), Chave(nome));
         return s > melhor.Semelhanca ? (candidatos.Nome, s) : melhor;
     }
@@ -124,9 +125,10 @@ internal static partial class NomesLegenda
         return 1 - (anterior[^1] / (double)Math.Max(1, Math.Max(a.Length, b.Length)));
     }
 
-    private static string Chave(string texto) =>
-        string.Concat(texto.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))
-            .ToLowerInvariant();
+    private static string Chave(string texto) => SemAcento(texto).ToLowerInvariant();
+
+    private static string SemAcento(string texto) =>
+        string.Concat(texto.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
 
     [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
     private static partial Regex Palavra();

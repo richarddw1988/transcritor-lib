@@ -65,6 +65,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("I'm curious.", "Tô curiosa.", "Curiosa.")]
     [InlineData("Camp is near.", "O acampamento tá perto.", "Acampamento perto.")]
     [InlineData("Where's the button?", "Onde está o botão?", "Onde o botão?")]
+    [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Entrego mais rápido que os outros.")]
+    [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "Raiz que ele fumava.")]
+    [InlineData("Are we really doing this?", "A gente tá mesmo fazendo isso?", "Estamos fazendo?")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
         Assert.NotEmpty(RevisaoTraducao.SentidoTrocado(completa, curta));
@@ -88,6 +91,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("Isso é engraçado?", "Engraçado?")]
     [InlineData("É verdade.", "Verdade.")]
     [InlineData("Onde está o botão?", "Cadê o botão?")]
+    [InlineData("Não faça isso.", "Não faça!")]
+    [InlineData("Ela está nos homens que me viram.", "Ela tá nos homens que me viram.")]
     public void Curta_que_mantem_negacao_e_pessoa_passa(string completa, string curta) =>
         Assert.Empty(RevisaoTraducao.SentidoTrocado(completa, curta));
 
@@ -153,11 +158,11 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.ParaFala(texto));
 
     [Theory]
-    [InlineData("Não sei se é crítica.", 0.45, "Não sei...")] // Superman, 0:07
+    [InlineData("Não sei se é crítica.", 0.45, "Não sei.")] // Superman, 0:07
     [InlineData("O secretário de Defesa?", 0.8, "O secretário?")]
     [InlineData("O secretário de Defesa?", 0.3, null)]
     [InlineData("Já é tarde.", 0.6, null)]
-    [InlineData("Eu vou, mas depois.", 0.7, "Eu vou...")]
+    [InlineData("Eu vou, mas depois.", 0.7, "Eu vou.")]
     [InlineData("Tudo bem.", 1, null)]
     public void Fala_interrompida_para_numa_palavra_inteira(string texto, double fracao, string? esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.Interrompida(texto, fracao));

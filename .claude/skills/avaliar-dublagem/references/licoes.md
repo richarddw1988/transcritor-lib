@@ -378,4 +378,4 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   antes de contar as sílabas.
 - **O JSON da transcrição já traz a tradução** (2026-12-16): regra que mexe no texto original depois da transcrição precisa apagar a
   tradução da frase (`NomesLegenda.Trocar`), senão não muda nada no que se ouve. Confira `traducao` no JSON antes de redublar.
-- Fala cortada por outra pessoa para numa palavra inteira ("Não sei..."), não no meio dela (`RevisaoTraducao.Interrompida`).
+- Fala cortada por outra pessoa para numa palavra inteira ("Não sei."), não no meio dela (`RevisaoTraducao.Interrompida`).

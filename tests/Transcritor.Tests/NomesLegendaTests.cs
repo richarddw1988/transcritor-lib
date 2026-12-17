@@ -26,7 +26,7 @@ public class NomesLegendaTests
         var saida = NomesLegenda.Trocar(frases, NomesLegenda.Achar(itens, frases));
 
         Assert.Equal(
-            ["Your actions in Borávia.", "The Borávian army.", "The Ghurkos and the Ghurkos.", "The Jarhanpurians know."], saida.Select(f => f.Texto));
+            ["Your actions in Borávia.", "The Boravian army.", "The Ghurkos and the Ghurkos.", "The Jarhanpurians know."], saida.Select(f => f.Texto));
         Assert.Equal(" Borávia.", saida[0].Palavras[^1].Texto);
     }
 
