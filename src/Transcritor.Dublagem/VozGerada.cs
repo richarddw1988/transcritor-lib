@@ -685,6 +685,15 @@ internal static partial class VozGerada
     /// <summary>Amostras e taxa de um WAV 16 bits mono.</summary>
     internal static (short[] Amostras, int Taxa) Amostras(byte[] wav) => Ler(wav);
 
+    /// <summary>Soma <paramref name="outra"/> em <paramref name="trilha"/> a partir de <paramref name="de"/>; o que passaria do limite fica nele.</summary>
+    internal static void Somar(short[] trilha, ReadOnlySpan<short> outra, int de)
+    {
+        for (var i = 0; i < outra.Length && de + i < trilha.Length; i++)
+        {
+            trilha[de + i] = (short)Math.Clamp(trilha[de + i] + outra[i], short.MinValue, short.MaxValue);
+        }
+    }
+
     private static (short[] Amostras, int Taxa) Ler(byte[] wav)
     {
         var (formato, inicio, tamanho) = RecorteWav.LerChunks(wav);

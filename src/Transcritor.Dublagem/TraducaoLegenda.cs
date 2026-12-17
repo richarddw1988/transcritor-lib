@@ -53,6 +53,9 @@ internal static partial class TraducaoLegenda
     /// <param name="Juntas">Índices das frases ditas pela mesma pessoa que a anterior: dividem uma frase da legenda, ou a mesma legenda sem travessão.</param>
     internal sealed record Resultado(IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda, IReadOnlySet<int> Trocas, IReadOnlySet<int> Juntas)
     {
+        /// <summary>Falas ditas por cima de outra, que só a legenda tem: não estão em <see cref="Frases"/>.</summary>
+        public IReadOnlyList<Sentenca> PorCima { get; init; } = [];
+
         public static Resultado Sem(IReadOnlyList<Frase> frases) => new(frases, new HashSet<int>(), new HashSet<int>(), new HashSet<int>());
     }
 
@@ -71,7 +74,8 @@ internal static partial class TraducaoLegenda
         // Ouvida ("Espera aí."), ela cortou a frase do outro também na transcrição, e as metades ficam separadas.
         bool Ouvida(Sentenca s) => frases.Any(f =>
             Math.Min(f.Fim, s.Fim) - Math.Max(f.Inicio, s.Inicio) > -0.5 && Semelhanca(f.Traducao ?? string.Empty, s.Texto) >= SemelhancaLonga);
-        IReadOnlyList<Sentenca> sentencas = [.. Sentencas(itens, Ouvida).Where(s => !s.PorCima)];
+        var lidas = Sentencas(itens, Ouvida);
+        IReadOnlyList<Sentenca> sentencas = [.. lidas.Where(s => !s.PorCima)];
         frases = JuntarRepetidas(frases, sentencas);
         var pares = Alinhar(frases, sentencas).ToDictionary(p => p.Fala);
         var saida = new List<Frase>();
@@ -175,7 +179,16 @@ internal static partial class TraducaoLegenda
             saida.Add(f);
         }
 
-        return casadas >= CoberturaMinima * frases.Count ? new(saida, daLegenda, trocas, mesmas) : Resultado.Sem(todas);
+        if (casadas < CoberturaMinima * frases.Count)
+        {
+            return Resultado.Sem(todas);
+        }
+
+        // Só por cima de uma frase que veio da legenda: sem ela, a interrupção pode não ser onde a legenda diz.
+        return new(saida, daLegenda, trocas, mesmas)
+        {
+            PorCima = [.. lidas.Where(s => s.PorCima && !s.Texto.EndsWith('…') && daLegenda.Any(i => saida[i].Inicio < s.Inicio && saida[i].Fim > s.Inicio))],
+        };
     }
 
     /// <summary>Pausa máxima (segundos) entre a palavra solta e a fala que a repete.</summary>

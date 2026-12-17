@@ -94,7 +94,8 @@ internal sealed partial class Dublador(
 
             transcricao = transcricao with { Frases = NoSomDelas(transcricao.Frases, boca) };
             var frases = await TraduzirFaltantesAsync(transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
-            (frases, var daLegenda, var trocas, var juntas) = await TraducaoDaLegendaAsync(pedido.Midia, info, destino, frases, pasta, cancellationToken).ConfigureAwait(false);
+            var pelaLegenda = await TraducaoDaLegendaAsync(pedido.Midia, info, destino, frases, pasta, cancellationToken).ConfigureAwait(false);
+            (frases, var daLegenda, var trocas, var juntas) = pelaLegenda;
             var unidades = await RevisarAsync(frases, falado, destino, cancellationToken, daLegenda, trocas, juntas).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
 
@@ -372,6 +373,9 @@ internal sealed partial class Dublador(
                 t.Fechar(info.Duracao);
             }
 
+            var porCima = falantes is { } deQuem && _opcoes.FalasPorCima
+                ? await PorCimaAsync(pelaLegenda.PorCima, unidades, vozes, deQuem.Rotulos, volumes, referencias, destino, pasta, cancellationToken).ConfigureAwait(false)
+                : [];
             await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 50));
             var ajustesCenas = new List<AjusteCena>();
@@ -407,6 +411,26 @@ internal sealed partial class Dublador(
                 volumeVoz = VozGerada.GanhoVolumeVoz(nivelVozOriginal, VozGerada.NivelDosQuadros(quadros), _opcoes.VolumeVozAcimaDaOriginal);
             }
 
+            string? soVoz = null;
+            if (pedido.GuardarVoz)
+            {
+                // A trilha antes do filtro de timbre e da sala: a avaliação mede a voz como o modelo gerou e o encaixe deixou. E
+                // antes das falas por cima: com duas vozes juntas, ela acusaria a fala que está certa.
+                soVoz = saida + ".voz.wav";
+                File.Copy(trilha, soVoz, overwrite: true);
+            }
+
+            if (porCima.Count > 0)
+            {
+                var (amostrasVoz, taxaVoz) = VozGerada.Amostras(await File.ReadAllBytesAsync(trilha, cancellationToken).ConfigureAwait(false));
+                foreach (var p in porCima)
+                {
+                    VozGerada.Somar(amostrasVoz, VozGerada.Amostras(p.Wav).Amostras, (int)(p.Ajuste.Inicio * taxaVoz));
+                }
+
+                await File.WriteAllBytesAsync(trilha, VozGerada.Escrever(amostrasVoz, taxaVoz), cancellationToken).ConfigureAwait(false);
+            }
+
             string? sala = null;
             if (_opcoes.SalaNaVoz && partesFundo.Count > 0)
             {
@@ -419,7 +443,7 @@ internal sealed partial class Dublador(
                 filtroVoz, volumeVoz, sala).ConfigureAwait(false);
             var relatorio = saida + ".dublagem.json";
             await File.WriteAllTextAsync(relatorio, JsonSerializer.Serialize(falas, Json), cancellationToken).ConfigureAwait(false);
-            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count + risadas.Count + adaptacoes.Count > 0)
+            if (ganhosTimbre.Count + volumes.Count + aparelhos.Count + ajustesCenas.Count + risadas.Count + adaptacoes.Count + porCima.Count > 0)
             {
                 // Para conferir na escuta e na medida o que cada personagem e cada cena recebeu.
                 var personagens = ganhosTimbre.Keys.Union(volumes.Keys).Union(aparelhos.Keys).Order().ToDictionary(
@@ -434,20 +458,13 @@ internal sealed partial class Dublador(
                         new Ajustes(personagens, ajustesCenas)
                         {
                             Risadas = risadas.Count > 0 ? [.. risadas.Select(r => r.Ajuste)] : null,
+                            PorCima = porCima.Count > 0 ? [.. porCima.Select(p => p.Ajuste)] : null,
                             Adaptacoes = adaptacoes.Count > 0 ? [.. adaptacoes.Values] : null,
                             Naturais = naturais.Count > 0 ? [.. naturais.OrderBy(n => n.Inicio)] : null,
                         },
                         Json),
                     cancellationToken).ConfigureAwait(false);
             }
-            string? soVoz = null;
-            if (pedido.GuardarVoz)
-            {
-                // A trilha antes do filtro de timbre e da sala: a avaliação mede a voz como o modelo gerou e o encaixe deixou.
-                soVoz = saida + ".voz.wav";
-                File.Copy(trilha, soVoz, overwrite: true);
-            }
-
             progresso?.Report(new(EtapaProcessamento.Concluido, 100));
             return new ResultadoDublagem(saida, relatorio, falas) { Voz = soVoz };
         }
@@ -2403,6 +2420,9 @@ internal sealed partial class Dublador(
         /// <summary>Risadas do ator geradas na voz dublada (<see cref="RisadasAsync"/>); nulo sem nenhuma.</summary>
         public List<RisadaAjuste>? Risadas { get; init; }
 
+        /// <summary>Falas ditas por cima de outra (<see cref="OpcoesDublagem.FalasPorCima"/>); nulo sem nenhuma.</summary>
+        public List<PorCimaAjuste>? PorCima { get; init; }
+
         /// <summary>Falas cuja voz acaba antes da boca e o que o alongamento decidiu em cada uma; nulo sem nenhuma.</summary>
         public List<AdaptacaoAjuste>? Adaptacoes { get; init; }
 
@@ -2582,6 +2602,59 @@ internal sealed partial class Dublador(
                 progresso?.Report(new(EtapaProcessamento.GerandoVoz, Math.Round((n + 1) * 100.0 / indices.Count, 1)));
             }
         }
+    }
+
+    /// <summary>Fala dita por cima de outra (<c>ajustes.json</c>): onde, o texto, o personagem e o ritmo.</summary>
+    internal sealed record PorCimaAjuste(double Inicio, double Fim, string Texto, int Falante, double Aceleracao);
+
+    /// <summary>Distância máxima (segundos) até a última fala de quem interrompe: mais longe, não se sabe quem é.</summary>
+    internal const double DistanciaPorCima = 10;
+
+    /// <summary>
+    /// Voz das falas que só a legenda tem, ditas por cima da frase de outra pessoa (<see cref="TraducaoLegenda.Resultado.PorCima"/>):
+    /// "Só representei a mim mesmo." e "E fiz o bem.", do Superman por baixo da Lois (3:08), que a dublagem profissional também faz. Quem
+    /// diz é a outra pessoa da conversa, a última que falou antes; o volume é o das outras falas dela.
+    /// </summary>
+    private async Task<List<(byte[] Wav, PorCimaAjuste Ajuste)>> PorCimaAsync(
+        IReadOnlyList<TraducaoLegenda.Sentenca> falas, List<Unidade> unidades, byte[][] vozes, int[] rotulos, Dictionary<int, double> volumes,
+        Func<int, Referencia?> referencias, string destino, string pasta, CancellationToken cancellationToken)
+    {
+        var saida = new List<(byte[], PorCimaAjuste)>();
+        foreach (var f in falas)
+        {
+            if (QuemInterrompe(unidades, rotulos, f.Inicio) is not { } j || referencias(j) is not { Wav.Length: > 0 } referencia)
+            {
+                continue;
+            }
+
+            var texto = RevisaoTraducao.ParaFala(_opcoes.Coloquial && destino == Idiomas.Portugues ? RevisaoTraducao.LegendaFalada(f.Texto) : f.Texto);
+            var wav = await FalarMelhorTimbreAsync(texto, destino, referencia, null, cancellationToken).ConfigureAwait(false);
+            if (wav.Length == 0 || VozGerada.Nivel(wav) is not { } nivel)
+            {
+                continue;
+            }
+
+            var ritmo = Math.Min(_opcoes.AceleracaoMaxima, VozGerada.DuracaoAudivel(wav) / Math.Max(0.3, f.Fim - f.Inicio));
+            if (ritmo > EncaixeTempo.Tolerancia)
+            {
+                wav = await ffmpeg.MudarRitmoAsync(wav, ritmo, pasta, cancellationToken).ConfigureAwait(false);
+            }
+
+            var mediana = VozGerada.Mediana(vozes.Where((_, i) => rotulos[i] == rotulos[j]).Select(VozGerada.Nivel));
+            saida.Add((
+                VozGerada.Ganho(wav, mediana - nivel + volumes.GetValueOrDefault(rotulos[j])),
+                new(Math.Round(f.Inicio, 3), Math.Round(f.Inicio + TrilhaVoz.Duracao(wav), 3), texto, rotulos[j], Math.Round(Math.Max(1, ritmo), 3))));
+        }
+
+        return saida;
+    }
+
+    /// <summary>A última fala, antes de <paramref name="inicio"/>, de quem não está falando nele; nulo se não há uma perto.</summary>
+    internal static int? QuemInterrompe(IReadOnlyList<Unidade> unidades, int[] rotulos, double inicio)
+    {
+        var falando = Enumerable.Range(0, unidades.Count).LastOrDefault(i => unidades[i].Inicio <= inicio, -1);
+        var outra = falando < 0 ? -1 : Enumerable.Range(0, falando).LastOrDefault(i => rotulos[i] != rotulos[falando], -1);
+        return outra >= 0 && inicio - unidades[outra].Fim <= DistanciaPorCima ? outra : null;
     }
 
     /// <summary>

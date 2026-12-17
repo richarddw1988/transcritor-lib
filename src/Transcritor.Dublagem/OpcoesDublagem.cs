@@ -159,6 +159,12 @@ public sealed class OpcoesDublagem
     public bool TraducaoDaLegenda { get; set; } = true;
 
     /// <summary>
+    /// Com <see cref="TraducaoDaLegenda"/>, dubla por cima da fala de um personagem a interrupção do outro que só a legenda tem ("Só
+    /// representei a mim mesmo.", por baixo da Lois, no Superman): o reconhecimento ouve uma voz só. Pede a separação por personagem.
+    /// </summary>
+    public bool FalasPorCima { get; set; } = true;
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

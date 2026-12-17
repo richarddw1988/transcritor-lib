@@ -70,7 +70,7 @@ public class TraducaoLegendaTests
     [Fact]
     public void FraseInterrompidaSegueSemAFalaDoOutro() // Superman, 3:04: as interrupções só estão na legenda
     {
-        var (frases, da, _, _) = TraducaoLegenda.Aplicar(
+        var resultado = TraducaoLegenda.Aplicar(
             [
                 Legenda(184.06, 187.65, "É, mas o resultado das suas ações", "agindo como representante"),
                 Legenda(187.73, 189.65, "-dos EUA causará…", "-Só representei…"),
@@ -84,6 +84,7 @@ public class TraducaoLegendaTests
                 Fala(184.39, 197.94, "Yes, but the results of you seemingly acting as a representative of the United States will cause more problems around the world, more than a war that lasted between 12 and 24 hours and was just replacing one tyrannical regime with another.", "Sim, mas os resultados de você aparentemente atuar como representante dos Estados Unidos causarão mais problemas em todo o mundo, mais do que uma guerra que durou entre 12 e 24 horas e que estava apenas substituindo um regime tirânico por outro."),
                 Fala(198.13, 199.37, "Is that really how you feel?", "É mesmo assim que você se sente?"),
             ]);
+        var (frases, da, _, _) = resultado;
 
         Assert.Equal(
             [
@@ -92,6 +93,22 @@ public class TraducaoLegendaTests
             ],
             frases.Select(f => f.Traducao));
         Assert.Equal([0, 1], da.Order());
+        Assert.Equal(["Só representei a mim mesmo.", "E fiz o bem."], resultado.PorCima.Select(s => s.Texto));
+        Assert.All(resultado.PorCima, s => Assert.InRange(s.Inicio, 187.7, 195.2));
+    }
+
+    [Fact]
+    public void QuemFalaPorCimaEAOutraPessoaDaConversa()
+    {
+        List<Dublador.Unidade> unidades = [new([0], 181.7, 184.2, "a", "a", null), new([1], 184.7, 187.8, "b", "b", null), new([1], 187.8, 191.3, "b", "b", null)];
+
+        Assert.Equal(0, Dublador.QuemInterrompe(unidades, [1, 0, 0], 188.7));
+        Assert.Null(Dublador.QuemInterrompe(unidades, [0, 0, 0], 188.7)); // ninguém mais falou
+        Assert.Null(Dublador.QuemInterrompe(unidades, [1, 0, 0], 198)); // a outra pessoa falou há muito tempo
+
+        short[] trilha = [10, 10, 32000];
+        VozGerada.Somar(trilha, [5, 5000, 1], 1);
+        Assert.Equal([10, 15, short.MaxValue], trilha);
     }
 
     [Fact]
