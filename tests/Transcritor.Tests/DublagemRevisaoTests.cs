@@ -33,7 +33,17 @@ public sealed class DublagemRevisaoTests
         Assert.False(Dublador.AceitarCurta("You need me.", "Você precisa de mim.", "Vc me precisa.", 16));
         Assert.False(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Alim. a descartar"));
         Assert.True(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Comida no lixo"));
+        Assert.False(Dublador.AceitarCurta( // Derry, 0:09: a voz leu "pelim para o peixe"
+            "You needed my help cleaning fish.", "Você precisou de ajuda para limpar o peixe!", "Precisou da minha ajuda p/ limpar o peixe!"));
     }
+
+    [Theory]
+    [InlineData("Pele negra como a noite.", "Pele negra, noite.", true)] // Derry, 6:38
+    [InlineData("Pele negra como a noite.", "Negra como a noite.", false)]
+    [InlineData("Pele negra como a noite.", "Pele bem negra.", false)]
+    [InlineData("Não sei como fazer isso.", "Não sei fazer isso.", false)]
+    public void Comparacao_sem_a_ligacao_e_recusada(string completa, string curta, bool partida) =>
+        Assert.Equal(partida, RevisaoTraducao.ComparacaoPartida(completa, curta));
 
     [Theory]
     [InlineData("She broke my phone.", "Ela quebrou meu celular.", "Ela quebrou.")]

@@ -194,12 +194,27 @@ internal static partial class RevisaoTraducao
     private static readonly HashSet<string> AbreviacoesConversa = new(StringComparer.OrdinalIgnoreCase)
     {
         "q", "vc", "vcs", "pq", "tb", "tbm", "td", "tds", "mt", "mto", "msm", "hj", "blz", "vlw", "qdo", "cmg", "ctg", "dps", "obg",
+        "p/", "c/", "s/",
     };
+
+    /// <summary>
+    /// A versão curta tirou a ligação de uma comparação e deixou o comparado solto: "Pele negra como a noite." virou "Pele negra,
+    /// noite." (Derry, 6:38).
+    /// </summary>
+    internal static bool ComparacaoPartida(string completa, string curta) =>
+        Comparacao().Match(completa) is { Success: true } m && !LigacaoComparacao().IsMatch(curta)
+        && Palavras(curta).Contains(m.Groups["n"].Value, StringComparer.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"\w,? como (?:as?|os?|uma?) (?<n>\w+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Comparacao();
+
+    [GeneratedRegex(@"\b(?:como|igual|feito|tipo|nem|que)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LigacaoComparacao();
 
     /// <summary>
     /// Palavra abreviada no meio do texto: termina em ponto e a seguinte começa com minúscula ("Alim. a descartar", que
     /// o modelo escreveu ao encurtar "alimentos sendo descartados" no Malcolm), ou é abreviação de conversa escrita
-    /// ("Vc me precisa.", de "Você precisa de mim.", no Derry). A voz leria a abreviação como está.
+    /// ("Vc me precisa.", de "Você precisa de mim.", e "p/ limpar", que a voz leu "pelim", no Derry). A voz leria a abreviação como está.
     /// </summary>
     internal static bool TemAbreviacao(string texto)
     {

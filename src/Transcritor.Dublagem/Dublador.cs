@@ -3094,6 +3094,7 @@ internal sealed partial class Dublador(
         && RevisaoTraducao.MuletasNovas(completa, curta).Count == 0
         && RevisaoTraducao.PontaCortada(completa, curta).Count == 0
         && RevisaoTraducao.SentidoTrocado(completa, curta).Count == 0
+        && !RevisaoTraducao.ComparacaoPartida(completa, curta)
         && !RevisaoTraducao.FormaEscritaNova(completa, curta);
 
     /// <summary>Referências para sussurrar com a voz de um personagem.</summary>
