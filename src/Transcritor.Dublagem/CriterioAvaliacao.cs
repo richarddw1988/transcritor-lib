@@ -15,7 +15,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 12;
+    internal const int Versao = 13;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -518,6 +518,15 @@ internal static partial class CriterioAvaliacao
         var (o, t) = (Ditas(ouvido), Ditas(texto));
         var sobra = o.Count - t.Count;
         return t.Count > 0 && sobra is 1 or 2 && o.Take(t.Count).SequenceEqual(t) ? string.Join(' ', o.Skip(t.Count)) : null;
+    }
+
+    /// <summary>As mesmas palavras, ou escritas de outro jeito com o mesmo som: "Quino" e "Kino", "Kollu" e "Colu".</summary>
+    internal static bool MesmoSom(string? ouvido, string texto)
+    {
+        static string Som(string t) => string.Concat(Ditas(t)).Replace("qui", "ki", StringComparison.Ordinal).Replace("que", "ke", StringComparison.Ordinal)
+            .Replace("ca", "ka", StringComparison.Ordinal).Replace("co", "ko", StringComparison.Ordinal).Replace("cu", "ku", StringComparison.Ordinal)
+            .Replace("ll", "l", StringComparison.Ordinal);
+        return !string.IsNullOrWhiteSpace(ouvido) && Som(ouvido) == Som(texto);
     }
 
     /// <summary>Palavras sem acento, com a forma falada por extenso ("tá" → "está"), para comparar o ouvido com o texto.</summary>

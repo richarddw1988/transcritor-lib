@@ -735,7 +735,7 @@ internal static partial class VozGerada
         }
     }
 
-    private static (short[] Amostras, int Taxa) Ler(byte[] wav)
+    internal static (short[] Amostras, int Taxa) Ler(byte[] wav)
     {
         var (formato, inicio, tamanho) = RecorteWav.LerChunks(wav);
         var taxa = BinaryPrimitives.ReadInt32LittleEndian(formato.AsSpan(4));

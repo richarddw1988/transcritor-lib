@@ -165,6 +165,12 @@ public sealed class OpcoesDublagem
     public bool FalasPorCima { get; set; } = true;
 
     /// <summary>
+    /// Ouve (Whisper) a voz das falas de uma ou duas palavras antes de montar a trilha e troca a que não diz o texto por outra das
+    /// <see cref="SementesPorFala"/> já geradas que diga.
+    /// </summary>
+    public bool OuvirFalasCurtas { get; set; } = true;
+
+    /// <summary>
     /// Fala com boca original até isto (segundos) é encurtada quando não cabe na boca a <see cref="AceleracaoMaxima"/>,
     /// em vez de acelerar até <see cref="AceleracaoLimite"/> e passar da boca; nulo desliga. No Malcolm (v26) a Kelly e o
     /// homem da videochamada, que o usuário ouviu "sem expressão", têm quase só falas de 0,3–0,8 s ("Hi Kelly", "It's

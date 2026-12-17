@@ -34,7 +34,8 @@ internal sealed partial class Dublador(
     IConversorTimbre? conversorTimbre = null,
     IEstimadorAcustica? estimadorAcustica = null,
     IDetectorRisada? detectorRisada = null,
-    IAnalisadorIntencao? intencao = null) : IDublador
+    IAnalisadorIntencao? intencao = null,
+    IMotorTranscricao? transcricao = null) : IDublador
 {
     /// <summary>
     /// O detector de risada: o dado ou, sem ele, o embutido na lib quando já passou na meta (limiar abaixo de 1 em
@@ -236,6 +237,7 @@ internal sealed partial class Dublador(
                 }
             }
 
+            await OuvirCurtasAsync(unidades, referencias, vozes, destino, pasta, cancellationToken).ConfigureAwait(false);
             var risadas = await RisadasAsync(risadasOriginais, unidades, referencias, falantes?.Rotulos, medidasFalas, vozes, destino, cancellationToken)
                 .ConfigureAwait(false);
             var proximaRisada = 0;
@@ -2568,6 +2570,81 @@ internal sealed partial class Dublador(
             ?? frases.Where(f => f.Fim - f.Inicio is >= 2 and <= 10).OrderByDescending(f => f.Fim - f.Inicio).FirstOrDefault();
     }
 
+    /// <summary>
+    /// A emoção e a curva do ator só acompanham a fala clonada: o adaptador foi treinado com uma referência da mesma voz.
+    /// </summary>
+    private static (string? Instrucao, CurvaAtuacao? Curva) Atuacao(Unidade u, Referencia? referencia) => referencia is { Wav.Length: > 0 }
+        ? (u.Emocao is { } emocao ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao) : null,
+            u.CurvaAtor is { } curva ? CurvaAtor.ParaTexto(curva, u.Texto) : null)
+        : (null, null);
+
+    /// <summary>Até quantas palavras a fala é ouvida antes de a voz ser escolhida (<see cref="OuvirCurtasAsync"/>).</summary>
+    internal const int PalavrasOuvidas = 2;
+
+    /// <summary>
+    /// Ouve a voz escolhida das falas de uma ou duas palavras e, se ela não diz o texto, fica com a primeira das outras sementes
+    /// que diz. A escolha é pelo timbre, e nas falas curtas o gerador troca a palavra: de 6 vozes de "Senta." no Derry, 3 diziam
+    /// "Sempre.", e as duas rodadas ficavam com uma delas (2026-12-17). Sem nenhuma que diga, nada muda.
+    /// </summary>
+    internal async Task OuvirCurtasAsync(
+        List<Unidade> unidades, Func<int, Referencia?> referencias, byte[][] vozes, string destino, string pasta, CancellationToken cancellationToken)
+    {
+        if (!_opcoes.OuvirFalasCurtas || transcricao is null || impressao is null || _opcoes.SementesPorFala <= 1)
+        {
+            return;
+        }
+
+        var curtas = Enumerable.Range(0, unidades.Count).Where(i => vozes[i].Length > 0 && !unidades[i].Sussurrada
+            && RevisaoTraducao.Palavras(unidades[i].Texto).Count is > 0 and <= PalavrasOuvidas
+            && referencias(i) is { Wav.Length: > 0, VozAtor: null }).ToList();
+        if (curtas.Count == 0)
+        {
+            return;
+        }
+
+        await DescarregarAsync(voz, cancellationToken).ConfigureAwait(false);
+        var arquivo = Path.Combine(pasta, "ouvir.wav");
+        async Task<bool> DizAsync(byte[] wav, string texto)
+        {
+            await File.WriteAllBytesAsync(arquivo, AvaliacaoDublagem.ComFolga(wav), cancellationToken).ConfigureAwait(false);
+            var bruta = await transcricao.TranscreverAsync(arquivo, destino, cancellationToken).ConfigureAwait(false);
+            return CriterioAvaliacao.MesmoSom(string.Join(' ', bruta.Segmentos.Select(s => s.Texto.Trim())), texto);
+        }
+
+        try
+        {
+            foreach (var i in curtas)
+            {
+                var (u, referencia) = (unidades[i], referencias(i)!);
+                if (await DizAsync(vozes[i], u.Texto).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                var (instrucao, curva) = Atuacao(u, referencia);
+                for (var k = 0; k < _opcoes.SementesPorFala; k++)
+                {
+                    // As outras sementes já estão no cache: a escolha pelo timbre gerou todas.
+                    var outra = await FalarAsync(
+                        u.Texto, destino, referencia, null, cancellationToken, instrucao, k == 0 ? u.Semente : (u.Semente ?? 0) + k, curva).ConfigureAwait(false);
+                    if (outra.Length > 0 && !outra.AsSpan().SequenceEqual(vozes[i]) && await DizAsync(outra, u.Texto).ConfigureAwait(false))
+                    {
+                        vozes[i] = outra;
+                        break;
+                    }
+                }
+            }
+        }
+        catch (ServicoIndisponivelException)
+        {
+            // Sem o Whisper, fica a escolha pelo timbre.
+        }
+        finally
+        {
+            await DescarregarAsync(transcricao, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     internal async Task GerarNaturaisAsync(
         List<Unidade> unidades, Func<int, Referencia?> referencias, byte[][] vozes, string destino,
         IProgress<ProgressoProcessamento>? progresso, int passada, CancellationToken cancellationToken, IReadOnlyList<int>? so = null)
@@ -2577,17 +2654,12 @@ internal sealed partial class Dublador(
         {
             var i = indices[n];
             var referencia = referencias(i);
+            var (instrucao, curva) = Atuacao(unidades[i], referencia);
             // O ator sussurra: a mesma voz, sussurrando (o adaptador não obedece à etiqueta "whisper").
             var sussurro = unidades[i].Sussurrada && referencia is { Wav.Length: > 0 } normal
                 ? await SussurradaAsync(normal, destino, cancellationToken).ConfigureAwait(false)
                 : null;
 
-            // A emoção só acompanha a fala clonada: o adaptador foi treinado com uma referência da mesma voz.
-            var instrucao = referencia is { Wav.Length: > 0 } && unidades[i].Emocao is { } emocao
-                ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao)
-                : null;
-            // A curva também só com a fala clonada: o v17 foi treinado com a referência da mesma voz.
-            var curva = referencia is { Wav.Length: > 0 } && unidades[i].CurvaAtor is { } curvaAtor ? CurvaAtor.ParaTexto(curvaAtor, unidades[i].Texto) : null;
             vozes[i] = sussurro is not null
                 ? await FalarSussurradaAsync(unidades[i].Texto, destino, sussurro, instrucao, unidades[i].Semente, cancellationToken).ConfigureAwait(false)
                 : await FalarMelhorTimbreAsync(

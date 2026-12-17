@@ -113,7 +113,7 @@ internal sealed class AvaliacaoDublagem(
             var medidas = await MedirAsync(trechosDublados, trechosOriginais, progresso, cancellationToken).ConfigureAwait(false);
             var (mulherDublada, mulherOriginal, timbre) = await VozesAsync(falas, trechosDublados, trechosOriginais, medidas, cancellationToken)
                 .ConfigureAwait(false);
-            var transcritos = await TranscreverAsync(trechosDublados, medidas, pedido.Destino, pasta, cancellationToken).ConfigureAwait(false);
+            var transcritos = await TranscreverAsync(falas, trechosDublados, medidas, pedido.Destino, pasta, cancellationToken).ConfigureAwait(false);
             var sentidos = await SentidosAsync(falas, pedido.Origem, pedido.Destino, cancellationToken).ConfigureAwait(false);
             var emocoes = await EmocoesAsync(trechosOriginais, trechosDublados, cancellationToken).ConfigureAwait(false);
 
@@ -476,9 +476,24 @@ internal sealed class AvaliacaoDublagem(
         await CacheAsync("impressao", Hash("impressao", wav), async () => await impressao!.ImpressaoAsync(wav, cancellationToken).ConfigureAwait(false), cancellationToken)
             .ConfigureAwait(false) ?? new ImpressaoVoz([], null);
 
+    /// <summary>Até quantos segundos a fala é ouvida de novo com silêncio em volta, quando o Whisper não ouviu o texto.</summary>
+    internal const double FalaCurtaParaOuvir = 1.5;
+
+    /// <summary>
+    /// O trecho com 0,3 s de silêncio antes e 0,5 s depois. Cortado rente, o Whisper erra a palavra sozinha: "Kino," virava
+    /// "Pequeno." ou "Que hino!" em 12 de 32 vozes e em nenhuma com a folga (2026-12-17).
+    /// </summary>
+    internal static byte[] ComFolga(byte[] wav)
+    {
+        var (amostras, taxa) = VozGerada.Ler(wav);
+        var saida = new short[amostras.Length + (int)(0.8 * taxa)];
+        amostras.CopyTo(saida, (int)(0.3 * taxa));
+        return VozGerada.Escrever(saida, taxa);
+    }
+
     /// <summary>Etapa 3: o que o Whisper ouve na voz dublada de cada fala com voz.</summary>
     private async Task<string?[]> TranscreverAsync(
-        byte[][] dublados, (MedidasAudio? Dublada, MedidasAudio? Original)[] medidas, string idioma, string pasta, CancellationToken cancellationToken)
+        IReadOnlyList<FalaDublada> falas, byte[][] dublados, (MedidasAudio? Dublada, MedidasAudio? Original)[] medidas, string idioma, string pasta, CancellationToken cancellationToken)
     {
         var saida = new string?[dublados.Length];
         if (transcricao is null)
@@ -496,14 +511,20 @@ internal sealed class AvaliacaoDublagem(
                     continue;
                 }
 
-                var wav = dublados[i];
-                saida[i] = await CacheAsync("transcricao", Hash(transcricao.Identificador + "|" + idioma, wav), async () =>
+                saida[i] = await OuvirAsync(dublados[i]).ConfigureAwait(false);
+                if (falas[i].Texto is var texto && !CriterioAvaliacao.MesmoSom(saida[i], texto) && TrilhaVoz.Duracao(dublados[i]) <= FalaCurtaParaOuvir
+                    && CriterioAvaliacao.MesmoSom(await OuvirAsync(ComFolga(dublados[i])).ConfigureAwait(false), texto))
                 {
-                    await File.WriteAllBytesAsync(arquivo, wav, cancellationToken).ConfigureAwait(false);
-                    var bruta = await transcricao.TranscreverAsync(arquivo, idioma, cancellationToken).ConfigureAwait(false);
-                    return string.Join(" ", bruta.Segmentos.Select(s => s.Texto.Trim())).Trim();
-                }, cancellationToken).ConfigureAwait(false);
+                    saida[i] = texto; // "Quino" e "Kino" são o mesmo som
+                }
             }
+
+            async Task<string?> OuvirAsync(byte[] wav) => await CacheAsync("transcricao", Hash(transcricao.Identificador + "|" + idioma, wav), async () =>
+            {
+                await File.WriteAllBytesAsync(arquivo, wav, cancellationToken).ConfigureAwait(false);
+                var bruta = await transcricao.TranscreverAsync(arquivo, idioma, cancellationToken).ConfigureAwait(false);
+                return string.Join(" ", bruta.Segmentos.Select(s => s.Texto.Trim())).Trim();
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (ServicoIndisponivelException)
         {
