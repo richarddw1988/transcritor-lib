@@ -509,7 +509,7 @@ internal static partial class CriterioAvaliacao
 
     /// <summary>
     /// Uma ou duas palavras que a voz disse depois da fala inteira: "Tá." saiu "Tá, quem..." (Derry, 0:31) e "Não foram muitas...",
-    /// "Não foram muitas por" (Superman, 0:07). Em sete dublagens de 10 min, marca 3 falas, e as três estavam erradas.
+    /// "Não foram muitas por" (Superman, 0:07). Em 9 dublagens de 10 min, marca 3 falas, e as três estavam erradas.
     /// </summary>
     internal static string? PalavraDepois(string ouvido, string texto)
     {
