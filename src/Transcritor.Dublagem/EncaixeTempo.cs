@@ -139,7 +139,10 @@ internal static class EncaixeTempo
         return saida;
     }
 
-    /// <summary>O fim da fala cabe por cima da seguinte, de outra pessoa, sem chegar à próxima fala de quem está falando.</summary>
+    /// <summary>
+    /// O fim da fala cabe por cima da seguinte, de outra pessoa, sem chegar à fala depois dela (fora um pedaço de até
+    /// <see cref="CortePequeno"/>: no Superman, 2:54, "O secretário de Defesa?" perdia o fim por menos que isso).
+    /// </summary>
     private static bool PodeSobrepor(IReadOnlyList<ItemEncaixe> itens, int i, Encaixe e)
     {
         if (i + 1 >= itens.Count || itens[i].Falante is not { } quem || itens[i + 1].Falante is not { } outro || quem == outro
@@ -148,6 +151,6 @@ internal static class EncaixeTempo
             return false;
         }
 
-        return i + 2 >= itens.Count || e.Inicio + e.DuracaoGerada <= itens[i + 2].Inicio;
+        return i + 2 >= itens.Count || e.Inicio + e.DuracaoGerada <= itens[i + 2].Inicio + CortePequeno;
     }
 }

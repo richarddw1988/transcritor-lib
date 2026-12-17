@@ -667,7 +667,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      problema grave (sentido trocado, voz que não diz o texto, palavra com a sílaba forte trocada — o Whisper ouve na voz
      dublada uma palavra do texto com outro acento, como "delegácia" —, voz de mulher em fala de homem ou o contrário, timbre que
      muda no meio do personagem (só em fala de 1,8 s ou mais: abaixo disso a medida reprova a voz do próprio ator), fala cortada ou acelerada 1,4× ou mais, voz que fala palavras da frase da amostra de
-     referência que não estão no texto, última palavra do texto que não se ouve no fim). A grafia de um mesmo som ("Kwai" e
+     referência que não estão no texto, última palavra do texto que não se ouve no fim, palavra a mais antes da fala). A grafia de um mesmo som ("Kwai" e
      "Quai"), o título todo em maiúsculas, a interjeição escrita de outro jeito, o número em algarismo, a palavra que não foi traduzida e o
      começo da fala vizinha não contam como erro da voz, e a fala com
      outra pessoa por cima fica sem timbre e gênero medidos. **Emoção e ênfase ficam sem nota**: variação
@@ -1130,7 +1130,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `MaximoTrechosReparados` | `30` | Limite de trechos refeitos por arquivo (cada um é uma chamada a mais ao Speaches) |
 | `SegundosPorPedaco` | `30` | Transcreve em pedaços deste tamanho, cortados no ponto mais silencioso perto de cada marca; cada pedaço leva como dica as últimas palavras do anterior e o vocabulário, e frases inventadas em trecho sem fala ("Thanks for watching!") saem. Áudio de até 1,5 pedaço vai inteiro. `0` = arquivo inteiro de uma vez (no filme de 2 h: 55% de erro contra 15,6%) |
 | `SepararVoz` | `Filmes` | Separa a voz da música e dos efeitos antes de transcrever (serviço `separador`, Demucs). `Filmes`: só faixa com canal central (5.1/7.1); `Sempre`: tudo (não medido em fala limpa); `Nunca`. No filme de 2 h: 11,1% → 9,7–10,7% de erro, ~15 min a mais |
-| `UsarLegenda` | `true` | Com legenda embutida em texto no idioma falado, transcreve de novo, na faixa inteira, cada fala da legenda sem palavra na transcrição; se o Whisper não ouvir o que a legenda diz, entra o texto dela. Palavras trocadas no meio de uma fala da legenda (até 6, com as vizinhas iguais e quase a mesma contagem) também ficam com a legenda ("to meet dead has" → "the meat that has"). Na dublagem, a frase que o Whisper terminou com ponto e a legenda termina em "?" (mesmas duas últimas palavras, até 0,5 s de distância) vira pergunta antes de traduzir, e a tradução já feita ganha o "?" (Malcolm 0:21, "You've been stealing money from the church?") |
+| `UsarLegenda` | `true` | Com legenda embutida em texto no idioma falado, transcreve de novo, na faixa inteira, cada fala da legenda sem palavra na transcrição; se o Whisper não ouvir o que a legenda diz, entra o texto dela. Palavras trocadas no meio de uma fala da legenda (até 6, com as vizinhas iguais e quase a mesma contagem) também ficam com a legenda ("to meet dead has" → "the meat that has"). Na dublagem, a frase que o Whisper terminou com ponto e a legenda termina em "?" (mesmas duas últimas palavras, até 0,5 s de distância) vira pergunta antes de traduzir, e a tradução já feita ganha o "?" (Malcolm 0:21, "You've been stealing money from the church?"). Sem legenda no idioma falado, mas com legenda no da dublagem, os nomes que o Whisper escreveu de vários jeitos ficam como nela antes de traduzir ("Bravia" e "Baravian" → "Borávia"); a transcrição não muda |
 | `PreencherLacunas` | `true` | Com a voz separada, transcreve de novo, sozinho, cada trecho em que a voz tem energia e não saiu palavra; só entra o que tiver chance de silêncio abaixo de 0,2 e não for frase inventada. No filme de 2 h: 10,7% → 9,5%, ~11 min a mais |
 | `SeparadorUrl` | `http://localhost:8002` | Separador de voz |
 | `ConteinerSeparador` | `separador` | Contêiner do separador de voz, ligado só quando um arquivo vai ser separado; vazio: a lib só chama |
@@ -1178,7 +1178,7 @@ Seções do `appsettings.json` (ou variáveis de ambiente `TRANSCRITOR_Transcrit
 | `ModeloDublagem` | `gemma3:12b` | Modelo que reescreve mais curta a tradução que não cabe no tempo da dublagem (4.10) |
 | `FrasesAntes` / `FrasesDepois` | `2` / `2` | Janela de contexto da tradução do arquivo |
 | `KeepAlive` | `10m` | Quanto o Ollama mantém o modelo na memória |
-| `Timeout` | `00:05:00` | Tempo máximo de uma chamada |
+| `Timeout` | `00:20:00` | Tempo máximo de uma chamada, com a carga do modelo (já passou de 5 min) |
 | `CaminhoCachePalavras` | `%LOCALAPPDATA%\Transcritor\cache\palavras.json` | Cache de palavras |
 | `Glossario` | vazio na lib; no Cli, "off the record" → "em off" | Termos com tradução fixa (nomes, títulos, termos técnicos), cada um com `Origem` (pt ou en), `Termo` e `Traducao`. Ver abaixo |
 

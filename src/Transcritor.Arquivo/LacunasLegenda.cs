@@ -15,7 +15,7 @@ namespace Transcritor.Arquivo;
 internal static class LacunasLegenda
 {
     /// <summary>Muda o resultado; entra na chave do cache.</summary>
-    public const int Versao = 12;
+    public const int Versao = 13;
 
     /// <summary>
     /// Palavra do Whisper que a legenda não tem, com confiança abaixo disto, é tirada: no Malcolm, "You" (confiança 0,02)
@@ -427,6 +427,8 @@ internal static class LacunasLegenda
         return [.. frases.Where((_, k) => !ForaDaLegenda(k)).SelectMany(f => f)];
     }
 
+    private static readonly HashSet<string> SujeitoComVerbo = new(StringComparer.Ordinal) { "we're", "i'm", "it's", "you're", "he's", "she's", "they're", "that's", "there's" };
+
     private readonly record struct PalavraLegenda(string Texto, string Chave, int Item);
 
     private static int Bloco(List<double> limites, double tempo)
@@ -521,6 +523,18 @@ internal static class LacunasLegenda
                 && soWhisper.Any(i => palavras[indices[i]].Confianca is < ConfiancaFraseInventada);
         }
 
+        // Sujeito com verbo que o Whisper completou no começo de uma fala curta que a legenda tem inteira: "We're just settlers."
+        // no lugar de "Just settlers." (Derry, 1:23) virou "Nós somos só colonos.". Em 4 episódios do Malcolm, no Derry e no
+        // Mortal Kombat 2 só aparece mais uma vez, também com o resto igual ao da legenda.
+        bool SujeitoAMais(int i, int l)
+        {
+            var sentenca = Enumerable.Range(l, m - l).TakeWhile(j => j == l || !FechaSentenca(legenda[j - 1].Texto)).ToList();
+            return SujeitoComVerbo.Contains(chaves[i]) && char.IsUpper(legenda[l].Texto[0])
+                && (l == 0 || legenda[l - 1].Item != legenda[l].Item || FechaSentenca(legenda[l - 1].Texto))
+                && (i == 0 || FechaSentenca(palavras[indices[i - 1]].Texto)) && sentenca.Count is >= 2 and <= TrocaLongaMaxima
+                && sentenca.Select((j, q) => pares.Any(p => p.L == j && p.W == i + 1 + q)).All(x => x);
+        }
+
         // Vírgula que só o Whisper pôs no meio de palavras que a legenda escreve seguidas: "The root, he was smoking." no
         // lugar de "The root he was smoking." (Derry, 9:21) virou "A raiz, ele tava fumando.".
         for (var k = 0; k + 1 < pares.Count; k++)
@@ -542,6 +556,14 @@ internal static class LacunasLegenda
             if (soWhisper.Count == 0 && soLegenda.Count is > 0 and <= TrocaMaxima)
             {
                 Acrescentar(palavras, indices, legenda, saida, soLegenda, w0, l0, w1, l1, n);
+            }
+            else if (soLegenda.Count == 0 && soWhisper.Count == 1 && k < pares.Count && SujeitoAMais(soWhisper[0], l1))
+            {
+                saida[indices[soWhisper[0]]] = null;
+                if (saida[indices[w1]] is { } primeira && primeira.Texto.TrimStart() is { Length: > 0 } inicio)
+                {
+                    saida[indices[w1]] = primeira with { Texto = " " + char.ToUpperInvariant(inicio[0]) + inicio[1..] };
+                }
             }
             else if (soLegenda.Count == 0 && soWhisper.Count is > 0 and <= 2
                 && soWhisper.All(i => palavras[indices[i]].Confianca is < ConfiancaInventada))

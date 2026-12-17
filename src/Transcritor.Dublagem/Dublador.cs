@@ -80,6 +80,10 @@ internal sealed partial class Dublador(
             {
                 Frases = await PerguntasPelaLegendaAsync(pedido.Midia, info, falado, pedido.Transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
             };
+            transcricao = transcricao with
+            {
+                Frases = await NomesPelaLegendaAsync(pedido.Midia, info, falado, destino, transcricao.Frases, pasta, cancellationToken).ConfigureAwait(false),
+            };
             var pcm = Path.Combine(pasta, "original.pcm");
             await ffmpeg.ExtrairPcmAsync(pedido.Midia, faixa, TaxaOriginal, Central(info, faixa), pcm, cancellationToken).ConfigureAwait(false);
             BocaOriginal boca;
@@ -101,13 +105,19 @@ internal sealed partial class Dublador(
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             for (var i = 0; i < unidades.Count && destino == Idiomas.Portugues; i++)
             {
-                unidades[i] = unidades[i] with { Texto = RevisaoTraducao.Hesitacao(unidades[i].Original, unidades[i].Texto) };
+                unidades[i] = unidades[i] with { Texto = RevisaoTraducao.PeloOriginal(unidades[i].Original, RevisaoTraducao.Hesitacao(unidades[i].Original, unidades[i].Texto)) };
             }
 
             await IntencoesAsync(unidades, falado, cancellationToken).ConfigureAwait(false);
             var naturais = new List<NaturalAjuste>();
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken, naturais).ConfigureAwait(false);
             await NaturalizarAsync(unidades, falado, destino, naturais, cancellationToken).ConfigureAwait(false);
+            for (var i = 1; i < unidades.Count && destino == Idiomas.Portugues; i++)
+            {
+                var (antes, u) = (unidades[i - 1], unidades[i]);
+                unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, RevisaoTraducao.ComparativoConcorda(antes.Texto, u.Texto)) };
+            }
+
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
             if (!_opcoes.AjustarPelaVoz)
@@ -186,7 +196,8 @@ internal sealed partial class Dublador(
                     {
                         var limite = curtaNaBoca ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite;
                         razaoCompleta = Math.Max(razaoCompleta, limite * ExcessoDeSilabas(
-                            unidades[i].Completa ?? unidades[i].Texto, VozGerada.DuracaoAudivel(completas[i]), tempo, _opcoes.SilabasPorSegundoMaximas));
+                            unidades[i].Completa ?? unidades[i].Texto, VozGerada.DuracaoAudivel(completas[i]), tempo, _opcoes.SilabasPorSegundoMaximas,
+                            _opcoes.DesaceleracaoMaxima));
                     }
 
                     var usar = UsarCurta(razaoCompleta, VozGerada.DuracaoAudivel(vozes[i]) / tempo, _opcoes,
@@ -221,8 +232,15 @@ internal sealed partial class Dublador(
                 .ConfigureAwait(false);
             var proximaRisada = 0;
             EncaixarNaBoca(unidades, vozes, boca);
-            var encaixes = EncaixeTempo.Calcular(
+            IReadOnlyList<Encaixe> Encaixar() => EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i])) { Falante = falantes?.Rotulos[i] }).ToList(), info.Duracao, _opcoes);
+            var encaixes = Encaixar();
+            if (destino == Idiomas.Portugues && falantes is { } quem
+                && await InterromperAsync(unidades, vozes, encaixes, quem.Rotulos, referencias, destino, cancellationToken).ConfigureAwait(false))
+            {
+                encaixes = Encaixar();
+            }
+
             progresso?.Report(new(EtapaProcessamento.MontandoTrilha, 0));
             double?[]? niveis = null;
             if (_opcoes.SeguirIntensidade)
@@ -833,6 +851,11 @@ internal sealed partial class Dublador(
                 // O jeito falado às vezes quebra o que estava certo ("Mitig, o que eram aquelas coisas?" → "Mitig, que era
                 // aquelas coisas?"): se a tradução ganha dele na comparação, ela volta. A fala com intenção fica.
                 var u = unidades[cena[k]];
+                if (RevisaoTraducao.PerdeuLogo(u.Texto, finais[k]))
+                {
+                    finais[k] = u.Texto;
+                }
+
                 if (_opcoes.RevisarNaturalidade && finais[k] != u.Texto && !NaoLiteral(u.Intencao)
                     && await adaptador.PreferirAsync(new PedidoPreferir(u.Original, finais[k], u.Texto, destino), cancellationToken).ConfigureAwait(false)
                         < 1 - PreferenciaClara)
@@ -841,7 +864,8 @@ internal sealed partial class Dublador(
                     finais[k] = u.Texto;
                 }
 
-                unidades[cena[k]] = u with { Texto = finais[k] };
+                // O jeito falado trocava "os últimos" por "os outros" depois do conserto (Derry, 9:51).
+                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.PeloOriginal(u.Original, finais[k]) : finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
@@ -929,6 +953,7 @@ internal sealed partial class Dublador(
     /// abreviação ou muleta nova, com os nomes e termos da tradução e sem trocar negação ou pessoa.
     /// </summary>
     internal static bool AceitarNatural(string original, string traducao, string nova) =>
+        RevisaoTraducao.PeloOriginal(original, nova) == nova && !RevisaoTraducao.TemTratamentoAbreviado(nova) &&
         !string.IsNullOrWhiteSpace(nova)
         && nova.Trim().Length <= MaximoNatural(original, traducao)
         && nova.Trim().Length >= FaladaMinima * traducao.Trim().Length
@@ -1175,6 +1200,30 @@ internal sealed partial class Dublador(
         return await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false)
             ? PerguntasPelaLegenda(frases, Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false)))
             : frases;
+    }
+
+    /// <summary>
+    /// Frases com os nomes escritos como na legenda embutida no idioma da dublagem (<see cref="NomesLegenda"/>); as mesmas sem
+    /// ela, com legenda no idioma falado (que já acertou os nomes na transcrição) ou com
+    /// <see cref="OpcoesArquivo.UsarLegenda"/> desligado.
+    /// </summary>
+    private async Task<IReadOnlyList<Frase>> NomesPelaLegendaAsync(
+        string midia, InfoMidia info, string falado, string destino, IReadOnlyList<Frase> frases, string pasta, CancellationToken cancellationToken)
+    {
+        if (!opcoesArquivo.Value.UsarLegenda || LacunasLegenda.Escolher(info.Legendas, falado) is not null
+            || LacunasLegenda.Escolher(info.Legendas, destino) is not { } legenda)
+        {
+            return frases;
+        }
+
+        var srt = Path.Combine(pasta, "nomes.srt");
+        if (!await conversor.ExtrairLegendaAsync(midia, legenda.Indice, srt, cancellationToken).ConfigureAwait(false))
+        {
+            return frases;
+        }
+
+        var itens = Core.Legendas.LegendaSrt.Ler(await File.ReadAllTextAsync(srt, cancellationToken).ConfigureAwait(false));
+        return NomesLegenda.Trocar(frases, NomesLegenda.Achar(itens, frases));
     }
 
     /// <summary>Maior fala (palavras) procurada fora do tempo do Whisper (<see cref="NoSomDelas"/>).</summary>
@@ -1740,6 +1789,13 @@ internal sealed partial class Dublador(
                 }
             }
 
+            if (tradutor is not null && destino == Idiomas.Portugues && RevisaoTraducao.SemDeTodos(f.Texto) is { } semTodos
+                && await tradutor.TraduzirFraseAsync(new PedidoTraducaoFrase(semTodos, origem, destino, [], []), cancellationToken)
+                    .ConfigureAwait(false) is var direta && RevisaoTraducao.Problema(semTodos, direta, null) is null)
+            {
+                texto = RevisaoTraducao.ComLogo(direta);
+            }
+
             var pedacos = await TraduzirPorPedacosAsync(i, f, texto, origem, destino, problema, cancellationToken).ConfigureAwait(false);
             if (pedacos is not null)
             {
@@ -1931,7 +1987,7 @@ internal sealed partial class Dublador(
         var traducoes = await t.TraduzirFrasesAsync(
             transcricao.Frases.Select(f => f.Texto).ToList(), transcricao.Arquivo.Idioma, destino,
             new Progress<double>(p => progresso?.Report(new(EtapaProcessamento.Traduzindo, p))), cancellationToken).ConfigureAwait(false);
-        return transcricao.Frases.Select((f, i) => f with { Traducao = traducoes[i] }).ToList();
+        return transcricao.Frases.Select((f, i) => string.IsNullOrWhiteSpace(f.Traducao) ? f with { Traducao = traducoes[i] } : f).ToList();
     }
 
     /// <summary>Menor pedaço que vai sozinho ao separador (segundos); sobra menor que isso entra no pedaço anterior.</summary>
@@ -2476,6 +2532,40 @@ internal sealed partial class Dublador(
     }
 
     /// <summary>
+    /// A fala que ainda seria cortada antes da de outra pessoa é de quem foi interrompido: diz só as palavras inteiras que cabem
+    /// (<see cref="RevisaoTraducao.Interrompida"/>), em vez de parar no meio de uma. No Superman (0:07), com 0,36 s antes de
+    /// a Lois entrar, "Não sei se é crítica." saía "Não s-"; agora é "Não sei.". Verdadeiro se alguma mudou.
+    /// </summary>
+    private async Task<bool> InterromperAsync(
+        List<Unidade> unidades, byte[][] vozes, IReadOnlyList<Encaixe> encaixes, int[] rotulos, Func<int, Referencia?> referencias,
+        string destino, CancellationToken cancellationToken)
+    {
+        var mudou = false;
+        for (var i = 0; i < unidades.Count; i++)
+        {
+            var e = encaixes[i];
+            if (!e.Cortada || e.DuracaoGerada <= 0 || i + 1 >= unidades.Count || rotulos[i] == rotulos[i + 1]
+                || RevisaoTraducao.Interrompida(unidades[i].Texto, e.Duracao / e.DuracaoGerada) is not { } curta)
+            {
+                continue;
+            }
+
+            var (antes, voz) = (unidades[i], vozes[i]);
+            unidades[i] = antes with { Texto = curta, Encurtada = true, Alongada = false, Completa = antes.Completa ?? antes.Texto };
+            await GerarNaturaisAsync(unidades, referencias, vozes, destino, null, 1, cancellationToken, [i]).ConfigureAwait(false);
+            if (VozGerada.DuracaoAudivel(vozes[i]) is var nova && nova > 0 && nova < VozGerada.DuracaoAudivel(voz))
+            {
+                mudou = true;
+                continue;
+            }
+
+            (unidades[i], vozes[i]) = (antes, voz);
+        }
+
+        return mudou;
+    }
+
+    /// <summary>
     /// Falas que não cabem no tempo da boca nem acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/>. Com
     /// <see cref="OpcoesDublagem.AceleracaoMaxima"/> (1,15) no lugar, 104 de 230 falas do Malcolm eram encurtadas e 44
     /// delas acabavam mais lentas que o natural: palavras tiradas à toa ("Trauma averted." → "Evitada.", "You want to know
@@ -2500,7 +2590,7 @@ internal sealed partial class Dublador(
             var duracao = VozGerada.DuracaoAudivel(vozes[i]);
             var tempo = Curta(unidades[i]) ? Boca(unidades, i, duracaoTotal) : TempoSemEncurtar(unidades, i, duracaoTotal);
             var porTempo = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
-            var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas);
+            var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas, _opcoes.DesaceleracaoMaxima);
             var excesso = Math.Max(porTempo, porSilabas);
             if (excesso > 1)
             {
@@ -2521,16 +2611,18 @@ internal sealed partial class Dublador(
     /// <summary>
     /// Quanto a fala passa de <paramref name="maximas"/> sílabas por segundo depois do encaixe (1 = no limite; 0 sem limite):
     /// a voz que cabe acelerando até <see cref="OpcoesDublagem.AceleracaoLimite"/> ainda pode sair atropelada, se já era
-    /// rápida. Encaixada, ela dura o tempo disponível (ou a duração natural, se cabe sem acelerar).
+    /// rápida. Encaixada, ela dura o tempo disponível ou, se sobra tempo, a duração no ritmo mais lento permitido
+    /// (<paramref name="desaceleracao"/>): "Posso te entregar mais rápido que os outros." tinha 1,75 s de voz para 2,75 s de
+    /// tempo e virava "Entrego mais rápido que os outros.", que soa como propaganda de frete (Derry, 9:51).
     /// </summary>
-    internal static double ExcessoDeSilabas(string texto, double duracao, double tempo, double? maximas)
+    internal static double ExcessoDeSilabas(string texto, double duracao, double tempo, double? maximas, double desaceleracao = 1)
     {
         if (maximas is not { } max || max <= 0 || duracao <= 0 || tempo <= 0)
         {
             return 0;
         }
 
-        return CriterioAvaliacao.Silabas(texto) / Math.Min(duracao, tempo) / max;
+        return CriterioAvaliacao.Silabas(texto) / Math.Min(duracao / (desaceleracao > 0 ? desaceleracao : 1), tempo) / max;
     }
 
     /// <summary>
@@ -2690,7 +2782,7 @@ internal sealed partial class Dublador(
     /// </summary>
     internal static bool AceitarLonga(string original, string completa, string longa, int maximoNovas)
     {
-        if (string.IsNullOrWhiteSpace(longa))
+        if (string.IsNullOrWhiteSpace(longa) || RevisaoTraducao.PeloOriginal(original, longa) != longa)
         {
             return false;
         }
@@ -2943,6 +3035,7 @@ internal sealed partial class Dublador(
     /// não vou dizer isso."), nem trazer jeito de texto escrito (<see cref="RevisaoTraducao.FormaEscritaNova"/>). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
+        RevisaoTraducao.PeloOriginal(original, curta) == curta && !RevisaoTraducao.TemTratamentoAbreviado(curta) &&
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)
@@ -3301,7 +3394,8 @@ internal sealed partial class Dublador(
         instrucao ??= referencia?.Instrucao;
         if (Idiomas.Normalizar(idioma) == Idiomas.Portugues)
         {
-            texto = RevisaoTraducao.NomesParaVoz(texto);
+            // Barreira final: abreviação que escapou de algum passo não chega à voz.
+            texto = RevisaoTraducao.NomesParaVoz(RevisaoTraducao.PorExtenso(texto));
         }
 
         var chave = Chave(voz.Identificador, idioma, texto, referencia, duracao, (semente is null ? instrucao : $"{instrucao}#{semente}") + MarcaCurva(curva));

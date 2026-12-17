@@ -141,7 +141,8 @@ fidelidade (`InstrucaoSentido` da lib). O LLM recebe medidas, não decide atuaç
 **Todo áudio de antes/depois da nossa dublagem vai em pacote** (regra do usuário, 2026-12-16, sem ele precisar pedir):
 um áudio do original em inglês e da dublagem profissional, um da nossa dublagem antes e depois, e um prompt com o mapa
 dos dois que pede dicas de correção. Gere com `scripts/pacote_antes_depois.py` (formato do pedido no começo do script),
-leia o prompt antes de mandar e confira no áudio cada ponto que a IA apontar antes de corrigir.
+leia o prompt antes de mandar. O prompt pede dicas para os pontos que continuam errados (`abertos`, um por um) e lista o que já
+foi testado e falhou (`testados`), para a IA não repetir (pedido do usuário, 2026-12-17). Confira no áudio cada ponto que a IA apontar antes de corrigir.
 
 ## 7. Limpar
 

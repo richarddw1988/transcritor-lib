@@ -387,6 +387,9 @@ internal static class DivisaoFrase
         var palavras = partes.Select(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList()).ToList();
         for (var k = 0; k < palavras.Count - 1; k++)
         {
+            var sujeito = SujeitoPendurado(palavras[k], palavras[k + 1]);
+            palavras[k + 1].InsertRange(0, palavras[k][^sujeito..]);
+            palavras[k].RemoveRange(palavras[k].Count - sujeito, sujeito);
             while (palavras[k].Count > 1 && Ligacoes.Contains(palavras[k][^1]))
             {
                 palavras[k + 1].Insert(0, palavras[k][^1]);
@@ -395,6 +398,26 @@ internal static class DivisaoFrase
         }
 
         return palavras.Select(p => string.Join(' ', p)).ToList();
+    }
+
+    /// <summary>
+    /// Quantas palavras do fim da parte são a ligação com o sujeito do verbo da parte seguinte ("…antes de você | assumir", "…mas eu |
+    /// questiono"): cortado ali, o verbo fica sem dono e o encurtamento mudava a forma dele ("antes de você | assumiu e decidiu…",
+    /// Superman, 2:58). "Tanto amor pra ela | que…" não conta: ali o pronome fecha a oração. 0 = nada a passar.
+    /// </summary>
+    private static int SujeitoPendurado(List<string> parte, List<string> seguinte)
+    {
+        if (parte.Count < 3 || seguinte.Count == 0 || !char.IsLower(seguinte[0][0]) || Ligacoes.Contains(seguinte[0])
+            || parte[^1].ToLowerInvariant() is not ("eu" or "você" or "vocês" or "nós" or "ele" or "ela" or "eles" or "elas"))
+        {
+            return 0;
+        }
+
+        var antes = parte[^2].ToLowerInvariant();
+        var quantas = antes is "que" or "se" or "quando" or "mas" or "porque" or "e" or "enquanto" ? 2
+            : antes == "de" && parte[^3].ToLowerInvariant() is ("antes" or "depois") ? 3
+            : 0;
+        return quantas < parte.Count ? quantas : 0;
     }
 
     /// <summary>

@@ -1137,6 +1137,10 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(esperado, Dublador.ExcessoDeSilabas(texto, duracao, tempo, maximas), 2);
 
     [Fact]
+    public void Fala_rapida_com_tempo_sobrando_e_desacelerada_em_vez_de_encurtada() =>
+        Assert.True(Dublador.ExcessoDeSilabas("Posso te entregar mais rápido que os outros.", 1.74, 2.75, 8, 0.9) < 1);
+
+    [Fact]
     public async Task Fala_que_cabe_acelerando_mas_sairia_atropelada_e_encurtada()
     {
         // A voz falsa fala 15 caracteres/s: 28 caracteres = 1,87 s, que cabem nos ~2 s da boca sem acelerar; 9 sílabas em
@@ -2391,6 +2395,64 @@ public sealed class DublagemDubladorTests : IDisposable
         var imp3 = new List<Impressao> { new([0, 1, 0], 62), new([0, 1, 0], 177), new([0, 1, 0], 276), new([0, 1, 0], 280) };
         var (_, lista3) = Falantes.Agrupar(imp3, [1.5, 0.2, 0.5, 0.8]);
         Assert.Equal("female", Assert.Single(lista3).Atributos);
+    }
+
+    [Theory]
+    [InlineData(0, 1)] // Superman: "Okay." e "What did you mean by that?" eram outra mulher, e são da Lois
+    [InlineData(1, 3)] // duas mulheres igualmente parecidas (Derry): fica com voz própria
+    public void Personagem_so_de_falas_curtas_vai_para_a_unica_voz_parecida(int empate, int esperado)
+    {
+        static Impressao Fala(float a, float b, float c, double inicio) => new([a, b, c], 220, inicio, new(0.95, 0.05, 0));
+        var imp = Enumerable.Range(0, 60).Select(i => empate == 1 && i % 2 == 1 ? Fala(0, 0, 1, i * 3) : Fala(1, 0, 0, i * 3)).ToList();
+        var lado = empate == 1 ? 0.6f : 0;
+        imp.AddRange([Fala(0.1f, 0.995f, empate == 1 ? 0.1f : 0, 20), Fala(0.6f, 0.75f, lado, 40), Fala(0.6f, 0.75f, lado, 60)]);
+
+        var (rotulos, lista) = Falantes.Agrupar(imp, [.. Enumerable.Repeat(2.0, 60), 1.1, 0.4, 0.4]);
+
+        Assert.Equal(esperado, lista.Count);
+        Assert.Equal(empate == 1, rotulos[61] != rotulos[0]);
+    }
+
+    [Theory]
+    [InlineData(0.3f, 0)] // Superman: "How?" da Lois ia para uma mulher que só aparece minutos depois
+    [InlineData(0.6f, 1)] // bem parecida com a de longe: fica com ela
+    public void Fala_curta_de_quem_nao_esta_na_cena_vai_para_quem_esta(float comADeLonge, int esperado)
+    {
+        static Impressao Fala(float a, float b, float c, double inicio) => new([a, b, c], 220, inicio, new(0.95, 0.05, 0));
+        var imp = Enumerable.Range(0, 20).Select(i => Fala(1, 0, 0, i * 3)).Concat(Enumerable.Range(0, 20).Select(i => Fala(0, 1, 0, 500 + (i * 3)))).ToList();
+        imp.Add(Fala(0.1f, comADeLonge, MathF.Sqrt(0.99f - (comADeLonge * comADeLonge)), 30));
+
+        var (rotulos, _) = Falantes.Agrupar(imp, [.. Enumerable.Repeat(2.0, 40), 0.2]);
+
+        Assert.Equal(rotulos[esperado * 20], rotulos[40]);
+    }
+
+    [Theory]
+    [InlineData(0.98, true)] // "Super shit?" do Superman, no personagem de uma mulher ausente
+    [InlineData(0.02, false)] // "We have to go." de mulher continua com a mulher
+    public void Fala_de_genero_contrario_ao_do_personagem_ausente_vai_para_quem_esta_na_cena(double homem, bool muda)
+    {
+        static Impressao Fala(float a, float b, float c, double inicio, double homem) => new([a, b, c], homem > 0.5 ? 110 : 220, inicio, new(1 - homem, homem, 0));
+        var imp = Enumerable.Range(0, 20).Select(i => Fala(1, 0, 0, i * 3, homem > 0.5 ? 0.98 : 0.02)).Concat(Enumerable.Range(0, 20).Select(i => Fala(0, 1, 0, 500 + (i * 3), 0.02))).ToList();
+        imp.Add(Fala(0.1f, 0.3f, 0.95f, 30, homem));
+
+        var rotulos = Enumerable.Range(0, 41).Select(i => i is < 20 ? 0 : 1).ToArray();
+        Falantes.TrazerParaPresentes(imp, rotulos, [.. Enumerable.Repeat(2.0, 40), 0.66]);
+
+        Assert.Equal(muda ? 0 : 1, rotulos[40]);
+    }
+
+    [Fact]
+    public void Curtas_parecidas_entre_si_nao_puxam_a_voz_media_de_quem_esta_longe()
+    {
+        // Superman: as quatro curtas da Lois pesavam tanto quanto as longas da outra mulher e ficavam com ela.
+        static Impressao Fala(float a, float b, float c, double inicio) => new([a, b, c], 220, inicio, new(0.95, 0.05, 0));
+        var imp = Enumerable.Range(0, 20).Select(i => Fala(1, 0, 0, i * 3)).Concat(Enumerable.Range(0, 5).Select(i => Fala(0, 1, 0, 500 + (i * 3)))).ToList();
+        imp.AddRange(Enumerable.Range(0, 5).Select(i => Fala(0.1f, 0.3f, 0.95f, 10 + (i * 5))));
+
+        var (rotulos, _) = Falantes.Agrupar(imp, [.. Enumerable.Repeat(2.0, 25), .. Enumerable.Repeat(0.2, 5)]);
+
+        Assert.All(Enumerable.Range(25, 5), i => Assert.Equal(rotulos[0], rotulos[i]));
     }
 
     [Fact]

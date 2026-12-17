@@ -284,6 +284,13 @@ public sealed class DublagemBocaTests
     [Fact]
     public void Parte_com_so_a_palavra_de_ligacao_fica_como_esta()
     {
+        Assert.Equal(
+            ["Ou algum oficial dos Estados Unidos", "antes de você tomar as coisas nas mãos?"],
+            DivisaoFrase.SemLigacaoNoFim(["Ou algum oficial dos Estados Unidos antes de você", "tomar as coisas nas mãos?"]));
+        Assert.Equal(["Não sou eu, Superman,", "mas eu questiono isso."], DivisaoFrase.SemLigacaoNoFim(["Não sou eu, Superman, mas eu", "questiono isso."]));
+        Assert.Equal(["tanto amor pra ela", "que ela vai correr."], DivisaoFrase.SemLigacaoNoFim(["tanto amor pra ela", "que ela vai correr."]));
+        Assert.Equal(["Eu trouxe isso pra você", "usar hoje."], DivisaoFrase.SemLigacaoNoFim(["Eu trouxe isso pra você", "usar hoje."]));
+
         var partes = DivisaoFrase.SemLigacaoNoFim(["E", "depois foi embora."]);
 
         Assert.Equal("E", partes[0]);
