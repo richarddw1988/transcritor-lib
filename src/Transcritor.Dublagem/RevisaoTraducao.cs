@@ -596,8 +596,8 @@ internal static partial class RevisaoTraducao
             problemas.Add($"tirou o artigo \"{ditas[0]}\"");
         }
 
-        // "A gente tá mesmo fazendo isso?" → "Estamos fazendo?": fazer o quê? ("Não faça isso." → "Não faça!" continua valendo.)
-        if (ditas.Count > 1 && ditas[^1] == "isso" && ditas[^2] is "fazer" or "fazendo" && !ficaram.Contains("isso"))
+        // "A gente tá mesmo fazendo isso?" → "Estamos fazendo?": fazer o quê? "Não faça isso." → "Não faça!" (Superman, 5:45) é a mesma perda.
+        if (ditas.Count > 1 && ditas[^1] == "isso" && ditas[^2] is "fazer" or "fazendo" or "faça" or "faz" && !ficaram.Contains("isso"))
         {
             problemas.Add("tirou \"isso\"");
         }
@@ -614,6 +614,23 @@ internal static partial class RevisaoTraducao
         if (curta.TrimEnd().EndsWith('?') && ditas.Count > 0 && ficaram.Count > 0 && Infinitivo(ficaram[0]) && !Infinitivo(ditas[0]))
         {
             problemas.Add("começou a pergunta pelo infinitivo");
+        }
+
+        // "E então?" → "E daí?" (Superman, 0:30): quem só pedia para continuar passa a fazer pouco caso.
+        if (ficaram.Count == 2 && ficaram[0] == "e" && ficaram[1] == "daí" && !ditas.Contains("daí"))
+        {
+            problemas.Add("virou \"E daí?\"");
+        }
+
+        // "...e depois finge que nada está errado." → "...e finge que nada." (Superman, 5:55).
+        if (ficaram.Count > 1 && ficaram[^1] == "nada" && ficaram[^2] == "que" && ditas.Count > 0 && ditas[^1] != "nada")
+        {
+            problemas.Add("terminou em \"que nada\"");
+        }
+
+        if (PerdeuLogo(completa, curta))
+        {
+            problemas.Add("tirou o \"Logo\"");
         }
 
         // "Não tá parecendo tão ruim." → "Não parece ruim.": diz outra coisa. "Tão" de "estão" não vem depois de "não" com verbo.
@@ -781,6 +798,45 @@ internal static partial class RevisaoTraducao
             return char.ToUpperInvariant(coisa.Groups[1].Value[0]) == 'H' ? "Ele é uma coisa." : "Ela é uma coisa.";
         }
 
+        // Do Superman 4 (2026-12-17); docs/modelos.md tem as falas guardadas em que cada uma mexe.
+        // "Come on, Lois!" reclama, não apressa; sem o nome ("Come on!") pode ser qualquer um dos dois, e fica.
+        if (VaComNome().IsMatch(original))
+        {
+            texto = VaNoComeco().Replace(texto, "Qual é");
+        }
+
+        if (NaoTalvez().IsMatch(original))
+        {
+            return "Talvez nada.";
+        }
+
+        if (AjudaALivrar().IsMatch(original))
+        {
+            texto = LivrarDeSi().Replace(texto, "ajudar a nos livrar");
+        }
+
+        // "Consigo" não diz "com você" no Brasil: "entrevistas imaginárias consigo?"
+        if (VoceMesmo().IsMatch(original))
+        {
+            texto = Consigo().Replace(texto, m => "com você" + (m.Groups[1].Success ? m.Groups[1].Value : " mesmo"));
+        }
+
+        if (VouEmbora().IsMatch(original))
+        {
+            texto = VouSair().Replace(texto, "ou embora");
+        }
+
+        if (SuperMerda().IsMatch(original))
+        {
+            texto = MerdaTotal().Replace(texto, "super merda");
+        }
+
+        // "Siding with a nation..." continua a fala anterior: "Tomar o lado de..." vira "Tomando o lado de...".
+        if (GerundioSolto().IsMatch(original) && InfinitivoNoComeco().Match(texto) is { Success: true } verbo)
+        {
+            texto = verbo.Groups[1].Value + verbo.Groups[2].Value + "ndo" + texto[(verbo.Groups[2].Index + 2)..];
+        }
+
         return BichoNoOriginal().IsMatch(original) && VerboSemSujeito().IsMatch(texto)
             ? "Ele " + char.ToLower(texto[0], CultureInfo.InvariantCulture) + texto[1..]
             : texto;
@@ -815,6 +871,119 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"^\s*(he|she)(?:'s| is) an it\s*[.!]*\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UmaCoisa();
+
+    [GeneratedRegex(@"^\s*[Cc]ome on, (?:\p{Lu}\p{Ll}+|man|mate|dude)\s*[.!]*\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex VaComNome();
+
+    [GeneratedRegex(@"^(?:Anda|Vai|Vamos lá|Vamos)(?=,)", RegexOptions.CultureInvariant)]
+    private static partial Regex VaNoComeco();
+
+    [GeneratedRegex(@"^\s*not maybe\s*[.!]*\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NaoTalvez();
+
+    [GeneratedRegex(@"\bhelp get rid\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AjudaALivrar();
+
+    [GeneratedRegex(@"\bajudar a (?:me|se) livrar\b", RegexOptions.CultureInvariant)]
+    private static partial Regex LivrarDeSi();
+
+    [GeneratedRegex(@"\bwith yourself\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VoceMesmo();
+
+    [GeneratedRegex(@"\bconsigo( mesm[oa])?(?=\s*(?:[.,!?]|$))", RegexOptions.CultureInvariant)]
+    private static partial Regex Consigo();
+
+    [GeneratedRegex(@"^\s*I(?:'m| am) (?:gonna|going to) go\s*[.!]*\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VouEmbora();
+
+    [GeneratedRegex(@"(?<=\b[Vv])ou (?:sair|ir)\b(?! embora)", RegexOptions.CultureInvariant)]
+    private static partial Regex VouSair();
+
+    [GeneratedRegex(@"\bsuper[- ]?shit\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SuperMerda();
+
+    [GeneratedRegex(@"\bmerda total\b", RegexOptions.CultureInvariant)]
+    private static partial Regex MerdaTotal();
+
+    [GeneratedRegex(@"^\s*(?:\.\.\.)?\p{L}{2,}ing\b[^?]*(?:,|\.\.\.|…)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex GerundioSolto();
+
+    [GeneratedRegex(@"^(\p{L}{2,})([aei])r\b(?!-)", RegexOptions.CultureInvariant)]
+    private static partial Regex InfinitivoNoComeco();
+
+    /// <summary>
+    /// "Yes, but you know that's very silly." / "I do.": a resposta repete o verbo da fala anterior ("Eu sei."), que o tradutor,
+    /// lendo só "I do.", não acha ("Eu acho.", Superman, 2:09). Só com "you know/think/..." na fala logo antes.
+    /// </summary>
+    internal static string RespostaCurta(string anterior, string original, string texto)
+    {
+        if (RespostaComDo().Match(original) is not { Success: true } resposta || VoceSabe().Matches(anterior) is not { Count: > 0 } verbos)
+        {
+            return texto;
+        }
+
+        var verbo = verbos[^1].Groups[1].Value.ToLowerInvariant() switch
+        {
+            "know" => "sei",
+            "think" => "acho",
+            "believe" => "acredito",
+            "remember" => "lembro",
+            "understand" => "entendo",
+            _ => "quero",
+        };
+        return (resposta.Groups[1].Success ? "Não, eu não " : "Eu ") + verbo + (original.TrimEnd().EndsWith('?') ? "?" : ".");
+    }
+
+    [GeneratedRegex(@"^\s*I do(n't)?\s*[.!?]*\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RespostaComDo();
+
+    [GeneratedRegex(@"\byou (?:really |even )?(know|think|believe|remember|understand|want)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VoceSabe();
+
+    /// <summary>
+    /// "Longer than I ever gave myself" depois de "uma entrevista bem longa": "Mais longo do que..." vira "Mais longa". Só quando a
+    /// fala anterior traz o mesmo adjetivo no feminino e não no masculino.
+    /// </summary>
+    internal static string ComparativoConcorda(string anterior, string texto)
+    {
+        if (MaisQue().Match(texto) is not { Success: true } m)
+        {
+            return texto;
+        }
+
+        var raiz = m.Groups[1].Value;
+        var ditas = Palavras(anterior);
+        return ditas.Contains(raiz + "a") && !ditas.Contains(raiz + "o") ? texto[..(m.Groups[1].Index + raiz.Length)] + "a" + texto[(m.Groups[1].Index + raiz.Length + 1)..] : texto;
+    }
+
+    [GeneratedRegex(@"^[Mm]ais (\p{Ll}{3,})o(?= (?:do )?que\b)", RegexOptions.CultureInvariant)]
+    private static partial Regex MaisQue();
+
+    /// <summary>
+    /// "The Boravian government of all people is saying this?" sem o "of all people", que o tradutor lia ao pé da letra ("de todos os
+    /// povos"): traduzida assim, a fala ganha "Logo" na frente (<see cref="ComLogo"/>). Nula quando não é esse caso.
+    /// </summary>
+    internal static string? SemDeTodos(string original) =>
+        DeTodos().Match(original) is { Success: true } m ? m.Groups[1].Value + " " + m.Groups[2].Value.TrimStart() : null;
+
+    /// <summary>"O governo..." → "Logo o governo..."; o nome próprio fica com a maiúscula.</summary>
+    internal static string ComLogo(string traducao) =>
+        ArtigoOuPronome().IsMatch(traducao) ? "Logo " + char.ToLower(traducao[0], CultureInfo.InvariantCulture) + traducao[1..] : "Logo " + traducao;
+
+    /// <summary>O original diz "of all people", e o texto novo perdeu o "Logo" ou "Justo" que o texto tinha.</summary>
+    internal static bool PerdeuLogo(string antes, string depois) => LogoNoComeco().IsMatch(antes) && !LogoOuJusto().IsMatch(depois);
+
+    [GeneratedRegex(@"^\s*((?:The|You|He|She|They|My|Your|\p{Lu}\p{Ll}+)\b[^,.?!]{0,40}?),? of all (?:people|things|places),?((?: is| are| was| were| has| have| did| does| said| says)\b.*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex DeTodos();
+
+    [GeneratedRegex(@"^(?:O|A|Os|As|Meu|Minha|Seu|Sua|Você|Ele|Ela|Eles|Elas)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex ArtigoOuPronome();
+
+    [GeneratedRegex(@"^Logo (?:[oa]s?|meu|minha|seu|sua|você|el[ea]s?|\p{Lu}\p{Ll}+)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex LogoNoComeco();
+
+    [GeneratedRegex(@"\b(?:logo|justo|justamente)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LogoOuJusto();
 
     [GeneratedRegex(@"\bmadeiras?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Madeira();

@@ -112,6 +112,12 @@ internal sealed partial class Dublador(
             var naturais = new List<NaturalAjuste>();
             await ColoquialAsync(unidades, falado, destino, progresso, cancellationToken, naturais).ConfigureAwait(false);
             await NaturalizarAsync(unidades, falado, destino, naturais, cancellationToken).ConfigureAwait(false);
+            for (var i = 1; i < unidades.Count && destino == Idiomas.Portugues; i++)
+            {
+                var (antes, u) = (unidades[i - 1], unidades[i]);
+                unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, RevisaoTraducao.ComparativoConcorda(antes.Texto, u.Texto)) };
+            }
+
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
             await DescarregarAsync(adaptador, cancellationToken).ConfigureAwait(false);
             if (!_opcoes.AjustarPelaVoz)
@@ -845,6 +851,11 @@ internal sealed partial class Dublador(
                 // O jeito falado às vezes quebra o que estava certo ("Mitig, o que eram aquelas coisas?" → "Mitig, que era
                 // aquelas coisas?"): se a tradução ganha dele na comparação, ela volta. A fala com intenção fica.
                 var u = unidades[cena[k]];
+                if (RevisaoTraducao.PerdeuLogo(u.Texto, finais[k]))
+                {
+                    finais[k] = u.Texto;
+                }
+
                 if (_opcoes.RevisarNaturalidade && finais[k] != u.Texto && !NaoLiteral(u.Intencao)
                     && await adaptador.PreferirAsync(new PedidoPreferir(u.Original, finais[k], u.Texto, destino), cancellationToken).ConfigureAwait(false)
                         < 1 - PreferenciaClara)
@@ -1776,6 +1787,13 @@ internal sealed partial class Dublador(
                 {
                     texto = string.Empty; // sem tradução a fala fica sem dublagem, melhor que a voz ler a resposta do modelo
                 }
+            }
+
+            if (tradutor is not null && destino == Idiomas.Portugues && RevisaoTraducao.SemDeTodos(f.Texto) is { } semTodos
+                && await tradutor.TraduzirFraseAsync(new PedidoTraducaoFrase(semTodos, origem, destino, [], []), cancellationToken)
+                    .ConfigureAwait(false) is var direta && RevisaoTraducao.Problema(semTodos, direta, null) is null)
+            {
+                texto = RevisaoTraducao.ComLogo(direta);
             }
 
             var pedacos = await TraduzirPorPedacosAsync(i, f, texto, origem, destino, problema, cancellationToken).ConfigureAwait(false);
