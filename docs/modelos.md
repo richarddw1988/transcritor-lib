@@ -2197,6 +2197,8 @@ das versões 7 e 8 não se comparam.
 
 **Critério versão 10 (2026-12-17).** A fala com o texto da legenda em português (`TraducaoDaLegenda`) não passa pela conferência do sentido, que compara com a fala solta: no Superman com a legenda, 10 das 16 graves eram legenda certa ("Brevemente.", "Não estou fugindo dela.", "Ah, mas que falta de fé."). Não se compara com as contagens das versões anteriores.
 
+**Legenda como tradução, dublagem inteira (2026-12-17).** Dois trechos de 10 min, `--tentativas 2`, v22. Derry: 102 das 131 falas ficam com o texto da legenda, 4 graves (critério 10), todas da voz ("Kino", "Senta.", um som antes da fala e uma voz de mulher em fala de homem); antes, 3 em 130 (critério 9). Superman: 16 graves em 210 (critério 9), 10 delas legenda certa recusada pela conferência do sentido; antes, 8. Duas versões curtas ruins apareceram e agora são recusadas: "p/ limpar" (a voz leu "pelim") e "Pele negra, noite." (perdeu o "como").
+
 **Critério versão 9 (2026-12-17).** Palavra a mais antes da fala vira problema grave: "Sou curandeira." saiu "Não sou curandeira" (Derry, 9:22) e
 passava, porque o resto estava certo (concordância 0,95). Das 3.562 falas conferidas no Derry e no Superman em todas as rodadas, 66 têm alguma
 palavra antes; artigo, "eu", "e", "é" e interjeição não contam, porque o Whisper costuma completá-los. As contagens das versões 8 e 9 não se comparam.
