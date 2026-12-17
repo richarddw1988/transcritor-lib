@@ -771,6 +771,12 @@ internal static partial class RevisaoTraducao
             texto = EuVenho().Replace(texto, m => m.Value[0] == 'E' ? "Eu vou" : "eu vou");
         }
 
+        // "He's an it.": virava "Ele é o centro das atenções." (Superman).
+        if (UmaCoisa().Match(original) is { Success: true } coisa)
+        {
+            return char.ToUpperInvariant(coisa.Groups[1].Value[0]) == 'H' ? "Ele é uma coisa." : "Ela é uma coisa.";
+        }
+
         return BichoNoOriginal().IsMatch(original) && VerboSemSujeito().IsMatch(texto)
             ? "Ele " + char.ToLower(texto[0], CultureInfo.InvariantCulture) + texto[1..]
             : texto;
@@ -802,6 +808,9 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"\beu venho\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EuVenho();
+
+    [GeneratedRegex(@"^\s*(he|she)(?:'s| is) an it\s*[.!]*\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UmaCoisa();
 
     [GeneratedRegex(@"\bmadeiras?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Madeira();

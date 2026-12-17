@@ -2427,6 +2427,21 @@ public sealed class DublagemDubladorTests : IDisposable
         Assert.Equal(rotulos[esperado * 20], rotulos[40]);
     }
 
+    [Theory]
+    [InlineData(0.98, true)] // "Super shit?" do Superman, no personagem de uma mulher ausente
+    [InlineData(0.02, false)] // "We have to go." de mulher continua com a mulher
+    public void Fala_de_genero_contrario_ao_do_personagem_ausente_vai_para_quem_esta_na_cena(double homem, bool muda)
+    {
+        static Impressao Fala(float a, float b, float c, double inicio, double homem) => new([a, b, c], homem > 0.5 ? 110 : 220, inicio, new(1 - homem, homem, 0));
+        var imp = Enumerable.Range(0, 20).Select(i => Fala(1, 0, 0, i * 3, homem > 0.5 ? 0.98 : 0.02)).Concat(Enumerable.Range(0, 20).Select(i => Fala(0, 1, 0, 500 + (i * 3), 0.02))).ToList();
+        imp.Add(Fala(0.1f, 0.3f, 0.95f, 30, homem));
+
+        var rotulos = Enumerable.Range(0, 41).Select(i => i is < 20 ? 0 : 1).ToArray();
+        Falantes.TrazerParaPresentes(imp, rotulos, [.. Enumerable.Repeat(2.0, 40), 0.66]);
+
+        Assert.Equal(muda ? 0 : 1, rotulos[40]);
+    }
+
     [Fact]
     public void Curtas_parecidas_entre_si_nao_puxam_a_voz_media_de_quem_esta_longe()
     {

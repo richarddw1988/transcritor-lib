@@ -341,9 +341,10 @@ internal static class Falantes
     /// mesmo gênero que tem. No Superman, "How?", "And?", "So..." e "No?" da Lois saíam com a voz de uma mulher que só aparece
     /// minutos depois, e quatro falas curtas de homem, com a do robô. A voz média é pesada pela duração: sem o peso, as próprias
     /// curtas puxavam a média do personagem errado para perto delas (0,43 a 0,58 no lugar de 0,27 a 0,40) e nada mudava. Com
-    /// falas de até 0,8 s, o Derry trocava "We have to go." de mulher (ouvido pela IA em 2026-12-17).
+    /// falas de até 0,8 s, o Derry trocava "We have to go." de mulher (ouvido pela IA em 2026-12-17); só com o gênero claro
+    /// contra o do personagem o limite continua 0,8 s ("Super shit?", do Superman, saía com voz de mulher).
     /// </summary>
-    private static void TrazerParaPresentes(IReadOnlyList<Impressao> impressoes, int[] rotulos, IReadOnlyList<double> duracoes)
+    internal static void TrazerParaPresentes(IReadOnlyList<Impressao> impressoes, int[] rotulos, IReadOnlyList<double> duracoes)
     {
         var grupos = Enumerable.Range(0, rotulos.Length).GroupBy(i => rotulos[i]).ToDictionary(g => g.Key, g => g.ToList());
         var vozes = grupos.ToDictionary(g => g.Key, g => Normalizado(VozPesada(impressoes, g.Value, duracoes)));
@@ -351,7 +352,9 @@ internal static class Falantes
         var antes = rotulos.ToArray();
         for (var i = 0; i < antes.Length; i++)
         {
-            if (duracoes[i] >= CurtaAusente || Produto(impressoes[i].Vetor, vozes[antes[i]]) >= SemelhancaAusente)
+            var feminino = impressoes[i].Genero is { Homem: >= ChanceClara or <= 1 - ChanceClara } g ? g.Homem < ChanceClara : femininos[antes[i]];
+            var limite = feminino == femininos[antes[i]] ? CurtaAusente : LongaPresente;
+            if (duracoes[i] >= limite || Produto(impressoes[i].Vetor, vozes[antes[i]]) >= SemelhancaAusente)
             {
                 continue;
             }
@@ -359,7 +362,6 @@ internal static class Falantes
             var presentes = Enumerable.Range(0, antes.Length)
                 .Where(j => j != i && duracoes[j] >= LongaPresente && Math.Abs(impressoes[j].Inicio - impressoes[i].Inicio) < JanelaPresente)
                 .Select(j => antes[j]).ToHashSet();
-            var feminino = impressoes[i].Genero is { Homem: >= ChanceClara or <= 1 - ChanceClara } g ? g.Homem < ChanceClara : femininos[antes[i]];
             var candidatos = presentes.Where(p => femininos[p] == feminino).ToList();
             if (!presentes.Contains(antes[i]) && candidatos.Count > 0)
             {

@@ -259,6 +259,8 @@ public sealed class DublagemRevisaoTests
     [InlineData("It's not safe.", "Não é seguro.", "Não é seguro.")]
     [InlineData("It smells like fish.", "Cheira a peixe.", "Cheira a peixe.")]
     [InlineData("That's mine, not yours.", "Esse é meu, não é seu.", "Isso é meu, não é seu.")]
+    [InlineData("He's an it.", "Ele é o centro das atenções.", "Ele é uma coisa.")]
+    [InlineData("He's an item.", "Ele é um item.", "Ele é um item.")]
     [InlineData("That's my brother.", "Esse é meu irmão.", "Esse é meu irmão.")]
     [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Posso te entregar mais rápido que os últimos.")]
     [InlineData("Just like stringing beads.", "Igual colar miçangas.", "Igual enfiar miçangas.")]
