@@ -853,7 +853,8 @@ internal sealed partial class Dublador(
                     finais[k] = u.Texto;
                 }
 
-                unidades[cena[k]] = u with { Texto = finais[k] };
+                // O jeito falado trocava "os últimos" por "os outros" depois do conserto (Derry, 9:51).
+                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.PeloOriginal(u.Original, finais[k]) : finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
@@ -2763,7 +2764,7 @@ internal sealed partial class Dublador(
     /// </summary>
     internal static bool AceitarLonga(string original, string completa, string longa, int maximoNovas)
     {
-        if (string.IsNullOrWhiteSpace(longa))
+        if (string.IsNullOrWhiteSpace(longa) || RevisaoTraducao.PeloOriginal(original, longa) != longa)
         {
             return false;
         }

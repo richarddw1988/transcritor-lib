@@ -269,6 +269,10 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.PeloOriginal(original, traducao));
 
     [Fact]
+    public void Longa_nao_desfaz_o_que_o_original_decide() =>
+        Assert.False(Dublador.AceitarLonga("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os últimos.", "Posso te entregar mais rápido do que os outros.", 5));
+
+    [Fact]
     public void Curta_nao_volta_a_abreviar_o_tratamento() =>
         Assert.False(Dublador.AceitarCurta("Miss Lane.", "Senhorita Lane.", "Srta. Lane."));
 
