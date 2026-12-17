@@ -88,7 +88,7 @@ internal static partial class RevisaoTraducao
     /// </param>
     internal static string LegendaFalada(string texto, string original = "") =>
         PronomeAntes().Replace(
-            EstarOuPara().Replace(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto, m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
+            EstarOuPara().Replace(FalaEscrita(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto), m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
             {
                 (var maiuscula, "estou") => maiuscula ? "Tô" : "tô",
                 (var maiuscula, "está") => maiuscula ? "Tá" : "tá",
@@ -100,6 +100,29 @@ internal static partial class RevisaoTraducao
                 (var maiuscula, _) => maiuscula ? "Pra" : "pra",
             }),
             m => $"{m.Groups["quem"].Value} {m.Groups["verbo"].Value} {m.Groups["p"].Value switch { "o" => "ele", "a" => "ela", "os" => "eles", _ => "elas" }}");
+
+    /// <summary>
+    /// "metendo-se" → "se metendo", "afirma que" → "diz que", "se referir a si mesmo" → "falar de si mesmo" e "Hm?" → "Hã?" (a voz
+    /// dizia "Fui.", no Superman, 3:55).
+    /// </summary>
+    internal static string FalaEscrita(string texto) =>
+        Murmurio().IsMatch(texto) ? "Hã?" : Futuro().Replace(Referir().Replace(
+            GerundioPronome().Replace(texto, m => $"{m.Groups["p"].Value} {m.Groups["verbo"].Value}").Replace(" afirma que ", " diz que ", StringComparison.Ordinal),
+            m => $"{(m.Groups["fim"].Value switch { "indo" => "falando", "ir" => "falar", _ => "fala" })} d{m.Groups["a"].Value switch { "a" => "e", "ao" => "o", "aos" => "os", "à" => "a", _ => "as" }}"),
+            m => m.Value switch { "irão" => "vão", "irá" => "vai", "irei" => "vou", _ => "vamos" });
+
+    /// <summary>"Eles irão voltar?" → "Eles vão voltar?" (Derry, 3:45).</summary>
+    [GeneratedRegex(@"\b(?:irão|irá|irei|iremos)(?= \p{L}+[aeio]r\b)", RegexOptions.CultureInvariant)]
+    private static partial Regex Futuro();
+
+    [GeneratedRegex(@"^\s*[Hh]u?m+\?\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex Murmurio();
+
+    [GeneratedRegex(@"(?<=\s)(?<verbo>\w+ndo)-(?<p>me|te|se|nos)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex GerundioPronome();
+
+    [GeneratedRegex(@"(?<=\s)se refer(?<fim>indo|ir|e) (?<a>aos|ao|às|à|a)(?=\s)", RegexOptions.CultureInvariant)]
+    private static partial Regex Referir();
 
     private static string ComVoce(Match m) =>
         $"{m.Groups["raiz"].Value}{m.Groups["v"].Value switch { "á" => "ar", "ê" => "er", _ => "ir" }} {(m.Groups["p"].Length == 2 ? "vocês" : "você")}";
@@ -122,6 +145,12 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"^\W*(?:meu|minha|nosso|nossa|seu|sua)s? (?<quem>\w{3,}) (?=\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SujeitoPossessivo();
+
+    /// <summary>A curta tirou o "só", que é a desculpa da fala: "Só estávamos caçando." virou "Caçávamos." (Derry, 3:44).</summary>
+    internal static bool PerdeuSo(string completa, string curta) => So().IsMatch(completa) && !So().IsMatch(curta);
+
+    [GeneratedRegex(@"\b(?:só|somente|apenas)\b(?!\s*(?:\.\.\.|…))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex So();
 
     /// <summary>A versão curta só tirou o espaço ("Por quê?" → "Porquê?", no Derry): não encurta e fica errada.</summary>
     internal static bool SoJuntou(string completa, string curta) =>
@@ -785,7 +814,7 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// A fala sem o que se pode calar sem mexer no resto: o pronome de quem fala, que o verbo já diz ("Eu não tô bravo." →
-    /// "Não tô bravo."), e "onde está o" → "cadê o". Na fala curta o modelo troca a palavra que importa: no Superman
+    /// "Não tô bravo."), "onde está o" → "cadê o", "só estávamos caçando" → "só caçando" e "em treinamento" → "em treino". Na fala curta o modelo troca a palavra que importa: no Superman
     /// (2026-12-16) deu "Não raivo.", "Feito." ("Eu fiz.") e "Onde o botão?". "Ele", "ela" e "a gente" ficam (e "você" em "você tava"), porque o verbo não os
     /// distingue de "eu". Nula quando não há nada a tirar.
     /// </summary>
@@ -793,6 +822,8 @@ internal static partial class RevisaoTraducao
     {
         var nova = OndeEsta().Replace(texto.Trim(), m => m.Groups[1].Value == "O" ? "Cadê" : "cadê");
         nova = PronomeDeQuemFala().Replace(nova, "$1");
+        nova = SoFazendo().Replace(nova, "$1 $2");
+        nova = EmTreinamento().Replace(nova, "$1 treino");
         if (nova == texto.Trim())
         {
             return null;
@@ -800,6 +831,12 @@ internal static partial class RevisaoTraducao
 
         return char.IsUpper(texto.Trim()[0]) ? char.ToUpperInvariant(nova[0]) + nova[1..] : nova;
     }
+
+    [GeneratedRegex(@"^([Ss]ó) (?:estou|tô|estava|tava|estávamos|távamos|estamos) (\p{L}+ndo)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex SoFazendo();
+
+    [GeneratedRegex(@"^([Ee]m) treinamento\b", RegexOptions.CultureInvariant)]
+    private static partial Regex EmTreinamento();
 
     [GeneratedRegex(@"\b([Oo])nde (?:é que )?(?:está|tá)(?= (?:[ao]s?|meu|minha|seu|sua)\b)", RegexOptions.CultureInvariant)]
     private static partial Regex OndeEsta();

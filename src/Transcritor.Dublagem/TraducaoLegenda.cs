@@ -43,8 +43,9 @@ internal static partial class TraducaoLegenda
     /// <param name="OutraPessoa">A frase abre com travessão: é a fala de outra pessoa.</param>
     /// <param name="Troca">O travessão não é o primeiro da legenda: quem fala não é quem disse a frase anterior.</param>
     /// <param name="MesmaLegenda">A frase vem depois de outra na mesma legenda, sem travessão: é a mesma pessoa.</param>
+    /// <param name="PorCima">Dita no meio de uma frase que o outro não parou de dizer ("-…problemas." / "-…a mim mesmo.").</param>
     internal sealed record Sentenca(
-        double Inicio, double Fim, string Texto, bool OutraPessoa = false, bool Troca = false, bool MesmaLegenda = false);
+        double Inicio, double Fim, string Texto, bool OutraPessoa = false, bool Troca = false, bool MesmaLegenda = false, bool PorCima = false);
 
     /// <param name="Frases">As frases, com a tradução da legenda onde ela serve.</param>
     /// <param name="DaLegenda">Índices das frases com a tradução da legenda.</param>
@@ -52,6 +53,9 @@ internal static partial class TraducaoLegenda
     /// <param name="Juntas">Índices das frases ditas pela mesma pessoa que a anterior: dividem uma frase da legenda, ou a mesma legenda sem travessão.</param>
     internal sealed record Resultado(IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda, IReadOnlySet<int> Trocas, IReadOnlySet<int> Juntas)
     {
+        /// <summary>Falas ditas por cima de outra, que só a legenda tem: não estão em <see cref="Frases"/>.</summary>
+        public IReadOnlyList<Sentenca> PorCima { get; init; } = [];
+
         public static Resultado Sem(IReadOnlyList<Frase> frases) => new(frases, new HashSet<int>(), new HashSet<int>(), new HashSet<int>());
     }
 
@@ -64,7 +68,15 @@ internal static partial class TraducaoLegenda
     {
         ArgumentNullException.ThrowIfNull(itens);
         ArgumentNullException.ThrowIfNull(frases);
-        var sentencas = Sentencas(itens);
+        var todas = frases;
+
+        // A fala por cima que o reconhecimento não ouviu sai da lista: entre as duas metades da frase do outro, impedia o par dela.
+        // Ouvida ("Espera aí."), ela cortou a frase do outro também na transcrição, e as metades ficam separadas.
+        bool Ouvida(Sentenca s) => frases.Any(f =>
+            Math.Min(f.Fim, s.Fim) - Math.Max(f.Inicio, s.Inicio) > -0.5 && Semelhanca(f.Traducao ?? string.Empty, s.Texto) >= SemelhancaLonga);
+        var lidas = Sentencas(itens, Ouvida);
+        IReadOnlyList<Sentenca> sentencas = [.. lidas.Where(s => !s.PorCima)];
+        frases = JuntarRepetidas(frases, sentencas);
         var pares = Alinhar(frases, sentencas).ToDictionary(p => p.Fala);
         var saida = new List<Frase>();
         var daLegenda = new HashSet<int>();
@@ -89,11 +101,17 @@ internal static partial class TraducaoLegenda
                 var pedacos = DepoisDaVirgula().Split(sentencas[par.Legenda].Texto);
                 var textos = juntas.Select((x, k) => pedacos.Length == juntas.Count ? Aceitar(x.Texto, x.Traducao ?? string.Empty, pedacos[k]) : null).ToList();
                 var servem = textos.TrueForAll(t => t is not null);
+                if (!servem)
+                {
+                    textos = SemVirgula(juntas, sentencas[par.Legenda].Texto);
+                    servem = textos.TrueForAll(t => t is not null);
+                }
+
                 foreach (var (x, pedaco) in juntas.Zip(textos))
                 {
-                    if (servem)
+                    if (pedaco is not null)
                     {
-                        if (x != juntas[0])
+                        if (servem && x != juntas[0])
                         {
                             mesmas.Add(saida.Count);
                         }
@@ -102,7 +120,7 @@ internal static partial class TraducaoLegenda
                         daLegenda.Add(saida.Count);
                     }
 
-                    saida.Add(servem ? x with { Traducao = pedaco } : x);
+                    saida.Add(pedaco is not null ? x with { Traducao = pedaco } : x);
                 }
 
                 i += par.Falas - 1;
@@ -161,7 +179,77 @@ internal static partial class TraducaoLegenda
             saida.Add(f);
         }
 
-        return casadas >= CoberturaMinima * frases.Count ? new(saida, daLegenda, trocas, mesmas) : Resultado.Sem(frases);
+        if (casadas < CoberturaMinima * frases.Count)
+        {
+            return Resultado.Sem(todas);
+        }
+
+        // Só por cima de uma frase que veio da legenda: sem ela, a interrupção pode não ser onde a legenda diz.
+        return new(saida, daLegenda, trocas, mesmas)
+        {
+            PorCima = [.. lidas.Where(s => s.PorCima && !s.Texto.EndsWith('…') && daLegenda.Any(i => saida[i].Inicio < s.Inicio && saida[i].Fim > s.Inicio))],
+        };
+    }
+
+    /// <summary>Pausa máxima (segundos) entre a palavra solta e a fala que a repete.</summary>
+    internal const double PausaRepetida = 0.5;
+
+    /// <summary>
+    /// "No." + "No, it's just a thing..." numa fala só, quando a legenda diz "Não" uma vez: a palavra solta tem 0,1 s, saía com a voz
+    /// do outro personagem e repetida (Superman, 3:57 e 5:48). Também "Here?" + "Where?", que a legenda escreve "Aqui onde?": a frase
+    /// inteira ia para a primeira, e a segunda repetia o "Onde?" (4:50).
+    /// </summary>
+    private static List<Frase> JuntarRepetidas(IReadOnlyList<Frase> frases, IReadOnlyList<Sentenca> sentencas)
+    {
+        var saida = new List<Frase>();
+        foreach (var f in frases)
+        {
+            if (saida.Count > 0 && saida[^1] is var solta && f.Inicio - solta.Fim is >= 0 and < PausaRepetida
+                && RevisaoTraducao.Palavras(solta.Texto) is [var palavra] && RevisaoTraducao.Palavras(f.Texto) is { Count: > 1 } outras && outras[0] == palavra
+                && RevisaoTraducao.Palavras(solta.Traducao ?? string.Empty) is [var dita]
+                && sentencas.Where(s => s.Inicio > solta.Inicio - 1 && s.Inicio < f.Fim && RevisaoTraducao.Palavras(s.Texto) is [var p, ..] && p == dita).ToList() is [var unica]
+                && RevisaoTraducao.Palavras(unica.Texto) is { Count: > 2 } daLegenda && daLegenda[1] != dita)
+            {
+                saida[^1] = f with { Inicio = solta.Inicio, Texto = $"{solta.Texto} {f.Texto}", Palavras = [.. solta.Palavras, .. f.Palavras] };
+                continue;
+            }
+
+            if (saida.Count > 0 && saida[^1] is var uma && f.Inicio - uma.Fim is >= 0 and < PausaRepetida
+                && RevisaoTraducao.Palavras(uma.Traducao ?? string.Empty) is [var primeira] && RevisaoTraducao.Palavras(f.Traducao ?? string.Empty) is [var segunda]
+                && sentencas.Any(s => Math.Min(s.Fim, f.Fim) > Math.Max(s.Inicio, uma.Inicio) && RevisaoTraducao.Palavras(s.Texto) is [var a, var b] && a == primeira && b == segunda))
+            {
+                saida[^1] = f with
+                {
+                    Inicio = uma.Inicio,
+                    Texto = $"{uma.Texto} {f.Texto}",
+                    Traducao = $"{uma.Traducao} {f.Traducao}",
+                    Palavras = [.. uma.Palavras, .. f.Palavras],
+                };
+                continue;
+            }
+
+            saida.Add(f);
+        }
+
+        return saida;
+    }
+
+    /// <summary>
+    /// A frase da legenda que cobre mais de uma fala e não se divide na vírgula: dividida onde cada lado mais se parece com a fala
+    /// ("Não é você" / "pegando suas coisas e fugindo de uma entrevista?"), ou inteira para a fala com que se parece, se as outras são
+    /// uma palavra só ("Hm?" + "Vai se referir a si mesmo na terceira pessoa?"). Nulo em quem fica com a tradução automática.
+    /// </summary>
+    private static List<string?> SemVirgula(List<Frase> juntas, string legenda)
+    {
+        if (juntas.Count == 2 && DividirComAnterior(juntas[0], juntas[1], legenda) is { } duas)
+        {
+            return [duas.Antes, duas.Depois];
+        }
+
+        var dona = juntas.MaxBy(f => Semelhanca(f.Traducao ?? string.Empty, legenda))!;
+        return [.. juntas.Select(f => f == dona && juntas.TrueForAll(o => o == dona || RevisaoTraducao.Palavras(o.Traducao ?? string.Empty).Count <= 1)
+            ? Aceitar(f.Texto, f.Traducao ?? string.Empty, legenda)
+            : null)];
     }
 
     /// <summary>Pausa máxima (segundos) entre duas falas que dividem a mesma frase da legenda.</summary>
@@ -225,7 +313,7 @@ internal static partial class TraducaoLegenda
     /// Frases da legenda, com o tempo dividido pelas letras. O travessão abre a fala de outra pessoa; sem ele, a frase que não
     /// acabou segue na linha ou na legenda seguinte.
     /// </summary>
-    internal static IReadOnlyList<Sentenca> Sentencas(IReadOnlyList<ItemLegenda> itens)
+    internal static IReadOnlyList<Sentenca> Sentencas(IReadOnlyList<ItemLegenda> itens, Func<Sentenca, bool>? ouvida = null)
     {
         var saida = new List<Sentenca>();
         foreach (var item in itens)
@@ -244,9 +332,31 @@ internal static partial class TraducaoLegenda
 
             var letras = Math.Max(1, partes.Sum(p => p.Texto.Length));
             var t = item.Inicio;
+            var seguiram = new HashSet<int>();
             foreach (var (nova, texto) in partes)
             {
                 var fim = t + ((item.Fim - item.Inicio) * texto.Length / letras);
+
+                // "-dos EUA causará…" / "-Só representei…" e depois "-…problemas." / "-…a mim mesmo.": duas falas ao mesmo tempo, cada
+                // uma segue a sua.
+                if (texto[0] == '…' && texto.Length > 1)
+                {
+                    var aberta = Enumerable.Range(Math.Max(0, saida.Count - 3), Math.Min(3, saida.Count))
+                        .Where(k => saida[k].Texto.EndsWith('…') && !seguiram.Contains(k) && item.Inicio - saida[k].Fim < DistanciaMaxima)
+                        .Append(-1).First();
+                    if (aberta >= 0 && (nova || aberta < saida.Count - 1) && !saida.Skip(aberta + 1).Any(s => ouvida?.Invoke(s) == true))
+                    {
+                        seguiram.Add(aberta);
+                        saida[aberta] = saida[aberta] with { Fim = fim, Texto = $"{saida[aberta].Texto.TrimEnd('…')} {texto.TrimStart('…').TrimStart()}" };
+                        for (var k = aberta + 1; k < saida.Count; k++)
+                        {
+                            saida[k] = saida[k] with { PorCima = saida[k].OutraPessoa };
+                        }
+
+                        t = fim;
+                        continue;
+                    }
+                }
 
                 // "É isso que faz" / "-diante de conflitos.": o travessão separa as pessoas da legenda, e a 1ª continua a frase.
                 if ((!nova || char.IsLower(texto[0])) && saida.Count > 0 && !Acabou().IsMatch(saida[^1].Texto) && item.Inicio - saida[^1].Fim < DistanciaMaxima)

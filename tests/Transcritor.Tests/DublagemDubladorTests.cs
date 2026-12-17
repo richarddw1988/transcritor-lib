@@ -511,7 +511,7 @@ public sealed class DublagemDubladorTests : IDisposable
 
     private Dublador DubladorComImpressao(
         IVozDublagem voz, IImpressaoVoz impressao, int sementes, bool melodia = false, IConversorTimbre? conversorTimbre = null,
-        bool evitarFimSeco = false)
+        bool evitarFimSeco = false, IMotorTranscricao? transcricao = null)
     {
         var executor = new FakeExecutorProcesso((_, args, _) =>
         {
@@ -525,7 +525,7 @@ public sealed class DublagemDubladorTests : IDisposable
                 PastaCache = Path.Combine(_pasta.Caminho, "cache"), Fundo = ModoFundo.Nunca, SementesPorFala = sementes,
                 MelodiaDoAtor = melodia, EvitarFimSeco = evitarFimSeco,
             }),
-            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao, conversorTimbre: conversorTimbre);
+            Opcoes.Arquivo(), new FakeTradutor(), null, null, impressao, conversorTimbre: conversorTimbre, transcricao: transcricao);
     }
 
     /// <summary>Impressão falsa: todas com o mesmo timbre; faixa de tom 2 st na semente padrão, 9 na 1 e 5 na 2.</summary>
@@ -540,6 +540,31 @@ public sealed class DublagemDubladorTests : IDisposable
             Pedidos.Add(pedido);
             return Task.FromResult(Wav(1));
         }
+    }
+
+    /// <summary>Voz falsa: cada semente dura 0,1 s a mais.</summary>
+    private sealed class VozCrescente : IVozDublagem
+    {
+        public string Identificador => "por-semente";
+
+        public Task<byte[]> FalarAsync(PedidoVoz pedido, CancellationToken cancellationToken) => Task.FromResult(Wav(1 + (0.1 * (pedido.Semente ?? 0))));
+    }
+
+    [Fact]
+    public async Task Fala_curta_que_a_voz_nao_diz_troca_pela_semente_que_diz()
+    {
+        static TranscricaoBruta Ouvido(string t) => new("pt", 1, [new SegmentoBruto(0, 1, t)], []);
+        var motor = new FakeMotorSequencia(Ouvido("Sempre."), Ouvido("Sempre."), Ouvido("Senta."));
+        var dublador = DubladorComImpressao(new VozCrescente(), new ImpressaoDeMulher(Wav(2)), sementes: 4, transcricao: motor);
+        List<Dublador.Unidade> unidades =
+            [new([0], 0, 1, "Sit down.", "Senta.", null), new([1], 2, 5, "Come here right now.", "Vem aqui agora mesmo.", null)];
+        var vozes = new byte[][] { Wav(1), Wav(1) };
+
+        await dublador.OuvirCurtasAsync(unidades, _ => new(Wav(2), "Amostra."), vozes, "pt", _pasta.Caminho, CancellationToken.None);
+
+        Assert.Equal(3, motor.TamanhosWav.Count); // a longa não é ouvida
+        Assert.Equal(1.2, TrilhaVoz.Duracao(vozes[0]), 2);
+        Assert.Equal(Wav(1), vozes[1]);
     }
 
     /// <summary>Amostra normal de mulher; a sussurrada só volta a soar de mulher com a 2ª subida de formantes.</summary>

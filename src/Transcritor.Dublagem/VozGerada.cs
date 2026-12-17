@@ -64,6 +64,11 @@ internal static partial class VozGerada
         }
 
         var vogal = texto is not null && !ComecaComChiado().IsMatch(texto) && ComecaComVogal().IsMatch(texto) ? FimDoChiado(amostras, energia, h, primeiro) : primeiro;
+        if (vogal == primeiro && texto is not null && VogalAntesDeChiado().IsMatch(texto))
+        {
+            vogal = FimDoRepetido(amostras, energia, h, primeiro);
+        }
+
         var margem = (int)(Margem * taxa);
         var de = vogal > primeiro ? vogal * h : Math.Max(0, (primeiro * h) - margem); // a margem traria o chiado de volta
         var ate = Math.Min(amostras.Length, ((ultimo + 1) * h) + margem);
@@ -138,18 +143,54 @@ internal static partial class VozGerada
         var duracao = (fim - primeiro) * Quadro;
         return fim < energia.Length && duracao is >= ChiadoMinimo - 1e-9 and <= ChiadoMaximo ? fim : primeiro;
 
-        bool Agudo(int q)
-        {
-            double diferenca = 0;
-            for (var i = Math.Max(1, q * h); i < (q + 1) * h; i++)
-            {
-                double d = amostras[i] - amostras[i - 1];
-                diferenca += d * d;
-            }
-
-            return diferenca / h >= 0.5 * energia[q];
-        }
+        bool Agudo(int q) => VozGerada.Agudo(amostras, energia, h, q);
     }
+
+    /// <summary>O quadro tem a maior parte da energia no agudo, como um "s".</summary>
+    private static bool Agudo(short[] amostras, double[] energia, int h, int q)
+    {
+        double diferenca = 0;
+        for (var i = Math.Max(1, q * h); i < (q + 1) * h; i++)
+        {
+            double d = amostras[i] - amostras[i - 1];
+            diferenca += d * d;
+        }
+
+        return diferenca / h >= 0.5 * energia[q];
+    }
+
+    /// <summary>
+    /// Quadro em que a vogal recomeça, quando a voz a diz duas vezes: "A... a Floresta Ocidental." (Derry, 1:15). Um toque de até
+    /// <see cref="VogalRepetidaMaxima"/>, um buraco e de novo uma vogal. Só vale quando depois da vogal vem um som de "f" ou "s": dito
+    /// uma vez só, ele seria agudo, e o "t" de "A torre" também faz buraco. Sem repetição, <paramref name="primeiro"/>.
+    /// </summary>
+    private static int FimDoRepetido(short[] amostras, double[] energia, int h, int primeiro)
+    {
+        var fim = Math.Min(energia.Length, primeiro + (int)Math.Round((VogalRepetidaMaxima + 0.02) / Quadro));
+        var pico = energia.AsSpan(primeiro, fim - primeiro).ToArray().Max();
+        var baixo = pico / 12; // 11 dB
+        var buraco = primeiro;
+        while (buraco < fim && energia[buraco] > baixo)
+        {
+            buraco++;
+        }
+
+        var volta = buraco;
+        while (volta < energia.Length && energia[volta] <= baixo)
+        {
+            volta++;
+        }
+
+        return buraco < fim && volta - buraco is >= 4 and <= 15 && volta + 4 < energia.Length
+            && Enumerable.Range(volta, 4).All(q => energia[q] > baixo && !Agudo(amostras, energia, h, q)) ? volta : primeiro;
+    }
+
+    /// <summary>Duração máxima (segundos) da vogal dita duas vezes (<see cref="FimDoRepetido"/>).</summary>
+    internal const double VogalRepetidaMaxima = 0.1;
+
+    /// <summary>Texto que começa com uma vogal sozinha antes de palavra com som de "f" ou "s": "A Floresta", "O senhor", "E se".</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\W*[aeoé] (?:f|s|x|c[eiéí]|ch)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex VogalAntesDeChiado();
 
     /// <summary>Texto que começa com vogal que não chia ("Está" e "Isso" ficam fora em <see cref="ComecaComChiado"/>).</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"^\W*h?[aeiouáéíóúâêôãõà]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
@@ -685,7 +726,16 @@ internal static partial class VozGerada
     /// <summary>Amostras e taxa de um WAV 16 bits mono.</summary>
     internal static (short[] Amostras, int Taxa) Amostras(byte[] wav) => Ler(wav);
 
-    private static (short[] Amostras, int Taxa) Ler(byte[] wav)
+    /// <summary>Soma <paramref name="outra"/> em <paramref name="trilha"/> a partir de <paramref name="de"/>; o que passaria do limite fica nele.</summary>
+    internal static void Somar(short[] trilha, ReadOnlySpan<short> outra, int de)
+    {
+        for (var i = 0; i < outra.Length && de + i < trilha.Length; i++)
+        {
+            trilha[de + i] = (short)Math.Clamp(trilha[de + i] + outra[i], short.MinValue, short.MaxValue);
+        }
+    }
+
+    internal static (short[] Amostras, int Taxa) Ler(byte[] wav)
     {
         var (formato, inicio, tamanho) = RecorteWav.LerChunks(wav);
         var taxa = BinaryPrimitives.ReadInt32LittleEndian(formato.AsSpan(4));

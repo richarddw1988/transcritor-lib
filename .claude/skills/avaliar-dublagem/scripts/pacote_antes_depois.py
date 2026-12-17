@@ -58,7 +58,13 @@ def legenda(midia, faixa):
 
 def falas(video):
     achado = Path(str(video) + ".dublagem.json")
-    return sorted(json.loads(achado.read_text(encoding="utf-8-sig")), key=lambda f: f["inicio"])
+    lista = json.loads(achado.read_text(encoding="utf-8-sig"))
+    ajustes = Path(str(video) + ".ajustes.json")
+    if ajustes.exists():  # as ditas por cima da fala de outra pessoa não estão no .dublagem.json
+        vozes = {f["falante"]: f.get("voz") for f in lista}
+        lista += [{**f, "original": "", "texto": f["texto"] + " (por cima da outra voz)", "voz": vozes.get(f["falante"])}
+                  for f in json.loads(ajustes.read_text(encoding="utf-8-sig")).get("porCima") or []]
+    return sorted(lista, key=lambda f: f["inicio"])
 
 
 def main():
@@ -109,7 +115,7 @@ def main():
           "outras palavras: vale o que você ouvir.", ""]
     for c, (i, f, _) in enumerate(cenas):
         p += [f"**Cena {c + 1}, inglês**", "", "| Começa em | Fala |", "|---|---|"]
-        p += [f"| {em(c, 0, x['inicio'])} | {x['original']} |" for x in depois if i <= x["inicio"] < f]
+        p += [f"| {em(c, 0, x['inicio'])} | {x['original']} |" for x in depois if i <= x["inicio"] < f and x["original"]]
         p += ["", f"**Cena {c + 1}, dublagem profissional**", ""]
         linhas = [f"| {em(c, 1, a)} | {tx} |" for a, _, tx in prof if i <= a < f]
         p += (["| Começa em | Fala |", "|---|---|", *linhas] if linhas else ["Sem legenda: escreva o que ouvir."]) + [""]

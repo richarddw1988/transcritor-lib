@@ -68,6 +68,91 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void FraseInterrompidaSegueSemAFalaDoOutro() // Superman, 3:04: as interrupções só estão na legenda
+    {
+        var resultado = TraducaoLegenda.Aplicar(
+            [
+                Legenda(184.06, 187.65, "É, mas o resultado das suas ações", "agindo como representante"),
+                Legenda(187.73, 189.65, "-dos EUA causará…", "-Só representei…"),
+                Legenda(189.73, 191.28, "-…problemas.", "-…a mim mesmo."),
+                Legenda(191.36, 193.19, "Mais do que uma guerra que durou"),
+                Legenda(193.28, 195.11, "-entre 12 e 24 horas…", "-E fiz o bem."),
+                Legenda(195.2, 198.07, "…e que só substituiria", "um regime tirano por outro."),
+                Legenda(198.16, 199.41, "É isso que você acha?"),
+            ],
+            [
+                Fala(184.39, 197.94, "Yes, but the results of you seemingly acting as a representative of the United States will cause more problems around the world, more than a war that lasted between 12 and 24 hours and was just replacing one tyrannical regime with another.", "Sim, mas os resultados de você aparentemente atuar como representante dos Estados Unidos causarão mais problemas em todo o mundo, mais do que uma guerra que durou entre 12 e 24 horas e que estava apenas substituindo um regime tirânico por outro."),
+                Fala(198.13, 199.37, "Is that really how you feel?", "É mesmo assim que você se sente?"),
+            ]);
+        var (frases, da, _, _) = resultado;
+
+        Assert.Equal(
+            [
+                "É, mas o resultado das suas ações agindo como representante dos EUA causará problemas. Mais do que uma guerra que durou entre 12 e 24 horas e que só substituiria um regime tirano por outro.",
+                "É isso que você acha?",
+            ],
+            frases.Select(f => f.Traducao));
+        Assert.Equal([0, 1], da.Order());
+        Assert.Equal(["Só representei a mim mesmo.", "E fiz o bem."], resultado.PorCima.Select(s => s.Texto));
+        Assert.All(resultado.PorCima, s => Assert.InRange(s.Inicio, 187.7, 195.2));
+    }
+
+    [Fact]
+    public void QuemFalaPorCimaEAOutraPessoaDaConversa()
+    {
+        List<Dublador.Unidade> unidades = [new([0], 181.7, 184.2, "a", "a", null), new([1], 184.7, 187.8, "b", "b", null), new([1], 187.8, 191.3, "b", "b", null)];
+
+        Assert.Equal(0, Dublador.QuemInterrompe(unidades, [1, 0, 0], 188.7));
+        Assert.Null(Dublador.QuemInterrompe(unidades, [0, 0, 0], 188.7)); // ninguém mais falou
+        Assert.Equal(0, Dublador.QuemInterrompe(unidades, [1, 0, 0], 196, (0, 190.3))); // já interrompeu há pouco
+        Assert.Null(Dublador.QuemInterrompe(unidades, [1, 0, 0], 198)); // a outra pessoa falou há muito tempo
+
+        short[] trilha = [10, 10, 32000];
+        VozGerada.Somar(trilha, [5, 5000, 1], 1);
+        Assert.Equal([10, 15, short.MaxValue], trilha);
+    }
+
+    [Fact]
+    public void PalavraSoltaRepetidaFicaNaFalaSeguinte() // Superman, 3:55 e 5:48
+    {
+        var (frases, da, _, juntas) = TraducaoLegenda.Aplicar(
+            [
+                Legenda(235.32, 237.49, "Vai se referir a si mesmo", "na terceira pessoa?"),
+                Legenda(237.57, 239.03, "Não, é só algo que pensei"),
+                Legenda(239.11, 240.78, "em usar na próxima entrevista."),
+                Legenda(348.02, 349.81, "Não é você pegando suas coisas"),
+                Legenda(349.89, 351.35, "e fugindo de uma entrevista?"),
+            ],
+            [
+                Fala(235.1, 235.4, "Hmm?", "Hm?"),
+                Fala(235.49, 237.15, "You're referring to yourself in third person?", "Você está se referindo a si mesmo na terceira pessoa?"),
+                Fala(237.21, 237.33, "No.", "Não."),
+                Fala(237.5, 240.59, "No, it's just a thing I came up with that I thought I'd try to work into the next interview.", "Não, é só uma coisa que tive e achei que tentaria incorporar na próxima entrevista."),
+                Fala(347.89, 348.04, "No?", "Não?"),
+                Fala(348.19, 349.04, "No, that's not you?", "Não, não é você?"),
+                Fala(349.14, 351.32, "Packing up your shit and walking out of an interview?", "Juntando suas merdas e saindo de uma entrevista?"),
+            ]);
+
+        Assert.Equal(
+            ["Hm?", "Vai se referir a si mesmo na terceira pessoa?", "Não, é só algo que pensei em usar na próxima entrevista.", "Não é você", "pegando suas coisas e fugindo de uma entrevista?"],
+            frases.Select(f => f.Traducao));
+        Assert.Equal([1, 2, 3, 4], da.Order());
+        Assert.Equal([4], juntas);
+        Assert.Equal((237.21, 240.59), (frases[2].Inicio, frases[2].Fim));
+    }
+
+    [Fact]
+    public void DuasPalavrasSoltasQueALegendaEscreveJuntasViramUmaFala()
+    {
+        var (frases, _, _, _) = TraducaoLegenda.Aplicar(
+            [Legenda(289.62, 290.62, "Aqui onde?"), Legenda(290.75, 292.83, "Não vou dizer isso.")],
+            [Fala(290.43, 290.6, "Here?", "Aqui?"), Fala(290.81, 291, "Where?", "Onde?"), Fala(291.01, 292, "I'm not gonna say that.", "Não vou dizer isso.")]);
+
+        Assert.Equal(["Aqui onde?", "Não vou dizer isso."], frases.Select(f => f.Traducao));
+        Assert.Equal((290.43, 291), (frases[0].Inicio, frases[0].Fim));
+    }
+
+    [Fact]
     public void FraseDaLegendaSeDivideComAFalaAnteriorSemPar()
     {
         var (frases, da, _, juntas) = TraducaoLegenda.Aplicar(

@@ -668,6 +668,24 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Quino.", "Kino,", true)]
+    [InlineData("Está.", "Tá.", true)]
+    [InlineData("Pequeno.", "Kino,", false)]
+    [InlineData("Sempre.", "Senta.", false)]
+    [InlineData("", "Nada.", false)]
+    public void Mesmo_som_com_outra_escrita(string ouvido, string texto, bool esperado) =>
+        Assert.Equal(esperado, CriterioAvaliacao.MesmoSom(ouvido, texto));
+
+    [Fact]
+    public void Folga_poe_silencio_em_volta_da_fala()
+    {
+        var (amostras, taxa) = VozGerada.Ler(AvaliacaoDublagem.ComFolga(VozGerada.Escrever([.. Enumerable.Repeat((short)500, 1600)], 16000)));
+
+        Assert.Equal(1600 + 12800, amostras.Length);
+        Assert.Equal((0, 500, 500, 0), (amostras[(int)(0.3 * taxa) - 1], amostras[(int)(0.3 * taxa)], amostras[6399], amostras[6400]));
+    }
+
+    [Theory]
     [InlineData("Não sou curandeira", "Sou curandeira.", "nao")]
     [InlineData("Diz nossa aldeia precisa de carne.", "Nossa aldeia precisa de carne.", "diz")]
     [InlineData("Se eu estou criando uma distração.", "Eu tô criando uma... distração.", "se")]
@@ -675,6 +693,7 @@ public sealed class AvaliacaoDublagemTests : IDisposable
     [InlineData("A nossa.", "Nossa.", null)]
     [InlineData("É minhas ações?", "Minhas ações?", null)]
     [InlineData("Não sei.", "Não sei.", null)]
+    [InlineData("RKA4JL – Você vai esquartejar um urso sozinha?", "Você vai esquartejar um urso sozinha?", null)] // crédito que o Whisper inventa
     [InlineData("Não sou médica", "Sou curandeira.", null)]
     public void Palavra_a_mais_antes_da_fala_aparece(string ouvido, string texto, string? esperada) =>
         Assert.Equal(esperada, CriterioAvaliacao.PalavraAntes(ouvido, texto));
