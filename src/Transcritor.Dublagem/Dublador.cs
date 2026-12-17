@@ -94,8 +94,8 @@ internal sealed partial class Dublador(
 
             transcricao = transcricao with { Frases = NoSomDelas(transcricao.Frases, boca) };
             var frases = await TraduzirFaltantesAsync(transcricao, destino, progresso, cancellationToken).ConfigureAwait(false);
-            (frases, var daLegenda, var trocas) = await TraducaoDaLegendaAsync(pedido.Midia, info, destino, frases, pasta, cancellationToken).ConfigureAwait(false);
-            var unidades = await RevisarAsync(frases, falado, destino, cancellationToken, daLegenda, trocas).ConfigureAwait(false);
+            (frases, var daLegenda, var trocas, var juntas) = await TraducaoDaLegendaAsync(pedido.Midia, info, destino, frases, pasta, cancellationToken).ConfigureAwait(false);
+            var unidades = await RevisarAsync(frases, falado, destino, cancellationToken, daLegenda, trocas, juntas).ConfigureAwait(false);
             await DescarregarAsync(tradutor, cancellationToken).ConfigureAwait(false);
 
             // Canto (legenda com ♪) fica na voz original, como na dublagem profissional; só com o fundo separado, que é
@@ -1147,8 +1147,9 @@ internal sealed partial class Dublador(
         var mesmaPessoa = await MesmaPessoaAsync(midia, info, falado, textos, pasta, cancellationToken).ConfigureAwait(false);
         var (porFrase, agrupados) = Falantes.Agrupar(
             impressoes, duracoes, mesmaPessoa, Falantes.Ligacoes(trechos, mesmosPersonagens),
-            [.. Enumerable.Range(0, frases.Count).Where(k => k > 0 && unidades[frases[k][0]] is { OutraPessoa: true } u
-                && unidades[frases[k - 1][^1]].Frases[^1] == u.Frases[0] - 1)]);
+            [.. Enumerable.Range(0, frases.Count).Where(k => unidades[frases[k][0]].OutraPessoa && SegueAnterior(k))],
+            [.. Enumerable.Range(0, frases.Count).Where(k => unidades[frases[k][0]].MesmaPessoa && SegueAnterior(k))]);
+        bool SegueAnterior(int k) => k > 0 && unidades[frases[k - 1][^1]].Frases[^1] == unidades[frases[k][0]].Frases[0] - 1;
         // Referência da conversão de timbre: a fala mais longa de cada personagem entre 3 e 10 s da voz original.
         IReadOnlyList<Falante> lista = guardarVoz
             ? [.. agrupados.Select(f => f with
@@ -1791,7 +1792,7 @@ internal sealed partial class Dublador(
     /// </summary>
     internal async Task<List<Unidade>> RevisarAsync(
         IReadOnlyList<Frase> frases, string origem, string destino, CancellationToken cancellationToken, IReadOnlySet<int>? daLegenda = null,
-        IReadOnlySet<int>? trocas = null)
+        IReadOnlySet<int>? trocas = null, IReadOnlySet<int>? juntas = null)
     {
         var unidades = new List<Unidade>();
         for (var i = 0; i < frases.Count; i++)
@@ -1799,7 +1800,8 @@ internal sealed partial class Dublador(
             var f = frases[i];
             if (daLegenda?.Contains(i) == true)
             {
-                unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, RevisaoTraducao.ParaFala(f.Traducao!), null) { Palavras = f.Palavras, DaLegenda = true });
+                unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, RevisaoTraducao.ParaFala(
+                    _opcoes.Coloquial && destino == Idiomas.Portugues ? RevisaoTraducao.LegendaFalada(f.Traducao!) : f.Traducao!), null) { Palavras = f.Palavras, DaLegenda = true });
                 continue;
             }
 
@@ -1854,7 +1856,11 @@ internal sealed partial class Dublador(
             }
         }
 
-        return trocas is not { Count: > 0 } ? unidades : [.. unidades.Select(u => u with { OutraPessoa = trocas.Contains(u.Frases[0]) && u.Pedaco <= 1 })];
+        return trocas is not { Count: > 0 } && juntas is not { Count: > 0 } ? unidades : [.. unidades.Select(u => u with
+        {
+            OutraPessoa = trocas?.Contains(u.Frases[0]) == true && u.Pedaco <= 1,
+            MesmaPessoa = juntas?.Contains(u.Frases[0]) == true && u.Pedaco <= 1,
+        })];
     }
 
     /// <summary>
@@ -3800,6 +3806,9 @@ internal sealed partial class Dublador(
 
         /// <summary>O travessão da legenda diz que quem fala aqui não é quem disse a frase anterior.</summary>
         public bool OutraPessoa { get; init; }
+
+        /// <summary>A mesma legenda, sem travessão, diz que quem fala aqui é quem disse a frase anterior.</summary>
+        public bool MesmaPessoa { get; init; }
 
         public bool Encurtada { get; init; }
 

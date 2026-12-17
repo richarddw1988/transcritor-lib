@@ -42,14 +42,17 @@ internal static partial class TraducaoLegenda
     /// <param name="Texto">A frase.</param>
     /// <param name="OutraPessoa">A frase abre com travessão: é a fala de outra pessoa.</param>
     /// <param name="Troca">O travessão não é o primeiro da legenda: quem fala não é quem disse a frase anterior.</param>
-    internal sealed record Sentenca(double Inicio, double Fim, string Texto, bool OutraPessoa = false, bool Troca = false);
+    /// <param name="MesmaLegenda">A frase vem depois de outra na mesma legenda, sem travessão: é a mesma pessoa.</param>
+    internal sealed record Sentenca(
+        double Inicio, double Fim, string Texto, bool OutraPessoa = false, bool Troca = false, bool MesmaLegenda = false);
 
     /// <param name="Frases">As frases, com a tradução da legenda onde ela serve.</param>
     /// <param name="DaLegenda">Índices das frases com a tradução da legenda.</param>
     /// <param name="Trocas">Índices das frases ditas por outra pessoa que não a da frase anterior, pelo travessão.</param>
-    internal sealed record Resultado(IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda, IReadOnlySet<int> Trocas)
+    /// <param name="Juntas">Índices das frases ditas pela mesma pessoa que a anterior: dividem uma frase da legenda, ou a mesma legenda sem travessão.</param>
+    internal sealed record Resultado(IReadOnlyList<Frase> Frases, IReadOnlySet<int> DaLegenda, IReadOnlySet<int> Trocas, IReadOnlySet<int> Juntas)
     {
-        public static Resultado Sem(IReadOnlyList<Frase> frases) => new(frases, new HashSet<int>(), new HashSet<int>());
+        public static Resultado Sem(IReadOnlyList<Frase> frases) => new(frases, new HashSet<int>(), new HashSet<int>(), new HashSet<int>());
     }
 
     /// <summary>
@@ -66,6 +69,7 @@ internal static partial class TraducaoLegenda
         var saida = new List<Frase>();
         var daLegenda = new HashSet<int>();
         var trocas = new HashSet<int>();
+        var mesmas = new HashSet<int>();
         var casadas = 0;
         var seguinte = -1; // a frase da legenda logo depois da que casou com a fala anterior
         for (var i = 0; i < frases.Count; i++)
@@ -89,6 +93,11 @@ internal static partial class TraducaoLegenda
                 {
                     if (servem)
                     {
+                        if (x != juntas[0])
+                        {
+                            mesmas.Add(saida.Count);
+                        }
+
                         casadas++;
                         daLegenda.Add(saida.Count);
                     }
@@ -104,6 +113,10 @@ internal static partial class TraducaoLegenda
             if (par.Legenda == seguinte && sentencas[seguinte].Troca)
             {
                 trocas.Add(saida.Count);
+            }
+            else if (par.Legenda == seguinte && sentencas[seguinte].MesmaLegenda)
+            {
+                mesmas.Add(saida.Count);
             }
 
             seguinte = par.Legenda + par.Quantas;
@@ -138,7 +151,7 @@ internal static partial class TraducaoLegenda
             saida.Add(f);
         }
 
-        return casadas >= CoberturaMinima * frases.Count ? new(saida, daLegenda, trocas) : Resultado.Sem(frases);
+        return casadas >= CoberturaMinima * frases.Count ? new(saida, daLegenda, trocas, mesmas) : Resultado.Sem(frases);
     }
 
     /// <summary>
@@ -206,7 +219,9 @@ internal static partial class TraducaoLegenda
                 }
                 else
                 {
-                    saida.Add(new(t, fim, texto, nova, nova && t > item.Inicio));
+                    // A pergunta depois da fala interrompida pode ser do outro, como em Cortar.
+                    var mesma = !nova && t > item.Inicio && !(saida[^1].Texto.EndsWith('…') && texto.EndsWith('?'));
+                    saida.Add(new(t, fim, texto, nova, nova && t > item.Inicio, mesma));
                 }
 
                 t = fim;

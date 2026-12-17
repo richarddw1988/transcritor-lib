@@ -78,6 +78,28 @@ internal static partial class RevisaoTraducao
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
 
     /// <summary>
+    /// A legenda escrita no jeito falado, só com as trocas que não mudam o sentido: "estou" → "tô", "está" → "tá", "estava" → "tava",
+    /// "para" → "pra" e "eu o prendi" → "eu prendi ele". A IA que ouviu o Superman apontou oito falas da legenda que soam lidas;
+    /// as outras pedem reescrita, que o modelo já estragou antes.
+    /// </summary>
+    internal static string LegendaFalada(string texto) =>
+        PronomeAntes().Replace(
+            EstarOuPara().Replace(texto, m => (m.Value[0] is 'E' or 'P', m.Value.ToLowerInvariant()) switch
+            {
+                (var maiuscula, "estou") => maiuscula ? "Tô" : "tô",
+                (var maiuscula, "está") => maiuscula ? "Tá" : "tá",
+                (var maiuscula, "estava") => maiuscula ? "Tava" : "tava",
+                (var maiuscula, _) => maiuscula ? "Pra" : "pra",
+            }),
+            m => $"{m.Groups["quem"].Value} {m.Groups["verbo"].Value} {m.Groups["p"].Value switch { "o" => "ele", "a" => "ela", "os" => "eles", _ => "elas" }}");
+
+    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava)\b|\b[Pp]ara(?= \w)", RegexOptions.CultureInvariant)]
+    private static partial Regex EstarOuPara();
+
+    [GeneratedRegex(@"\b(?<quem>[Ee]u|[Vv]ocê|[Ee]l[ea]|[Aa] gente) (?<p>[oa]s?) (?<verbo>(?![mst]eu\b)\w{1,}(?:ei|ou|eu|iu|i))\b", RegexOptions.CultureInvariant)]
+    private static partial Regex PronomeAntes();
+
+    /// <summary>
     /// Abreviação que a voz lê errado, por extenso: no Superman, "Srta. Lane" saía "Sinteta Lane" e "dos EUA", "dos éua". Só as
     /// que são do português ("Dr." também é do inglês e fica); o ponto só fica quando também fecha a fala ("Sim, Sr.").
     /// </summary>

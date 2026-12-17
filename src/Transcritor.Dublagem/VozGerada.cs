@@ -63,8 +63,9 @@ internal static partial class VozGerada
             primeiro = FimDoRuido(amostras, energia, h, primeiro);
         }
 
+        var vogal = texto is not null && !ComecaComChiado().IsMatch(texto) && ComecaComVogal().IsMatch(texto) ? FimDoChiado(amostras, energia, h, primeiro) : primeiro;
         var margem = (int)(Margem * taxa);
-        var de = Math.Max(0, (primeiro * h) - margem);
+        var de = vogal > primeiro ? vogal * h : Math.Max(0, (primeiro * h) - margem); // a margem traria o chiado de volta
         var ate = Math.Min(amostras.Length, ((ultimo + 1) * h) + margem);
         return de == 0 && ate == amostras.Length ? wav : Escrever(amostras.AsSpan(de, ate - de), taxa);
     }
@@ -116,6 +117,43 @@ internal static partial class VozGerada
             return nivel <= -20 || (nivel <= -10 && diferenca >= 0.5 * som) ? volta : primeiro;
         }
     }
+
+    /// <summary>Duração mínima e máxima (segundos) do chiado colado na vogal (<see cref="FimDoChiado"/>).</summary>
+    internal const double ChiadoMinimo = 0.04, ChiadoMaximo = 0.2;
+
+    /// <summary>
+    /// Quadro em que a vogal começa, quando um chiado de "s" vem colado nela: "E eu destruí" saía "Se eu destruir" (Superman, 0:31),
+    /// com 0,1 s de som agudo antes do "e". Cada quadro do chiado tem a maior parte da energia no agudo (a diferença entre amostras
+    /// vizinhas passa a amostra), o que uma vogal nunca tem. Sem ele, <paramref name="primeiro"/>.
+    /// </summary>
+    private static int FimDoChiado(short[] amostras, double[] energia, int h, int primeiro)
+    {
+        var limiar = energia.Max() * Math.Pow(10, -LimiarSilencio / 10);
+        var fim = primeiro;
+        while (fim < energia.Length && (energia[fim] <= limiar || Agudo(fim)))
+        {
+            fim++;
+        }
+
+        var duracao = (fim - primeiro) * Quadro;
+        return fim < energia.Length && duracao is >= ChiadoMinimo - 1e-9 and <= ChiadoMaximo ? fim : primeiro;
+
+        bool Agudo(int q)
+        {
+            double diferenca = 0;
+            for (var i = Math.Max(1, q * h); i < (q + 1) * h; i++)
+            {
+                double d = amostras[i] - amostras[i - 1];
+                diferenca += d * d;
+            }
+
+            return diferenca / h >= 0.5 * energia[q];
+        }
+    }
+
+    /// <summary>Texto que começa com vogal que não chia ("Está" e "Isso" ficam fora em <see cref="ComecaComChiado"/>).</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\W*h?[aeiouáéíóúâêôãõà]", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ComecaComVogal();
 
     /// <summary>Texto que começa com som de "s", "x", "ch" ou "j" ("Está", "Sim", "Ele" não): o chiado solto pode ser dele.</summary>
     [System.Text.RegularExpressions.GeneratedRegex(@"^\W*(h?[eéê]?[sxz]|c[eéêiíh]|ç|j|g[eéêií]|p?s)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]

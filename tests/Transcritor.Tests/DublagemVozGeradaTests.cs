@@ -98,6 +98,25 @@ public sealed class DublagemVozGeradaTests
         Assert.Equal(1.5 + (2 * VozGerada.Margem), TrilhaVoz.Duracao(aparado), 2);
     }
 
+    [Theory]
+    [InlineData(0.1, "E eu destruí uns tanques.", true)] // Superman, 0:31: saía "Se eu destruir"
+    [InlineData(0.1, "Se eu destruir.", false)]
+    [InlineData(0.1, "Está tudo registrado.", false)]
+    [InlineData(0.02, "E eu destruí uns tanques.", false)]
+    [InlineData(0.3, "E eu destruí uns tanques.", false)] // longo demais para chiado
+    public void Chiado_colado_na_vogal_sai(double chiado, string texto, bool sai)
+    {
+        var agudo = new short[(int)(chiado * Taxa)];
+        for (var i = 0; i < agudo.Length; i++)
+        {
+            agudo[i] = (short)(2000 * Math.Sin(2 * Math.PI * 0.3 * i));
+        }
+
+        var wav = Juntar(VozGerada.Escrever(agudo, Taxa), Wav(0, 1, 0));
+
+        Assert.Equal(sai ? 1 : chiado + 1, TrilhaVoz.Duracao(VozGerada.Aparar(wav, texto)), 2);
+    }
+
     [Fact]
     public void Ataque_e_o_tempo_ate_a_voz_ser_ouvida()
     {

@@ -18,7 +18,7 @@ public class TraducaoLegendaTests
     [Fact]
     public void ALegendaViraATraducaoDaFalaQueElaCobre()
     {
-        var (frases, da, trocas) = TraducaoLegenda.Aplicar(
+        var (frases, da, trocas, _) = TraducaoLegenda.Aplicar(
             [Legenda(127.5, 130, "-Você sabe que é bobagem.", "-Eu sei?"), Legenda(130.2, 133, "Justo o governo da Borávia", "é que diz isso?")],
             [
                 Fala(127.6, 129.4, "Yes, but you know that's very silly.", "Sim, mas você sabe que isso é muito bobo."),
@@ -34,7 +34,7 @@ public class TraducaoLegendaTests
     [Fact]
     public void FraseComDuasPessoasECortadaOndeALegendaMudaDePessoa()
     {
-        var (frases, da, _) = TraducaoLegenda.Aplicar(
+        var (frases, da, _, _) = TraducaoLegenda.Aplicar(
             [Legenda(73.6, 76.5, "Voei com ele para o deserto e eu…"), Legenda(76.8, 78, "E você, o quê?")],
             [Fala(73.6, 77.5, "I flew him out to the desert and I... And you?", "Eu o levei de avião para o deserto e eu... E você?")]);
 
@@ -47,7 +47,7 @@ public class TraducaoLegendaTests
     [Fact]
     public void DuasFalasDividemAFraseDaLegendaNaVirgula()
     {
-        var (frases, da, _) = TraducaoLegenda.Aplicar(
+        var (frases, da, _, _) = TraducaoLegenda.Aplicar(
             [Legenda(62.4, 66, "Depois que eu impedi a guerra,", "fui falar com o Ghurkos.")],
             [Fala(62.5, 64.5, "After I stopped the war...", "Depois que parei a guerra..."), Fala(65.2, 66.2, "I went to see Ghurkos.", "Fui ver Ghurkos.")]);
 
@@ -68,9 +68,38 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void FalasDaMesmaLegendaSaoDaMesmaPessoa()
+    {
+        var (_, _, trocas, juntas) = TraducaoLegenda.Aplicar(
+            [Legenda(4.2, 7.3, "Kino,", "nossa aldeia precisa de carne."), Legenda(332.7, 334.5, "Supermerda? Qual é!"), Legenda(340, 342, "E eu… E você?")],
+            [
+                Fala(4.3, 4.8, "Kino.", "Kino."), Fala(5.5, 7.2, "Our village needs meat.", "Nossa aldeia precisa de carne."),
+                Fala(332.9, 333.6, "Super shit?", "Supermerda?"), Fala(333.7, 334.4, "Come on, Lois!", "Qual é, Lois!"),
+                Fala(340, 340.9, "And I...", "E eu..."), Fala(341, 342, "And you?", "E você?"),
+            ]);
+
+        Assert.Equal([1, 3], juntas.Order()); // "E você?" depois da fala interrompida pode ser do outro
+        Assert.Empty(trocas);
+    }
+
+    [Theory]
+    [InlineData(0.01, 1)] // "Supermerda?" vai para quem disse "Qual é!"
+    [InlineData(0.99, 0)] // voz claramente de mulher: fica como está
+    public void FalaCurtaDaMesmaLegendaHerdaAVoz(double mulher, int esperado)
+    {
+        static Impressao Voz(float a, float b, double inicio, double mulher) => new([a, b], 110, inicio, new(mulher, 1 - mulher, 0));
+        Impressao[] vozes = [Voz(0, 1, 0, 0.01), Voz(0.8f, 0.6f, 332, mulher), Voz(1, 0, 334, 0.01), Voz(1, 0, 340, 0.01)];
+        int[] rotulos = [0, 0, 1, 1];
+
+        Falantes.JuntarPelaLegenda(vozes, rotulos, [5, 0.7, 0.8, 3], [2]);
+
+        Assert.Equal([0, esperado, 1, 1], rotulos);
+    }
+
+    [Fact]
     public void FalaDoOutroNaMesmaLegendaNaoEntra()
     {
-        var (frases, _, _) = TraducaoLegenda.Aplicar(
+        var (frases, _, _, _) = TraducaoLegenda.Aplicar(
             [Legenda(352.6, 353.6, "É isso que faz"), Legenda(353.7, 355.5, "-diante de conflitos.", "-Não fiz nada.")],
             [Fala(353, 355.4, "No, this is what you do every time you're faced with conflict.", "Não, é isso que você faz toda vez que se depara com um conflito.")]);
 
@@ -82,7 +111,7 @@ public class TraducaoLegendaTests
     {
         Frase[] falas = [Fala(1, 2, "Where are you?", "Onde você está?"), Fala(3, 4, "Come here.", "Vem aqui."), Fala(5, 6, "Run!", "Corre!")];
 
-        var (frases, da, _) = TraducaoLegenda.Aplicar([Legenda(50, 52, "Onde você está?"), Legenda(53, 54, "Vem aqui.")], falas);
+        var (frases, da, _, _) = TraducaoLegenda.Aplicar([Legenda(50, 52, "Onde você está?"), Legenda(53, 54, "Vem aqui.")], falas);
 
         Assert.Same(falas, frases);
         Assert.Empty(da);

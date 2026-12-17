@@ -190,6 +190,16 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.Interrompida(texto, fracao));
 
     [Theory]
+    [InlineData("E eu o prendi num cacto.", "E eu prendi ele num cacto.")] // Superman, 1:18
+    [InlineData("Não estou fugindo dela.", "Não tô fugindo dela.")]
+    [InlineData("Está tudo registrado.", "Tá tudo registrado.")]
+    [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]
+    [InlineData("Ele o meu pai. Estamos aqui.", "Ele o meu pai. Estamos aqui.")]
+    [InlineData("Para!", "Para!")]
+    public void Legenda_no_jeito_falado_sem_mudar_o_sentido(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto));
+
+    [Theory]
     [InlineData("Srta. Lane.", "Senhorita Lane.")] // Superman, 0:02
     [InlineData("Ou algum oficial dos EUA antes", "Ou algum oficial dos Estados Unidos antes")] // Superman, 2:55
     [InlineData("Sim, Sr.", "Sim, Senhor.")]
