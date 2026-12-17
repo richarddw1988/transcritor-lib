@@ -15,7 +15,7 @@ namespace Transcritor.Dublagem;
 internal static partial class CriterioAvaliacao
 {
     /// <summary>Muda com qualquer limite abaixo; entra no identificador do resultado (o que foi calibrado).</summary>
-    internal const int Versao = 10;
+    internal const int Versao = 11;
 
     /// <summary>UTMOS (1 a 5) que vale 0 e que vale 10: nota = (UTMOS − 1) × 2,5; 8 = UTMOS 4,2.</summary>
     internal const double UtmosZero = 1, UtmosDez = 5;
@@ -160,6 +160,12 @@ internal static partial class CriterioAvaliacao
             {
                 fidelidade = Math.Min(fidelidade ?? PalavraAntesNota, PalavraAntesNota);
                 Grave($"som a mais antes da fala (ouvido: \"{antes}\")");
+            }
+
+            if (PalavraDepois(ouvidoTexto, fala.Texto) is { } depois)
+            {
+                fidelidade = Math.Min(fidelidade ?? PalavraAntesNota, PalavraAntesNota);
+                Grave($"som a mais depois da fala (ouvido: \"{depois}\")");
             }
 
             var vazadas = VazamentoReferencia(ouvidoTexto, fala.Texto);
@@ -494,14 +500,27 @@ internal static partial class CriterioAvaliacao
     /// </summary>
     internal static string? PalavraAntes(string ouvido, string texto)
     {
-        static List<string> Ditas(string t) => PalavrasSemAcento(string.Join(' ', t.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(w => Faladas.GetValueOrDefault(SemPontuacao().Replace(w, string.Empty).ToLowerInvariant(), w))));
         var (o, t) = (Ditas(ouvido), Ditas(texto));
         var sobra = o.Count - t.Count;
         return t.Count > 0 && sobra is 1 or 2 && o.Skip(sobra).SequenceEqual(t) && o.Take(sobra).Any(p => !AntesSemErro.Contains(p))
             ? string.Join(' ', o.Take(sobra))
             : null;
     }
+
+    /// <summary>
+    /// Uma ou duas palavras que a voz disse depois da fala inteira: "Tá." saiu "Tá, quem..." (Derry, 0:31) e "Não foram muitas...",
+    /// "Não foram muitas por" (Superman, 0:07). Em sete dublagens de 10 min, marca 3 falas, e as três estavam erradas.
+    /// </summary>
+    internal static string? PalavraDepois(string ouvido, string texto)
+    {
+        var (o, t) = (Ditas(ouvido), Ditas(texto));
+        var sobra = o.Count - t.Count;
+        return t.Count > 0 && sobra is 1 or 2 && o.Take(t.Count).SequenceEqual(t) ? string.Join(' ', o.Skip(t.Count)) : null;
+    }
+
+    /// <summary>Palavras sem acento, com a forma falada por extenso ("tá" → "está"), para comparar o ouvido com o texto.</summary>
+    private static List<string> Ditas(string texto) => PalavrasSemAcento(string.Join(' ', texto.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Select(w => Faladas.GetValueOrDefault(SemPontuacao().Replace(w, string.Empty).ToLowerInvariant(), w))));
 
     /// <summary>Letras mínimas de uma palavra da amostra para contar como vazamento ("do", "a" e "é" não contam).</summary>
     internal const int VazamentoLetras = 4;

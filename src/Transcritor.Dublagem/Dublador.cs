@@ -1801,7 +1801,7 @@ internal sealed partial class Dublador(
             if (daLegenda?.Contains(i) == true)
             {
                 unidades.Add(new Unidade([i], f.Inicio, f.Fim, f.Texto, RevisaoTraducao.ParaFala(
-                    _opcoes.Coloquial && destino == Idiomas.Portugues ? RevisaoTraducao.LegendaFalada(f.Traducao!) : f.Traducao!), null) { Palavras = f.Palavras, DaLegenda = true });
+                    _opcoes.Coloquial && destino == Idiomas.Portugues ? RevisaoTraducao.LegendaFalada(f.Traducao!, f.Texto) : f.Traducao!), null) { Palavras = f.Palavras, DaLegenda = true });
                 continue;
             }
 
@@ -2645,7 +2645,7 @@ internal sealed partial class Dublador(
             var porTempo = duracao / (tempo * (Curta(unidades[i]) ? _opcoes.AceleracaoMaxima : _opcoes.AceleracaoLimite));
             var porSilabas = ExcessoDeSilabas(unidades[i].Texto, duracao, tempo, _opcoes.SilabasPorSegundoMaximas, _opcoes.DesaceleracaoMaxima);
             var excesso = Math.Max(porTempo, porSilabas);
-            if (excesso > 1)
+            if (excesso > (unidades[i].DaLegenda ? FolgaDaLegenda : 1))
             {
                 unidades[i] = unidades[i] with
                 {
@@ -2660,6 +2660,12 @@ internal sealed partial class Dublador(
 
         return lista;
     }
+
+    /// <summary>
+    /// Excesso até o qual a fala da legenda fica inteira: por 1% a 6% a mais, "Não é, não!" virava "Não, não!", "Vamos, temos que
+    /// ir!", "Anda, vamos!" e "Principalmente comer.", "Foco em comer." (Derry, 2026-12-17).
+    /// </summary>
+    internal const double FolgaDaLegenda = 1.06;
 
     /// <summary>
     /// Quanto a fala passa de <paramref name="maximas"/> sílabas por segundo depois do encaixe (1 = no limite; 0 sem limite):
@@ -3092,6 +3098,7 @@ internal sealed partial class Dublador(
         RevisaoTraducao.PeloOriginal(original, curta) == curta && !RevisaoTraducao.TemTratamentoAbreviado(curta) &&
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
+        && !RevisaoTraducao.SoJuntou(completa, curta)
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)
         && !RevisaoTraducao.TemRepeticao(curta)
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)

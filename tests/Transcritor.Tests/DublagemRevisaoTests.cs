@@ -190,9 +190,29 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.Interrompida(texto, fracao));
 
     [Theory]
+    [InlineData("Ele vai levá-los", "It'll take you.", "Ele vai levar vocês")] // Derry, 9:45
+    [InlineData("Posso libertá-las mais rápido do que os últimos.", "I can deliver you quicker than the last ones.", "Posso libertar vocês mais rápido do que os últimos.")]
+    [InlineData("Nenhuma nação tem direito de invadi-lo.", "No nation has the right to invade it.", "Nenhuma nação tem direito de invadi-lo.")]
+    [InlineData("Quero vê-los quando sair.", "I want to see them when you leave.", "Quero vê-los quando sair.")]
+    public void Enclise_da_legenda_vira_voces_so_com_you_de_objeto(string texto, string original, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto, original));
+
+    [Fact]
+    public void Curta_que_so_junta_as_palavras_e_recusada() => Assert.False(Dublador.AceitarCurta("Why?", "Por quê?", "Porquê?"));
+
+    [Theory]
+    [InlineData("Tá, quem...", "Tá.", "quem")] // Derry, 0:31
+    [InlineData("Não foram muitas Por", "Não foram muitas...", "por")] // Superman, 0:07
+    [InlineData("Está tudo bem.", "Tá tudo bem.", null)]
+    [InlineData("Tudo bom, e você?", "Tudo bem.", null)]
+    public void Palavra_depois_da_fala_e_erro_da_voz(string ouvido, string texto, string? esperado) =>
+        Assert.Equal(esperado, CriterioAvaliacao.PalavraDepois(ouvido, texto));
+
+    [Theory]
     [InlineData("E eu o prendi num cacto.", "E eu prendi ele num cacto.")] // Superman, 1:18
     [InlineData("Não estou fugindo dela.", "Não tô fugindo dela.")]
     [InlineData("Está tudo registrado.", "Tá tudo registrado.")]
+    [InlineData("Isto é meu, não seu.", "Isso é meu, não seu.")]
     [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]
     [InlineData("Ele o meu pai. Estamos aqui.", "Ele o meu pai. Estamos aqui.")]
     [InlineData("Para!", "Para!")]

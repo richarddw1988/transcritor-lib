@@ -68,6 +68,22 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void FraseDaLegendaSeDivideComAFalaAnteriorSemPar()
+    {
+        var (frases, da, _, juntas) = TraducaoLegenda.Aplicar(
+            [Legenda(584.5, 585.6, "Não podem ir lá fora."), Legenda(587.4, 590.2, "Ele vai levá-los da pior maneira", "que possam imaginar.")],
+            [
+                Fala(584.5, 585.6, "Well, you can't go out there.", "Bem, você não pode sair para lá."),
+                Fala(585.7, 586.4, "It'll take you.", "Vai te levar."),
+                Fala(587.6, 589.5, "In the worst way that you could imagine.", "Da pior maneira que você possa imaginar."),
+            ]);
+
+        Assert.Equal(["Não podem ir lá fora.", "Ele vai levá-los", "da pior maneira que possam imaginar."], frases.Select(f => f.Traducao));
+        Assert.Equal([0, 1, 2], da.Order());
+        Assert.Equal([2], juntas);
+    }
+
+    [Fact]
     public void FalasDaMesmaLegendaSaoDaMesmaPessoa()
     {
         var (_, _, trocas, juntas) = TraducaoLegenda.Aplicar(

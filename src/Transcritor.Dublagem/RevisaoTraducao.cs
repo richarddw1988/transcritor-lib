@@ -79,21 +79,41 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// A legenda escrita no jeito falado, só com as trocas que não mudam o sentido: "estou" → "tô", "está" → "tá", "estava" → "tava",
-    /// "para" → "pra" e "eu o prendi" → "eu prendi ele". A IA que ouviu o Superman apontou oito falas da legenda que soam lidas;
+    /// "isto" → "isso", "para" → "pra" e "eu o prendi" → "eu prendi ele". A IA que ouviu o Superman apontou oito falas da legenda que soam lidas;
     /// as outras pedem reescrita, que o modelo já estragou antes.
     /// </summary>
-    internal static string LegendaFalada(string texto) =>
+    /// <param name="texto">O texto da legenda.</param>
+    /// <param name="original">
+    /// A fala em inglês: com "you" de objeto, "levá-los" vira "levar vocês" ("It'll take you."); sem ela, a ênclise fica.
+    /// </param>
+    internal static string LegendaFalada(string texto, string original = "") =>
         PronomeAntes().Replace(
-            EstarOuPara().Replace(texto, m => (m.Value[0] is 'E' or 'P', m.Value.ToLowerInvariant()) switch
+            EstarOuPara().Replace(VoceObjeto().IsMatch(original) ? Enclise().Replace(texto, ComVoce) : texto, m => (char.IsUpper(m.Value[0]), m.Value.ToLowerInvariant()) switch
             {
                 (var maiuscula, "estou") => maiuscula ? "Tô" : "tô",
                 (var maiuscula, "está") => maiuscula ? "Tá" : "tá",
                 (var maiuscula, "estava") => maiuscula ? "Tava" : "tava",
+                (var maiuscula, "isto") => maiuscula ? "Isso" : "isso",
                 (var maiuscula, _) => maiuscula ? "Pra" : "pra",
             }),
             m => $"{m.Groups["quem"].Value} {m.Groups["verbo"].Value} {m.Groups["p"].Value switch { "o" => "ele", "a" => "ela", "os" => "eles", _ => "elas" }}");
 
-    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava)\b|\b[Pp]ara(?= \w)", RegexOptions.CultureInvariant)]
+    private static string ComVoce(Match m) =>
+        $"{m.Groups["raiz"].Value}{m.Groups["v"].Value switch { "á" => "ar", "ê" => "er", _ => "ir" }} {(m.Groups["p"].Length == 2 ? "vocês" : "você")}";
+
+    [GeneratedRegex(@"\b(?<raiz>\w+)(?<v>[áêi])-l(?<p>[oa]s?)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Enclise();
+
+    [GeneratedRegex(
+        @"\b(?!(?:do|does|did|are|were|can|could|will|would|should|shall|may|might|must|have|had|if|when|that|what|how|why|where|who|and|but|or|as|than|because|so|like|don't|didn't|aren't|can't|won't|know|think|see)\b)[a-z]+ you(?=$|[.,!?]| (?:in|to|from|out|back|away|with|for|on|at|quicker|now|here|there|all|again)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VoceObjeto();
+
+    /// <summary>A versão curta só tirou o espaço ("Por quê?" → "Porquê?", no Derry): não encurta e fica errada.</summary>
+    internal static bool SoJuntou(string completa, string curta) =>
+        completa.Replace(" ", string.Empty, StringComparison.Ordinal).Equals(curta.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava|[Ii]sto)\b|\b[Pp]ara(?= \w)", RegexOptions.CultureInvariant)]
     private static partial Regex EstarOuPara();
 
     [GeneratedRegex(@"\b(?<quem>[Ee]u|[Vv]ocê|[Ee]l[ea]|[Aa] gente) (?<p>[oa]s?) (?<verbo>(?![mst]eu\b)\w{1,}(?:ei|ou|eu|iu|i))\b", RegexOptions.CultureInvariant)]

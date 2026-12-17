@@ -143,6 +143,16 @@ internal static partial class TraducaoLegenda
             if (Aceitar(f.Texto, automatica, Aparar(automatica, [.. partes.Select(s => s.Texto)]), Juntos(f.Inicio, f.Fim, partes[0].Inicio, partes[^1].Fim) >= MesmoMomento) is { } texto)
             {
                 casadas++;
+                if (i > 0 && !pares.ContainsKey(i - 1) && saida.Count > 0 && saida[^1] == frases[i - 1]
+                    && f.Inicio - frases[i - 1].Fim < PausaDividida && DividirComAnterior(frases[i - 1], f, texto) is { } divididas)
+                {
+                    casadas++;
+                    daLegenda.Add(saida.Count - 1);
+                    saida[^1] = saida[^1] with { Traducao = divididas.Antes };
+                    mesmas.Add(saida.Count);
+                    texto = divididas.Depois;
+                }
+
                 daLegenda.Add(saida.Count);
                 saida.Add(f with { Traducao = texto });
                 continue;
@@ -152,6 +162,32 @@ internal static partial class TraducaoLegenda
         }
 
         return casadas >= CoberturaMinima * frases.Count ? new(saida, daLegenda, trocas, mesmas) : Resultado.Sem(frases);
+    }
+
+    /// <summary>Pausa máxima (segundos) entre duas falas que dividem a mesma frase da legenda.</summary>
+    internal const double PausaDividida = 1.5;
+
+    /// <summary>
+    /// A frase da legenda dividida com a fala anterior, que ficou sem par: "Ele vai levá-los da pior maneira que possam imaginar." é
+    /// de "It'll take you." e "In the worst way that you could imagine." (Derry, 9:45), e saía "Ele vai te pegar." antes dela inteira. O
+    /// corte é onde cada lado mais se parece com a tradução automática da fala dele; nulo se a fala já casa melhor com a frase inteira.
+    /// </summary>
+    private static (string Antes, string Depois)? DividirComAnterior(Frase anterior, Frase fala, string legenda)
+    {
+        var (antes, depois) = (anterior.Traducao ?? string.Empty, fala.Traducao ?? string.Empty);
+        var palavras = legenda.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (palavras.Length < 5 || antes.Length == 0 || depois.Length == 0)
+        {
+            return null;
+        }
+
+        var melhor = Enumerable.Range(2, palavras.Length - 3)
+            .Select(k => (Antes: string.Join(' ', palavras.Take(k)), Depois: string.Join(' ', palavras.Skip(k))))
+            .Select(p => (p.Antes, p.Depois, A: Semelhanca(antes, p.Antes), D: Semelhanca(depois, p.Depois)))
+            .MaxBy(p => p.A + p.D);
+        return melhor.A >= SemelhancaLonga && melhor.D > Semelhanca(depois, legenda) && char.IsLower(melhor.Depois[0])
+            ? (melhor.Antes, melhor.Depois)
+            : null;
     }
 
     /// <summary>
