@@ -105,7 +105,7 @@ internal sealed partial class Dublador(
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             for (var i = 0; i < unidades.Count && destino == Idiomas.Portugues; i++)
             {
-                unidades[i] = unidades[i] with { Texto = RevisaoTraducao.Hesitacao(unidades[i].Original, unidades[i].Texto) };
+                unidades[i] = unidades[i] with { Texto = RevisaoTraducao.PeloOriginal(unidades[i].Original, RevisaoTraducao.Hesitacao(unidades[i].Original, unidades[i].Texto)) };
             }
 
             await IntencoesAsync(unidades, falado, cancellationToken).ConfigureAwait(false);
@@ -941,6 +941,7 @@ internal sealed partial class Dublador(
     /// abreviação ou muleta nova, com os nomes e termos da tradução e sem trocar negação ou pessoa.
     /// </summary>
     internal static bool AceitarNatural(string original, string traducao, string nova) =>
+        RevisaoTraducao.PeloOriginal(original, nova) == nova &&
         !string.IsNullOrWhiteSpace(nova)
         && nova.Trim().Length <= MaximoNatural(original, traducao)
         && nova.Trim().Length >= FaladaMinima * traducao.Trim().Length
@@ -3015,6 +3016,7 @@ internal sealed partial class Dublador(
     /// não vou dizer isso."), nem trazer jeito de texto escrito (<see cref="RevisaoTraducao.FormaEscritaNova"/>). É trava, não nota: a candidata que falha sai, por mais natural que seja.
     /// </summary>
     internal static bool AceitarCurta(string original, string completa, string curta, int? maximo = null) =>
+        RevisaoTraducao.PeloOriginal(original, curta) == curta &&
         !string.IsNullOrWhiteSpace(curta)
         && curta.Trim().Length < completa.Trim().Length
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)

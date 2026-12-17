@@ -240,6 +240,27 @@ public sealed class DublagemRevisaoTests
     }
 
     [Theory]
+    [InlineData("The western wood.", "A madeira ocidental.", "A floresta ocidental.")]
+    [InlineData("It's made of wood.", "É feito de madeira.", "É feito de madeira.")]
+    [InlineData("It doesn't like this.", "Não gosta disso.", "Ele não gosta disso.")]
+    [InlineData("It'll take you.", "Vai te pegar.", "Ele vai te pegar.")]
+    [InlineData("It'll take a while.", "Vai demorar um pouco.", "Vai demorar um pouco.")]
+    [InlineData("It wore the skin of a bull moose.", "Vestia pele de alce.", "Ele vestia pele de alce.")]
+    [InlineData("It likes the meat.", "Ele gosta da carne.", "Ele gosta da carne.")]
+    [InlineData("It's not safe.", "Não é seguro.", "Não é seguro.")]
+    [InlineData("It smells like fish.", "Cheira a peixe.", "Cheira a peixe.")]
+    public void Floresta_e_sujeito_do_bicho_vem_do_original(string original, string traducao, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.PeloOriginal(original, traducao));
+
+    [Fact]
+    public void Bom_de_quem_fala_concorda()
+    {
+        Assert.Equal("Não sou boa pra relacionamentos.", RevisaoTraducao.Generos("Não sou bom pra relacionamentos.", false, true));
+        Assert.Equal("Não sou bom nisso.", RevisaoTraducao.Generos("Não sou bom nisso.", false, false));
+        Assert.Equal("Tá bom, tô bom moço.", RevisaoTraducao.Generos("Tá bom, tô bom moço.", false, true));
+    }
+
+    [Theory]
     [InlineData("Um...", "Um...", "Hum...")]
     [InlineData("Uh, um...", "Uh, um...", "Hum...")]
     [InlineData("One.", "Um.", "Um.")]

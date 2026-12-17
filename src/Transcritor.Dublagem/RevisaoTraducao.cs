@@ -692,6 +692,36 @@ internal static partial class RevisaoTraducao
     private static partial Regex ArtigoNoLugarDoNome();
 
     /// <summary>
+    /// Dois erros do tradutor que o original denuncia sozinho, sem perguntar ao modelo (Derry, avaliação de 2026-12-17):
+    /// "The western wood." é a floresta, não a "madeira ocidental"; e "It doesn't like this." fala do monstro, então "Não gosta
+    /// disso." precisa do "Ele". Só com verbo de quem é vivo e a tradução começando pelo mesmo verbo: "It'll take a while." →
+    /// "Vai demorar um pouco." fica. Das 1.290 falas guardadas em dados/, só as do monstro e da floresta mudam.
+    /// </summary>
+    internal static string PeloOriginal(string original, string texto)
+    {
+        if (Floresta().IsMatch(original))
+        {
+            texto = Madeira().Replace(texto, m => (m.Value[0] == 'M' ? "F" : "f") + "loresta" + (m.Value.EndsWith('s') ? "s" : string.Empty));
+        }
+
+        return BichoNoOriginal().IsMatch(original) && VerboSemSujeito().IsMatch(texto)
+            ? "Ele " + char.ToLower(texto[0], CultureInfo.InvariantCulture) + texto[1..]
+            : texto;
+    }
+
+    [GeneratedRegex(@"\b(?:(?:north|south|east|west)(?:ern)? woods?|(?:in|into|through|roam(?:ed|s)?) the woods)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Floresta();
+
+    [GeneratedRegex(@"\bmadeiras?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Madeira();
+
+    [GeneratedRegex(@"^\s*It(?:(?:'ll| will| doesn't| does not| didn't| did not| won't| never| always| only) )?\s*(?:(?:likes?|liked|wants?|wanted|wears?|wore|eats?|ate|hunts?|hunted|hears?|heard|smells?|smelled|knows?|knew|kills?|killed)\b(?! like)|(?:takes?|took) (?:you|him|her|them|us|me)\s*[.!?]*\s*$)", RegexOptions.CultureInvariant)]
+    private static partial Regex BichoNoOriginal();
+
+    [GeneratedRegex(@"^(?:(?:não|nunca|sempre|só|já|vai|foi) )*(?:(?:te|me|nos|se|o|a|os|as) )?(?:gost|ador|quer|quis|vest|usa|com[eia]|caç|ouv|escut|cheir|farej|sent|sab|sou?b|conhec|mat[aoe]|lev|peg)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex VerboSemSujeito();
+
+    /// <summary>
     /// "Sozinho" de quem ouve ou de quem fala, pelo reflexivo do original: "You're gonna drag a bear back yourself?" dito
     /// a uma mulher é "sozinha". Só troca para o feminino; com os dois reflexivos, ou nenhum, fica como está.
     /// </summary>
@@ -772,12 +802,17 @@ internal static partial class RevisaoTraducao
 
         saida = Obrigado().Replace(saida, m => m.Groups[1].Value + "brigad" + (f ? "a" : "o") + m.Groups[2].Value);
         saida = DeQuemFala().Replace(saida, m => m.Groups[1].Value + m.Groups[2].Value + (f ? "a" : "o"));
+        // "I just told you I wasn't good at relationships." da Lois saía "não sou bom pra relacionamentos" (Superman, 6:25).
+        saida = f ? BomDeQuemFala().Replace(saida, "$1boa") : saida;
         return f && ouvinteFeminino ? NosDois().Replace(saida, "$1 duas") : saida;
     }
 
     /// <summary>"Nós dois" dito por uma mulher a outra é "nós duas" ("The two of us, then.", Derry, 0:26).</summary>
     [GeneratedRegex(@"\b(nós) dois\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NosDois();
+
+    [GeneratedRegex(@"\b((?:sou|tô|estou) (?:muito |tão |bem )?)bom\b(?= (?:em|n[oa]s?|com|pr[ao]s?|para|nisso)\b|\s*[.,!?]|\s*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BomDeQuemFala();
 
     private static bool Terminacao(string palavra) => palavra.EndsWith('a') || palavra.EndsWith("as", StringComparison.Ordinal);
 
