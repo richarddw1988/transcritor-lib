@@ -33,7 +33,17 @@ public sealed class DublagemRevisaoTests
         Assert.False(Dublador.AceitarCurta("You need me.", "Você precisa de mim.", "Vc me precisa.", 16));
         Assert.False(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Alim. a descartar"));
         Assert.True(Dublador.AceitarCurta("food getting dumped", "Alimentos sendo descartados", "Comida no lixo"));
+        Assert.False(Dublador.AceitarCurta( // Derry, 0:09: a voz leu "pelim para o peixe"
+            "You needed my help cleaning fish.", "Você precisou de ajuda para limpar o peixe!", "Precisou da minha ajuda p/ limpar o peixe!"));
     }
+
+    [Theory]
+    [InlineData("Pele negra como a noite.", "Pele negra, noite.", true)] // Derry, 6:38
+    [InlineData("Pele negra como a noite.", "Negra como a noite.", false)]
+    [InlineData("Pele negra como a noite.", "Pele bem negra.", false)]
+    [InlineData("Não sei como fazer isso.", "Não sei fazer isso.", false)]
+    public void Comparacao_sem_a_ligacao_e_recusada(string completa, string curta, bool partida) =>
+        Assert.Equal(partida, RevisaoTraducao.ComparacaoPartida(completa, curta));
 
     [Theory]
     [InlineData("She broke my phone.", "Ela quebrou meu celular.", "Ela quebrou.")]
@@ -180,6 +190,47 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, RevisaoTraducao.Interrompida(texto, fracao));
 
     [Theory]
+    [InlineData("Ele vai levá-los", "It'll take you.", "Ele vai levar vocês")] // Derry, 9:45
+    [InlineData("Posso libertá-las mais rápido do que os últimos.", "I can deliver you quicker than the last ones.", "Posso libertar vocês mais rápido do que os últimos.")]
+    [InlineData("Nenhuma nação tem direito de invadi-lo.", "No nation has the right to invade it.", "Nenhuma nação tem direito de invadi-lo.")]
+    [InlineData("Quero vê-los quando sair.", "I want to see them when you leave.", "Quero vê-los quando sair.")]
+    public void Enclise_da_legenda_vira_voces_so_com_you_de_objeto(string texto, string original, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto, original));
+
+    [Fact]
+    public void Curta_que_perde_o_sujeito_e_recusada()
+    {
+        const string original = "They sent me here as a baby to save my life.";
+        const string completa = "Meus pais me mandaram aqui quando bebê pra salvar minha vida.";
+        Assert.False(Dublador.AceitarCurta(original, completa, "Me trouxeram bebê pra salvar minha vida."));
+        Assert.True(Dublador.AceitarCurta(original, completa, "Meus pais me mandaram bebê pra salvar minha vida."));
+    }
+
+    [Fact]
+    public void Curta_que_so_junta_as_palavras_e_recusada() => Assert.False(Dublador.AceitarCurta("Why?", "Por quê?", "Porquê?"));
+
+    [Theory]
+    [InlineData("Tá, quem...", "Tá.", "quem")] // Derry, 0:31
+    [InlineData("Não foram muitas Por", "Não foram muitas...", "por")] // Superman, 0:07
+    [InlineData("Está tudo bem.", "Tá tudo bem.", null)]
+    [InlineData("Tudo bom, e você?", "Tudo bem.", null)]
+    public void Palavra_depois_da_fala_e_erro_da_voz(string ouvido, string texto, string? esperado) =>
+        Assert.Equal(esperado, CriterioAvaliacao.PalavraDepois(ouvido, texto));
+
+    [Theory]
+    [InlineData("E eu o prendi num cacto.", "E eu prendi ele num cacto.")] // Superman, 1:18
+    [InlineData("Não estou fugindo dela.", "Não tô fugindo dela.")]
+    [InlineData("Está tudo registrado.", "Tá tudo registrado.")]
+    [InlineData("Isto é meu, não seu.", "Isso é meu, não seu.")]
+    [InlineData("Voei com ele para o deserto e eu...", "Voei com ele pro deserto e eu...")]
+    [InlineData("Olha para as crianças, para a casa e para outra coisa.", "Olha pras crianças, pra casa e pra outra coisa.")]
+    [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]
+    [InlineData("Ele o meu pai. Estamos aqui.", "Ele o meu pai. Estamos aqui.")]
+    [InlineData("Para!", "Para!")]
+    public void Legenda_no_jeito_falado_sem_mudar_o_sentido(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto));
+
+    [Theory]
     [InlineData("Srta. Lane.", "Senhorita Lane.")] // Superman, 0:02
     [InlineData("Ou algum oficial dos EUA antes", "Ou algum oficial dos Estados Unidos antes")] // Superman, 2:55
     [InlineData("Sim, Sr.", "Sim, Senhor.")]
@@ -320,6 +371,10 @@ public sealed class DublagemRevisaoTests
         Assert.Equal("Logo o governo da Borávia tá dizendo isso?", RevisaoTraducao.ComLogo("O governo da Borávia tá dizendo isso?"));
         Assert.Equal("Logo Lex tá reclamando.", RevisaoTraducao.ComLogo("Lex tá reclamando."));
     }
+
+    [Fact]
+    public void Longa_nao_acrescenta_tambem() =>
+        Assert.False(Dublador.AceitarLonga("replacing one tyrannical regime with another.", "trocou um regime tirânico por outro.", "trocou um regime tirânico por outro também.", 5));
 
     [Fact]
     public void Longa_nao_desfaz_o_que_o_original_decide() =>

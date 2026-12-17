@@ -189,7 +189,7 @@ e separar a aprovação acústica da emocional. O `IDublador` registrado é o `D
      (`IMedidorVoz`, serviço `avaliador`);
    - gênero e timbre da voz (`IImpressaoVoz`, o ECAPA e o modelo de gênero do `dublador`);
    - o que a voz diz (`IMotorTranscricao`, o Whisper do Speaches) contra o texto que ela devia dizer (chrF);
-   - se o texto dublado tem o sentido do original (`IAdaptadorDublagem.ConferirSentidoAsync`, o gemma3:12b, só texto);
+   - se o texto dublado tem o sentido do original (`IAdaptadorDublagem.ConferirSentidoAsync`, o gemma3:12b, só texto; não passa por ela o texto da legenda em português, que traduz a cena e não a fala solta);
    - a emoção, só com um `IAvaliadorEmocao` validado. A lib não traz nenhum.
    Cada medida fica em cache pelo áudio e pelo texto.
 3. `CriterioAvaliacao` transforma as medidas em notas de 0 a 10 (só informativas) e nos problemas graves: naturalidade, entonação e intensidade (comparadas com

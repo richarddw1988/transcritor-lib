@@ -537,6 +537,15 @@ internal sealed class AvaliacaoDublagem(
                 // sentido perdido.
                 ate = FimDaFrase(falas, i);
                 var partes = falas.Skip(i).Take(ate - i).ToList();
+
+                // A legenda traduz a cena, não a fala solta: "Brevemente." para "A very small amount." e "Não estou fugindo
+                // dela." eram graves aqui. No Superman, 10 das 16 graves eram legenda certa que o modelo recusava.
+                if (partes.TrueForAll(f => f.DaLegenda))
+                {
+                    Array.Fill(saida, true, i, ate - i);
+                    continue;
+                }
+
                 var p = new PedidoSentido(
                     string.Join(' ', partes.Select(f => f.Original)), string.Join(' ', partes.Select(f => f.Texto)), origem, destino);
                 var chave = Hash($"{adaptador.Identificador}|sentido{VersaoSentido}|{p.Original}|{p.Texto}|{origem}|{destino}");

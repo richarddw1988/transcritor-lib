@@ -70,7 +70,7 @@ def main():
     for c in pedido["cenas"]:
         i, f = c["inicio"], c["fim"]
         for x in antes + depois:
-            if x["fim"] > i and x["inicio"] < f:
+            if x["fim"] > c["inicio"] and x["inicio"] < c["fim"]:
                 i, f = min(i, x["inicio"] - FOLGA), max(f, x["fim"] + FOLGA)
         cenas.append((max(0, i), f, c["contexto"]))
 
@@ -144,7 +144,7 @@ def main():
     print(f"{len(cenas)} cenas, {max(b for _, _, b in blocos.values()):.0f} s, em {saida}")
 
 
-ABERTURA = """Você é diretor de dublagem no Brasil, fala inglês fluente e entende de tradução automática e voz sintética. Estou criando um programa que dubla vídeos sozinho, do inglês para o português do Brasil. Preciso que você ouça dois áudios, diga o que ainda está errado na dublagem do programa e explique como corrigir.
+ABERTURA = """Você é diretor de dublagem no Brasil, fala inglês fluente e entende de tradução automática e voz sintética. Estou criando um programa que dubla vídeos sozinho, do inglês para o português do Brasil. Preciso que você ouça dois áudios, diga o que ainda está errado na dublagem do programa, como deveria soar e a causa provável.
 
 # Os arquivos
 
@@ -158,9 +158,9 @@ FECHO = """# Como o programa trabalha
 
 1. Reconhece a fala em inglês com o Whisper. Quando o vídeo tem legenda em inglês, usa a legenda para corrigir.
 2. Separa quem fala pela voz.
-3. Traduz com um modelo de linguagem local.
+3. Usa a legenda em português do vídeo como tradução. Sem legenda, traduz com um modelo de linguagem local.
 4. Encurta ou alonga a frase para caber no tempo do ator.
-5. Gera a voz em português imitando a voz do ator original e junta com o som de fundo.
+5. Gera a voz em português com uma voz criada pelo programa para cada personagem (pelo gênero e pela idade, não copiada do ator), seguindo a curva de tom, o volume e as pausas do ator, e junta com o som de fundo.
 6. Transcreve a própria dublagem e confere o resultado.
 
 Tudo roda em um computador com placa de vídeo de 12 GB. Não uso serviço pago.
@@ -169,18 +169,17 @@ Tudo roda em um computador com placa de vídeo de 12 GB. Não uso serviço pago.
 
 Primeiro confirme que você consegue ouvir: escreva as primeiras palavras do bloco 1 de cada áudio. Se não conseguir, diga isso e pare. Não responda só pelos mapas.
 
-**Parte 1. Dicas para o que continua errado.** Para cada ponto numerado da lista "O que continua errado":
+**Parte 1. O que continua errado.** Para cada ponto numerado da lista "O que continua errado":
 - ouça a fala nos dois áudios e diga se ela está mesmo errada no DEPOIS;
 - escreva como ela deveria ficar, natural no Brasil e com duração parecida com a do inglês;
-- diga em qual das 6 etapas o erro nasce;
-- explique como corrigir o tipo de erro, e não só esta frase: a regra, o pedido ao modelo ou a medida, com um exemplo pronto para eu testar;
-- diga que falas certas essa correção pode estragar e como eu testo.
+- diga a causa provável: em qual das 6 etapas o erro nasce e o que você ouviu que aponta para isso;
+- diga, em palavras simples, o que eu poderia melhorar para esse tipo de erro sumir.
 
-Se não souber resolver um ponto, escreva isso em vez de dar uma dica genérica.
+Não escreva código, expressão regular nem limite numérico: você não vê o programa, e a regra eu faço aqui. Se não souber a causa, escreva isso em vez de dar uma dica genérica.
 
 **Parte 2. Antes e depois.** Cada item de "O que mudou nesta rodada" melhorou, piorou ou não resolveu?
 
-**Parte 3. Erros novos.** Liste só os erros que você ouviu no DEPOIS e que não estão nas listas acima, com o tempo, a fala certa e a dica de correção.
+**Parte 3. Erros novos.** Liste só os erros que você ouviu no DEPOIS e que não estão nas listas acima, com o tempo, como a fala deveria soar e a causa provável.
 
 Separe o que você ouviu do que está supondo.
 """
