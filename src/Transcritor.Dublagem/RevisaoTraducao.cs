@@ -564,7 +564,8 @@ internal static partial class RevisaoTraducao
         }
 
         problemas.AddRange(depois.Except(antes).Select(p => $"pôs \"{p}\""));
-        // "A raiz, ele tava fumando." → "A raiz fumava." (Derry, 9:21): sem o "ele", quem faz a ação passa a ser a raiz.
+        // "A raiz, ele tava fumando." → "A raiz fumava." (Derry, 9:21): sem o "ele", quem faz a ação passa a ser a raiz;
+        // "A raiz que ele tava fumando." → "A raiz que fumava." é a mesma perda.
         if (TopicoAntesDoSujeito().Match(completa) is { Success: true } topico && !Palavras(curta).Contains(topico.Groups[1].Value.ToLowerInvariant()))
         {
             problemas.Add($"tirou \"{topico.Groups[1].Value}\" e trocou quem faz a ação");
@@ -699,7 +700,7 @@ internal static partial class RevisaoTraducao
     [GeneratedRegex(@"^((?:(?:não|sim|mas|e|bem|ah|então),? )?)(?:eu|vocês|eles|elas|nós(?! (?:dois|duas|três)\b)|você(?! (?:se|era|\p{L}*(?:ava|ia))\b)) (?=\p{L}+)(?!(?:e|ou|só|mesm[oa]s?|também|que|aqui|aí|com|sem|de|do|da|é|já|nunca|sempre|tod[oa]s)\b)(?!não[.!?…]*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PronomeDeQuemFala();
 
-    [GeneratedRegex(@"^\s*(?:[ao]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?|meus?|minhas?|seus?|suas?) [^,.!?]+, (eles?|elas?) \p{L}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*(?:[ao]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?|meus?|minhas?|seus?|suas?) [^,.!?]+(?:, | que )(eles?|elas?) \p{L}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TopicoAntesDoSujeito();
 
     /// <summary>

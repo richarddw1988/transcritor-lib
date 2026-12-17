@@ -67,6 +67,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("Where's the button?", "Onde está o botão?", "Onde o botão?")]
     [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Entrego mais rápido que os outros.")]
     [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "Raiz que ele fumava.")]
+    [InlineData("The root he was smoking.", "A raiz que ele tava fumando.", "A raiz que fumava.")]
     [InlineData("Are we really doing this?", "A gente tá mesmo fazendo isso?", "Estamos fazendo?")]
     [InlineData("took matters into your own hands and decided", "tomar as coisas nas próprias mãos e decidir", "assumiu e decidiu")]
     [InlineData("before you took matters into your own hands and decided", "antes de você tomar as coisas nas mãos e decidir", "assumiu e decidiu")]
