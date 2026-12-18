@@ -210,10 +210,22 @@ public sealed class DublagemRevisaoTests
     {
         Assert.False(Dublador.AceitarCurta("We were just hunting.", "Só estávamos caçando.", "Caçávamos."));
         Assert.False(RevisaoTraducao.PerdeuSo("Eu só... já tá tarde.", "Já é tarde."));
-        Assert.Equal("Só caçando.", RevisaoTraducao.Enxuta("Só estávamos caçando."));
+        Assert.Equal("Só távamos caçando.", RevisaoTraducao.Enxuta("Só estávamos caçando."));
         Assert.False(Dublador.AceitarLonga(
             "I can deliver you quicker than the last ones.", "Posso libertar vocês mais rápido do que os últimos.", "Posso libertar vocês bem mais rápido do que os últimos.", 3));
     }
+
+    [Theory]
+    [InlineData("Você precisa de mim.", null)] // Derry, 0:20
+    [InlineData("Você quer falar com ele?", "Quer falar com ele?")]
+    [InlineData("Eles disseram isso?", "Disseram isso?")]
+    [InlineData("Eles fizeram isso.", null)]
+    [InlineData("Eu não tô bravo.", "Não tô bravo.")]
+    [InlineData("mas eu questionaria isso.", null)] // Superman, 4:51
+    [InlineData("Eu sabia que isso nunca funcionaria.", null)]
+    [InlineData("Só tava olhando.", null)]
+    [InlineData("Onde está o botão?", "Cadê o botão?")]
+    public void Enxuta_so_tira_o_que_o_verbo_ja_diz(string texto, string? esperado) => Assert.Equal(esperado, RevisaoTraducao.Enxuta(texto));
 
     [Fact]
     public void Curta_que_so_junta_as_palavras_e_recusada() => Assert.False(Dublador.AceitarCurta("Why?", "Por quê?", "Porquê?"));
@@ -421,7 +433,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("Eu não tô bravo.", "Não tô bravo.")]
     [InlineData("Eu fiz.", "Fiz.")]
     [InlineData("Onde tá o botão?", "Cadê o botão?")]
-    [InlineData("Bem, você não pode sair.", "Bem, não pode sair.")]
+    [InlineData("Bem, você não pode sair.", null)]
     [InlineData("Eles disseram isso?", "Disseram isso?")]
     [InlineData("Ele não tá bravo.", null)]
     [InlineData("Eu só... já tá tarde.", null)]
