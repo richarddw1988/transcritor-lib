@@ -241,14 +241,14 @@ internal static partial class TraducaoLegenda
 
     /// <summary>
     /// A mesma palavra dita de novo logo depois ("Eat. Eat. eat.") tem a mesma tradução: traduzida sozinha, a repetição sem legenda
-    /// saía "Come! Come! comer." (Derry, 8:43). Vale só para a fala de uma palavra sem legenda, até <see cref="PausaRepetida"/>
+    /// saía "Come! Come! comer." (Derry, 8:43). Vale só para a fala de uma palavra sem legenda, até <see cref="PausaPalavraRepetida"/>
     /// depois da anterior com a mesma palavra.
     /// </summary>
     private static void RepetirPalavra(List<Frase> saida, HashSet<int> daLegenda)
     {
         for (var k = 1; k < saida.Count; k++)
         {
-            if (!daLegenda.Contains(k) && saida[k].Inicio - saida[k - 1].Fim < PausaRepetida
+            if (!daLegenda.Contains(k) && saida[k].Inicio - saida[k - 1].Fim < PausaPalavraRepetida
                 && RevisaoTraducao.PalavraRepetida(saida[k - 1].Texto, saida[k - 1].Traducao, saida[k].Texto, saida[k].Traducao) is { } igual)
             {
                 saida[k] = saida[k] with { Traducao = igual };
@@ -258,6 +258,14 @@ internal static partial class TraducaoLegenda
 
     /// <summary>Pausa máxima (segundos) entre a palavra solta e a fala que a repete.</summary>
     internal const double PausaRepetida = 0.5;
+
+    /// <summary>
+    /// Pausa máxima (segundos) entre a palavra e a mesma palavra repetida sozinha, que fica com a mesma tradução
+    /// (<see cref="RevisaoTraducao.PalavraRepetida"/>). Com 0,5 s o "eat." do Derry (8:43) ficava de fora: o tempo da fala
+    /// anterior, posto no som dela, deixava 0,85 s entre as duas, e a tradução sozinha dava "comer.". Nas 29 transcrições
+    /// de dados/, 18 repetições de uma palavra entre 0,5 e 1,5 s, todas a mesma palavra dita de novo ("Mom? / Mom!", "No. / No.").
+    /// </summary>
+    internal const double PausaPalavraRepetida = 1.2;
 
     /// <summary>
     /// "No." + "No, it's just a thing..." numa fala só, quando a legenda diz "Não" uma vez: a palavra solta tem 0,1 s, saía com a voz

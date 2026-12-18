@@ -79,6 +79,16 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void PalavraRepetidaComAFalaAnteriorPostaNoSomDela() // Derry, 8:43: "Eat." em 522,77–522,85, "eat." em 523,7
+    {
+        var (frases, _, _, _) = TraducaoLegenda.Aplicar(
+            [Legenda(522.6, 523.1, "Come!")],
+            [Fala(522.77, 522.85, "Eat.", "Coma."), Fala(523.7, 523.9, "eat.", "comer.")]);
+
+        Assert.Equal(["Come!", "come."], frases.Select(f => f.Traducao));
+    }
+
+    [Fact]
     public void VirgulaDaPropriaFalaNaoJuntaAAnterior() // Mortal Kombat 2, 58:50
     {
         var (frases, _, _, _) = TraducaoLegenda.Aplicar(
