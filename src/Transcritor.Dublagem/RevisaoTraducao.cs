@@ -78,6 +78,32 @@ internal static partial class RevisaoTraducao
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
 
     /// <summary>
+    /// A tradução da palavra anterior para a mesma palavra dita de novo ("Eat." "Come!" e depois "eat." → "come."), ou nulo se não
+    /// é a mesma palavra sozinha nas duas falas. O começo segue a fala (minúscula na continuação) e a pontuação é a dela.
+    /// </summary>
+    internal static string? PalavraRepetida(string originalAntes, string? traducaoAntes, string original, string? traducao)
+    {
+        if (Palavras(original) is not [var dita] || Palavras(originalAntes) is not [var antes]
+            || !string.Equals(antes, dita, StringComparison.OrdinalIgnoreCase) || traducaoAntes is not { Length: > 0 } t || Palavras(t) is not [_])
+        {
+            return null;
+        }
+
+        var palavra = t.TrimEnd('.', '!', '?', ',', '…').Trim();
+        if (palavra.Length == 0)
+        {
+            return null;
+        }
+
+        if (char.IsLower(original.TrimStart()[0]))
+        {
+            palavra = char.ToLowerInvariant(palavra[0]) + palavra[1..];
+        }
+
+        return palavra + (traducao?.TrimEnd() is { Length: > 0 } x && ".!?,…".Contains(x[^1], StringComparison.Ordinal) ? x[^1].ToString() : ".");
+    }
+
+    /// <summary>
     /// Só "estou" → "tô", "está" → "tá" e "estava" → "tava" (<see cref="LegendaFalada"/>), para a fala que o modelo traduziu: "Nada
     /// está errado." logo depois de "Não tô bravo." (Superman, 5:58).
     /// </summary>

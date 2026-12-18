@@ -248,18 +248,10 @@ internal static partial class TraducaoLegenda
     {
         for (var k = 1; k < saida.Count; k++)
         {
-            if (!daLegenda.Contains(k) && RevisaoTraducao.Palavras(saida[k].Texto) is [var dita]
-                && RevisaoTraducao.Palavras(saida[k - 1].Texto) is [var antes] && string.Equals(antes, dita, StringComparison.OrdinalIgnoreCase)
-                && saida[k].Inicio - saida[k - 1].Fim < PausaRepetida
-                && saida[k - 1].Traducao is { Length: > 0 } t && RevisaoTraducao.Palavras(t) is [_])
+            if (!daLegenda.Contains(k) && saida[k].Inicio - saida[k - 1].Fim < PausaRepetida
+                && RevisaoTraducao.PalavraRepetida(saida[k - 1].Texto, saida[k - 1].Traducao, saida[k].Texto, saida[k].Traducao) is { } igual)
             {
-                var palavra = t.TrimEnd('.', '!', '?', ',', '…').Trim();
-                if (char.IsLower(saida[k].Texto.TrimStart()[0]))
-                {
-                    palavra = char.ToLowerInvariant(palavra[0]) + palavra[1..];
-                }
-
-                saida[k] = saida[k] with { Traducao = palavra + (saida[k].Traducao?.TrimEnd() is { Length: > 0 } x && ".!?,…".Contains(x[^1], StringComparison.Ordinal) ? x[^1].ToString() : ".") };
+                saida[k] = saida[k] with { Traducao = igual };
             }
         }
     }

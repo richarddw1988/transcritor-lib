@@ -131,6 +131,13 @@ internal sealed partial class Dublador(
                 }
 
                 unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, u.Texto) };
+
+                // A palavra repetida que o modelo do jeito falado traduziu de novo sozinha ("Come! comer.", Derry 8:43) volta a ser a mesma.
+                if (u.Inicio - antes.Fim < TraducaoLegenda.PausaRepetida
+                    && RevisaoTraducao.PalavraRepetida(antes.Original, antes.Texto, u.Original, unidades[i].Texto) is { } igual)
+                {
+                    unidades[i] = unidades[i] with { Texto = igual };
+                }
             }
 
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
