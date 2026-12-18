@@ -126,6 +126,7 @@ internal static partial class RevisaoTraducao
             });
         }
 
+        texto = Imperativo().Replace(texto, m => m.Groups["p"].Value + ImperativosFalados[m.Groups["v"].Value]);
         return EmUm().Replace(
             FuturoDeLegenda().Replace(
                 Futuro().Replace(
@@ -134,6 +135,22 @@ internal static partial class RevisaoTraducao
                 m => $"vai {(m.Groups["p"].Success ? m.Groups["p"].Value + " " : string.Empty)}{(m.Groups["v"].Value switch { "fa" => "fazer", "di" => "dizer", "tra" => "trazer", var v => v + "r" })}"),
             m => m.Value[0] == 'E' ? "Num" : "num");
     }
+
+    /// <summary>
+    /// Imperativo escrito no começo da frase e solto ("Pare, é... o quê?", "Espere.", "Coma!") vira o falado ("Para", "Espera",
+    /// "Come"): nas legendas de 5 títulos de fora (malcolm, Mortal Kombat 2, sorveteiro, céu, truque) aparece 29 vezes, a
+    /// maior parte "Espere", "Escute" e "Pare". "Entre" e "Sente" ficam fora, por serem também preposição e verbo sentir.
+    /// </summary>
+    private static readonly Dictionary<string, string> ImperativosFalados = new(StringComparer.Ordinal)
+    {
+        ["Pare"] = "Para", ["Espere"] = "Espera", ["Escute"] = "Escuta", ["Olhe"] = "Olha", ["Fique"] = "Fica", ["Deixe"] = "Deixa",
+        ["Pegue"] = "Pega", ["Tente"] = "Tenta", ["Levante"] = "Levanta", ["Volte"] = "Volta", ["Segure"] = "Segura",
+        ["Solte"] = "Solta", ["Largue"] = "Larga", ["Acorde"] = "Acorda", ["Ande"] = "Anda", ["Coma"] = "Come", ["Corra"] = "Corre",
+        ["Abra"] = "Abre", ["Saia"] = "Sai", ["Beba"] = "Bebe", ["Desça"] = "Desce", ["Suba"] = "Sobe",
+    };
+
+    [GeneratedRegex(@"(?<p>^|[.!?…]\s+|^-\s*)(?<v>Pare|Espere|Escute|Olhe|Fique|Deixe|Pegue|Tente|Levante|Volte|Segure|Solte|Largue|Acorde|Ande|Coma|Corra|Abra|Saia|Beba|Desça|Suba)(?=\s*[,.!…]|\s*$)", RegexOptions.CultureInvariant)]
+    private static partial Regex Imperativo();
 
     [GeneratedRegex(@"\b(?:will|won't|shall|gonna|going to)\b|'ll\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FuturoNoOriginal();
@@ -925,7 +942,7 @@ internal static partial class RevisaoTraducao
         // "Come on, Lois!" reclama, não apressa; sem o nome ("Come on!") pode ser qualquer um dos dois, e fica.
         if (VaComNome().IsMatch(original))
         {
-            texto = VaNoComeco().Replace(texto, "Qual é");
+            texto = VaComNomeRepetido().Replace(VaNoComeco().Replace(texto, "Qual é"), string.Empty);
         }
 
         // "Consigo" não diz "com você" no Brasil: "entrevistas imaginárias consigo?"
@@ -959,6 +976,10 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"^\s*[Cc]ome on, (?:\p{Lu}\p{Ll}+|man|mate|dude)\s*[.!]*\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex VaComNome();
+
+    /// <summary>O "vamos" repetido no fim ("Vamos, Clark, vamos." → "Qual é, Clark, vamos.", Superman 5:44): sai junto.</summary>
+    [GeneratedRegex(@",\s*(?:anda|vai|vamos lá|vamos)(?=\s*[.!]*\s*$)", RegexOptions.CultureInvariant)]
+    private static partial Regex VaComNomeRepetido();
 
     [GeneratedRegex(@"^(?:Anda|Vai|Vamos lá|Vamos)(?=,)", RegexOptions.CultureInvariant)]
     private static partial Regex VaNoComeco();

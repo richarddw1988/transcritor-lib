@@ -256,6 +256,11 @@ public sealed class DublagemRevisaoTests
     [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]
     [InlineData("Ele o meu pai. Estamos aqui.", "Ele o meu pai. Estamos aqui.")]
     [InlineData("Para!", "Para!")]
+    [InlineData("Pare, é... o quê?", "Para, é... o quê?")] // Superman, 2:23
+    [InlineData("Espere. Escute o que eu digo.", "Espera. Escute o que eu digo.")]
+    [InlineData("Coma! Coma tudo.", "Come! Coma tudo.")]
+    [InlineData("Entre.", "Entre.")]
+    [InlineData("Não pare.", "Não pare.")]
     public void Legenda_no_jeito_falado_sem_mudar_o_sentido(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto));
     [Theory]
@@ -352,6 +357,7 @@ public sealed class DublagemRevisaoTests
     [InlineData("It's made of wood.", "É feito de madeira.", "É feito de madeira.")]
     [InlineData("That's mine, not yours.", "Esse é meu, não é seu.", "Isso é meu, não é seu.")]
     [InlineData("Come on, Lois!", "Vai, Lois!", "Qual é, Lois!")]
+    [InlineData("Come on, Clark.", "Vamos, Clark, vamos.", "Qual é, Clark.")] // Superman, 5:44
     [InlineData("Come on, we gotta go.", "Vamos, temos que ir.", "Vamos, temos que ir.")]
     [InlineData("Come on!", "Anda!", "Anda!")]
     [InlineData("imaginary interviews with yourself?", "entrevistas imaginárias consigo?", "entrevistas imaginárias com você mesmo?")]

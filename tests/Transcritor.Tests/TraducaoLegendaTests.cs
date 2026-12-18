@@ -59,10 +59,10 @@ public class TraducaoLegendaTests
     public void PalavraColadaNaFraseDaLegendaEUmaFalaSo()
     {
         var (frases, da, _, _) = TraducaoLegenda.Aplicar(
-            [Legenda(88.2, 89.9, "Então, vamos.")],
+            [Legenda(88.2, 89.64, "Tá. Então, vamos.")],
             [Fala(88.42, 88.72, "Right.", "Certo."), Fala(88.97, 89.52, "Come on then.", "Então, vamos lá.")]);
 
-        Assert.Equal(["Então, vamos."], frases.Select(f => f.Traducao));
+        Assert.Equal(["Tá. Então, vamos."], frases.Select(f => f.Traducao));
         Assert.Equal((88.42, 89.52), (frases[0].Inicio, frases[0].Fim));
         Assert.Equal([0], da);
     }

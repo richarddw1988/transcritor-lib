@@ -111,13 +111,20 @@ internal static partial class TraducaoLegenda
                     && RevisaoTraducao.Palavras(textos[0]!).Count == 1 && RevisaoTraducao.Palavras(juntas[0].Texto).Count <= 2)
                 {
                     // "Right. Come on then." para "Então, vamos.": a palavra gerada sozinha saía partida e solta da outra (Derry, 1:28).
+                    // A frase curta logo antes na legenda, sem fala, é a da palavra da frente: "Tá. Então, vamos.".
+                    var k = par.Legenda - 1;
+                    var frente = k >= 0 && !pares.Values.Any(p => k >= p.Legenda && k < p.Legenda + p.Quantas)
+                        && sentencas[k] is var antes && RevisaoTraducao.Palavras(antes.Texto).Count <= 2
+                        && antes.Fim >= juntas[0].Inicio - FrenteSemFala && antes.Inicio <= juntas[0].Fim
+                        ? Aspas().Replace(antes.Texto, string.Empty).Trim() + " "
+                        : string.Empty;
                     casadas += 2;
                     daLegenda.Add(saida.Count);
                     saida.Add(juntas[1] with
                     {
                         Inicio = juntas[0].Inicio,
                         Texto = $"{juntas[0].Texto} {juntas[1].Texto}",
-                        Traducao = $"{textos[0]} {textos[1]}",
+                        Traducao = $"{frente}{textos[0]} {textos[1]}",
                         Palavras = [.. juntas[0].Palavras, .. juntas[1].Palavras],
                     });
                     i++;
@@ -227,6 +234,9 @@ internal static partial class TraducaoLegenda
     /// tempos da transcrição: "Right." e "Come on then." têm 0,25 s entre elas (Derry, 1:28).
     /// </summary>
     internal const double PausaColada = 0.3;
+
+    /// <summary>Distância (segundos) até a palavra da frente para a frase curta sem fala da legenda ser dela ("Tá." de "Tá. Então, vamos.").</summary>
+    internal const double FrenteSemFala = 0.5;
 
     /// <summary>Pausa máxima (segundos) entre a palavra solta e a fala que a repete.</summary>
     internal const double PausaRepetida = 0.5;

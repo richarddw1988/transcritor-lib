@@ -30,7 +30,7 @@ for f in glob.glob('dados/treinos/deteccao/risada/sdh/*.srt'):
 for f in glob.glob((sys.argv[1] if len(sys.argv)>1 else 'dados/testes/sentido/legendas_prova')+'/*.srt'): PT[re.sub(r'\d$','',os.path.basename(f)[:-4])]+=falas(f)
 print({k:len(v) for k,v in EN.items()},{k:len(v) for k,v in PT.items()})
 ING='Floresta IssoEMeu VaComNome VoceMesmo VouEmbora GerundioSolto RespostaComDo'.split()
-POR='FuturoDeLegenda Futuro Murmurio GerundioPronome SoFazendo OndeEsta Enclise PronomeAntes'.split()
+POR='FuturoDeLegenda Futuro Murmurio GerundioPronome SoFazendo OndeEsta Enclise PronomeAntes Imperativo'.split()
 for nomes,C in((ING,EN),(POR,PT)):
     for n in nomes:
         if n not in R: print('??',n); continue
