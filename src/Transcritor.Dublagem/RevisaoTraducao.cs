@@ -163,6 +163,12 @@ internal static partial class RevisaoTraducao
     [GeneratedRegex(@"^\s*[Hh]u?m+\?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex Murmurio();
 
+    /// <summary>"Hm?", "Hmm.", "Huh?", "Mm-hmm.", "Uh-huh.": fala sem palavra, que vale em qualquer língua.</summary>
+    internal static bool SoMurmurio(string original) => MurmurioOriginal().IsMatch(original);
+
+    [GeneratedRegex(@"^\s*(?:h?u?m+(?:-?h?m+)?|huh|uh-?huh)[?!.…]*\s*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex MurmurioOriginal();
+
     [GeneratedRegex(@"(?<=\s)(?<verbo>\w+ndo)-(?<p>me|te|se|nos)\b", RegexOptions.CultureInvariant)]
     private static partial Regex GerundioPronome();
 

@@ -291,6 +291,13 @@ public sealed class OpcoesDublagem
     public bool ManterCanto { get; set; } = true;
 
     /// <summary>
+    /// Com <see cref="ManterSomSemFala"/> e o fundo separado, o murmúrio sem palavra do ator ("Hm?", "Huh?", "Mm-hmm.")
+    /// não é dublado e fica o som dele: a voz gerada dizia "Uhã?" no lugar de "Hã?" (Superman, 3:55), e esses sons
+    /// valem em qualquer língua.
+    /// </summary>
+    public bool ManterMurmurio { get; set; } = true;
+
+    /// <summary>
     /// Com o fundo separado, põe a voz dublada no volume da voz original (a mistura menos o fundo, nas palavras), para a
     /// voz ficar acima do fundo como no original. No Malcolm a voz dublada saía 10 dB acima da original e 30 dB acima do
     /// fundo (original 15, dublagem profissional 17): "como se estivesse sendo gravado no microfone".
