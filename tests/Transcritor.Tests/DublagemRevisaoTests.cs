@@ -257,12 +257,23 @@ public sealed class DublagemRevisaoTests
     [InlineData("Ele o meu pai. Estamos aqui.", "Ele o meu pai. Estamos aqui.")]
     [InlineData("Para!", "Para!")]
     [InlineData("Pare, é... o quê?", "Para, é... o quê?")] // Superman, 2:23
-    [InlineData("Espere. Escute o que eu digo.", "Espera. Escute o que eu digo.")]
-    [InlineData("Coma! Coma tudo.", "Come! Coma tudo.")]
+    [InlineData("Espere. Escute o que eu digo.", "Espera. Escuta o que eu digo.")]
+    [InlineData("Coma! Coma tudo.", "Come! Come tudo.")]
     [InlineData("Entre.", "Entre.")]
+    [InlineData("Coma tudo.", "Come tudo.")] // Derry, 8:57
+    [InlineData("Pare de gritar.", "Para de gritar.")]
+    [InlineData("Coma Lisa.", "Coma Lisa.")]
     [InlineData("Não pare.", "Não pare.")]
     public void Legenda_no_jeito_falado_sem_mudar_o_sentido(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto));
+    [Theory]
+    [InlineData("Nada está errado.", "Nada tá errado.")] // Superman, 5:58
+    [InlineData("Eu estou aqui. Ele estava lá.", "Eu tô aqui. Ele tava lá.")]
+    [InlineData("Está bem.", "Tá bem.")]
+    [InlineData("Isto é para você.", "Isto é para você.")]
+    public void Estar_da_traducao_sai_no_jeito_falado(string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.EstarFalado(texto));
+
     [Theory]
     [InlineData("Hmm?", true)]
     [InlineData("Huh?", true)]

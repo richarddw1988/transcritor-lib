@@ -68,6 +68,17 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void PalavraRepetidaSemLegendaTemAMesmaTraducao() // Derry, 8:43
+    {
+        var (frases, _, _, _) = TraducaoLegenda.Aplicar(
+            [Legenda(522.75, 523.45, "Come!"), Legenda(526.9, 528.1, "Precisamos de mais lenha.")],
+            [Fala(522.77, 523.4, "Eat.", "Coma."), Fala(523.7, 524.1, "eat.", "comer."), Fala(527, 528, "We need more firewood.", "Precisamos de mais lenha."),
+                Fala(530, 531, "eat.", "comer.")]);
+
+        Assert.Equal(["Come!", "come.", "Precisamos de mais lenha.", "comer."], frases.Select(f => f.Traducao));
+    }
+
+    [Fact]
     public void VirgulaDaPropriaFalaNaoJuntaAAnterior() // Mortal Kombat 2, 58:50
     {
         var (frases, _, _, _) = TraducaoLegenda.Aplicar(
