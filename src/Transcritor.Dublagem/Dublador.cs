@@ -3095,7 +3095,7 @@ internal sealed partial class Dublador(
                     .ConfigureAwait(false);
                 if (escolhida is not null)
                 {
-                    unidades[i] = u with { Texto = escolhida, Encurtada = true, Completa = u.Texto };
+                    unidades[i] = u with { Texto = Falada(escolhida), Encurtada = true, Completa = u.Texto };
                     aceitas.Add(i);
                 }
 
@@ -3135,11 +3135,15 @@ internal sealed partial class Dublador(
 
             if (boa)
             {
-                unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };
+                unidades[i] = u with { Texto = Falada(curta), Encurtada = true, Completa = u.Texto };
                 aceitas.Add(i);
             }
 
             Registrar(boa);
+
+            // A versão curta do modelo volta ao "está" que o jeito falado tinha tirado ("Não tem nada errado." → "Nada está
+            // errado.", Superman 5:58).
+            string Falada(string texto) => Idiomas.Normalizar(destino) == Idiomas.Portugues ? RevisaoTraducao.EstarFalado(texto) : texto;
 
             void Registrar(bool aceita)
             {
