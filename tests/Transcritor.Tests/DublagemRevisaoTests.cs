@@ -263,7 +263,9 @@ public sealed class DublagemRevisaoTests
     [InlineData("Coma tudo.", "Come tudo.")] // Derry, 8:57
     [InlineData("Pare de gritar.", "Para de gritar.")]
     [InlineData("Coma Lisa.", "Coma Lisa.")]
-    [InlineData("Não pare.", "Não pare.")]
+    [InlineData("Não pare.", "Não para.")]
+    [InlineData("Não deixe que a carne esfrie.", "Não deixa que a carne esfrie.")] // Derry, 8:28
+    [InlineData("Eu não pare.", "Eu não pare.")]
     public void Legenda_no_jeito_falado_sem_mudar_o_sentido(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto));
     [Theory]

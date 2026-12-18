@@ -166,6 +166,8 @@ internal static partial class RevisaoTraducao
         }
 
         texto = Imperativo().Replace(texto, m => m.Groups["p"].Value + ImperativosFalados[m.Groups["v"].Value]);
+        texto = ImperativoNegativo().Replace(texto, m =>
+            m.Groups["p"].Value + ImperativosFalados[char.ToUpperInvariant(m.Groups["v"].Value[0]) + m.Groups["v"].Value[1..]].ToLowerInvariant());
         return EmUm().Replace(
             FuturoDeLegenda().Replace(
                 Futuro().Replace(
@@ -190,6 +192,13 @@ internal static partial class RevisaoTraducao
 
     [GeneratedRegex(@"(?<p>^|[.!?…]\s+|^-\s*)(?<v>Pare|Espere|Escute|Olhe|Fique|Deixe|Pegue|Tente|Levante|Volte|Segure|Solte|Largue|Acorde|Ande|Coma|Corra|Abra|Saia|Beba|Desça|Suba)(?=\s*[,.!…]|\s*$|\s+\p{Ll})", RegexOptions.CultureInvariant)]
     private static partial Regex Imperativo();
+
+    /// <summary>
+    /// O mesmo com "Não" na frente ("Não deixe que a carne esfrie." → "Não deixa que a carne esfrie.", Derry 8:28): 3 vezes nas
+    /// legendas de prova e nas dos dois títulos medidos ("Não fique nervoso.", "Não saia sem ela, tá?"), todas no registro falado.
+    /// </summary>
+    [GeneratedRegex(@"(?<p>(?:^|[.!?…]\s+|^-\s*)Não\s+)(?<v>pare|espere|escute|olhe|fique|deixe|pegue|tente|levante|volte|segure|solte|largue|acorde|ande|coma|corra|abra|saia|beba|desça|suba)(?=\s*[,.!…]|\s*$|\s+\p{Ll})", RegexOptions.CultureInvariant)]
+    private static partial Regex ImperativoNegativo();
 
     [GeneratedRegex(@"\b(?:will|won't|shall|gonna|going to)\b|'ll\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FuturoNoOriginal();
