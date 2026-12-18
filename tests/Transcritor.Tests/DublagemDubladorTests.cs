@@ -821,7 +821,7 @@ public sealed class DublagemDubladorTests : IDisposable
     public async Task Fala_que_nao_cabe_e_encurtada_mantendo_os_termos_e_acelerada_no_resto()
     {
         // 90 caracteres = 6 s naturais para a boca de ~2,9 s: excesso de 6 / (2,9 × 1,3) ≈ 1,6 (só encurta o que não cabe nem a 1,3×).
-        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string longa = "Abre o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(_ => "Abra o settings.json e use o Claude Sonnet no MCP.");
         var (dublador, voz, ffmpeg) = Criar(adaptador);
 
@@ -844,7 +844,7 @@ public sealed class DublagemDubladorTests : IDisposable
     public async Task Versao_curta_recusada_e_pedida_de_novo_dizendo_o_que_foi_recusado()
     {
         // Malcolm, 2:06: "Posso te retornar depois, sabia?" (muleta nova) era recusada e a completa saía cortada no fim.
-        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string longa = "Abre o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(p => p.Recusada is null
             ? "Abra o settings.json e use o Claude Sonnet no MCP, sabia?"
             : "Abra o settings.json e use o Claude Sonnet no MCP.");
@@ -865,7 +865,7 @@ public sealed class DublagemDubladorTests : IDisposable
     {
         // Malcolm, 0:16: "What are you looking at?" / "Que que você tá olhando?" virou "O que você vê?" (outro verbo). As
         // regras sem modelo aceitavam; agora o adaptador confere o sentido, a lib recusa e pede de novo.
-        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string longa = "Abre o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         const string trocada = "Feche o settings.json e use o Claude Sonnet no MCP.";
         const string boa = "Abra o settings.json e use o Claude Sonnet no MCP.";
         var adaptador = new FakeAdaptador(p => p.Recusada is null ? trocada : boa, sentido: p => p.Curta != trocada);
@@ -887,7 +887,7 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Versao_curta_recusada_duas_vezes_pelo_sentido_fica_a_completa()
     {
-        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string longa = "Abre o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(_ => "Feche o settings.json e use o Claude Sonnet no MCP.", sentido: _ => false);
         var (dublador, _, _) = Criar(adaptador);
 
@@ -1022,7 +1022,7 @@ public sealed class DublagemDubladorTests : IDisposable
             null,
             CancellationToken.None);
 
-        Assert.Equal(["Oi, Dewey.", "Oi, Kelly.", "Como está a escola?", "Tá pronto."], r.Falas.Select(f => f.Texto));
+        Assert.Equal(["Oi, Dewey.", "Oi, Kelly.", "Como tá a escola?", "Tá pronto."], r.Falas.Select(f => f.Texto));
         Assert.Equal(2, adaptador.Falados.Count);
         Assert.Equal(["Hey, Dewey.", "Hi, Kelly.", "How's school?"], adaptador.Falados[0].Originais);
     }
@@ -1368,8 +1368,8 @@ public sealed class DublagemDubladorTests : IDisposable
     [Fact]
     public async Task Versao_curta_sem_os_termos_tecnicos_e_recusada()
     {
-        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
-        var adaptador = new FakeAdaptador(_ => "Abra o arquivo e escolha o modelo.");
+        const string longa = "Abre o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        var adaptador = new FakeAdaptador(_ => "Abre o arquivo e escolha o modelo.");
         var (dublador, _, _) = Criar(adaptador);
 
         var r = await dublador.DublarAsync(Pedido(F(1, 3.8, "Open the settings.json file and choose the Claude Sonnet model for the MCP server now.", longa), F(4, 6, "Done.", "Pronto.")), null, CancellationToken.None);
@@ -2564,7 +2564,7 @@ public sealed class DublagemDubladorTests : IDisposable
     public async Task Correcao_do_avaliador_chega_na_voz_com_outra_semente_e_a_emocao_e_sem_encurtar()
     {
         // 2ª tentativa da avaliação automática: a 1ª fala foi reprovada (emoção errada) e a encurtada perdeu o sentido.
-        const string longa = "Abra o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
+        const string longa = "Abre o arquivo settings.json e escolha o modelo Claude Sonnet para usar no servidor MCP agora.";
         var adaptador = new FakeAdaptador(_ => "Abra o settings.json e use o Sonnet.");
         var (dublador, voz, _) = Criar(adaptador);
         var pedido = Pedido(

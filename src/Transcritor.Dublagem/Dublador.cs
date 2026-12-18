@@ -131,6 +131,13 @@ internal sealed partial class Dublador(
                 }
 
                 unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, u.Texto) };
+
+                // A palavra repetida que o modelo do jeito falado traduziu de novo sozinha ("Come! comer.", Derry 8:43) volta a ser a mesma.
+                if (u.Inicio - antes.Fim < TraducaoLegenda.PausaRepetida
+                    && RevisaoTraducao.PalavraRepetida(antes.Original, antes.Texto, u.Original, unidades[i].Texto) is { } igual)
+                {
+                    unidades[i] = unidades[i] with { Texto = igual };
+                }
             }
 
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
@@ -911,7 +918,7 @@ internal sealed partial class Dublador(
                 }
 
                 // O jeito falado às vezes desfaz o conserto.
-                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k]), u.Original) : finais[k] };
+                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.EstarFalado(RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k]), u.Original)) : finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
@@ -3088,7 +3095,7 @@ internal sealed partial class Dublador(
                     .ConfigureAwait(false);
                 if (escolhida is not null)
                 {
-                    unidades[i] = u with { Texto = escolhida, Encurtada = true, Completa = u.Texto };
+                    unidades[i] = u with { Texto = Falada(escolhida), Encurtada = true, Completa = u.Texto };
                     aceitas.Add(i);
                 }
 
@@ -3128,11 +3135,15 @@ internal sealed partial class Dublador(
 
             if (boa)
             {
-                unidades[i] = u with { Texto = curta, Encurtada = true, Completa = u.Texto };
+                unidades[i] = u with { Texto = Falada(curta), Encurtada = true, Completa = u.Texto };
                 aceitas.Add(i);
             }
 
             Registrar(boa);
+
+            // A versão curta do modelo volta ao "está" que o jeito falado tinha tirado ("Não tem nada errado." → "Nada está
+            // errado.", Superman 5:58).
+            string Falada(string texto) => Idiomas.Normalizar(destino) == Idiomas.Portugues ? RevisaoTraducao.EstarFalado(texto) : texto;
 
             void Registrar(bool aceita)
             {

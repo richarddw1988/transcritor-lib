@@ -78,6 +78,45 @@ internal static partial class RevisaoTraducao
             .Select(p => p.Trim('_')).Where(p => p.Length > 0));
 
     /// <summary>
+    /// A tradução da palavra anterior para a mesma palavra dita de novo ("Eat." "Come!" e depois "eat." → "come."), ou nulo se não
+    /// é a mesma palavra sozinha nas duas falas. O começo segue a fala (minúscula na continuação) e a pontuação é a dela.
+    /// </summary>
+    internal static string? PalavraRepetida(string originalAntes, string? traducaoAntes, string original, string? traducao)
+    {
+        if (Palavras(original) is not [var dita] || Palavras(originalAntes) is not [var antes]
+            || !string.Equals(antes, dita, StringComparison.OrdinalIgnoreCase) || traducaoAntes is not { Length: > 0 } t || Palavras(t) is not [_])
+        {
+            return null;
+        }
+
+        var palavra = t.TrimEnd('.', '!', '?', ',', '…').Trim();
+        if (palavra.Length == 0)
+        {
+            return null;
+        }
+
+        if (char.IsLower(original.TrimStart()[0]))
+        {
+            palavra = char.ToLowerInvariant(palavra[0]) + palavra[1..];
+        }
+
+        return palavra + (traducao?.TrimEnd() is { Length: > 0 } x && ".!?,…".Contains(x[^1], StringComparison.Ordinal) ? x[^1].ToString() : ".");
+    }
+
+    /// <summary>
+    /// Só "estou" → "tô", "está" → "tá" e "estava" → "tava" (<see cref="LegendaFalada"/>), para a fala que o modelo traduziu: "Nada
+    /// está errado." logo depois de "Não tô bravo." (Superman, 5:58).
+    /// </summary>
+    internal static string EstarFalado(string texto) =>
+        EstarOuPara().Replace(texto, m => m.Value.ToLowerInvariant() switch
+        {
+            "estou" => char.IsUpper(m.Value[0]) ? "Tô" : "tô",
+            "está" => char.IsUpper(m.Value[0]) ? "Tá" : "tá",
+            "estava" => char.IsUpper(m.Value[0]) ? "Tava" : "tava",
+            _ => m.Value,
+        });
+
+    /// <summary>
     /// A legenda escrita no jeito falado, só com as trocas que não mudam o sentido: "estou" → "tô", "está" → "tá", "estava" → "tava",
     /// "isto" → "isso", "para" → "pra" ("para o" → "pro") e "eu o prendi" → "eu prendi ele". A IA que ouviu o Superman apontou oito falas da legenda que soam lidas;
     /// as outras pedem reescrita, que o modelo já estragou antes.
@@ -127,6 +166,8 @@ internal static partial class RevisaoTraducao
         }
 
         texto = Imperativo().Replace(texto, m => m.Groups["p"].Value + ImperativosFalados[m.Groups["v"].Value]);
+        texto = ImperativoNegativo().Replace(texto, m =>
+            m.Groups["p"].Value + ImperativosFalados[char.ToUpperInvariant(m.Groups["v"].Value[0]) + m.Groups["v"].Value[1..]].ToLowerInvariant());
         return EmUm().Replace(
             FuturoDeLegenda().Replace(
                 Futuro().Replace(
@@ -137,7 +178,7 @@ internal static partial class RevisaoTraducao
     }
 
     /// <summary>
-    /// Imperativo escrito no começo da frase e solto ("Pare, é... o quê?", "Espere.", "Coma!") vira o falado ("Para", "Espera",
+    /// Imperativo escrito no começo da frase, solto ou seguido do resto ("Pare, é... o quê?", "Espere.", "Coma tudo.") vira o falado ("Para", "Espera",
     /// "Come"): nas legendas de 5 títulos de fora (malcolm, Mortal Kombat 2, sorveteiro, céu, truque) aparece 29 vezes, a
     /// maior parte "Espere", "Escute" e "Pare". "Entre" e "Sente" ficam fora, por serem também preposição e verbo sentir.
     /// </summary>
@@ -149,8 +190,15 @@ internal static partial class RevisaoTraducao
         ["Abra"] = "Abre", ["Saia"] = "Sai", ["Beba"] = "Bebe", ["Desça"] = "Desce", ["Suba"] = "Sobe",
     };
 
-    [GeneratedRegex(@"(?<p>^|[.!?…]\s+|^-\s*)(?<v>Pare|Espere|Escute|Olhe|Fique|Deixe|Pegue|Tente|Levante|Volte|Segure|Solte|Largue|Acorde|Ande|Coma|Corra|Abra|Saia|Beba|Desça|Suba)(?=\s*[,.!…]|\s*$)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<p>^|[.!?…]\s+|^-\s*)(?<v>Pare|Espere|Escute|Olhe|Fique|Deixe|Pegue|Tente|Levante|Volte|Segure|Solte|Largue|Acorde|Ande|Coma|Corra|Abra|Saia|Beba|Desça|Suba)(?=\s*[,.!…]|\s*$|\s+\p{Ll})", RegexOptions.CultureInvariant)]
     private static partial Regex Imperativo();
+
+    /// <summary>
+    /// O mesmo com "Não" na frente ("Não deixe que a carne esfrie." → "Não deixa que a carne esfrie.", Derry 8:28): 3 vezes nas
+    /// legendas de prova e nas dos dois títulos medidos ("Não fique nervoso.", "Não saia sem ela, tá?"), todas no registro falado.
+    /// </summary>
+    [GeneratedRegex(@"(?<p>(?:^|[.!?…]\s+|^-\s*)Não\s+)(?<v>pare|espere|escute|olhe|fique|deixe|pegue|tente|levante|volte|segure|solte|largue|acorde|ande|coma|corra|abra|saia|beba|desça|suba)(?=\s*[,.!…]|\s*$|\s+\p{Ll})", RegexOptions.CultureInvariant)]
+    private static partial Regex ImperativoNegativo();
 
     [GeneratedRegex(@"\b(?:will|won't|shall|gonna|going to)\b|'ll\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FuturoNoOriginal();
@@ -221,7 +269,7 @@ internal static partial class RevisaoTraducao
     internal static bool SoJuntou(string completa, string curta) =>
         completa.Replace(" ", string.Empty, StringComparison.Ordinal).Equals(curta.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava|[Ii]sto)\b|\b[Pp]ara(?: (?:os?|as?)\b)?(?= \w)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:[Ee]stou|[Ee]stá|[Ee]stava|[Ii]sto)\b|\b(?:para|Para(?! (?:de|com)\b))(?: (?:os?|as?)\b)?(?= \w)", RegexOptions.CultureInvariant)]
     private static partial Regex EstarOuPara();
 
     [GeneratedRegex(@"\b(?<quem>[Ee]u|[Vv]ocê|[Ee]l[ea]|[Aa] gente) (?<p>[oa]s?) (?<verbo>(?![mst]eu\b)\w{1,}(?:ei|ou|eu|iu|i))\b", RegexOptions.CultureInvariant)]
