@@ -922,15 +922,28 @@ internal static partial class RevisaoTraducao
 
     /// <summary>
     /// A fala sem o que se pode calar sem mexer no resto: o pronome de quem fala, que o verbo já diz ("Eu não tô bravo." →
-    /// "Não tô bravo."), "onde está o" → "cadê o" e "só estávamos caçando" → "só caçando". Na fala curta o modelo troca a palavra que importa: no Superman
+    /// "Não tô bravo."), "onde está o" → "cadê o" e "só estávamos caçando" → "só távamos caçando". Na fala curta o modelo troca a palavra que importa: no Superman
     /// (2026-12-16) deu "Não raivo.", "Feito." ("Eu fiz.") e "Onde o botão?". "Ele", "ela" e "a gente" ficam (e "você" em "você tava"), porque o verbo não os
-    /// distingue de "eu". Nula quando não há nada a tirar.
+    /// distingue de "eu". "Você", "vocês", "eles" e "elas" só saem da pergunta ("Você quer falar com ele?" → "Quer falar com ele?"): na
+    /// afirmação o verbo sozinho não diz quem ("Precisa de mim.", "Só caçando." e "mas questionaria isso." soavam secos na
+    /// avaliação de fora do Derry e do Superman, 2026-12-18). Pelo mesmo motivo "eu" fica antes do imperfeito e do
+    /// condicional ("Eu sabia", "eu questionaria"), que são iguais para "ele". Nas 34 versões enxutas guardadas em
+    /// <c>dados/</c>, 10 passam a ficar completas e 24 continuam iguais. Nula quando não há nada a tirar.
     /// </summary>
     internal static string? Enxuta(string texto)
     {
         var nova = OndeEsta().Replace(texto.Trim(), m => m.Groups[1].Value == "O" ? "Cadê" : "cadê");
-        nova = PronomeDeQuemFala().Replace(nova, "$1");
-        nova = SoFazendo().Replace(nova, "$1 $2");
+        var pergunta = nova.TrimEnd('.', '!', '…', ' ').EndsWith('?');
+        nova = PronomeDeQuemFala().Replace(nova, m => !pergunta && m.Groups["p"].Value.ToLowerInvariant() is "você" or "vocês" or "eles" or "elas"
+            ? m.Value : m.Groups[1].Value);
+        nova = SoFazendo().Replace(nova, m => m.Groups[1].Value + " " + m.Groups["v"].Value switch
+        {
+            "estou" => "tô",
+            "estava" => "tava",
+            "estávamos" => "távamos",
+            "estamos" => "tamos",
+            var v => v,
+        } + " " + m.Groups[2].Value);
         if (nova == texto.Trim())
         {
             return null;
@@ -939,13 +952,13 @@ internal static partial class RevisaoTraducao
         return char.IsUpper(texto.Trim()[0]) ? char.ToUpperInvariant(nova[0]) + nova[1..] : nova;
     }
 
-    [GeneratedRegex(@"^([Ss]ó) (?:estou|tô|estava|tava|estávamos|távamos|estamos) (\p{L}+ndo)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([Ss]ó) (?<v>estou|tô|estava|tava|estávamos|távamos|estamos) (\p{L}+ndo)\b", RegexOptions.CultureInvariant)]
     private static partial Regex SoFazendo();
 
     [GeneratedRegex(@"\b([Oo])nde (?:é que )?(?:está|tá)(?= (?:[ao]s?|meu|minha|seu|sua)\b)", RegexOptions.CultureInvariant)]
     private static partial Regex OndeEsta();
 
-    [GeneratedRegex(@"^((?:(?:não|sim|mas|e|bem|ah|então),? )?)(?:eu|vocês|eles|elas|nós(?! (?:dois|duas|três)\b)|você(?! (?:se|era|\p{L}*(?:ava|ia))\b)) (?=\p{L}+)(?!(?:e|ou|só|mesm[oa]s?|também|que|aqui|aí|com|sem|de|do|da|é|já|nunca|sempre|tod[oa]s)\b)(?!não[.!?…]*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^((?:(?:não|sim|mas|e|bem|ah|então),? )?)(?<p>eu(?! (?:era|\p{L}*(?:ava|ia))\b)|vocês|eles|elas|nós(?! (?:dois|duas|três)\b)|você(?! (?:se|era|\p{L}*(?:ava|ia))\b)) (?=\p{L}+)(?!(?:e|ou|só|mesm[oa]s?|também|que|aqui|aí|com|sem|de|do|da|é|já|nunca|sempre|tod[oa]s)\b)(?!não[.!?…]*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PronomeDeQuemFala();
 
     [GeneratedRegex(@"^\s*(?:[ao]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?|meus?|minhas?|seus?|suas?) [^,.!?]+(?:, | que )(eles?|elas?) \p{L}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
