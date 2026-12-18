@@ -124,7 +124,7 @@ internal sealed partial class Dublador(
                     continue;
                 }
 
-                unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, RevisaoTraducao.ComparativoConcorda(antes.Texto, u.Texto)) };
+                unidades[i] = u with { Texto = RevisaoTraducao.RespostaCurta(antes.Original, u.Original, u.Texto) };
             }
 
             unidades = await DividirLongasAsync(unidades, falado, destino, progresso, cancellationToken, boca).ConfigureAwait(false);
@@ -241,6 +241,14 @@ internal sealed partial class Dublador(
             var risadas = await RisadasAsync(risadasOriginais, unidades, referencias, falantes?.Rotulos, medidasFalas, vozes, destino, cancellationToken)
                 .ConfigureAwait(false);
             var proximaRisada = 0;
+            for (var i = 0; i + 1 < unidades.Count; i++)
+            {
+                if (unidades[i + 1].Inicio - unidades[i].Fim < TraducaoLegenda.PausaColada)
+                {
+                    vozes[i] = VozGerada.EncurtarChiadoFinal(vozes[i]);
+                }
+            }
+
             EncaixarNaBoca(unidades, vozes, boca);
             IReadOnlyList<Encaixe> Encaixar() => EncaixeTempo.Calcular(
                 unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i])) { Falante = falantes?.Rotulos[i] }).ToList(), info.Duracao, _opcoes);
@@ -888,11 +896,6 @@ internal sealed partial class Dublador(
                     continue;
                 }
 
-                if (RevisaoTraducao.PerdeuLogo(u.Texto, finais[k]))
-                {
-                    finais[k] = u.Texto;
-                }
-
                 if (_opcoes.RevisarNaturalidade && finais[k] != u.Texto && !NaoLiteral(u.Intencao)
                     && await adaptador.PreferirAsync(new PedidoPreferir(u.Original, finais[k], u.Texto, destino), cancellationToken).ConfigureAwait(false)
                         < 1 - PreferenciaClara)
@@ -901,8 +904,8 @@ internal sealed partial class Dublador(
                     finais[k] = u.Texto;
                 }
 
-                // O jeito falado trocava "os últimos" por "os outros" depois do conserto (Derry, 9:51).
-                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k])) : finais[k] };
+                // O jeito falado às vezes desfaz o conserto.
+                unidades[cena[k]] = u with { Texto = destino == Idiomas.Portugues ? RevisaoTraducao.FalaEscrita(RevisaoTraducao.PeloOriginal(u.Original, finais[k]), u.Original) : finais[k] };
             }
 
             progresso?.Report(new(EtapaProcessamento.AdaptandoTraducao, Math.Round((c + 1) * 100.0 / cenas.Count, 1)));
@@ -1855,13 +1858,6 @@ internal sealed partial class Dublador(
                 {
                     texto = string.Empty; // sem tradução a fala fica sem dublagem, melhor que a voz ler a resposta do modelo
                 }
-            }
-
-            if (tradutor is not null && destino == Idiomas.Portugues && RevisaoTraducao.SemDeTodos(f.Texto) is { } semTodos
-                && await tradutor.TraduzirFraseAsync(new PedidoTraducaoFrase(semTodos, origem, destino, [], []), cancellationToken)
-                    .ConfigureAwait(false) is var direta && RevisaoTraducao.Problema(semTodos, direta, null) is null)
-            {
-                texto = RevisaoTraducao.ComLogo(direta);
             }
 
             var pedacos = await TraduzirPorPedacosAsync(i, f, texto, origem, destino, problema, cancellationToken).ConfigureAwait(false);

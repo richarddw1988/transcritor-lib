@@ -49,6 +49,36 @@ public sealed class DublagemEncaixeTests
     }
 
     [Fact]
+    public void Fala_curta_ganha_o_tempo_que_sobra_na_seguinte_da_mesma_pessoa()
+    {
+        // "Nada." (0,9 s) na boca de 0,2 s e "Eu disse que namoro não é pra mim." (1,6 s) com 2,3 s: a segunda espera 0,7 s.
+        ItemEncaixe[] itens = [new(10, 10.2, 0.9) { Falante = 0 }, new(10.2, 12.5, 1.6) { Falante = 0 }];
+
+        var e = EncaixeTempo.Calcular(itens, 20, Opcoes);
+        Assert.False(e[0].Cortada);
+        Assert.True(e[0].Aceleracao <= 1.15 + 1e-9);
+        Assert.True(e[1].Inicio + e[1].Duracao <= 12.5 + 1e-9);
+
+        // De outra pessoa, o limite continua o atraso máximo.
+        var outra = EncaixeTempo.Calcular([itens[0], itens[1] with { Falante = 1 }], 20, Opcoes);
+        Assert.True(outra[1].Inicio <= 10.7 + 1e-9);
+    }
+
+    [Fact]
+    public void Fala_esticada_deixa_um_respiro_antes_da_seguinte()
+    {
+        var e = EncaixeTempo.Calcular([new(10, 12.3, 2.07), new(12.3, 13.5, 1.1)], 20, Opcoes);
+
+        Assert.Equal(12.2, e[0].Inicio + e[0].Duracao, 3);
+    }
+
+    [Fact]
+    public void Voz_de_uma_palavra_com_silencio_depois_nao_acelera()
+    {
+        Assert.Equal(1, EncaixeTempo.Calcular([new(4.157, 4.46, 0.51), new(5.53, 7, 1.4)], 20, Opcoes)[0].Aceleracao);
+    }
+
+    [Fact]
     public void Fala_longa_acelera_ate_o_limite_para_terminar_com_a_boca()
     {
         // 3,3 s de fala para a boca de 2,5 s e 3 s até a próxima: começa 0,2 s antes e acelera ~1,22 (termina 12,5).

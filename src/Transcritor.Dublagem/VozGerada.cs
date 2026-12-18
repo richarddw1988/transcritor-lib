@@ -146,6 +146,50 @@ internal static partial class VozGerada
         bool Agudo(int q) => VozGerada.Agudo(amostras, energia, h, q);
     }
 
+    /// <summary>Quanto dura (segundos) o "s" do fim da fala, no máximo, quando a seguinte vem a menos de <see cref="TraducaoLegenda.PausaColada"/> (<see cref="EncurtarChiadoFinal"/>).</summary>
+    internal const double ChiadoFinalMaximo = 0.14;
+
+    /// <summary>
+    /// A fala com o "s" do fim encurtado para <see cref="ChiadoFinalMaximo"/>: em "Tá bom, mas..." ele durava 0,24 s e soava como chiado no
+    /// começo do "Kino" da outra pessoa (Derry, 0:04). Só o chiado que vai até o fim da voz sai; sem ele, devolve o mesmo.
+    /// </summary>
+    internal static byte[] EncurtarChiadoFinal(byte[] wav)
+    {
+        var (amostras, taxa) = Ler(wav);
+        var h = Math.Max(1, (int)(Quadro * taxa));
+        var energia = new double[amostras.Length / h];
+        for (var q = 0; q < energia.Length; q++)
+        {
+            for (var i = q * h; i < (q + 1) * h; i++)
+            {
+                energia[q] += (double)amostras[i] * amostras[i] / h;
+            }
+        }
+
+        var limiar = energia.Length == 0 ? 0 : energia.Max() * Math.Pow(10, -LimiarSilencio / 10);
+        var ultimo = Array.FindLastIndex(energia, e => e > limiar);
+        var primeiro = ultimo;
+        while (primeiro >= 0 && energia[primeiro] > limiar && Agudo(amostras, energia, h, primeiro))
+        {
+            primeiro--;
+        }
+
+        var ate = (primeiro + 1 + (int)Math.Round(ChiadoFinalMaximo / Quadro)) * h;
+        if (primeiro < 0 || ate >= (ultimo + 1) * h)
+        {
+            return wav;
+        }
+
+        var saida = amostras.AsSpan(0, ate).ToArray();
+        var queda = Math.Min(ate, (int)(0.04 * taxa));
+        for (var i = 0; i < queda; i++)
+        {
+            saida[ate - 1 - i] = (short)(saida[ate - 1 - i] * i / (double)queda);
+        }
+
+        return Escrever(saida, taxa);
+    }
+
     /// <summary>O quadro tem a maior parte da energia no agudo, como um "s".</summary>
     private static bool Agudo(short[] amostras, double[] energia, int h, int q)
     {

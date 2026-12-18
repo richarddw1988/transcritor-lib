@@ -86,7 +86,6 @@ public sealed class DublagemRevisaoTests
     [InlineData("Don't do this.", "Não faça isso.", "Não faça!")]
     [InlineData("And?", "E então?", "E daí?")]
     [InlineData("then you pretend like nothing's wrong.", "Depois finge que nada está errado.", "Finge que nada.")]
-    [InlineData("The government of all people is saying this?", "Logo o governo tá dizendo isso?", "O governo tá dizendo isso?")]
     [InlineData("Is that really how you feel?", "É mesmo assim que você se sente?", "Você sente mesmo?")]
     public void Curta_que_troca_negacao_ou_pessoa_e_recusada(string original, string completa, string curta)
     {
@@ -212,7 +211,6 @@ public sealed class DublagemRevisaoTests
         Assert.False(Dublador.AceitarCurta("We were just hunting.", "Só estávamos caçando.", "Caçávamos."));
         Assert.False(RevisaoTraducao.PerdeuSo("Eu só... já tá tarde.", "Já é tarde."));
         Assert.Equal("Só caçando.", RevisaoTraducao.Enxuta("Só estávamos caçando."));
-        Assert.Equal("Em treino.", RevisaoTraducao.Enxuta("Em treinamento."));
         Assert.False(Dublador.AceitarLonga(
             "I can deliver you quicker than the last ones.", "Posso libertar vocês mais rápido do que os últimos.", "Posso libertar vocês bem mais rápido do que os últimos.", 3));
     }
@@ -229,17 +227,30 @@ public sealed class DublagemRevisaoTests
         Assert.Equal(esperado, CriterioAvaliacao.PalavraDepois(ouvido, texto));
 
     [Theory]
+    [InlineData("But we'll be safe.", "Mas estaremos seguros.", "Mas vamos estar seguros.")]
+    [InlineData("I'm gonna be happy about this.", "Ficarei feliz por isso.", "Vou ficar feliz por isso.")]
+    [InlineData("They will never bow to you.", "Eles nunca se curvarão a você.", "Eles nunca vão se curvar a você.")]
+    [InlineData("What do we want?", "O que queremos?", "O que queremos?")]
+    [InlineData("I took it off.", "Eu tirei.", "Eu tirei.")]
+    [InlineData("You hit a car.", "Você bateu em um carro.", "Você bateu num carro.")]
+    [InlineData("Back in an hour.", "Volto em uma hora.", "Volto em uma hora.")]
+    public void Futuro_de_legenda_segue_o_do_ingles(string original, string texto, string esperado) =>
+        Assert.Equal(esperado, RevisaoTraducao.FalaEscrita(texto, original));
+
+    [Theory]
     [InlineData("E eu o prendi num cacto.", "E eu prendi ele num cacto.")] // Superman, 1:18
     [InlineData("Não estou fugindo dela.", "Não tô fugindo dela.")]
     [InlineData("Está tudo registrado.", "Tá tudo registrado.")]
     [InlineData("Isto é meu, não seu.", "Isso é meu, não seu.")]
     [InlineData("Bem, você entrou ilegalmente num país, metendo-se no meio de uma crise geopolítica.", "Bem, você entrou ilegalmente num país, se metendo no meio de uma crise geopolítica.")]
-    [InlineData("Vai se referir a si mesmo na terceira pessoa?", "Vai falar de si mesmo na terceira pessoa?")]
-    [InlineData("Você tá se referindo a você na terceira pessoa?", "Você tá falando de você na terceira pessoa?")]
-    [InlineData("Ele se refere ao general.", "Ele fala do general.")]
     [InlineData("Hm?", "Hã?")]
     [InlineData("Eles irão voltar?", "Eles vão voltar?")]
     [InlineData("O senhor irá à festa.", "O senhor irá à festa.")]
+    [InlineData("como representante dos Estados Unidos causará problemas.", "como representante dos Estados Unidos vai causar problemas.")]
+    [InlineData("Ele se tornará rei e não fará nada.", "Ele vai se tornar rei e não vai fazer nada.")]
+    [InlineData("O que será isso? Será que ele vem?", "O que será isso? Será que ele vem?")]
+    [InlineData("Você pode recuperá-las, sei que pode.", "Você pode recuperá-las, sei que pode.")]
+    [InlineData("Isso a fará feliz e lhe dirá tudo.", "Isso a fará feliz e vai lhe dizer tudo.")]
     [InlineData("Voei com ele para o deserto e eu...", "Voei com ele pro deserto e eu...")]
     [InlineData("Olha para as crianças, para a casa e para outra coisa.", "Olha pras crianças, pra casa e pra outra coisa.")]
     [InlineData("Maneese, vai para casa.", "Maneese, vai pra casa.")]
@@ -326,38 +337,19 @@ public sealed class DublagemRevisaoTests
     [Theory]
     [InlineData("The western wood.", "A madeira ocidental.", "A floresta ocidental.")]
     [InlineData("It's made of wood.", "É feito de madeira.", "É feito de madeira.")]
-    [InlineData("It doesn't like this.", "Não gosta disso.", "Ele não gosta disso.")]
-    [InlineData("It'll take you.", "Vai te pegar.", "Ele vai te pegar.")]
-    [InlineData("It'll take a while.", "Vai demorar um pouco.", "Vai demorar um pouco.")]
-    [InlineData("It wore the skin of a bull moose.", "Vestia pele de alce.", "Ele vestia pele de alce.")]
-    [InlineData("It likes the meat.", "Ele gosta da carne.", "Ele gosta da carne.")]
-    [InlineData("It's not safe.", "Não é seguro.", "Não é seguro.")]
-    [InlineData("It smells like fish.", "Cheira a peixe.", "Cheira a peixe.")]
     [InlineData("That's mine, not yours.", "Esse é meu, não é seu.", "Isso é meu, não é seu.")]
-    [InlineData("He's an it.", "Ele é o centro das atenções.", "Ele é uma coisa.")]
-    [InlineData("He's an item.", "Ele é um item.", "Ele é um item.")]
     [InlineData("Come on, Lois!", "Vai, Lois!", "Qual é, Lois!")]
     [InlineData("Come on, we gotta go.", "Vamos, temos que ir.", "Vamos, temos que ir.")]
     [InlineData("Come on!", "Anda!", "Anda!")]
-    [InlineData("Not maybe.", "Não é talvez.", "Talvez nada.")]
-    [InlineData("Not things.", "Não são coisas.", "Não são coisas.")]
-    [InlineData("to help get rid of it.", "pra ajudar a me livrar disso.", "pra ajudar a nos livrar disso.")]
-    [InlineData("to help me get rid of it.", "pra me ajudar a me livrar disso.", "pra me ajudar a me livrar disso.")]
     [InlineData("imaginary interviews with yourself?", "entrevistas imaginárias consigo?", "entrevistas imaginárias com você mesmo?")]
     [InlineData("imaginary interviews with yourself?", "entrevistas imaginárias consigo mesma?", "entrevistas imaginárias com você mesma?")]
     [InlineData("I can't.", "Não consigo.", "Não consigo.")]
     [InlineData("I'm gonna go.", "Eu vou sair.", "Eu vou embora.")]
     [InlineData("I'm gonna go out.", "Eu vou sair.", "Eu vou sair.")]
-    [InlineData("Hashtag super shit.", "Hashtag merda total.", "Hashtag super merda.")]
     [InlineData("Siding with a nation, which is not a friend...", "Tomar o lado de uma nação que não é amiga...", "Tomando o lado de uma nação que não é amiga...")]
     [InlineData("Releasing those doves?", "Soltar as pombas?", "Soltar as pombas?")]
     [InlineData("That's my brother.", "Esse é meu irmão.", "Esse é meu irmão.")]
-    [InlineData("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os outros.", "Posso te entregar mais rápido que os últimos.")]
-    [InlineData("Just like stringing beads.", "Igual colar miçangas.", "Igual enfiar miçangas.")]
-    [InlineData("I come or I tell.", "Eu venho ou eu aviso.", "Eu vou ou eu aviso.")]
-    [InlineData("I come from a planet called Krypton.", "Eu venho de um planeta chamado Krypton.", "Eu venho de um planeta chamado Krypton.")]
-    [InlineData("I come here every Friday.", "Eu venho aqui toda sexta.", "Eu venho aqui toda sexta.")]
-    public void Floresta_e_sujeito_do_bicho_vem_do_original(string original, string traducao, string esperado) =>
+    public void Erro_de_lingua_que_o_original_denuncia(string original, string traducao, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.PeloOriginal(original, traducao));
 
     [Theory]
@@ -369,34 +361,9 @@ public sealed class DublagemRevisaoTests
     public void Resposta_curta_repete_o_verbo_da_pergunta(string anterior, string original, string traducao, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.RespostaCurta(anterior, original, traducao));
 
-    [Theory]
-    [InlineData("Eu te dei uma entrevista bem longa.", "Mais longo do que eu já fiz.", "Mais longa do que eu já fiz.")]
-    [InlineData("A gente ia ter uma conversa mais séria, só isso.", "Mais sério do que rasgar as costas?", "Mais séria do que rasgar as costas?")]
-    [InlineData("O filme é longo.", "Mais longo do que o outro.", "Mais longo do que o outro.")]
-    public void Comparativo_concorda_com_a_fala_anterior(string anterior, string texto, string esperado) =>
-        Assert.Equal(esperado, RevisaoTraducao.ComparativoConcorda(anterior, texto));
-
-    [Theory]
-    [InlineData("The Boravian government of all people is saying this?", "The Boravian government is saying this?")]
-    [InlineData("He, of all people, is complaining.", "He is complaining.")]
-    [InlineData("The best of all people in this room.", null)]
-    [InlineData("First of all, it is not.", null)]
-    public void De_todos_sai_da_traducao(string original, string? esperado) => Assert.Equal(esperado, RevisaoTraducao.SemDeTodos(original));
-
-    [Fact]
-    public void De_todos_vira_logo()
-    {
-        Assert.Equal("Logo o governo da Borávia tá dizendo isso?", RevisaoTraducao.ComLogo("O governo da Borávia tá dizendo isso?"));
-        Assert.Equal("Logo Lex tá reclamando.", RevisaoTraducao.ComLogo("Lex tá reclamando."));
-    }
-
     [Fact]
     public void Longa_nao_acrescenta_tambem() =>
         Assert.False(Dublador.AceitarLonga("replacing one tyrannical regime with another.", "trocou um regime tirânico por outro.", "trocou um regime tirânico por outro também.", 5));
-
-    [Fact]
-    public void Longa_nao_desfaz_o_que_o_original_decide() =>
-        Assert.False(Dublador.AceitarLonga("I can deliver you quicker than the last ones.", "Posso te entregar mais rápido que os últimos.", "Posso te entregar mais rápido do que os outros.", 5));
 
     [Fact]
     public void Curta_nao_volta_a_abreviar_o_tratamento() =>

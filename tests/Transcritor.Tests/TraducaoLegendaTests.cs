@@ -56,6 +56,28 @@ public class TraducaoLegendaTests
     }
 
     [Fact]
+    public void PalavraColadaNaFraseDaLegendaEUmaFalaSo()
+    {
+        var (frases, da, _, _) = TraducaoLegenda.Aplicar(
+            [Legenda(88.2, 89.9, "Então, vamos.")],
+            [Fala(88.42, 88.72, "Right.", "Certo."), Fala(88.97, 89.52, "Come on then.", "Então, vamos lá.")]);
+
+        Assert.Equal(["Então, vamos."], frases.Select(f => f.Traducao));
+        Assert.Equal((88.42, 89.52), (frases[0].Inicio, frases[0].Fim));
+        Assert.Equal([0], da);
+    }
+
+    [Fact]
+    public void VirgulaDaPropriaFalaNaoJuntaAAnterior() // Mortal Kombat 2, 58:50
+    {
+        var (frases, _, _, _) = TraducaoLegenda.Aplicar(
+            [Legenda(3530.5, 3532, "Espera, Jade.")],
+            [Fala(3529.9, 3530.5, "Chase it!", "Persiga!"), Fala(3530.81, 3531.6, "Wait, Jade.", "Espere, Jade.")]);
+
+        Assert.Equal(["Persiga!", "Espera, Jade."], frases.Select(f => f.Traducao));
+    }
+
+    [Fact]
     public void VozesSeparadasPeloTravessaoDaLegenda()
     {
         Impressao Voz(double inicio) => new([1, 0], 120, inicio);

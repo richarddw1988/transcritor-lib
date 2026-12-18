@@ -51,8 +51,23 @@ internal static class EncaixeTempo
     /// <summary>
     /// Voz mais curta que isto (segundos) não é acelerada se, no ritmo natural, termina antes da fala seguinte: ganha
     /// menos de 0,1 s e perde a palavra ("Como?" de 0,26 s acelerado para 0,23 s com 0,9 s de silêncio depois).
+    /// Era 0,5; "Kino," de 0,51 s (Derry, 0:04) saía a 1,26× com 1 s livre depois. Nas 19 falas do Derry e do Superman que a mudança
+    /// alcança, a voz passa da boca em 0,12 s no máximo.
     /// </summary>
-    internal const double VozCurta = 0.5;
+    internal const double VozCurta = 0.7;
+
+    /// <summary>
+    /// Quanto a mais (segundos) que o atraso máximo a fala seguinte da mesma pessoa pode esperar, se ainda termina com a boca no
+    /// ritmo natural. No Superman (6:25), "Nada." saía a 1,3× e cortada enquanto "Eu disse que namoro não é pra mim.", logo depois,
+    /// era esticada para 0,9×.
+    /// </summary>
+    internal const double AtrasoComSobra = 0.4;
+
+    /// <summary>
+    /// Silêncio (segundos) entre a fala que tem tempo de sobra e a seguinte: esticada até encostar nela, "num cacto?" perdia o "to"
+    /// debaixo da fala do Superman (1:40).
+    /// </summary>
+    internal const double Respiro = 0.1;
 
     internal static IReadOnlyList<Encaixe> Calcular(IReadOnlyList<ItemEncaixe> itens, double duracaoTotal, OpcoesDublagem opcoes)
     {
@@ -63,6 +78,12 @@ internal static class EncaixeTempo
             var item = itens[i];
             var proximo = i + 1 < itens.Count ? itens[i + 1].Inicio : Math.Max(duracaoTotal, item.Fim);
             var limite = i + 1 < itens.Count ? proximo + opcoes.AtrasoMaximo : proximo;
+            if (i + 1 < itens.Count && itens[i + 1] is var depois && item.Falante is { } quem && depois.Falante == quem)
+            {
+                // A seguinte é da mesma pessoa e tem tempo de sobra: começa mais tarde e ainda termina com a boca.
+                limite = Math.Clamp(depois.Fim - depois.DuracaoNatural, limite, limite + AtrasoComSobra);
+            }
+
             var natural = Math.Max(0.05, item.DuracaoNatural);
 
             var inicio = Math.Max(item.Inicio, fimAnterior);
@@ -73,6 +94,11 @@ internal static class EncaixeTempo
 
             var livre = proximo - inicio;
             var boca = Math.Min(livre, item.Fim - inicio + opcoes.FolgaFim);
+            if (i + 1 < itens.Count && boca > natural)
+            {
+                boca = Math.Max(natural, Math.Min(boca, livre - Respiro));
+            }
+
             var razao = boca > 0 ? natural / boca : double.MaxValue;
             Encaixe e;
             if (natural <= VozCurta && razao > 1 && natural <= livre)
