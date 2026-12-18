@@ -264,7 +264,11 @@ internal sealed partial class Dublador(
 
             EncaixarNaBoca(unidades, vozes, boca);
             IReadOnlyList<Encaixe> Encaixar() => EncaixeTempo.Calcular(
-                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i])) { Falante = falantes?.Rotulos[i] }).ToList(), info.Duracao, _opcoes);
+                unidades.Select((u, i) => new ItemEncaixe(u.Inicio, u.Fim, VozGerada.DuracaoAudivel(vozes[i]))
+                {
+                    Falante = falantes?.Rotulos[i],
+                    Silabas = CriterioAvaliacao.Silabas(u.Texto),
+                }).ToList(), info.Duracao, _opcoes);
             var encaixes = Encaixar();
             if (destino == Idiomas.Portugues && falantes is { } quem
                 && await InterromperAsync(unidades, vozes, encaixes, quem.Rotulos, referencias, destino, cancellationToken).ConfigureAwait(false))
@@ -2606,7 +2610,7 @@ internal sealed partial class Dublador(
     /// </summary>
     private static (string? Instrucao, CurvaAtuacao? Curva) Atuacao(Unidade u, Referencia? referencia) => referencia is { Wav.Length: > 0 }
         ? (u.Emocao is { } emocao ? EmocaoFalas.Instrucao(referencia.Instrucao, emocao) : null,
-            u.CurvaAtor is { } curva ? CurvaAtor.ParaTexto(curva, u.Texto) : null)
+            u.CurvaAtor is { } curva ? CurvaAtor.ParaTexto(curva, u.Texto, u.Original) : null)
         : (null, null);
 
     /// <summary>Até quantas palavras a fala é ouvida antes de a voz ser escolhida (<see cref="OuvirCurtasAsync"/>).</summary>
@@ -3293,6 +3297,7 @@ internal sealed partial class Dublador(
         && !RevisaoTraducao.SoJuntou(completa, curta)
         && !RevisaoTraducao.SujeitoPerdido(completa, curta)
         && !RevisaoTraducao.PerdeuSo(completa, curta)
+        && !RevisaoTraducao.PreposicaoPerdida(completa, curta)
         && (maximo is not { } m || curta.Trim().Length >= CurtaMinima * m)
         && !RevisaoTraducao.TemRepeticao(curta)
         && !RevisaoTraducao.TemNumeroNovo(completa, curta)

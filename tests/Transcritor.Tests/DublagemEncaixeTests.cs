@@ -22,7 +22,8 @@ public sealed class DublagemEncaixeTests
 
     [Theory]
     [InlineData(1.8, 2, 0.9)] // um pouco curta: fica 10% mais lenta e termina com a boca
-    [InlineData(2.2, 2, 1.1)] // um pouco longa: acelera 10% e termina com a boca, mesmo havendo folga até a seguinte
+    [InlineData(2.2, 2.2, 1)] // um pouco longa, com folga até a seguinte: passa até 0,4 s da boca no ritmo natural
+    [InlineData(2.6, 2.4, 2.6 / 2.4)] // mais longa: passa os 0,4 s e acelera só o resto
     [InlineData(1.2, 1.2 / 0.85, 0.85)] // curta demais: só até 15% mais lenta
     public void Fala_termina_junto_com_a_boca(double natural, double duracao, double aceleracao)
     {
@@ -73,6 +74,38 @@ public sealed class DublagemEncaixeTests
     }
 
     [Fact]
+    public void Fala_corrida_com_silencio_depois_usa_o_silencio_antes_de_acelerar()
+    {
+        // 1,83 s de voz para 1,59 s de boca, seguinte só em 14,09: passa 0,24 s da boca no ritmo natural.
+        var e = EncaixeTempo.Calcular([new(9.26, 10.85, 1.83), new(14.09, 14.45, 0.32)], 20, Opcoes);
+
+        Assert.Equal(1, e[0].Aceleracao);
+        Assert.Equal(1.83, e[0].Duracao, 3);
+
+        // Derry, 0:09 (dub75): "Você precisou de ajuda pra limpar o peixe!" (1,83 s) na boca de 9,14 a 10,3. Longa demais para
+        // terminar com ela, saía a 1,15× já passando dela, com 3,2 s de silêncio depois; agora vai no ritmo natural.
+        e = EncaixeTempo.Calcular([new(9.14, 10.3, 1.83), new(14.09, 14.45, 0.32)], 20, Opcoes);
+        Assert.Equal(1, e[0].Aceleracao);
+
+        // Com pouco silêncio, acelera só o que não cabe nele.
+        e = EncaixeTempo.Calcular([new(9.14, 10.3, 1.83), new(10.7, 11.5, 0.5)], 20, Opcoes);
+        Assert.InRange(e[0].Aceleracao, 1.01, 1.15);
+        Assert.Equal(10.6, e[0].Inicio + e[0].Duracao, 3);
+    }
+
+    [Fact]
+    public void Voz_ja_lenta_por_silaba_nao_e_desacelerada()
+    {
+        // Derry, 0:32 (dub75): "Vem." com 0,57 s de voz numa boca de 1,3 s ia a 0,9× ("Vêeem").
+        var vem = EncaixeTempo.Calcular([new(32.84, 34.14, 0.57) { Silabas = 1 }, new(37, 38, 0.5)], 40, Opcoes)[0];
+        Assert.Equal(1, vem.Aceleracao);
+        Assert.Equal(0.57, vem.Duracao, 3);
+
+        // Voz no ritmo normal (0,18 s por sílaba) continua desacelerando para preencher a boca.
+        Assert.True(EncaixeTempo.Calcular([new(10, 12, 1.8) { Silabas = 10 }, new(14, 15, 0.9)], 20, Opcoes)[0].Aceleracao < 1);
+    }
+
+    [Fact]
     public void Voz_de_uma_palavra_com_silencio_depois_nao_acelera()
     {
         Assert.Equal(1, EncaixeTempo.Calcular([new(4.157, 4.46, 0.51), new(5.53, 7, 1.4)], 20, Opcoes)[0].Aceleracao);
@@ -81,12 +114,13 @@ public sealed class DublagemEncaixeTests
     [Fact]
     public void Fala_longa_acelera_ate_o_limite_para_terminar_com_a_boca()
     {
-        // 3,3 s de fala para a boca de 2,5 s e 3 s até a próxima: começa 0,2 s antes e acelera ~1,22 (termina 12,5).
+        // 3,3 s de fala para a boca de 2,5 s e 3 s até a próxima: começa 0,2 s antes, passa 0,4 s da boca (com o respiro antes
+        // da seguinte) e acelera ~1,06 (termina 12,9). Terminando com a boca, seria 1,22.
         var e = EncaixeTempo.Calcular([new(10, 12.5, 3.3), new(13, 14, 0.9)], 20, Opcoes);
 
         Assert.Equal(9.8, e[0].Inicio, 3);
-        Assert.Equal(12.5, e[0].Inicio + e[0].Duracao, 3);
-        Assert.Equal(3.3 / 2.7, e[0].Aceleracao, 3);
+        Assert.Equal(12.9, e[0].Inicio + e[0].Duracao, 3);
+        Assert.Equal(3.3 / 3.1, e[0].Aceleracao, 3);
         Assert.False(e[0].Cortada);
         Assert.Equal(13, e[1].Inicio);
     }

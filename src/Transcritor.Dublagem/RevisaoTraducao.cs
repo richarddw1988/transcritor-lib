@@ -259,6 +259,45 @@ internal static partial class RevisaoTraducao
     [GeneratedRegex(@"^\W*(?:meu|minha|nosso|nossa|seu|sua)s? (?<quem>\w{3,}) (?=\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SujeitoPossessivo();
 
+    /// <summary>
+    /// A curta trocou a preposição com artigo pelo artigo sozinho diante da mesma palavra: "Num cacto?" virou "Um cacto?"
+    /// (Superman, 1:20), e a resposta perdeu o "onde". Vale para num/numa, no/na, do/da, pelo/pela, ao e dum/duma.
+    /// </summary>
+    internal static bool PreposicaoPerdida(string completa, string curta)
+    {
+        foreach (Match m in Contracao().Matches(completa))
+        {
+            var artigo = m.Groups["c"].Value.ToLowerInvariant() switch
+            {
+                "num" or "dum" => "um",
+                "numa" or "duma" => "uma",
+                "nuns" => "uns",
+                "numas" => "umas",
+                "ao" => "o",
+                "aos" => "os",
+                var c => c[^1] is 's' ? c[^2..] : c[^1..],
+            };
+            if (m.Groups["p"].Value.Equals("que", StringComparison.OrdinalIgnoreCase))
+            {
+                continue; // "do que" → "o que" é outro jeito de dizer ("Sabe o que eu falei?")
+            }
+
+            // Só com a mesma palavra antes (ou as duas no começo): "fazer do mundo" → "melhorar o mundo" é outra frase.
+            var antes = Regex.Match(completa[..m.Index], @"(\w+)\W*$").Groups[1].Value;
+            var aqui = $@"{Regex.Escape(antes)}\W+{artigo} {Regex.Escape(m.Groups["p"].Value)}\b";
+            var padrao = antes.Length == 0 ? $@"^\W*{artigo} {Regex.Escape(m.Groups["p"].Value)}\b" : $@"\b{aqui}";
+            if (Regex.IsMatch(curta, padrao, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [GeneratedRegex(@"\b(?<c>nu(?:m|ma|ns|mas)|du(?:m|ma)|n[oa]s?|d[oa]s?|pel[oa]s?|aos?) (?<p>\w{2,})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Contracao();
+
     /// <summary>A curta tirou o "só", que é a desculpa da fala: "Só estávamos caçando." virou "Caçávamos." (Derry, 3:44).</summary>
     internal static bool PerdeuSo(string completa, string curta) => So().IsMatch(completa) && !So().IsMatch(curta);
 

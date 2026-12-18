@@ -130,15 +130,27 @@ internal static partial class CurvaAtor
     /// (pontuação no fim da palavra conta 0,05 a favor); a fala é tomada como letras por igual nos quadros sem pausa.
     /// Mesma conta de <c>pausas_no_pt</c> (gerar_com_juiz.py).
     /// </summary>
-    internal static CurvaAtuacao ParaTexto(CurvaAtuacao ator, string texto)
+    internal static CurvaAtuacao ParaTexto(CurvaAtuacao ator, string texto, string? original = null)
     {
         ArgumentNullException.ThrowIfNull(ator);
         ArgumentNullException.ThrowIfNull(texto);
-        return ator with { Progresso = [], Pausa = PausasNoTexto(ator.Progresso, ator.Pausa, texto) };
+        return ator with { Progresso = [], Pausa = PausasNoTexto(ator.Progresso, ator.Pausa, texto, original) };
     }
 
-    /// <summary>As pausas do ator (linha do tempo dele) nos limites de palavra do texto traduzido.</summary>
-    internal static IReadOnlyList<bool> PausasNoTexto(IReadOnlyList<double> progresso, IReadOnlyList<bool> pausa, string texto)
+    /// <summary>Distância (fração das letras) até a pontuação do original para a pausa do ator contar como dela.</summary>
+    internal const double PausaNaPontuacao = 0.05;
+
+    /// <summary>Até onde (fração das letras) a pausa feita na pontuação do original procura uma pontuação no texto traduzido.</summary>
+    internal const double BuscaPontuacao = 0.2;
+
+    /// <summary>
+    /// As pausas do ator (linha do tempo dele) nos limites de palavra do texto traduzido. Com o <paramref name="original"/>,
+    /// a pausa que o ator fez numa pontuação ("…all of my history, | my parents.") só vai para uma pontuação do texto
+    /// traduzido perto dela (<see cref="BuscaPontuacao"/>); sem nenhuma, sai: "Destruído. Junto com toda minha história." ficava
+    /// com a pausa antes de "história", e a voz, que põe a pausa um pouco depois do pedido, partia a palavra ("his... tória",
+    /// Superman, 4:44). A hesitação fora da pontuação continua indo para o limite de palavra mais perto.
+    /// </summary>
+    internal static IReadOnlyList<bool> PausasNoTexto(IReadOnlyList<double> progresso, IReadOnlyList<bool> pausa, string texto, string? original = null)
     {
         var n = pausa.Count;
         if (progresso.Count != n || !pausa.Any(p => p))
@@ -165,23 +177,25 @@ internal static partial class CurvaAtor
             k = j;
         }
 
-        var palavras = texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var letras = palavras.Select(p => Math.Max(1, Letra().Count(p))).ToArray();
-        var total = (double)letras.Sum();
-        var limites = new List<(double Fracao, bool Pontuacao)>();
-        var acumulado = 0;
-        for (var m = 0; m < palavras.Length - 1; m++)
-        {
-            acumulado += letras[m];
-            limites.Add((acumulado / total, ",.;:?!".Contains(palavras[m][^1], StringComparison.Ordinal)));
-        }
-
+        var limites = Limites(texto);
+        var pontuadas = original is null ? [] : Limites(original).Where(l => l.Pontuacao).ToList();
         var fala = n - corridas.Sum(c => c.Quadros);
         var novas = new List<(double Fracao, int Quadros)>();
         foreach (var (f, d) in corridas)
         {
             if (limites.Count == 0 || f <= 0.03 || f >= 0.97)
             {
+                continue;
+            }
+
+            if (pontuadas.Any(l => Math.Abs(l.Fracao - f) <= PausaNaPontuacao))
+            {
+                var perto = limites.Where(l => l.Pontuacao && Math.Abs(l.Fracao - f) <= BuscaPontuacao).ToList();
+                if (perto.Count > 0)
+                {
+                    novas.Add((perto.MinBy(l => Math.Abs(l.Fracao - f)).Fracao, d));
+                }
+
                 continue;
             }
 
@@ -200,6 +214,23 @@ internal static partial class CurvaAtor
 
         saida.AddRange(Enumerable.Repeat(false, Math.Max(0, n - saida.Count)));
         return saida.Take(n).ToList();
+    }
+
+    /// <summary>Limites entre as palavras do texto: fração das letras já ditas e se a palavra antes termina em pontuação.</summary>
+    private static List<(double Fracao, bool Pontuacao)> Limites(string texto)
+    {
+        var palavras = texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var letras = palavras.Select(p => Math.Max(1, Letra().Count(p))).ToArray();
+        var total = (double)letras.Sum();
+        var limites = new List<(double Fracao, bool Pontuacao)>();
+        var acumulado = 0;
+        for (var m = 0; m < palavras.Length - 1; m++)
+        {
+            acumulado += letras[m];
+            limites.Add((acumulado / total, ",.;:?!".Contains(palavras[m][^1], StringComparison.Ordinal)));
+        }
+
+        return limites;
     }
 
     [GeneratedRegex(@"\w")]
