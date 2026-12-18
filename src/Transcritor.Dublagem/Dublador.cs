@@ -105,6 +105,12 @@ internal sealed partial class Dublador(
             var cantadas = _opcoes.ManterCanto && _opcoes.ManterSomSemFala && ManterFundo(info, faixa)
                 ? await CantadasAsync(pedido.Midia, info, falado, frases, pasta, cancellationToken).ConfigureAwait(false)
                 : [];
+            if (_opcoes.ManterMurmurio && _opcoes.ManterSomSemFala && ManterFundo(info, faixa))
+            {
+                // O murmúrio sem palavra fica com o som do ator, como o canto (ManterMurmurio).
+                cantadas.UnionWith(Enumerable.Range(0, frases.Count).Where(i => RevisaoTraducao.SoMurmurio(frases[i].Texto)));
+            }
+
             unidades.RemoveAll(u => u.Frases.Count > 0 && u.Frases.All(cantadas.Contains));
             for (var i = 0; i < unidades.Count && destino == Idiomas.Portugues; i++)
             {
@@ -1161,7 +1167,7 @@ internal sealed partial class Dublador(
                 unidades[i] = unidades[i] with { FaixaTomAtor = r.FaixaTom };
             }
 
-            duracoes.Add(fim - inicio);
+            duracoes.Add(DuracaoParaAgrupar([.. frases[k].SelectMany(i => unidades[i].Palavras)], inicio, fim));
             progresso?.Report(new(EtapaProcessamento.SeparandoFalantes, Math.Round((k + 1) * 100.0 / frases.Count, 1)));
         }
 
@@ -1206,6 +1212,28 @@ internal sealed partial class Dublador(
         var fim = frase.Max(i => unidades[i].Fim);
         return palavras.Count == 0 ? (inicio, fim) : (palavras.Min(p => p.Inicio), palavras.Max(p => p.Fim));
     }
+
+    /// <summary>
+    /// Tempo da fala para o agrupamento por personagem: a palavra solta da frente, com ponto e pausa depois ("Right. |
+    /// Come on then.", que a legenda junta numa fala), não conta. Separadas, as duas eram curtas e iam para o personagem mais
+    /// parecido; juntas, passavam de <see cref="Falantes.DuracaoMinima"/>, entravam no agrupamento e criavam uma sexta mulher
+    /// no Derry, que levou 5 falas de outras (2026-12-17). Nas transcrições dos títulos de teste, 3 de 3.597 frases mudam ("Sit down. | Meat to get cold.").
+    /// </summary>
+    internal static double DuracaoParaAgrupar(IReadOnlyList<Palavra> palavras, double inicio, double fim)
+    {
+        for (var k = 0; k < Math.Min(2, palavras.Count - 1); k++)
+        {
+            if (palavras[k].Texto.TrimEnd() is { Length: > 0 } t && ".!?".Contains(t[^1], StringComparison.Ordinal) && !t.EndsWith("..", StringComparison.Ordinal))
+            {
+                return palavras[k + 1].Inicio - palavras[k].Fim >= PausaPalavraSolta ? fim - palavras[k + 1].Inicio : fim - inicio;
+            }
+        }
+
+        return fim - inicio;
+    }
+
+    /// <summary>Pausa (segundos) depois da palavra solta da frente para ela não contar em <see cref="DuracaoParaAgrupar"/>.</summary>
+    internal const double PausaPalavraSolta = 0.2;
 
     /// <summary>Folga (segundos) de cada lado do trecho ao recortar o áudio da impressão de voz.</summary>
     internal const double FolgaImpressao = 0.1;

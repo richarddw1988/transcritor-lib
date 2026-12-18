@@ -615,7 +615,7 @@ dotnet run --project src/Transcritor.Cli -- dublar C:\videos\curso.mp4 --para pt
      `ReduzirFundoNasPalavras`), o resto da voz abaixo de −50 dBFS dentro das falas vira silêncio (`PisoFundo`; o ambiente da cena fica), ele abaixa
      ~2 dB enquanto a dublagem fala, como na dublagem profissional (`AbaixarFundoNaFala`), e fora das falas volta o som
      original inteiro: gritos, risadas e canto sem tradução (`ManterSomSemFala`); a frase cantada pela legenda (♪) nem é
-     dublada (`ManterCanto`). A voz dublada vai para o volume da
+     dublada (`ManterCanto`), nem o murmúrio sem palavra, como "Hm?" (`ManterMurmurio`). A voz dublada vai para o volume da
      voz original (a mistura menos o fundo, nas palavras) mais 4 dB, para ficar acima do fundo perto do original
      (`VolumeDaVozOriginal`, `VolumeVozAcimaDaOriginal`; sem isso, no Malcolm, ela ficava 30 dB acima do fundo, contra 15
      no original; no volume exato da original o usuário ouviu que ela perdeu a emoção), e numa sala curta (reverberação
@@ -1273,6 +1273,7 @@ WhisperLiveKit segue `Transcritor:TempoReal`)
 | `PisoFundo` | `-50` | Fundo separado abaixo disto (dBFS, em janelas de 20 ms) vira silêncio (com `ManterSomSemFala`, só dentro das falas e onde o fundo fica mais de 30 dB abaixo da voz original: o ambiente da cena, quase sempre abaixo de −50 dBFS, sumia nas falas e a voz ficava seca); `null` desliga |
 | `ManterSomSemFala` | `true` | Com o fundo separado, fora das falas (0,15 s antes, 0,3 s depois; com legenda embutida no idioma falado, desde a entrada da legenda da fala, até 1,5 s antes da 1ª palavra) sai o som original inteiro: gritos, risadas, canto e outros sons de voz sem tradução, que o separador tira junto da voz. Com `Emocao`, a risada achada pelo detector sai do fundo e volta gerada na voz dublada (seção 4, item 7) |
 | `ManterCanto` | `true` | Com `ManterSomSemFala` e a legenda embutida (`UsarLegenda`), a frase com metade ou mais do tempo dentro de legenda de canto (linha com ♪ ou #) não é dublada e fica a voz original, como na dublagem profissional (no Malcolm, o Hal cantando era traduzido) |
+| `ManterMurmurio` | `true` | Com `ManterSomSemFala` e o fundo separado, o murmúrio sem palavra do ator ("Hm?", "Huh?", "Mm-hmm.") não é dublado e fica o som dele (a voz gerada dizia "Uhã?" no lugar de "Hã?") |
 | `VolumeDaVozOriginal` | `true` | Com o fundo separado, a trilha dublada vai para o volume da voz original (a mistura menos o fundo, nas palavras; de −30 a +6 dB), mais `VolumeVozAcimaDaOriginal`, para a voz ficar acima do fundo perto do original. No Malcolm ela saía 10 dB acima da original e 30 dB acima do fundo (original 15, profissional 17): "como se estivesse sendo gravado no microfone" |
 | `SalaNaVoz` | `true` | Com o fundo separado, a voz dublada passa por uma sala curta (reverberação de `ReverberacaoSala` s, `NivelSala` dB em relação à voz, com o agudo da cauda amortecido acima de 4 kHz, pelo filtro `afir` do ffmpeg): a voz gerada é seca e soava "gravada no microfone" |
 | `ReverberacaoSala` | `0.35` | Tempo (s, de 0 a 0,6) para a reverberação da sala cair 60 dB. Em escuta: `0.40` com `NivelSala` `-13` e `VolumeVozAcimaDaOriginal` `1` deixou cauda e volume da voz perto do original no Malcolm (2:00–3:00), onde o usuário ainda ouvia "falando no microfone" |

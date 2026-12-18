@@ -380,13 +380,24 @@ internal static class DivisaoFrase
     /// Passa para o começo da parte seguinte a palavra de ligação que ficou no fim de uma parte ("…empresas de alimentos
     /// pra | integrar os softwares…" vira "…empresas de alimentos | pra integrar os softwares…"). Cada parte é gerada
     /// sozinha e termina com entonação de fim de frase: no Malcolm o "pra" solto no fim soou "como se não tivesse conexão
-    /// com a frase". A parte fica com pelo menos uma palavra.
+    /// com a frase". A parte fica com pelo menos uma palavra. Pelo mesmo motivo, o fim da frase anterior (até duas palavras e o
+    /// ponto) que ficou no começo da parte seguinte volta para a anterior.
     /// </summary>
     internal static IReadOnlyList<string> SemLigacaoNoFim(IReadOnlyList<string> partes)
     {
         var palavras = partes.Select(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList()).ToList();
         for (var k = 0; k < palavras.Count - 1; k++)
         {
+            // O fim da frase anterior no começo da parte ("…vai causar | problemas. Mais do que…", Superman, 3:11): volta
+            // para a parte dela, que é gerada sozinha e terminava no meio da oração.
+            var fim = palavras[k + 1].FindIndex(FimDeFrase);
+            if (fim is 0 or 1 && fim < palavras[k + 1].Count - 1 && palavras[k].Count > 0 && !FimDeFrase(palavras[k][^1])
+                && char.IsLower(palavras[k + 1][0][0]))
+            {
+                palavras[k].AddRange(palavras[k + 1].Take(fim + 1));
+                palavras[k + 1].RemoveRange(0, fim + 1);
+            }
+
             var sujeito = SujeitoPendurado(palavras[k], palavras[k + 1]);
             palavras[k + 1].InsertRange(0, palavras[k][^sujeito..]);
             palavras[k].RemoveRange(palavras[k].Count - sujeito, sujeito);
@@ -399,6 +410,8 @@ internal static class DivisaoFrase
 
         return palavras.Select(p => string.Join(' ', p)).ToList();
     }
+
+    private static bool FimDeFrase(string palavra) => palavra.TrimEnd('"', '\'', '”', '’') is { Length: > 0 } p && ".!?…".Contains(p[^1], StringComparison.Ordinal);
 
     /// <summary>
     /// Quantas palavras do fim da parte são a ligação com o sujeito do verbo da parte seguinte ("…antes de você | assumir", "…mas eu |

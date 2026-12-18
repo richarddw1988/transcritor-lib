@@ -258,6 +258,19 @@ public sealed class DublagemRevisaoTests
     [InlineData("Para!", "Para!")]
     public void Legenda_no_jeito_falado_sem_mudar_o_sentido(string texto, string esperado) =>
         Assert.Equal(esperado, RevisaoTraducao.LegendaFalada(texto));
+    [Theory]
+    [InlineData("Hmm?", true)]
+    [InlineData("Huh?", true)]
+    [InlineData("Mm-hmm.", true)]
+    [InlineData("Uh-huh.", true)]
+    [InlineData("Hm.", true)]
+    [InlineData("Oh!", false)]
+    [InlineData("Hmm, maybe.", false)]
+    [InlineData("Hum", true)]
+    [InlineData("Him?", false)]
+    public void Murmurio_sem_palavra_fica_com_o_som_do_ator(string original, bool murmurio) =>
+        Assert.Equal(murmurio, RevisaoTraducao.SoMurmurio(original));
+
 
     [Theory]
     [InlineData("Srta. Lane.", "Senhorita Lane.")] // Superman, 0:02

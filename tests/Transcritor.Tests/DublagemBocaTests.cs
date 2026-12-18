@@ -288,6 +288,10 @@ public sealed class DublagemBocaTests
             ["Ou algum oficial dos Estados Unidos", "antes de você tomar as coisas nas mãos?"],
             DivisaoFrase.SemLigacaoNoFim(["Ou algum oficial dos Estados Unidos antes de você", "tomar as coisas nas mãos?"]));
         Assert.Equal(["Não sou eu, Superman,", "mas eu questiono isso."], DivisaoFrase.SemLigacaoNoFim(["Não sou eu, Superman, mas eu", "questiono isso."]));
+        Assert.Equal(["dos Estados Unidos vai causar problemas.", "Mais do que uma guerra"],
+            DivisaoFrase.SemLigacaoNoFim(["dos Estados Unidos vai causar", "problemas. Mais do que uma guerra"]));
+        Assert.Equal(["Sabe do que falei?", "Com ele? Com quem?"], DivisaoFrase.SemLigacaoNoFim(["Sabe do que falei?", "Com ele? Com quem?"]));
+        Assert.Equal(["Ele correu muito", "rápido."], DivisaoFrase.SemLigacaoNoFim(["Ele correu muito", "rápido."]));
         Assert.Equal(["tanto amor pra ela", "que ela vai correr."], DivisaoFrase.SemLigacaoNoFim(["tanto amor pra ela", "que ela vai correr."]));
         Assert.Equal(["Eu trouxe isso pra você", "usar hoje."], DivisaoFrase.SemLigacaoNoFim(["Eu trouxe isso pra você", "usar hoje."]));
 
@@ -309,4 +313,13 @@ public sealed class DublagemBocaTests
     [InlineData("Você sabe que posso retornar a ligação mais tarde.", "Posso te ligar depois.", "Posso te ligar depois.")]
     public void A_versao_curta_mantem_a_ligacao_do_comeco(string completa, string curta, string esperado) =>
         Assert.Equal(esperado, DivisaoFrase.ComLigacaoDoComeco(completa, curta));
+
+    [Fact]
+    public void Palavra_solta_da_frente_nao_conta_no_agrupamento() // Derry, 1:28
+    {
+        Palavra P(string t, double a, double b) => new(t, a, b);
+        Assert.Equal(0.55, Dublador.DuracaoParaAgrupar([P("Right.", 88.42, 88.72), P("Come", 88.97, 89.1), P("on", 89.1, 89.2), P("then.", 89.2, 89.52)], 88.42, 89.52), 3);
+        Assert.Equal(1.1, Dublador.DuracaoParaAgrupar([P("Right", 88.42, 88.72), P("come", 88.97, 89.1), P("on", 89.1, 89.2), P("then.", 89.2, 89.52)], 88.42, 89.52), 3);
+        Assert.Equal(1.1, Dublador.DuracaoParaAgrupar([P("Right.", 88.42, 88.72), P("Come", 88.8, 89.1), P("then.", 89.2, 89.52)], 88.42, 89.52), 3);
+    }
 }
