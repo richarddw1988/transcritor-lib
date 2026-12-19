@@ -206,6 +206,17 @@ public sealed class DublagemRevisaoTests
     }
 
     [Fact]
+    public void Curta_que_troca_a_preposicao_pelo_artigo_e_recusada()
+    {
+        // Superman, 1:20 (dub75): a resposta "Num cacto?" foi encurtada para "Um cacto?". Nas 402 curtas aceitas guardadas
+        // em dados/ (Derry, Superman, Malcolm, Thunderbolts) a trava só pega esta.
+        Assert.False(Dublador.AceitarCurta("A cactus.", "Num cacto?", "Um cacto?"));
+        Assert.True(RevisaoTraducao.PreposicaoPerdida("Vou ficar na casa dela.", "Vou ficar a casa dela."));
+        Assert.False(RevisaoTraducao.PreposicaoPerdida("Você sabe do que eu falei?", "Sabe o que eu falei?"));
+        Assert.False(RevisaoTraducao.PreposicaoPerdida("e ajudar a fazer do mundo um lugar melhor.", "e ajudar a melhorar o mundo."));
+    }
+
+    [Fact]
     public void Curta_que_perde_o_so_e_recusada()
     {
         Assert.False(Dublador.AceitarCurta("We were just hunting.", "Só estávamos caçando.", "Caçávamos."));

@@ -391,3 +391,10 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   nota de concordância (0,95) deixava passar. Antes de duvidar da IA, leia `transcrito` no `.avaliacao.json`.
 - **Regra de voz medida em Python e escrita em C#**: confira se as duas contas são a mesma (média com ou sem peso) e se a fala mudou no
   `.dublagem.json` novo. A das falas curtas foi dada como pronta e não mudou nenhuma da Lois.
+- **Fala corrida com silêncio depois** (2026-12-18): procure o caso no `EncaixeTempo` antes de mexer na tradução. Terminar sempre com a boca
+  acelerava 62 das 130 falas do Derry com silêncio em seguida; e a fala longa demais para a boca saía a 1,15× mesmo já passando dela.
+  Para achar: `aceleracao` no `.dublagem.json` contra o `inicio` da seguinte; o fim da boca está na transcrição (`frases[i].fim`), não no relatório.
+- **Pergunta que "sai como afirmação"**: na dublagem profissional (títulos do treino do v21) a pergunta de sim/não sobe no fim só em 35% das vezes
+  (afirmação 23%, pergunta com "o que/onde/como" 19%). Forçar subida vai contra o profissional; sem bancada com o juiz, fica em aberto.
+- **Regra recusada antes não volta sem fato novo**: leia o parágrafo da rodada anterior em `docs/modelos.md` ("Não entrou: ...") antes de
+  implementar a dica da IA; a divisão "Chifres de osso afiado. Ele perfurou" já tinha sido recusada por só ocorrer nessa cena.

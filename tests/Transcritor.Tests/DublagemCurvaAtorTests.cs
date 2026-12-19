@@ -36,6 +36,23 @@ public sealed class DublagemCurvaAtorTests
     }
 
     [Fact]
+    public void Pausa_feita_na_pontuacao_do_original_so_vai_para_pontuacao_do_texto()
+    {
+        // Superman, 4:43 (dub75): o ator para depois de "history," (32 de 41 letras). Sem pontuação perto no texto, a pausa ia
+        // para antes de "história" e a voz partia a palavra ("his... tória").
+        const string original = "Destroyed, along with all of my history, my parents.";
+        double[] progresso = [.. Enumerable.Range(0, 20).Select(i => (i + 1) * 0.78 / 20), .. Enumerable.Repeat(0.78, 4), .. Enumerable.Range(1, 6).Select(i => 0.78 + (i * 0.22 / 6))];
+        bool[] pausa = [.. Enumerable.Repeat(false, 20), .. Enumerable.Repeat(true, 4), .. Enumerable.Repeat(false, 6)];
+
+        Assert.Contains(true, CurvaAtor.PausasNoTexto(progresso, pausa, "Destruído. Junto com toda minha história."));
+        Assert.DoesNotContain(true, CurvaAtor.PausasNoTexto(progresso, pausa, "Destruído. Junto com toda minha história.", original));
+
+        // Com vírgula perto no texto, a pausa vai para ela.
+        var comVirgula = CurvaAtor.PausasNoTexto(progresso, pausa, "Destruído, junto com toda a minha história, meus pais.", original);
+        Assert.Contains(true, comVirgula);
+    }
+
+    [Fact]
     public void Curva_para_o_texto_tira_o_progresso_e_sem_pausa_fica_como_esta()
     {
         var ator = new CurvaAtuacao([1, 2, 3], [0, -1, 0], [0.2, 0.5, 0.8], [false, false, false]);

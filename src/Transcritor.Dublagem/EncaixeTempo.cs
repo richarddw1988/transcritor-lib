@@ -5,6 +5,9 @@ internal sealed record ItemEncaixe(double Inicio, double Fim, double DuracaoNatu
 {
     /// <summary>Quem fala; nulo quando não se sabe.</summary>
     public int? Falante { get; init; }
+
+    /// <summary>Sílabas do texto dublado; nulo quando não se sabe (a voz pode ser desacelerada sem olhar o texto).</summary>
+    public int? Silabas { get; init; }
 }
 
 /// <summary>Onde e com que duração a fala entra na trilha.</summary>
@@ -69,6 +72,21 @@ internal static class EncaixeTempo
     /// </summary>
     internal const double Respiro = 0.1;
 
+    /// <summary>
+    /// Quanto a fala pode passar do fim da boca (segundos), no silêncio antes da seguinte, para não ser acelerada: o mesmo
+    /// tempo que o encurtamento já dá à tradução (<see cref="Dublador.PassarDaBocaSemEncurtar"/>). Terminando sempre com a
+    /// boca, 120 das 335 falas do Derry e do Superman (dub75) saíam até 1,29× mais rápidas com silêncio depois; a IA que ouviu
+    /// ouviu "Você precisou de ajuda pra limpar o peixe!" corrida (1,15×) com 3,2 s de silêncio em seguida (2026-12-18).
+    /// </summary>
+    internal const double PassarDaBoca = Dublador.PassarDaBocaSemEncurtar;
+
+    /// <summary>
+    /// Voz com pelo menos isto por sílaba (segundos) já sai lenta do gerador e não é desacelerada: "Vem." (Derry, 0:32) tinha
+    /// 0,57 s e ainda ia a 0,9× ("Vêeem"). Nas falas do Derry e do Superman (dub75) a mediana é 0,18 s por sílaba e 0,28 fica
+    /// acima de 85% delas.
+    /// </summary>
+    internal const double VozLentaPorSilaba = 0.28;
+
     internal static IReadOnlyList<Encaixe> Calcular(IReadOnlyList<ItemEncaixe> itens, double duracaoTotal, OpcoesDublagem opcoes)
     {
         var saida = new List<Encaixe>(itens.Count);
@@ -99,9 +117,20 @@ internal static class EncaixeTempo
                 boca = Math.Max(natural, Math.Min(boca, livre - Respiro));
             }
 
+            // Mais longa que a boca e com silêncio depois: usa até PassarDaBoca dele antes de acelerar. A que nem acelerada até o
+            // limite caberia na boca continua no caminho de antes (1,15× invadindo a seguinte), que acelera menos.
+            if (boca > 0 && natural > boca * Tolerancia && natural <= boca * opcoes.AceleracaoLimite && livre > boca)
+            {
+                boca = Math.Max(boca, Math.Min(natural, Math.Min(boca + PassarDaBoca, i + 1 < itens.Count ? livre - Respiro : livre)));
+            }
+
             var razao = boca > 0 ? natural / boca : double.MaxValue;
             Encaixe e;
-            if (natural <= VozCurta && razao > 1 && natural <= livre)
+            if (razao < 1 && item.Silabas is > 0 and var silabas && natural / silabas >= VozLentaPorSilaba && natural <= livre)
+            {
+                e = new(inicio, natural, 1, false);
+            }
+            else if (natural <= VozCurta && razao > 1 && natural <= livre)
             {
                 e = new(inicio, natural, 1, false);
             }
@@ -121,7 +150,11 @@ internal static class EncaixeTempo
             }
             else if (natural / opcoes.AceleracaoMaxima <= livre)
             {
-                e = new(inicio, natural / opcoes.AceleracaoMaxima, opcoes.AceleracaoMaxima, false);
+                // Já passa da boca: no silêncio até a seguinte, acelera só o que não couber nele (com o respiro).
+                var ate = i + 1 < itens.Count ? livre - Respiro : livre;
+                e = natural <= ate ? new(inicio, natural, 1, false)
+                    : ate * opcoes.AceleracaoMaxima >= natural ? new(inicio, ate, natural / ate, false)
+                    : new(inicio, natural / opcoes.AceleracaoMaxima, opcoes.AceleracaoMaxima, false);
             }
             else if (natural <= livre * Tolerancia)
             {
