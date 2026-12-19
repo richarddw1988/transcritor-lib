@@ -590,6 +590,13 @@ interpretação (`dados/leitura-voz/calmas/resumo.md`). Medida nas mesmas falas 
 Leitura: subiu tudo um pouco (+0,02 de ativação), como o v21 com o nível amplificado, sem acompanhar melhor; as calmas continuam acima
 da amostra. Trocar a amostra no treino não basta para soltar a voz da referência. Pesos e vozes da medida apagados em 2026-12-19 (OK do usuário); ficam os scripts de medida em `dados/treinos/omnivoice/v23` (`medir.sh`, `comparar.py`, roteiros), para comparar o próximo treino com o v22. Refazer: `v23/cadeia.sh treino` (77 min de GPU).
 
+**v22 com o adaptador desligado (2026-12-19, sem treino; ideia descartada).** Para ver se o adaptador é que sobe as falas calmas, as mesmas
+falas e sementes da medida do v22 foram geradas com o v22 desligado (`gerar_com_juiz.py`, braço com `"lora": false`;
+`dados/testes/achatamento-adaptador`). Desligado é pior em tudo: nota de emoção 0,42 → 0,08 (−0,334, IC 90% −0,466 a −0,182; 48 falas);
+inclinação contra a profissional 0,47 → 0,09; fortes −0,14 → −0,26 da profissional; e as calmas **não descem** (+0,12 → +0,16 acima da
+profissional, diferença +0,05 [−0,06; +0,13]); aprovadas no Thunderbolts 73 → 40%. O excesso nas calmas vem do gerador e da amostra, não do
+adaptador: enfraquecer o adaptador nas falas calmas não serve.
+
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
 **Problema:** o usuário quer a risada da dublagem tirada do original em inglês ("para acertar a risada você tem que olhar

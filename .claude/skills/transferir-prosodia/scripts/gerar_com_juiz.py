@@ -192,7 +192,7 @@ def ref_da(fala, b):
 def falar(fala, semente, curva, guia=None, b=None, duracao=None):
     ref = ref_da(fala, b or {})
     pedido = {"texto": fala["texto"], "idioma": "pt", "referencia": base64.b64encode(open(ref["arquivo"], "rb").read()).decode(),
-              "texto_referencia": ref["texto"], "semente": semente, "lora": True, "modelo": r["modelo"],
+              "texto_referencia": ref["texto"], "semente": semente, "lora": (b or {}).get("lora", True), "modelo": r["modelo"],
               "instrucao": "portuguese accent" + (f", {fala['instrucao']}" if fala.get("instrucao") else "")}
     if curva:
         pedido["curva"] = curva
