@@ -19,6 +19,8 @@ aqui fica o mapa. **Mantenha em dia:** todo treino novo (mesmo o que não for ad
 | Adaptador de emoção v8–v16 (LoRA, 2026-12-03 a 2026-12-09) | idem (v12–v16 com o codificador da curva do ator, `curva.py`) | resíduo e risadas (v8), risada do ator (v9), grito (v10), curva do ator em marcas (v11) e contínua (v12), ritmo (v13), qualidade de voz (v14), pausa (v15), volume na palavra (v16) | **não adotados** (escuta escolheu o v14 em 4:18a/b; v16 satura nas falas do ator); seção 4 | não | 40 MB + codificador | idem; índice em `dados/treinos/LEIAME.md` |
 | Adaptador de emoção v17 (LoRA, 2026-12-09) | idem, codificador da curva do v15 | curva do **ator em inglês** como entrada (como a lib manda), alvo a fala PT profissional; 2572 pares de 16 títulos | **substituído pelo v22** em 2026-12-15; era o padrão desde 2026-12-10 (escolhido em 6 de 15 falas na escuta, contra 1 do v7; melhor em ritmo/pausa e ênfase; o usuário trocou o padrão sem ouvir uma cena inteira) | guardado (`modelos/emocao-v17`; volume `emocao/v17`; treino em `dados/treinos/omnivoice/v17/lora_r/passo-500` = passo 1500) | 39 MB | v17 abaixo |
 | Adaptador de emoção v22 (LoRA, 2026-12-15) | v15 | alvo com o volume da fala em relação ao personagem e o nível da fala do ator como entrada; 3.028 pares | **em uso** desde 2026-12-15 (nota de emoção 0,23 → 0,33 pela lib; trocado pelos números, sem escuta) | sim (`modelos/emocao-v22`; volume `emocao/v22`; treino em `dados/treinos/omnivoice/v22`) | 41 MB | v22 abaixo |
+| Adaptador de emoção v23 (LoRA, 2026-12-19) | v22 | referência com o nível oposto ao do alvo (`treinar.py --ref-contraste`) e calmas repetidas, para a voz não copiar a energia da amostra; 3.414 pares | **não adotado** (nota de emoção +0,047, IC 90% −0,022 a +0,118; calmas não desceram; timbre −0,023) | não (apagado; scripts em `dados/treinos/omnivoice/v23`) | 41 MB | v23 abaixo |
+| Adaptador de emoção v24 (LoRA, 2026-12-19) | v22 | falas calmas de verdade (ativação msp-dim até 0,45, medida nas 9.796 falas) repetidas 3 vezes: de 9,5% para ~28% dos pares; 3.844 pares | **não adotado** (nota de emoção −0,008, calmas −0,02 sem margem) | não (treino em `dados/treinos/omnivoice/v24`) | 41 MB | v24 abaixo |
 | Adaptador de emoção v20 (LoRA, 2026-12-14) | v17 | sussurro: 98 falas sussurradas da dublagem com referência sussurrada como a da lib | **não adotado** (juiz 40/66 contra 54/66 do v17; fim seco) | não | 40 MB | `experimentos/v20` |
 | Detector de risada v1–v5 (do zero, 2026-12-01 a 12-03) | nenhuma (CNN de ~60 mil parâmetros) | achar a risada do ator para manter no fundo | **em uso**: v4 e v5 juntos, limiar 0,7 (seção 4b) | `src/Transcritor.Dublagem/Recursos/risada.bin` (roda na lib, sem serviço) | < 1 MB | [scripts/treino/risada](../scripts/treino/risada) |
 | Calibração de gênero (2026-12-09) | `audeering/wav2vec2-large-robust-24-ft-age-gender` (só a regressão logística em cima do embedding) | gênero da voz como o usuário marcou (250 falas) | **em uso** (`GeneroCalibrado`, ligado por padrão desde 2026-12-09); E01 90,9% → 95,5% ([modelos.md](modelos.md), "Gênero calibrado") | `docker/dublador/genero/calibracao.json` | 32 KB | `scripts/treino/genero` (`calibrar.py`, `exportar.py`) |
@@ -570,6 +572,48 @@ As 11 falas são de um episódio que o v17 viu no treino.
 **Escuta por IA (37 falas soltas, as mesmas 11 frases):** natural de 1 a 5: v17 2,64, v20 2,55, profissional 3,91; chiado de 0 a 3: 1,55,
 1,64 e 1,09. Fala a fala, o v20 foi melhor em 2, igual em 5 e pior em 4. As 4 falas repetidas tiveram as mesmas notas. Decisão: não refazer
 com alvos de fim limpo; a escuta não mostrou ganho que justifique outro treino com esse material.
+
+**v23 (2026-12-19, referência com o nível oposto; não adotado).** Do v22, 1.000 passos com a mesma receita e os mesmos dados limpos:
+77 min, 4,62 s por passo, 5,82 GB reservados, 3.414 pares. Mudou uma coisa: a referência de cada alvo sai da metade das candidatas do
+grupo de voz com o nível mais oposto ao do alvo (alvo calmo, amostra animada; forte, amostra calma; `--ref-contraste`, 2.226 alvos), e
+as neutras até −3 dB entram 2 vezes a mais (`--calmas -3 2`, 197 pares). Motivo: a voz gerada pesa 0,66 a amostra e 0,29 a
+interpretação (`dados/leitura-voz/calmas/resumo.md`). Medida nas mesmas falas e sementes da medida do v22 (`v23/medir.sh`, `comparar.py`):
+
+| v22 × v23 | v22 | v23 | v23 − v22 | Critério |
+|---|---|---|---|---|
+| Nota de emoção (Odyssey), Derry + Superman, 60 falas | 0,39 (55% do ator) | 0,43 (61%) | +0,047, IC 90% −0,022 a +0,118 | acima de zero: **não** |
+| Inclinação da ativação contra a profissional (msp-dim) | 0,467 | 0,476 | IC 95% −0,083 a +0,097 | — |
+| Falas calmas contra a profissional (8) | +0,13 | +0,15 | +0,02 [−0,02; +0,06] | mais perto: **não** |
+| Falas fortes contra a profissional (24) | −0,124 | −0,100 | +0,024 [+0,003; +0,044] | — |
+| Semelhança com a amostra (ECAPA) | 0,646 | 0,622 | −0,023 [−0,035; −0,011] | sem piora: **não** |
+| Aprovadas no juiz: Derry / Superman / Thunderbolts (%) | 39,5 / 39,3 / 73,1 | 50,0 / 36,4 / 67,7 | +10,5 / −2,8 / −5,4 pontos, todos dentro da margem | sem queda |
+
+Leitura: subiu tudo um pouco (+0,02 de ativação), como o v21 com o nível amplificado, sem acompanhar melhor; as calmas continuam acima
+da amostra. Trocar a amostra no treino não basta para soltar a voz da referência. Pesos e vozes da medida apagados em 2026-12-19 (OK do usuário); ficam os scripts de medida em `dados/treinos/omnivoice/v23` (`medir.sh`, `comparar.py`, roteiros), para comparar o próximo treino com o v22. Refazer: `v23/cadeia.sh treino` (77 min de GPU).
+
+**v22 com o adaptador desligado (2026-12-19, sem treino; ideia descartada).** Para ver se o adaptador é que sobe as falas calmas, as mesmas
+falas e sementes da medida do v22 foram geradas com o v22 desligado (`gerar_com_juiz.py`, braço com `"lora": false`;
+`dados/testes/achatamento-adaptador`). Desligado é pior em tudo: nota de emoção 0,42 → 0,08 (−0,334, IC 90% −0,466 a −0,182; 48 falas);
+inclinação contra a profissional 0,47 → 0,09; fortes −0,14 → −0,26 da profissional; e as calmas **não descem** (+0,12 → +0,16 acima da
+profissional, diferença +0,05 [−0,06; +0,13]); aprovadas no Thunderbolts 73 → 40%. O excesso nas calmas vem do gerador e da amostra, não do
+adaptador: enfraquecer o adaptador nas falas calmas não serve.
+
+**v24 (2026-12-19, falas calmas de verdade repetidas; não adotado).** Do v22, 1.000 passos, mesma receita: 85 min (5,1 s por passo),
+3.844 pares, perda na avaliação 4,883 → 4,805. A ativação (msp-dim) de cada uma das 9.796 falas da dublagem do treino foi medida na voz
+separada (`v24/ativacao.json`, 62 min de CPU); os alvos até 0,45 (272 de 2.873, 9,5%) entram 3 vezes a mais
+(`treinar.py --calmas-ativacao`), chegando a ~28% dos pares. Mesma medida do v23:
+
+| v22 × v24 | v22 | v24 | v24 − v22 |
+|---|---|---|---|
+| Nota de emoção (Odyssey), Derry + Superman | 0,40 (60% do ator) | 0,40 (59%) | −0,008, IC 90% −0,110 a +0,087 |
+| Inclinação da ativação contra a profissional (59 falas) | 0,427 | 0,452 | IC 95% −0,055 a +0,111 |
+| Falas calmas contra a profissional | +0,173 | +0,154 | −0,019 [−0,065; +0,027] |
+| Falas fortes contra a profissional | −0,134 | −0,141 | −0,006 [−0,025; +0,010] |
+| ECAPA com a amostra | — | — | −0,006 [−0,016; +0,003] |
+| Aprovadas: Derry / Superman / Thunderbolts (%) | 39,5 / 39,3 / 73,1 | 39,5 / 36,4 / 68,8 | dentro da margem |
+
+Leitura: triplicar as falas calmas no treino não mudou nada que a régua veja. Com o v23 (amostra oposta) e o v22 desligado, as três saídas
+pelo treino e pelo adaptador estão testadas: o excesso de energia nas calmas não sai mexendo no LoRA com esses dados.
 
 ## 4b. Detector de risada no áudio original (2026-12-01; na lib desde 2026-12-03: v4 e v5 juntos, limiar 0,7)
 
