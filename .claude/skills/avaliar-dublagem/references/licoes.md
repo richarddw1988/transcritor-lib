@@ -398,3 +398,6 @@ Números completos em `docs/modelos.md` (seção de dublagem). Aqui, o que evita
   (afirmação 23%, pergunta com "o que/onde/como" 19%). Forçar subida vai contra o profissional; sem bancada com o juiz, fica em aberto.
 - **Regra recusada antes não volta sem fato novo**: leia o parágrafo da rodada anterior em `docs/modelos.md` ("Não entrou: ...") antes de
   implementar a dica da IA; a divisão "Chifres de osso afiado. Ele perfurou" já tinha sido recusada por só ocorrer nessa cena.
+- **Dica da IA sobre a causa se confere medindo** (2026-12-19): ela disse que as perguntas caíam por copiar a descida do ator; na voz
+  separada da nossa dublagem o fim não segue o ator (r 0,03) e as perguntas de sim ou não já sobem mais que na profissional. Meça
+  ator × profissional × nossa no mesmo recorte (voz separada em `dados/conjuntos/referencias/<titulo>/medir`) antes de mexer.

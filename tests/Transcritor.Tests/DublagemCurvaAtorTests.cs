@@ -36,6 +36,21 @@ public sealed class DublagemCurvaAtorTests
     }
 
     [Fact]
+    public void Hesitacao_nao_cai_logo_depois_de_palavra_que_pede_a_seguinte()
+    {
+        // Superman, 1:12 (dub76): o ator hesita antes de "stuff" (88% das letras); no texto, o limite mais perto fica depois
+        // de "outras" (44 de 50 letras) e a voz dizia "umas outras... coisas". "e" e "umas" também pedem a seguinte: a pausa
+        // vai para depois de "aviões" (33 de 50), antes do grupo "e umas outras coisas".
+        double[] progresso = [.. Enumerable.Range(0, 44).Select(i => (i + 1) / 50.0), .. Enumerable.Repeat(0.88, 4), .. Enumerable.Range(1, 6).Select(i => 0.88 + (i * 0.02))];
+        bool[] pausa = [.. Enumerable.Repeat(false, 44), .. Enumerable.Repeat(true, 4), .. Enumerable.Repeat(false, 6)];
+
+        var nova = CurvaAtor.PausasNoTexto(progresso, pausa, "E eu destruí uns tanques e tal, uns aviões e umas outras coisas.");
+
+        Assert.Equal(33, nova.ToList().IndexOf(true));
+        Assert.Equal(4, nova.Count(p => p));
+    }
+
+    [Fact]
     public void Pausa_feita_na_pontuacao_do_original_so_vai_para_pontuacao_do_texto()
     {
         // Superman, 4:43 (dub75): o ator para depois de "history," (32 de 41 letras). Sem pontuação perto no texto, a pausa ia
