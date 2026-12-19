@@ -511,6 +511,7 @@ def main() -> None:
     p.add_argument("--grupos", help="v21: pasta com o grupo de voz de cada fala; a referência é sorteada dentro do grupo")
     p.add_argument("--alvos", help="v22: pasta de alvos_volume.py (tokens do alvo com o volume em relação ao personagem)")
     p.add_argument("--quarentena", help="v22: quarentena.json de preparar_en.py; essas falas não viram alvo")
+    p.add_argument("--calmas-ativacao", nargs=3, metavar=("JSON", "LIMITE", "VEZES"), help="v24: alvo com ativação (dim_medir.py, chave título|índice) até LIMITE entra VEZES a mais")
     p.add_argument("--ref-contraste", action="store_true", help="v23: referência com o nível oposto ao do alvo (precisa de --grupos e --nivel)")
     p.add_argument("--calmas", nargs=2, type=float, metavar=("DB", "VEZES"), help="v21: neutra com nível do ator até DB entra VEZES a mais")
     p.add_argument("--sem-qualidade", type=float, default=0.2, help="fração das amostras com curva que treina sem a qualidade")
@@ -535,6 +536,14 @@ def main() -> None:
                                             prosodia=a.prosodia, curvas=a.curvas, tons=a.tons, qualidade=a.qualidade, alonga=a.alonga,
                                             emo=a.emo, emo_sem_rotulo=a.emo_sem_rotulo, nivel=a.nivel, calmas=tuple(a.calmas) if a.calmas else None, grupos=a.grupos, ref_contraste=a.ref_contraste,
                                             pico_max=a.pico_max, so_com_curva=a.so_com_curva, alvos=a.alvos, quarentena=a.quarentena)
+    if a.calmas_ativacao:  # v24: alvos calmos pela ativação da voz (msp-dim), não pelo volume, entram VEZES a mais
+        ativ = json.load(open(a.calmas_ativacao[0], encoding="utf-8")); lim, vezes = float(a.calmas_ativacao[1]), int(a.calmas_ativacao[2])
+        nota = lambda par: (ativ.get(f"{par['titulo']}|{par['alvo']}") or {}).get("ativacao")
+        calmos = [par for par in pares if not par.get("som") and nota(par) is not None and nota(par) <= lim]
+        medidos = [nota(par) for par in pares if nota(par) is not None]
+        pares += [{**par, "calma_ativacao": True} for par in calmos for _ in range(vezes)]
+        resumo["calmas_ativacao"] = {"ate": lim, "pares": len(calmos), "de": len(medidos), "vezes_a_mais": vezes,
+                                     "fracao_antes": round(len(calmos) / max(1, len(medidos)), 3)}
     if a.pares_extras:
         extras = torch.load(a.pares_extras)
         pares += [e for e in extras if not e.get("aval") for _ in range(a.repetir_extras)]
@@ -692,7 +701,7 @@ def main() -> None:
                 "inicial": a.inicial, "reforcos": bool(a.reforcos), "repetir_reforco": a.repetir_reforco, "raiva_forte": a.raiva_forte,
                 "prosodia": bool(a.prosodia), "sem_marca": a.sem_marca,
                 "curvas": bool(a.curvas), "sem_curva": a.sem_curva, "deformar": a.deformar, "lr_curva": a.lr_curva,
-                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "alonga": bool(a.alonga), "emo": bool(a.emo), "nivel": bool(a.nivel), "sem_nivel": a.sem_nivel, "calmas": a.calmas, "ref_contraste": a.ref_contraste, "grupos": bool(a.grupos), "emo_sem_rotulo": a.emo_sem_rotulo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
+                "ritmo": a.ritmo, "so_pausa": a.so_pausa, "alonga": bool(a.alonga), "emo": bool(a.emo), "nivel": bool(a.nivel), "sem_nivel": a.sem_nivel, "calmas": a.calmas, "ref_contraste": a.ref_contraste, "calmas_ativacao": a.calmas_ativacao, "grupos": bool(a.grupos), "emo_sem_rotulo": a.emo_sem_rotulo, "sem_ritmo": a.sem_ritmo, "tons": bool(a.tons), "peso_enfase": a.peso_enfase, "volume": bool(a.volume), "fracao_volume": a.fracao_volume, "peso_volume": a.peso_volume, "entradas_curva": entradas_curva,
                 "qualidade": bool(a.qualidade), "sem_qualidade": a.sem_qualidade,
             })
 
