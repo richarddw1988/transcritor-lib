@@ -148,7 +148,9 @@ internal static partial class CurvaAtor
     /// a pausa que o ator fez numa pontuação ("…all of my history, | my parents.") só vai para uma pontuação do texto
     /// traduzido perto dela (<see cref="BuscaPontuacao"/>); sem nenhuma, sai: "Destruído. Junto com toda minha história." ficava
     /// com a pausa antes de "história", e a voz, que põe a pausa um pouco depois do pedido, partia a palavra ("his... tória",
-    /// Superman, 4:44). A hesitação fora da pontuação continua indo para o limite de palavra mais perto.
+    /// Superman, 4:44). A hesitação fora da pontuação vai para o limite de palavra mais perto que não fica logo depois de
+    /// artigo, preposição, possessivo, demonstrativo, "outro", "todo" ou "e"/"ou" (<see cref="PedeASeguinte"/>): o ator
+    /// hesita antes de "stuff" e a voz dizia "umas outras... coisas" (Superman, 1:12).
     /// </summary>
     internal static IReadOnlyList<bool> PausasNoTexto(IReadOnlyList<double> progresso, IReadOnlyList<bool> pausa, string texto, string? original = null)
     {
@@ -199,7 +201,11 @@ internal static partial class CurvaAtor
                 continue;
             }
 
-            novas.Add((limites.MinBy(l => Math.Abs(l.Fracao - f) - (l.Pontuacao ? 0.05 : 0)).Fracao, d));
+            var soltas = limites.Where(l => !l.Ligada).ToList();
+            if (soltas.Count > 0)
+            {
+                novas.Add((soltas.MinBy(l => Math.Abs(l.Fracao - f) - (l.Pontuacao ? 0.05 : 0)).Fracao, d));
+            }
         }
 
         var saida = new List<bool>(n);
@@ -216,18 +222,36 @@ internal static partial class CurvaAtor
         return saida.Take(n).ToList();
     }
 
-    /// <summary>Limites entre as palavras do texto: fração das letras já ditas e se a palavra antes termina em pontuação.</summary>
-    private static List<(double Fracao, bool Pontuacao)> Limites(string texto)
+    /// <summary>
+    /// Palavras que pedem a seguinte (artigo, preposição e contração, possessivo, demonstrativo, "outro", "todo", "e", "ou"):
+    /// sem pontuação, a pausa logo depois delas parte o grupo ("umas outras... coisas").
+    /// </summary>
+    internal static readonly HashSet<string> PedeASeguinte = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "o", "a", "os", "as", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas",
+        "num", "numa", "nuns", "numas", "dum", "duma", "pra", "pro", "pras", "pros", "para", "por", "pelo", "pela", "pelos",
+        "pelas", "com", "sem", "ao", "aos", "à", "às", "meu", "minha", "meus", "minhas", "teu", "tua", "teus", "tuas", "seu",
+        "sua", "seus", "suas", "nosso", "nossa", "nossos", "nossas", "esse", "essa", "esses", "essas", "este", "esta",
+        "estes", "estas", "aquele", "aquela", "aqueles", "aquelas", "outro", "outra", "outros", "outras", "todo", "toda",
+        "todos", "todas", "e", "ou",
+    };
+
+    /// <summary>
+    /// Limites entre as palavras do texto: fração das letras já ditas, se a palavra antes termina em pontuação e se ela
+    /// pede a seguinte (<see cref="PedeASeguinte"/>, só sem pontuação).
+    /// </summary>
+    private static List<(double Fracao, bool Pontuacao, bool Ligada)> Limites(string texto)
     {
         var palavras = texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var letras = palavras.Select(p => Math.Max(1, Letra().Count(p))).ToArray();
         var total = (double)letras.Sum();
-        var limites = new List<(double Fracao, bool Pontuacao)>();
+        var limites = new List<(double Fracao, bool Pontuacao, bool Ligada)>();
         var acumulado = 0;
         for (var m = 0; m < palavras.Length - 1; m++)
         {
             acumulado += letras[m];
-            limites.Add((acumulado / total, ",.;:?!".Contains(palavras[m][^1], StringComparison.Ordinal)));
+            var pontuacao = ",.;:?!".Contains(palavras[m][^1], StringComparison.Ordinal);
+            limites.Add((acumulado / total, pontuacao, !pontuacao && PedeASeguinte.Contains(palavras[m])));
         }
 
         return limites;
